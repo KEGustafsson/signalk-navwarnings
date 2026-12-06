@@ -444,5 +444,16 @@ describe("plugin with Traficom enabled", () => {
     plugin.stop();
     expect(f.logged.slice(logged)).toEqual(["resources: no delta"]);
     expect(jest.getTimerCount()).toBe(0);
+
+    // The withdrawal failed, so clients still hold the resources: a start that finds the
+    // same warnings sends nothing, and one that finds none withdraws them.
+    f.app.handleMessage = accept;
+    plugin.start(config, () => undefined);
+    await settle();
+    expect(f.deltas).toHaveLength(1);
+    plugin.stop();
+    expect(f.deltas).toHaveLength(2);
+    expect(f.deltas[1]?.values.every((v) => v.value === null)).toBe(true);
+    expect(f.deltas[1]?.values).toHaveLength(f.deltas[0]?.values.length ?? -1);
   });
 });

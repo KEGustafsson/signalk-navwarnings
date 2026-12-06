@@ -11,8 +11,10 @@ import type { WarningResource } from "./resources";
 export interface ResourceFilter {
   /** Nothing matches: the request asks for a property no warning resource has. */
   readonly none: boolean;
-  /** The resource's shape must meet one of these. `undefined`: anywhere. */
-  readonly boxes?: readonly BBox[];
+  /** One entry per spatial parameter (`bbox`, and `distance` with its centre). The box
+   *  around a resource's shape must meet one box of every entry. */
+  readonly areas: readonly (readonly BBox[])[];
+  /** The most shapes listed; the notes of one line count as one shape. */
   readonly limit?: number;
 }
 
@@ -60,7 +62,8 @@ function positiveNumber(value: unknown): number | undefined {
 /**
  * Reads the Resources API list parameters: `bbox`, `position` with `distance`
  * (a square around the position, or around the vessel when no position is
- * given), and `limit`. `href` and `group` match nothing, since no warning
+ * given), and `limit`. With both `bbox` and `distance`, a resource must meet
+ * each of them. `href` and `group` match nothing, since no warning
  * resource has either. A parameter that cannot be read, or that is not known
  * here, does not narrow the list: a warning is not left off the chart for it.
  */
@@ -69,44 +72,26 @@ export function readResourceFilter(
   vessel: () => Position | undefined
 ): ResourceFilter {
   if (query.href !== undefined || query.group !== undefined) {
-    return { none: true };
+    return { none: true, areas: [] };
   }
-  const boxes: BBox[][] = [];
+  const areas: BBox[][] = [];
   const bbox = bboxParam(query.bbox);
   if (bbox !== undefined) {
-    boxes.push(bbox);
+    areas.push(bbox);
   }
   const distance = positiveNumber(query.distance);
   if (distance !== undefined) {
     const centre = query.position === undefined ? vessel() : positionParam(query.position);
     if (centre !== undefined) {
-      boxes.push(boxesAround(centre, distance));
+      areas.push(boxesAround(centre, distance));
     }
   }
   const limit = positiveNumber(query.limit);
   return {
     none: false,
-    // `bbox` and `distance` together: both must hold.
-    ...(boxes.length === 0 ? {} : { boxes: boxes.reduce(intersections) }),
+    areas,
     ...(limit === undefined ? {} : { limit: Math.floor(limit) })
   };
-}
-
-function intersections(a: readonly BBox[], b: readonly BBox[]): BBox[] {
-  const out: BBox[] = [];
-  for (const x of a) {
-    for (const y of b) {
-      if (bboxesMeet(x, y)) {
-        out.push([
-          Math.max(x[0], y[0]),
-          Math.max(x[1], y[1]),
-          Math.min(x[2], y[2]),
-          Math.min(x[3], y[3])
-        ]);
-      }
-    }
-  }
-  return out;
 }
 
 /** The resources the filter lets through, in the order given. */
@@ -117,10 +102,17 @@ export function filterResources(
   if (filter.none) {
     return [];
   }
-  const { boxes } = filter;
-  const matching =
-    boxes === undefined
-      ? [...resources]
-      : resources.filter((r) => boxes.some((box) => bboxesMeet(r.bbox, box)));
-  return filter.limit === undefined ? matching : matching.slice(0, filter.limit);
+  const matching = resources.filter((r) =>
+    filter.areas.every((boxes) => boxes.some((box) => bboxesMeet(r.bbox, box)))
+  );
+  if (filter.limit === undefined) {
+    return matching;
+  }
+  const shapes = new Set<string>();
+  return matching.filter((r) => {
+    if (!shapes.has(r.shapeId) && shapes.size < (filter.limit ?? 0)) {
+      shapes.add(r.shapeId);
+    }
+    return shapes.has(r.shapeId);
+  });
 }

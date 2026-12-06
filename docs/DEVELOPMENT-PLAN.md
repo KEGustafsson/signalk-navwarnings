@@ -279,13 +279,15 @@ plugin's is left in the server when it stops.
 
 - **One resource per shape.** A polygon is a region and a point is a note. A line is a note at
   each of its positions: no resource type draws a line, since a route can be activated and a
-  region needs an area. Every position the source gave is then on the chart and none that it did
-  not give. Each of those notes says which position of the line it marks and that the line is
-  not drawn, and carries the whole line. The id is `<key>-<shape number>`, followed by
-  `-<position number>` for a line's notes.
+  region needs an area. A line of more than 25 positions gets 25 notes spread along it, both ends
+  among them, since each note carries the warning's text. Every note stands at a position the
+  source gave. Each says how many positions the line has, which one it marks, that the line is not
+  drawn, and where the whole line is in the REST API. The id is `<key>-<shape number>`, followed
+  by `-<position number>` for a line's notes.
 - **What each carries.** A name (the authority with the series, number and year, as
   `Traficom LC 660/2026`), a description, and under `navWarning` the key, authority, identifier, kind, hazard, the text by language as the source
-  wrote it, the times, the whole shape, where the shape comes from (the source, or the span of
+  wrote it, the times, the type of shape and its number of positions (and, on a line's note, the
+  position it marks), the REST path of the whole warning, where the shape comes from (the source, or the span of
   text and its words), every source that reports the warning with its attribution, licence, link
   and state, and the notice that the data is not a substitute for the official broadcasts.
   `navWarning` is in a note's `properties` and in a region's `feature.properties`, each with
@@ -303,7 +305,8 @@ plugin's is left in the server when it stops.
   that part of it is not on the chart.
 - **List requests.** `bbox`, `position` with `distance` (a square around the position, or around
   the vessel when no position is given) and `limit` narrow the list. A shape is listed when the
-  box around it meets the area asked for, and a line's notes are listed together. `href` and
+  box around it meets the area asked for; with both `bbox` and `distance`, it must meet each.
+  A line's notes are listed together, and `limit` counts shapes, not notes. `href` and
   `group` match nothing, since no warning resource has either. A parameter that cannot be read,
   or that the plugin does not know, does not narrow the list.
 - **Writes are refused.** `PUT` and `DELETE` on a warning's resource are rejected. A read of any
@@ -312,7 +315,9 @@ plugin's is left in the server when it stops.
   region to this one, which refuses it.
 - **Changes are announced** as the Resources API announces writes: a delta at
   `resources.<type>.<id>` with the resource, or `null` when it is gone. A read that changes only
-  `timestamp` announces nothing. On stop every announced resource is withdrawn with `null`.
+  `timestamp` announces nothing. On stop every announced resource is withdrawn with `null`. What
+  was announced is kept across stop and start, so a withdrawal that failed at stop is made at
+  the next start for each resource that is gone by then.
 - **A server that does not take the providers** is named in the plugin status: the warnings are
   then in the status and the REST API but not on the chart.
 
@@ -414,7 +419,8 @@ Raspberry Pi 4 is the reference, as for `signalk-underkeel`.
 - **Resources.** Made on each request, and compared with what was last announced on each store
   change and once a minute; the announcer keeps a digest per resource, not the resource. With
   5 000 warnings of 1 200 characters each, on the development container on 2026-12-06: 30 ms to
-  make the resources and 75 ms to make and compare them. Not measured on a Pi 4.
+  make the resources and 75 ms to make and compare them. A line of 10 000 positions gives 25 notes,
+  89 kB in all. Not measured on a Pi 4.
 
 ## 11. Testing
 
