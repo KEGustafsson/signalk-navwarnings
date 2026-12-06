@@ -74,21 +74,23 @@ function observations(listedNow: readonly Listed[]): WarningObservation[] {
 interface ModelWarning {
   /** Source id to the time that source withdrew the warning, or `undefined` while it lists it. */
   readonly sources: Map<string, number | undefined>;
-  /** Source id to when its report was first seen and what the report cancels now. */
-  readonly said: Map<string, { firstSeen: number; cancels: readonly WarningKey[] }>;
+  /** Source id to the warnings its report cancels now, each with the read that first said so. */
+  readonly said: Map<string, Map<WarningKey, number>>;
   cancelledAt?: number;
 }
 
 class Model {
   readonly warnings = new Map<WarningKey, ModelWarning>();
 
-  /** The first time a held warning other than `target` was seen saying it cancels `target`. */
+  /** The first read in which a held warning other than `target` said it cancels `target`,
+   *  counting only reports that have gone on saying so. */
   cancelledSince(target: WarningKey): number | undefined {
     let since: number | undefined;
     for (const [k, w] of this.warnings) {
       for (const said of w.said.values()) {
-        if (k !== target && said.cancels.includes(target) && said.firstSeen < (since ?? Infinity)) {
-          since = said.firstSeen;
+        const at = said.get(target);
+        if (k !== target && at !== undefined && at < (since ?? Infinity)) {
+          since = at;
         }
       }
     }
@@ -105,11 +107,11 @@ class Model {
         arrived.push(w);
       }
       w.sources.set(sourceId, undefined);
-      const firstSeen = w.said.get(sourceId)?.firstSeen ?? now;
-      w.said.set(sourceId, { firstSeen, cancels: o.cancels });
+      const before = w.said.get(sourceId);
+      w.said.set(sourceId, new Map(o.cancels.map((t) => [t, before?.get(t) ?? now])));
     }
-    // A warning that arrives is cancelled if a held warning says so, as of when that
-    // warning was first seen; one already held is cancelled by what this read says.
+    // A warning that arrives is cancelled if a held warning says so, as of the read in
+    // which it first said so; one already held is cancelled by what this read says.
     for (const [k, w] of this.warnings) {
       if (arrived.includes(w)) {
         const since = this.cancelledSince(k);
@@ -233,6 +235,21 @@ function run(events: readonly Event[]): string[] {
             violations.push(`event ${i}: an incomplete read ended ${k}`);
           }
         }
+      }
+    }
+
+    // A cancellation carries the time the model gives it, never an earlier one.
+    for (const w of projectAll(state, now)) {
+      const at = model.warnings.get(w.key)?.cancelledAt;
+      const expectedAt = at === undefined ? undefined : toIso(at);
+      const shownAt =
+        w.state.status === "cancelled" && w.state.reason === "cancellation"
+          ? w.state.at
+          : undefined;
+      if (shownAt !== expectedAt) {
+        violations.push(
+          `event ${i}: ${w.key} is cancelled at ${shownAt}; plan §6.3 gives ${expectedAt}`
+        );
       }
     }
 

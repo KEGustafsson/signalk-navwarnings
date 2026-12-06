@@ -6,7 +6,7 @@ import type {
   WarningObservation,
   WarningReport
 } from "../foundation/model";
-import { HOUR_MS, parseIso } from "../foundation/time";
+import { HOUR_MS, parseIso, type IsoTime } from "../foundation/time";
 import { deriveState } from "./project";
 import type { Cancellation, SourceHealth, StoreState, WarningRecord } from "./state";
 
@@ -56,11 +56,16 @@ function upsertReport(
 ): void {
   const record = warnings.get(observation.key);
   const previous = record?.reports.get(source.id);
+  const cancelsSince: Record<string, IsoTime> = {};
+  for (const target of observation.cancels) {
+    cancelsSince[target] = previous?.cancelsSince[target] ?? read.at;
+  }
   const report: WarningReport = {
     sourceId: source.id,
     observation,
     firstSeen: previous?.firstSeen ?? read.at,
     lastSeen: read.at,
+    cancelsSince,
     attribution: source.attribution,
     licence: source.licence,
     licenceUrl: source.licenceUrl
@@ -87,8 +92,9 @@ function applyCancellations(warnings: Warnings, by: WarningObservation, read: So
 
 /**
  * Cancels each warning in `arrived`, the keys this read added to the store,
- * that a held warning's report names as cancelled: by the report first seen,
- * and of two first seen together by the lower key. A cancellation therefore
+ * that a held warning's report names as cancelled: as of the read in which
+ * that report first named it, by the report that named it first, and of two
+ * that named it in the same read by the lower key. A cancellation therefore
  * applies whichever of the two warnings is read first, for as long as the
  * cancelling warning is held, also to a warning that left the store and is
  * listed again. Nothing about it is stored apart from the reports.
@@ -102,7 +108,7 @@ function cancelArrivals(warnings: Warnings, arrived: ReadonlySet<WarningKey>): v
     for (const report of record.reports.values()) {
       for (const target of report.observation.cancels) {
         const known = earliest.get(target);
-        const candidate = { by, at: report.firstSeen };
+        const candidate = { by, at: report.cancelsSince[target] ?? report.lastSeen };
         if (arrived.has(target) && cancels(by, target) && precedes(candidate, known)) {
           earliest.set(target, candidate);
         }

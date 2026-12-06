@@ -99,6 +99,9 @@ export interface WarningReport {
   readonly observation: WarningObservation;
   readonly firstSeen: IsoTime;
   readonly lastSeen: IsoTime;
+  /** By warning key: the read in which this report first named each warning in
+   *  `observation.cancels`, kept while the report goes on naming it. */
+  readonly cancelsSince: Readonly<Record<string, IsoTime>>;
   /** When a complete read of this source first lacked the warning. */
   readonly withdrawnAt?: IsoTime;
   readonly attribution: string;

@@ -154,22 +154,22 @@ The settings form, the polling, the store and the coverage are built from that l
 Field names follow S-124 where S-124 has one; S-124 v2.0.0 data from the Canadian trial is the
 reference for the mapping.
 
-| Field                               | Content                                                                                                               |
-| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `key`                               | identity across sources: authority, series, number and year, normalised (§6.2)                                        |
-| `authority`                         | the issuing service as the source names it (`DANISH NAV WARN`, `NAVAREA I`, `Traficom`)                               |
-| `identifier`                        | the warning's identifier as the source writes it (`urn:mrn:fin:navwarn:FI05:LC:2026:657`)                             |
-| `kind`                              | `navarea`, `subarea`, `coastal`, `local` or `other` (S-124 `warningType`)                                             |
-| `hazard`, `hazardDetail`            | S-124 hazard category and detail, when the source states them                                                         |
-| `text`                              | the original text per language, verbatim                                                                              |
-| `issued`, `validFrom`, `validUntil` | times as the source states them; absent when it states none                                                           |
-| `cancels`                           | keys of warnings this one cancels                                                                                     |
-| `geometry`                          | zero or more points, lines and polygons; each with `provenance: "source" \| "parsed"` and, when parsed, the text span |
-| `geometry[].sourceId`               | in the merged warning, the report the shape comes from; a parsed span indexes that report's text                      |
-| `unlocatedReason`                   | why `geometry` is empty or lacks a shape the source gave                                                              |
-| `area`, `locality`                  | the area name or NAVTEX area the source files it under, and the place within it                                       |
-| `reports`                           | one entry per source: source id, what that source stated, first and last seen, withdrawal time, attribution, licence  |
-| `state`                             | `inForce`; `cancelled` by `cancellation` or because it was `withdrawn`; `expired`; with the time of the change        |
+| Field                               | Content                                                                                                                                                           |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `key`                               | identity across sources: authority, series, number and year, normalised (§6.2)                                                                                    |
+| `authority`                         | the issuing service as the source names it (`DANISH NAV WARN`, `NAVAREA I`, `Traficom`)                                                                           |
+| `identifier`                        | the warning's identifier as the source writes it (`urn:mrn:fin:navwarn:FI05:LC:2026:657`)                                                                         |
+| `kind`                              | `navarea`, `subarea`, `coastal`, `local` or `other` (S-124 `warningType`)                                                                                         |
+| `hazard`, `hazardDetail`            | S-124 hazard category and detail, when the source states them                                                                                                     |
+| `text`                              | the original text per language, verbatim                                                                                                                          |
+| `issued`, `validFrom`, `validUntil` | times as the source states them; absent when it states none                                                                                                       |
+| `cancels`                           | keys of warnings this one cancels                                                                                                                                 |
+| `geometry`                          | zero or more points, lines and polygons; each with `provenance: "source" \| "parsed"` and, when parsed, the text span                                             |
+| `geometry[].sourceId`               | in the merged warning, the report the shape comes from; a parsed span indexes that report's text                                                                  |
+| `unlocatedReason`                   | why `geometry` is empty or lacks a shape the source gave                                                                                                          |
+| `area`, `locality`                  | the area name or NAVTEX area the source files it under, and the place within it                                                                                   |
+| `reports`                           | one entry per source: source id, what that source stated, first and last seen, when it first named each warning it cancels, withdrawal time, attribution, licence |
+| `state`                             | `inForce`; `cancelled` by `cancellation` or because it was `withdrawn`; `expired`; with the time of the change                                                    |
 
 Geometry is WGS 84, longitude before latitude, as GeoJSON. Times are ISO 8601 UTC.
 
@@ -237,13 +237,15 @@ A warning is `cancelled` by its authority's cancellation from any source, `expir
 `validUntil`, and withdrawn when every source that reported it has withdrawn it. Where sources
 state different end times the latest counts. A warning cancels only warnings of its own
 authority. A cancellation applies whichever of the two warnings is read first: a warning that
-arrives in the store is cancelled when a warning the store holds names it, as of the time that
-warning's report was first seen, and of several the report first seen counts. This holds for as
-long as the cancelling warning is in the store, also for a cancelled warning that left the store
-and is listed again; nothing is stored for it beside the reports. Cancelled, expired and
-withdrawn warnings stay in the store for 24 h for the panel and the service's history, then go;
-one that a source still lists stays as long as it is listed. A withdrawn warning that a later
-read lists again is in force again.
+arrives in the store is cancelled when a warning the store holds names it. Each report keeps the
+time of the read in which it first named each warning it cancels. That time is the time of the
+cancellation, so no cancellation is dated before the store knew of it, and of several reports
+that name a warning the one that named it first counts. This holds for as long as the cancelling
+warning is in the store, also for a cancelled warning that left the store and is listed again;
+nothing is stored for it beside the reports. Cancelled, expired and withdrawn warnings stay in
+the store for 24 h for the panel and the service's history, then go; one that a source still
+lists stays as long as it is listed. A withdrawn warning that a later read lists again is in
+force again, unless it is cancelled: a cancellation comes before every other state.
 
 ### 6.4 Persistence
 

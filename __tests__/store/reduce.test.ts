@@ -97,6 +97,24 @@ describe("applyRead", () => {
     expect(w?.reports[0]?.withdrawnAt).toBeUndefined();
   });
 
+  test("a withdrawn warning that is listed again stays cancelled, or is cancelled by the read that lists it", () => {
+    // Withdrawn, then listed again by the read that brings the warning cancelling it.
+    let state = applyRead(emptyState(), complete("a", T0, [observation(K1)]), A);
+    state = applyRead(state, complete("a", T0 + 1, []), A);
+    state = applyRead(
+      state,
+      complete("a", T0 + 2, [observation(K1), observation(K2, { cancels: [K1] })]),
+      A
+    );
+    const cancelled = { status: "cancelled", reason: "cancellation", at: toIso(T0 + 2), by: K2 };
+    expect(projectAll(state, T0 + 2)[0]?.state).toEqual(cancelled);
+    // Withdrawn after it was cancelled, then listed again: the cancellation stands.
+    state = applyRead(state, complete("a", T0 + 3, [observation(K2, { cancels: [K1] })]), A);
+    expect(projectAll(state, T0 + 3)[0]?.state).toEqual(cancelled);
+    state = applyRead(state, complete("a", T0 + 4, [observation(K1), observation(K2)]), A);
+    expect(projectAll(state, T0 + 4)[0]?.state).toEqual(cancelled);
+  });
+
   test("a warning cancels a warning of its own authority, named by key", () => {
     let state = applyRead(emptyState(), complete("a", T0, [observation(K1)]), A);
     state = applyRead(
@@ -120,7 +138,7 @@ describe("applyRead", () => {
     let late = applyRead(emptyState(), complete("a", T0, [observation(K1)]), A);
     late = applyRead(late, incompleteRead("b", T0 + 5, [canceller]), B);
     expect(statuses(early, T0 + 5)).toEqual(statuses(late, T0 + 5));
-    // Cancelled as of the time the cancelling report was first seen.
+    // Cancelled as of the read in which the cancelling report first named it.
     expect(projectAll(early, T0 + 5)[0]?.state).toEqual({
       status: "cancelled",
       reason: "cancellation",
@@ -139,7 +157,7 @@ describe("applyRead", () => {
     expect(statuses(state, T0 + 2 + RETENTION_MS)).toEqual({ [K1]: "inForce" });
   });
 
-  test("of two held warnings that cancel one, the report first seen cancels it when it arrives", () => {
+  test("of two held warnings that cancel one, the report that named it first cancels it when it arrives", () => {
     let state = applyRead(emptyState(), complete("b", T0, [observation(K3, { cancels: [K1] })]), B);
     state = applyRead(state, complete("a", T0 + 5, [observation(K2, { cancels: [K1] })]), A);
     // Seeing a cancelling report again does not move its time.
@@ -153,7 +171,35 @@ describe("applyRead", () => {
     });
   });
 
-  test("of two cancelling reports first seen together, the lower key cancels", () => {
+  test("a cancellation is never dated before the read in which its report first made it", () => {
+    // K2 is first seen without a cancellation. The read that adds the cancellation also brings K1.
+    let same = applyRead(emptyState(), complete("a", T0, [observation(K2)]), A);
+    same = applyRead(
+      same,
+      complete("a", T0 + 5, [observation(K2, { cancels: [K1] }), observation(K1)]),
+      A
+    );
+    // Here K1 arrives from another source after the cancellation was added.
+    let after = applyRead(emptyState(), complete("a", T0, [observation(K2)]), A);
+    after = applyRead(after, complete("a", T0 + 5, [observation(K2, { cancels: [K1] })]), A);
+    after = applyRead(after, complete("b", T0 + 9, [observation(K1)]), B);
+    const cancelled = { status: "cancelled", reason: "cancellation", at: toIso(T0 + 5), by: K2 };
+    expect(projectAll(same, T0 + 5).find((w) => w.key === K1)?.state).toEqual(cancelled);
+    expect(projectAll(after, T0 + 9).find((w) => w.key === K1)?.state).toEqual(cancelled);
+    // A report that stops naming a warning and names it again starts over; an older report wins.
+    after = applyRead(emptyState(), complete("a", T0, [observation(K2, { cancels: [K1] })]), A);
+    after = applyRead(after, complete("b", T0 + 2, [observation(K3, { cancels: [K1] })]), B);
+    after = applyRead(after, complete("a", T0 + 3, [observation(K2)]), A);
+    after = applyRead(after, complete("a", T0 + 4, [observation(K2, { cancels: [K1] })]), A);
+    after = applyRead(after, incompleteRead("b", T0 + 9, [observation(K1)]), B);
+    expect(projectAll(after, T0 + 9).find((w) => w.key === K1)?.state).toEqual({
+      ...cancelled,
+      at: toIso(T0 + 2),
+      by: K3
+    });
+  });
+
+  test("of two reports that first named a warning in the same read, the lower key cancels", () => {
     const both = [observation(K3, { cancels: [K1] }), observation(K2, { cancels: [K1] })];
     let state = applyRead(emptyState(), complete("a", T0, both), A);
     state = applyRead(state, complete("b", T0 + 9, [observation(K1)]), B);

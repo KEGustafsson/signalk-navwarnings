@@ -24,8 +24,8 @@ export interface WarningRecord {
 
 /**
  * The warning that cancels another, and when the store learned of it: the read
- * that brought the cancellation, or, for a warning that arrives after its
- * cancellation, the time the cancelling report was first seen.
+ * in which the cancelling warning's report first named the cancelled one,
+ * whichever of the two warnings arrived first.
  */
 export interface Cancellation {
   readonly by: WarningKey;
