@@ -154,13 +154,38 @@ function observation(value: unknown, what: string): WarningObservation {
   });
 }
 
+/**
+ * When the report first named each warning it cancels: one time for each key in
+ * `cancels` and for no other. The times are not compared with `firstSeen` and
+ * `lastSeen`, which a clock set back between two reads puts out of order.
+ */
+function cancelsSince(
+  value: unknown,
+  cancels: readonly WarningKey[],
+  what: string
+): Record<string, IsoTime> {
+  const stored = object(value, `${what} cancelsSince`);
+  const since: Record<string, IsoTime> = {};
+  for (const target of cancels) {
+    since[target] = Object.hasOwn(stored, target)
+      ? time(stored[target], `${what} cancelsSince ${target}`)
+      : fail(`${what} cancelsSince lacks ${target}`);
+  }
+  if (Object.keys(stored).length !== Object.keys(since).length) {
+    fail(`${what} cancelsSince names a warning the report does not cancel`);
+  }
+  return since;
+}
+
 function report(value: unknown, what: string): WarningReport {
   const r = object(value, what);
+  const seen = observation(r.observation, what);
   return compact({
     sourceId: string(r.sourceId, `${what} source`),
-    observation: observation(r.observation, what),
+    observation: seen,
     firstSeen: time(r.firstSeen, `${what} firstSeen`),
     lastSeen: time(r.lastSeen, `${what} lastSeen`),
+    cancelsSince: cancelsSince(r.cancelsSince, seen.cancels, what),
     withdrawnAt: optional(r.withdrawnAt, (v) => time(v, `${what} withdrawnAt`)),
     attribution: string(r.attribution, `${what} attribution`),
     licence: string(r.licence, `${what} licence`),

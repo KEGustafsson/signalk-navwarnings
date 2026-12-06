@@ -175,6 +175,16 @@ describe("stored form", () => {
         "last attempt is neither its last failure nor its last complete read",
         (f) => delete (f.sources[0] as { lastCompleteRead?: unknown }).lastCompleteRead
       ],
+      ["cancelsSince is not an object", (f) => delete report(f, 1).cancelsSince],
+      ["cancelsSince lacks", (f) => (report(f, 1).cancelsSince = { [key(1)]: toIso(T0) })],
+      [
+        "cancelsSince names a warning the report does not cancel",
+        (f) => (report(f, 0).cancelsSince = { [key(9)]: toIso(T0) })
+      ],
+      [
+        `cancelsSince ${key(9)} is not a time`,
+        (f) => (report(f, 1).cancelsSince = { [key(1)]: toIso(T0), [key(9)]: "soon" })
+      ],
       ["the file is not an object", () => undefined]
     ];
     const problems = damage.map(([, harm], i) => {
@@ -191,9 +201,14 @@ describe("stored form", () => {
 
 type Stored = { warnings: { reports: Record<string, unknown>[] }[] };
 
-/** The observation of the first report of warning `i` (key order: 1, 2, 3). */
+/** The first report of warning `i` (key order: 1, 2, 3). Warning 2 cancels warnings 1 and 9. */
+function report(file: Stored, i: number): Record<string, unknown> {
+  return file.warnings[i]?.reports[0] as Record<string, unknown>;
+}
+
+/** The observation of the first report of warning `i`. */
 function obs(file: Stored, i: number): Record<string, unknown> {
-  return file.warnings[i]?.reports[0]?.observation as Record<string, unknown>;
+  return report(file, i).observation as Record<string, unknown>;
 }
 
 /** Geometry `g` of warning 2, which has a parsed polygon and a source line. */
