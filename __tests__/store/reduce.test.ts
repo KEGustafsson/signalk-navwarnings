@@ -1,3 +1,4 @@
+import { selectWarnings } from "../../src/api/query";
 import { HOUR_MS, toIso } from "../../src/foundation/time";
 import { projectAll } from "../../src/store/project";
 import { applyRead, prune, RETENTION_MS } from "../../src/store/reduce";
@@ -115,63 +116,57 @@ describe("applyRead", () => {
   test("a cancellation read before the warning it names cancels that warning when it arrives", () => {
     const canceller = observation(K2, { cancels: [K1] });
     let early = applyRead(emptyState(), incompleteRead("b", T0, [canceller]), B);
-    expect([...early.pendingCancellations]).toEqual([[K1, [{ by: K2, at: toIso(T0) }]]]);
     early = applyRead(early, complete("a", T0 + 5, [observation(K1)]), A);
     let late = applyRead(emptyState(), complete("a", T0, [observation(K1)]), A);
     late = applyRead(late, incompleteRead("b", T0 + 5, [canceller]), B);
     expect(statuses(early, T0 + 5)).toEqual(statuses(late, T0 + 5));
+    // Cancelled as of the time the cancelling report was first seen.
     expect(projectAll(early, T0 + 5)[0]?.state).toEqual({
       status: "cancelled",
       reason: "cancellation",
       at: toIso(T0),
       by: K2
     });
-    expect(early.pendingCancellations.size).toBe(0);
   });
 
-  test("a waiting cancellation goes when the warning that made it has left the store", () => {
+  test("a cancellation no longer applies when the warning that made it has left the store", () => {
     let state = applyRead(emptyState(), complete("a", T0, [observation(K2, { cancels: [K1] })]), A);
     expect(prune(state, T0 + 10 * RETENTION_MS)).toBe(state);
     state = applyRead(state, complete("a", T0 + 1, []), A);
     state = prune(state, T0 + 1 + RETENTION_MS);
-    expect([state.warnings.size, state.pendingCancellations.size]).toEqual([0, 0]);
+    expect(state.warnings.size).toBe(0);
     state = applyRead(state, complete("a", T0 + 2 + RETENTION_MS, [observation(K1)]), A);
     expect(statuses(state, T0 + 2 + RETENTION_MS)).toEqual({ [K1]: "inForce" });
   });
 
-  test("of two cancellations waiting for one warning, the earliest applies when it arrives", () => {
-    let state = applyRead(emptyState(), complete("a", T0, [observation(K2, { cancels: [K1] })]), A);
-    state = applyRead(state, complete("b", T0 + 5, [observation(K3, { cancels: [K1] })]), B);
+  test("of two held warnings that cancel one, the report first seen cancels it when it arrives", () => {
+    let state = applyRead(emptyState(), complete("b", T0, [observation(K3, { cancels: [K1] })]), B);
+    state = applyRead(state, complete("a", T0 + 5, [observation(K2, { cancels: [K1] })]), A);
+    // Seeing a cancelling report again does not move its time.
+    state = applyRead(state, complete("a", T0 + 6, [observation(K2, { cancels: [K1] })]), A);
     state = applyRead(state, incompleteRead("b", T0 + 9, [observation(K1)]), B);
     expect(projectAll(state, T0 + 9).find((w) => w.key === K1)?.state).toEqual({
       status: "cancelled",
       reason: "cancellation",
       at: toIso(T0),
-      by: K2
+      by: K3
     });
-    expect(state.pendingCancellations.size).toBe(0);
   });
 
-  test("of two cancellations waiting for one warning, one outlives the other's cancelling warning", () => {
-    const first = observation(K2, { cancels: [K1] });
-    const second = observation(K3, { cancels: [K1] });
-    let state = applyRead(emptyState(), complete("a", T0, [first]), A);
-    state = applyRead(state, complete("b", T0 + 5, [second]), B);
-    state = applyRead(state, complete("b", T0 + 6, [second]), B);
-    expect([...state.pendingCancellations]).toEqual([
-      [
-        K1,
-        [
-          { by: K2, at: toIso(T0) },
-          { by: K3, at: toIso(T0 + 5) }
-        ]
-      ]
-    ]);
+  test("of two cancelling reports first seen together, the lower key cancels", () => {
+    const both = [observation(K3, { cancels: [K1] }), observation(K2, { cancels: [K1] })];
+    let state = applyRead(emptyState(), complete("a", T0, both), A);
+    state = applyRead(state, complete("b", T0 + 9, [observation(K1)]), B);
+    expect(projectAll(state, T0 + 9).find((w) => w.key === K1)?.state).toMatchObject({ by: K2 });
+  });
+
+  test("of two held warnings that cancel one, one still cancels it after the other has left", () => {
+    let state = applyRead(emptyState(), complete("a", T0, [observation(K2, { cancels: [K1] })]), A);
+    state = applyRead(state, complete("b", T0 + 5, [observation(K3, { cancels: [K1] })]), B);
     // Source a stops listing the first cancelling warning, which then leaves the store.
     state = applyRead(state, complete("a", T0 + 10, []), A);
     state = prune(state, T0 + 10 + RETENTION_MS);
     expect([...state.warnings.keys()]).toEqual([K3]);
-    expect([...state.pendingCancellations]).toEqual([[K1, [{ by: K3, at: toIso(T0 + 5) }]]]);
     const later = T0 + 11 + RETENTION_MS;
     state = applyRead(state, complete("a", later, [observation(K1)]), A);
     expect(projectAll(state, later).find((w) => w.key === K1)?.state).toEqual({
@@ -180,7 +175,20 @@ describe("applyRead", () => {
       at: toIso(T0 + 5),
       by: K3
     });
-    expect(state.pendingCancellations.size).toBe(0);
+  });
+
+  test("a cancelled warning that left the store is cancelled again when a source lists it again", () => {
+    // Source a lists K1, source b lists K2, which cancels K1. Source a withdraws K1.
+    let state = applyRead(emptyState(), complete("a", T0, [observation(K1)]), A);
+    state = applyRead(state, complete("b", T0 + 5, [observation(K2, { cancels: [K1] })]), B);
+    state = applyRead(state, complete("a", T0 + 10, []), A);
+    state = prune(state, T0 + 5 + RETENTION_MS);
+    expect([...state.warnings.keys()]).toEqual([K2]);
+    // Source a lists K1 again before source b is read again; K2 is still held.
+    const later = T0 + 6 + RETENTION_MS;
+    state = applyRead(state, complete("a", later, [observation(K1)]), A);
+    expect(statuses(state, later)).toEqual({ [K1]: "cancelled", [K2]: "inForce" });
+    expect(projectAll(state, later)[0]?.state).toMatchObject({ reason: "cancellation", by: K2 });
   });
 
   test("a warning cancels neither itself nor another authority's warning", () => {
@@ -188,9 +196,15 @@ describe("applyRead", () => {
     let state = applyRead(emptyState(), complete("a", T0, [observation(other)]), A);
     state = applyRead(state, complete("b", T0, [observation(K1, { cancels: [K1, other] })]), B);
     expect(statuses(state, T0)).toEqual({ [other]: "inForce", [K1]: "inForce" });
+    // Nor when the other authority's warning arrives after it.
     const absent = key(8, "OTHER NAV WARN");
     state = applyRead(state, complete("b", T0, [observation(K1, { cancels: [absent] })]), B);
-    expect(state.pendingCancellations.size).toBe(0);
+    state = applyRead(state, complete("a", T0 + 1, [observation(other), observation(absent)]), A);
+    expect(statuses(state, T0 + 1)).toEqual({
+      [absent]: "inForce",
+      [other]: "inForce",
+      [K1]: "inForce"
+    });
   });
 
   test("a warning past its end time is expired; the later of two stated end times counts", () => {
@@ -307,6 +321,22 @@ describe("merge across sources (plan §6.2)", () => {
     const [w] = projectAll(state, T0);
     expect(w?.geometry).toHaveLength(1);
     expect(w?.unlocatedReason).toBe("the line could not be read");
+  });
+
+  test("invariant 4: a shape one source lacks is said of the warning whichever report its shapes come from", () => {
+    const whole = observation(K1);
+    const partial = observation(K1, { unlocatedReason: "the line could not be read" });
+    // Source a's report comes first and gives the shapes; source b's says a line is missing.
+    let state = applyRead(emptyState(), complete("a", T0, [whole]), A);
+    state = applyRead(state, complete("b", T0, [partial]), B);
+    const [w] = projectAll(state, T0);
+    expect(w?.geometry.map((g) => g.sourceId)).toEqual(["a"]);
+    expect(w?.unlocatedReason).toBe("the line could not be read");
+    expect(selectWarnings(projectAll(state, T0), { bbox: [-10, -10, -5, -5] })).toHaveLength(1);
+    // Once source b no longer lists the warning, its report no longer speaks for it.
+    state = applyRead(state, complete("b", T0 + 1, []), B);
+    expect(projectAll(state, T0 + 1)[0]?.unlocatedReason).toBeUndefined();
+    expect(selectWarnings(projectAll(state, T0 + 1), { bbox: [-10, -10, -5, -5] })).toEqual([]);
   });
 
   test("invariant 4: a warning without geometry is kept, unlocated, with its text and reason", () => {

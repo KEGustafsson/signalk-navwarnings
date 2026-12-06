@@ -74,30 +74,48 @@ function observations(listedNow: readonly Listed[]): WarningObservation[] {
 interface ModelWarning {
   /** Source id to the time that source withdrew the warning, or `undefined` while it lists it. */
   readonly sources: Map<string, number | undefined>;
+  /** Source id to when its report was first seen and what the report cancels now. */
+  readonly said: Map<string, { firstSeen: number; cancels: readonly WarningKey[] }>;
   cancelledAt?: number;
 }
 
 class Model {
   readonly warnings = new Map<WarningKey, ModelWarning>();
-  /** Cancellations of warnings not reported yet: target to each canceller and its time,
-   *  earliest first. */
-  readonly pending = new Map<WarningKey, { by: WarningKey; at: number }[]>();
 
-  waiting(): number {
-    return [...this.pending.values()].reduce((n, list) => n + list.length, 0);
+  /** The first time a held warning other than `target` was seen saying it cancels `target`. */
+  cancelledSince(target: WarningKey): number | undefined {
+    let since: number | undefined;
+    for (const [k, w] of this.warnings) {
+      for (const said of w.said.values()) {
+        if (k !== target && said.cancels.includes(target) && said.firstSeen < (since ?? Infinity)) {
+          since = said.firstSeen;
+        }
+      }
+    }
+    return since;
   }
 
   read(sourceId: string, seen: readonly WarningObservation[], isComplete: boolean, now: number) {
+    const arrived: ModelWarning[] = [];
     for (const o of seen) {
-      const w = this.warnings.get(o.key) ?? { sources: new Map<string, number | undefined>() };
+      let w = this.warnings.get(o.key);
+      if (w === undefined) {
+        w = { sources: new Map(), said: new Map() };
+        this.warnings.set(o.key, w);
+        arrived.push(w);
+      }
       w.sources.set(sourceId, undefined);
-      this.warnings.set(o.key, w);
+      const firstSeen = w.said.get(sourceId)?.firstSeen ?? now;
+      w.said.set(sourceId, { firstSeen, cancels: o.cancels });
     }
-    for (const [target, waiting] of this.pending) {
-      const w = this.warnings.get(target);
-      if (w !== undefined) {
-        w.cancelledAt ??= waiting[0]?.at;
-        this.pending.delete(target);
+    // A warning that arrives is cancelled if a held warning says so, as of when that
+    // warning was first seen; one already held is cancelled by what this read says.
+    for (const [k, w] of this.warnings) {
+      if (arrived.includes(w)) {
+        const since = this.cancelledSince(k);
+        if (since !== undefined) {
+          w.cancelledAt = since;
+        }
       }
     }
     for (const o of seen) {
@@ -105,12 +123,6 @@ class Model {
         const w = this.warnings.get(target);
         if (w !== undefined) {
           w.cancelledAt ??= now;
-        } else {
-          const list = this.pending.get(target) ?? [];
-          if (!list.some((c) => c.by === o.key)) {
-            list.push({ by: o.key, at: now });
-          }
-          this.pending.set(target, list);
         }
       }
     }
@@ -155,14 +167,6 @@ class Model {
     }
     for (const k of gone) {
       this.warnings.delete(k);
-    }
-    for (const [target, waiting] of this.pending) {
-      const kept = waiting.filter((c) => this.warnings.has(c.by));
-      if (kept.length === 0) {
-        this.pending.delete(target);
-      } else {
-        this.pending.set(target, kept);
-      }
     }
     return gone;
   }
@@ -213,15 +217,15 @@ function run(events: readonly Event[]): string[] {
       model.read(src.id, seen, e.type === "complete", now);
 
       // Invariant 1, stated without the model: a read never removes a warning from the
-      // store, and an incomplete read ends none unless a cancellation it carries, or one
-      // that was waiting for a warning it brings, does.
+      // store, and an incomplete read ends none unless a cancellation it carries does.
+      // (A held warning's cancellation ends only a warning the read brings, which was
+      // not in force before it.)
       for (const k of before.warnings.keys()) {
         if (!state.warnings.has(k)) {
           violations.push(`event ${i}: a read removed ${k}`);
         }
       }
-      const cancelsNothing =
-        e.listed.every((l) => l.cancels === undefined) && before.pendingCancellations.size === 0;
+      const cancelsNothing = e.listed.every((l) => l.cancels === undefined);
       if (e.type === "incomplete" && cancelsNothing) {
         const after = new Set(inForceKeys(state, now));
         for (const k of inForceBefore) {
@@ -243,10 +247,6 @@ function run(events: readonly Event[]): string[] {
       violations.push(
         `event ${i}: store holds ${state.warnings.size}, model ${model.warnings.size}`
       );
-    }
-    const waiting = [...state.pendingCancellations.values()].reduce((n, c) => n + c.length, 0);
-    if (waiting !== model.waiting()) {
-      violations.push(`event ${i}: ${waiting} cancellations wait, model ${model.waiting()}`);
     }
   });
   return violations;
@@ -282,16 +282,22 @@ describe("lifecycle properties (plan §11)", () => {
           }
           const src = SOURCES[e.s];
           const obs = observations(e.listed);
-          const waiting = state.pendingCancellations.size;
+          const before = state;
           state = applyRead(
             state,
             e.type === "complete" ? complete(src.id, now, obs) : incompleteRead(src.id, now, obs),
             src
           );
-          if (state.pendingCancellations.size < waiting) {
-            seen.add("cancelled on arrival");
-          }
           for (const w of projectAll(state, now)) {
+            // Cancelled by a warning that was held before the read that brought it.
+            if (
+              !before.warnings.has(w.key) &&
+              "by" in w.state &&
+              w.state.by !== undefined &&
+              before.warnings.has(w.state.by)
+            ) {
+              seen.add("cancelled on arrival");
+            }
             seen.add(w.state.status === "cancelled" ? w.state.reason : w.state.status);
           }
         }

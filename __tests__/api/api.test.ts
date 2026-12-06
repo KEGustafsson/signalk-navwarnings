@@ -147,11 +147,12 @@ describe("query", () => {
       { bbox: ",,," },
       { bbox: "19, ,22,61" },
       { bbox: "19,59,22,0x3d" },
+      { bbox: `19,59,22,${"7".repeat(50_000)}x` },
       { at: "tomorrow" },
       { at: "2026-12-06T10:00:00" },
       { at: "2026-02-30T00:00:00Z" }
     ].map((params) => parseQuery(params).ok);
-    expect(errors).toEqual(Array(11).fill(false));
+    expect(errors).toEqual(Array(12).fill(false));
     expect(parseQuery({ bbox: "0,0,0,0" })).toEqual({ ok: true, query: { bbox: [0, 0, 0, 0] } });
     expect(parseQuery({ bbox: " -1.5, -.5 ,2.,3 " })).toEqual({
       ok: true,
