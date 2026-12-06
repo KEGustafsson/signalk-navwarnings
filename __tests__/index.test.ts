@@ -5,6 +5,11 @@ import navWarnings = require("../src/index");
 import { NO_SOURCES, NOT_A_SUBSTITUTE, PLUGIN_ID } from "../src/foundation/ids";
 import { traficomFetch } from "./helpers/make";
 
+/** The status of the two Sjöfartsverket sources, which these tests leave off (invariant 2). */
+const OTHERS_OFF =
+  "; Sjöfartsverket NAVTEX OFF (not enabled): 0 in force, last complete read never" +
+  "; Sjöfartsverket VHF OFF (not enabled): 0 in force, last complete read never";
+
 /** Plugin lifecycle: identity, settings schema, status, polling, storage and stop. */
 
 type Handler = (req: unknown, res: unknown) => void;
@@ -91,11 +96,17 @@ describe("plugin lifecycle", () => {
       expect(get("/v1/sources").status).toBe(503);
       plugin.start({}, () => undefined);
       expect(f.statuses).toEqual([
-        `${NO_SOURCES}; Traficom OFF (not enabled): 0 in force, last complete read never`
+        `${NO_SOURCES}; Traficom OFF (not enabled): 0 in force, last complete read never${OTHERS_OFF}`
       ]);
       expect(get("/v1/sources")).toMatchObject({
         status: 200,
-        body: { sources: [{ sourceId: "traficom", state: "off", reason: "not enabled" }] }
+        body: {
+          sources: [
+            { sourceId: "traficom", state: "off", reason: "not enabled" },
+            { sourceId: "sjofartsverket-navtex", state: "off", reason: "not enabled" },
+            { sourceId: "sjofartsverket-vhf", state: "off", reason: "not enabled" }
+          ]
+        }
       });
       expect(get("/v1/warnings")).toMatchObject({ status: 200, body: { warnings: [] } });
       plugin.stop();
@@ -177,14 +188,18 @@ describe("plugin with Traficom enabled", () => {
     const get = routesOf(plugin);
     plugin.start(config, () => undefined);
     expect(f.statuses).toEqual([
-      "Traficom STALE (not read yet): 0 in force, last complete read never"
+      `Traficom STALE (not read yet): 0 in force, last complete read never${OTHERS_OFF}`
     ]);
     await settle();
-    expect(f.statuses.at(-1)).toBe("Traficom: 11 in force, read 2026-12-06 10:05Z");
+    expect(f.statuses.at(-1)).toBe(`Traficom: 11 in force, read 2026-12-06 10:05Z${OTHERS_OFF}`);
     expect(f.errors).toEqual([]);
     const body = get("/v1/warnings").body as { warnings: unknown[]; coverage: object[] };
     expect(body.warnings).toHaveLength(11);
-    expect(body.coverage).toMatchObject([{ sourceId: "traficom", state: "current", located: 11 }]);
+    expect(body.coverage).toMatchObject([
+      { sourceId: "traficom", state: "current", located: 11 },
+      { sourceId: "sjofartsverket-navtex", state: "off" },
+      { sourceId: "sjofartsverket-vhf", state: "off" }
+    ]);
     const stored = JSON.parse(fs.readFileSync(path.join(dir, "warnings.json"), "utf8")) as {
       warnings: unknown[];
     };
@@ -207,11 +222,11 @@ describe("plugin with Traficom enabled", () => {
     await jest.advanceTimersByTimeAsync(17 * 60_000);
     expect(f.errors.at(-1)).toBe(
       "Traficom FAILING (HTTP 502 from navigational_warnings_p): 11 in force, " +
-        "last complete read 2026-12-06 10:05Z"
+        `last complete read 2026-12-06 10:05Z${OTHERS_OFF}`
     );
     const body = get("/v1/warnings").body as { warnings: unknown[]; coverage: object[] };
     expect(body.warnings).toHaveLength(11);
-    expect(body.coverage).toMatchObject([{ state: "failing" }]);
+    expect(body.coverage).toMatchObject([{ state: "failing" }, { state: "off" }, { state: "off" }]);
     plugin.stop();
   });
 
@@ -229,7 +244,7 @@ describe("plugin with Traficom enabled", () => {
     second.start(config, () => undefined);
     expect(f.statuses[0]).toBe(
       "Traficom STALE (no complete read since 2026-12-06T10:05:00.000Z): 11 in force, " +
-        "last complete read 2026-12-06 10:05Z"
+        `last complete read 2026-12-06 10:05Z${OTHERS_OFF}`
     );
     await settle();
     expect(f.errors.at(-1)).toContain("Traficom FAILING (navigational_warnings_p: fetch failed)");
@@ -293,7 +308,9 @@ describe("plugin with Traficom enabled", () => {
       write.mockRestore();
       await jest.advanceTimersByTimeAsync(17 * 60_000);
       await until(() => !shows("warnings not stored"));
-      expect(f.statuses.at(-1)).toMatch(/^Traficom: 11 in force, read 2026-12-06 10:\d\dZ$/);
+      expect(f.statuses.at(-1)).toMatch(
+        /^Traficom: 11 in force, read 2026-12-06 10:\d\dZ; Sjöfartsverket NAVTEX OFF/
+      );
     } finally {
       write.mockRestore();
       plugin.stop();
@@ -429,7 +446,7 @@ describe("plugin with Traficom enabled", () => {
     const plugin = navWarnings(f.app as never);
     plugin.start(config, () => undefined);
     await settle();
-    expect(f.statuses.at(-1)).toBe("Traficom: 11 in force, read 2026-12-06 10:05Z");
+    expect(f.statuses.at(-1)).toBe(`Traficom: 11 in force, read 2026-12-06 10:05Z${OTHERS_OFF}`);
     expect(f.logged).toContain("resources: no delta");
     expect(f.deltas).toEqual([]);
 

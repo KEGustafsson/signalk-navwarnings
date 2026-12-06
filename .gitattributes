@@ -13,3 +13,7 @@
 # Binary assets — never translate line endings in these.
 *.png binary
 *.jpg binary
+
+# Recorded source reads are kept byte for byte as the source sent them
+# (fixtures/README.md); the Sjöfartsverket pages use CRLF.
+fixtures/** -text

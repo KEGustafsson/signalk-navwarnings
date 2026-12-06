@@ -1,0 +1,354 @@
+import { shapePositions, type Position } from "../../src/foundation/geometry";
+import type { SourceRead, WarningObservation } from "../../src/foundation/model";
+import { toIso } from "../../src/foundation/time";
+import type { SourceAdapter } from "../../src/sources/adapter";
+import { ADAPTERS } from "../../src/sources/registry";
+import {
+  SJOFARTSVERKET_NAVTEX,
+  SJOFARTSVERKET_VHF,
+  sjofartsverketNavtex,
+  sjofartsverketVhf
+} from "../../src/sources/sjofartsverket";
+import { projectAll } from "../../src/store/project";
+import { applyRead } from "../../src/store/reduce";
+import { emptyState } from "../../src/store/state";
+import { readPositions } from "../../src/text/position";
+import { context, fixture } from "../helpers/make";
+
+/** Against the pages read on 2026-12-06 21:36 UTC, recorded in fixtures/sjofartsverket/. */
+
+const READ_AT = Date.UTC(2026, 11, 6, 21, 36);
+const NAVTEX = fixture("sjofartsverket/2026-12-06/Navtex.html");
+const VHF = fixture("sjofartsverket/2026-12-06/VHF.html");
+
+function answering(body: string | (() => Promise<Response>), urls: string[] = []): typeof fetch {
+  return (async (input: Parameters<typeof fetch>[0]) => {
+    urls.push(String(input));
+    return typeof body === "string" ? new Response(body) : body();
+  }) as typeof fetch;
+}
+
+async function readPage(
+  adapter: SourceAdapter,
+  body: string | (() => Promise<Response>),
+  nowMs = READ_AT
+): Promise<SourceRead> {
+  return adapter.read(context(answering(body), nowMs));
+}
+
+function warning(read: SourceRead, key: string): WarningObservation {
+  const found = read.warnings.find((w) => w.key === key);
+  if (found === undefined) {
+    throw new Error(`${key} not in the read`);
+  }
+  return found;
+}
+
+/** A page with the area list's count for `area` changed by `delta`. */
+function recount(page: string, area: string, delta: number): string {
+  return page.replace(
+    new RegExp(`(${area} \\()(\\d+)\\)`),
+    (_m, head: string, n: string) => `${head}${Number(n) + delta})`
+  );
+}
+
+/** The page without the paragraph of `identifier` in its first area. */
+function without(page: string, identifier: string): string {
+  const at = page.indexOf(identifier);
+  const start = page.lastIndexOf("<p>", at);
+  const end = page.indexOf("</p>", at) + "</p>".length;
+  return page.slice(0, start) + page.slice(end);
+}
+
+const same = (a: Position, b: Position): boolean => a[0] === b[0] && a[1] === b[1];
+
+describe("Sjöfartsverket adapters on the recorded pages", () => {
+  test("are registered, off by default like every source, with their pages and attribution", async () => {
+    expect(ADAPTERS).toEqual(expect.arrayContaining([sjofartsverketNavtex, sjofartsverketVhf]));
+    expect([SJOFARTSVERKET_NAVTEX, SJOFARTSVERKET_VHF].map((d) => [d.id, d.licence])).toEqual([
+      ["sjofartsverket-navtex", "No licence stated"],
+      ["sjofartsverket-vhf", "No licence stated"]
+    ]);
+    const urls: string[] = [];
+    await sjofartsverketNavtex.read(context(answering(NAVTEX, urls), READ_AT));
+    await sjofartsverketVhf.read(context(answering(VHF, urls), READ_AT));
+    expect(urls).toEqual([
+      "https://navvarn.sjofartsverket.se/en/Navigationsvarningar/Navtex",
+      "https://navvarn.sjofartsverket.se/en/Navigationsvarningar/VHF"
+    ]);
+  });
+
+  test("W2 exit criterion: complete reads; each warning located, or unlocated with its reason", async () => {
+    const navtex = await readPage(sjofartsverketNavtex, NAVTEX);
+    const vhf = await readPage(sjofartsverketVhf, VHF);
+    expect([navtex.outcome, navtex.at, navtex.warnings.length]).toEqual([
+      "complete",
+      toIso(READ_AT),
+      25
+    ]);
+    expect([vhf.outcome, vhf.warnings.length]).toEqual(["complete", 12]);
+    const all = [...navtex.warnings, ...vhf.warnings];
+    expect(all.filter((w) => w.geometry.length === 0 && w.unlocatedReason === undefined)).toEqual(
+      []
+    );
+    expect(
+      all.filter((w) => w.geometry.length === 0).map((w) => [w.key, w.unlocatedReason])
+    ).toEqual([
+      ["BALTICSEANAVWARN-30-2026", "the text gives no position"],
+      ["BALTICSEANAVWARN-30-2026", "the text gives no position"]
+    ]);
+    // No positions were half read or out of the service area on these pages.
+    expect(all.filter((w) => w.unlocatedReason !== undefined).length).toBe(2);
+  });
+
+  test("W2 exit criterion: no position without the span of text it was read from", async () => {
+    const all = [
+      ...(await readPage(sjofartsverketNavtex, NAVTEX)).warnings,
+      ...(await readPage(sjofartsverketVhf, VHF)).warnings
+    ];
+    const mismatched: string[] = [];
+    let shapes = 0;
+    for (const w of all) {
+      for (const g of w.geometry) {
+        shapes += 1;
+        if (g.provenance !== "parsed") {
+          mismatched.push(`${w.key}: not parsed`);
+          continue;
+        }
+        const spanText = (w.text[g.span.lang] ?? "").slice(g.span.start, g.span.end);
+        const read = readPositions(spanText).positions.map((p) => p.position);
+        const positions = shapePositions(g.shape);
+        const circle = g.shape.type === "Polygon" && positions.length === 37 && read.length === 1;
+        const corners =
+          g.shape.type === "Polygon" ? positions.slice(0, positions.length - 1) : positions;
+        const agrees =
+          circle ||
+          (read.length === corners.length &&
+            read.every((p, i) => same(p, corners[i] ?? [NaN, NaN])));
+        if (!agrees) {
+          mismatched.push(`${w.key}: ${JSON.stringify(spanText)}`);
+        }
+      }
+    }
+    expect(mismatched).toEqual([]);
+    expect(shapes).toBe(36);
+  });
+
+  test("shapes as the texts give them", async () => {
+    const read = await readPage(sjofartsverketNavtex, NAVTEX);
+    const kinds = (key: string): string[] => warning(read, key).geometry.map((g) => g.shape.type);
+    expect(kinds("POLISHNAVWARN-337-2026")).toEqual(["Polygon"]);
+    expect(kinds("KALININGRADNAVWARN-282-2026")).toEqual(["Polygon"]);
+    expect(kinds("LITHUANIANNAVWARN-75-2026")).toEqual(["Polygon"]);
+    expect(kinds("ESTONIANNAVWARN-188-2026")).toEqual(["Polygon"]);
+    expect(kinds("LATVIANNAVWARN-29-2026")).toEqual(["Polygon"]);
+    expect(kinds("LITHUANIANNAVWARN-92-2026")).toEqual(["Point", "Point"]);
+    expect(kinds("DANISHNAVWARN-469-2026")).toEqual(["Point"]);
+    // The two-digit longitude of §2.6 and the decimal comma.
+    expect(shapePositions(warning(read, "LITHUANIANNAVWARN-92-2026").geometry[1]!.shape)).toEqual([
+      [21 + 5.95 / 60, 55 + 43.5 / 60]
+    ]);
+    expect(shapePositions(warning(read, "GERMANNAVWARN-580-2026").geometry[0]!.shape)).toEqual([
+      [11 + 18.5 / 60, 54 + 31.5 / 60]
+    ]);
+  });
+
+  test("invariant 5: identifier, text and link are the page's own", async () => {
+    const read = await readPage(sjofartsverketNavtex, NAVTEX);
+    const danish = warning(read, "DANISHNAVWARN-469-2026");
+    expect(danish).toMatchObject({
+      authority: "DANISH NAV WARN",
+      identifier: "DANISH NAV WARN 469/26",
+      kind: "coastal",
+      issued: "2026-12-03T19:15:00.000Z",
+      area: "The Belts",
+      link: "https://navvarn.sjofartsverket.se/en/Navigationsvarningar/Navtex#display-area-4",
+      text: {
+        en: 'DENMARK. GREAT BELT. LANGELAND BELT.\nSAFE WATER LIGHT BUOY "4" 54-59.5N\n011-01.3E OFF STATION.'
+      }
+    });
+    expect(warning(read, "LITHUANIANNAVWARN-92-2026").text.en).toContain(
+      "ON THE “ĮPLAUKOS PIRMINIS” (0008.1, C3335) ISO.R.3S,"
+    );
+  });
+
+  test("a warning under several areas is one warning filed under all of them", async () => {
+    const read = await readPage(sjofartsverketNavtex, NAVTEX);
+    const baltic = warning(read, "BALTICSEANAVWARN-30-2026");
+    expect(read.warnings.filter((w) => w.key === baltic.key)).toHaveLength(1);
+    expect([baltic.kind, baltic.area]).toEqual([
+      "subarea",
+      "Western Baltic, Southern Baltic, South-eastern Baltic, Central Baltic, Northern Baltic, " +
+        "Gulf of Riga, Gulf of Finland, Sea of Åland and Archipelago Sea"
+    ]);
+  });
+
+  test("end times and cancellations from the text", async () => {
+    const read = await readPage(sjofartsverketNavtex, NAVTEX);
+    const ends = Object.fromEntries(
+      read.warnings.filter((w) => w.validUntil !== undefined).map((w) => [w.key, w.validUntil])
+    );
+    expect(ends).toMatchObject({
+      "POLISHNAVWARN-337-2026": "2026-12-09T11:00:00.000Z",
+      "POLISHNAVWARN-332-2026": "2026-12-12T13:00:00.000Z",
+      "LITHUANIANNAVWARN-94-2026": "2026-12-09T15:00:00.000Z",
+      "LATVIANNAVWARN-29-2026": "2026-12-08T13:00:00.000Z",
+      "ESTONIANNAVWARN-195-2026": "2026-12-07T13:00:00.000Z",
+      "KALININGRADNAVWARN-283-2026": "2026-12-31T22:00:00.000Z"
+    });
+    expect(Object.keys(ends)).toHaveLength(14);
+    expect(
+      read.warnings.filter((w) => w.cancels.length > 0).map((w) => [w.key, w.cancels])
+    ).toEqual([
+      ["GERMANNAVWARN-580-2026", ["GERMANNAVWARN-516-2026"]],
+      ["LITHUANIANNAVWARN-92-2026", ["LITHUANIANNAVWARN-T-74-2026"]]
+    ]);
+  });
+});
+
+describe("Sjöfartsverket adapters: incomplete reads (invariant 1)", () => {
+  const cases: [string, string | (() => Promise<Response>), string, string, number][] = [
+    [
+      "an HTTP error",
+      () => Promise.resolve(new Response("busy", { status: 503 })),
+      "httpStatus",
+      "HTTP 503 from the NAVTEX page",
+      0
+    ],
+    [
+      "a network failure",
+      () => Promise.reject(new TypeError("fetch failed")),
+      "network",
+      "the NAVTEX page: fetch failed",
+      0
+    ],
+    [
+      "a truncated body",
+      NAVTEX.slice(0, NAVTEX.indexOf('<div id="display-area-9"') + 40),
+      "completenessMarker",
+      "the NAVTEX page: the area Lake Mälaren and Södertälje Canal was not found",
+      16
+    ],
+    [
+      "no Latest Update stamp",
+      NAVTEX.replace("Latest Update of Navigational Warnings", "Updated"),
+      "completenessMarker",
+      "the NAVTEX page: the page has no Latest Update stamp",
+      25
+    ],
+    [
+      "no area list",
+      NAVTEX.replace(/<a id="cb-/g, '<a id="area-'),
+      "completenessMarker",
+      "the NAVTEX page: the page has no area list",
+      25
+    ],
+    [
+      "an area list entry that links to another area",
+      NAVTEX.replace(
+        '<a id="cb-3-link" href="#display-area-3">',
+        '<a id="cb-3-link" href="#display-area-4">'
+      ),
+      "completenessMarker",
+      "the NAVTEX page: the area list could not be read",
+      25
+    ],
+    [
+      "an area that is not in the area list",
+      NAVTEX.replace(
+        '<div id="display-area-0"',
+        '<div id="display-area-99" class="x"><h5>Bottenviken</h5></div><div id="display-area-0"'
+      ),
+      "completenessMarker",
+      "the NAVTEX page: the area Bottenviken is not in the area list",
+      25
+    ],
+    [
+      "a renamed area heading",
+      NAVTEX.replace("<h5>The Belts</h5>", "<h5>Belts</h5>"),
+      "completenessMarker",
+      "the NAVTEX page: the area The Belts was not found",
+      25
+    ],
+    [
+      "a warning missing from its area",
+      without(NAVTEX, "469/26"),
+      "completenessMarker",
+      "the NAVTEX page: The Belts lists 1 warnings and 0 were read",
+      24
+    ],
+    [
+      "a changed layout: warning paragraphs in another form",
+      NAVTEX.replace(/white-space: pre-line/g, "white-space: pre-wrap"),
+      "completenessMarker",
+      "the NAVTEX page: Kattegat lists 1 warnings and 0 were read",
+      0
+    ],
+    [
+      "a paragraph that is not a warning",
+      NAVTEX.replace("<h5>Skagerrak</h5>", "<h5>Skagerrak</h5><p>Warnings resume at 06 UTC</p>"),
+      "unmappedItems",
+      "the NAVTEX page: 1 items not understood, first: a paragraph that is not a warning",
+      25
+    ],
+    [
+      "an identifier that cannot be read",
+      NAVTEX.replace(/DANISH NAV WARN\s+469\/26/, "DANISH NAVWARN 469-26"),
+      "unmappedItems",
+      'the NAVTEX page: 1 items not understood, first: "DANISH NAVWARN 469-26" is not a warning identifier',
+      24
+    ]
+  ];
+
+  test.each(cases)("%s", async (_name, body, kind, detail, kept) => {
+    const read = await readPage(sjofartsverketNavtex, body);
+    expect(read).toMatchObject({ outcome: "incomplete", failure: { kind, detail } });
+    expect(read.warnings).toHaveLength(kept);
+  });
+
+  test("the VHF adapter names its own page", async () => {
+    const read = await readPage(sjofartsverketVhf, VHF.replace("Latest Update", "Last update"));
+    expect(read).toMatchObject({
+      outcome: "incomplete",
+      sourceId: "sjofartsverket-vhf",
+      failure: { detail: "the VHF page: the page has no Latest Update stamp" }
+    });
+  });
+
+  test("after a complete read, every kind of failed read keeps all 25 warnings in force", async () => {
+    let state = applyRead(
+      emptyState(),
+      await readPage(sjofartsverketNavtex, NAVTEX),
+      SJOFARTSVERKET_NAVTEX
+    );
+    const outcomes: string[] = [];
+    for (const [, body] of cases) {
+      const failed = await readPage(sjofartsverketNavtex, body, READ_AT + 60_000);
+      outcomes.push(failed.outcome);
+      state = applyRead(state, failed, SJOFARTSVERKET_NAVTEX);
+    }
+    expect(outcomes).toEqual(Array(cases.length).fill("incomplete"));
+    expect(projectAll(state, READ_AT + 60_000).map((w) => w.state.status)).toEqual(
+      Array(25).fill("inForce")
+    );
+  });
+
+  test("a complete page that no longer lists a warning withdraws that one only", async () => {
+    let state = applyRead(
+      emptyState(),
+      await readPage(sjofartsverketNavtex, NAVTEX),
+      SJOFARTSVERKET_NAVTEX
+    );
+    const later = await readPage(
+      sjofartsverketNavtex,
+      recount(without(NAVTEX, "469/26"), "The Belts", -1),
+      READ_AT + 60_000
+    );
+    expect(later.outcome).toBe("complete");
+    state = applyRead(state, later, SJOFARTSVERKET_NAVTEX);
+    const states = projectAll(state, READ_AT + 60_000).map((w) => [w.key, w.state.status]);
+    expect(states.filter(([, s]) => s !== "inForce")).toEqual([
+      ["DANISHNAVWARN-469-2026", "cancelled"]
+    ]);
+  });
+});

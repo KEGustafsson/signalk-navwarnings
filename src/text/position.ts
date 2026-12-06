@@ -1,0 +1,118 @@
+import type { Position } from "../foundation/geometry";
+
+/** A position read from text, with the stretch of text it was read from (invariant 4). */
+export interface ReadPosition {
+  /** Longitude first, as GeoJSON. */
+  readonly position: Position;
+  /** Offsets into the text, `end` exclusive. */
+  readonly start: number;
+  readonly end: number;
+}
+
+/** Text that looks like part of a position and was not read as one. */
+export interface PositionProblem {
+  readonly start: number;
+  readonly end: number;
+  readonly reason: string;
+}
+
+export interface PositionsRead {
+  readonly positions: readonly ReadPosition[];
+  readonly problems: readonly PositionProblem[];
+}
+
+// Degrees, then minutes with an optional decimal part written with `.` or `,`,
+// then the hemisphere (plan §5). Degrees and minutes are separated by `-`, `°`
+// or spaces, or written together: `55-31.1N`, `55 31.1 N`, `55°31.1'N`,
+// `5531.1N`. Written together, latitude has two digits of degrees and
+// longitude three; with a separator, longitude has two or three (§2.6). The
+// hemisphere letter must not start a word, so `9 NM` is not read.
+const MINUTES = String.raw`(\d{2}(?:[.,]\d{1,4})?)['′]?[ \t]?`;
+const SEPARATOR = String.raw`(?:-|°[ \t]?|[ \t]{1,3})`;
+const LATITUDE = new RegExp(
+  String.raw`(?<![\w.,])(?:(\d{1,2})${SEPARATOR}|(\d{2}))${MINUTES}([NS])(?![A-Za-z])`,
+  "g"
+);
+const LONGITUDE = new RegExp(
+  String.raw`(?<![\w.,])(?:(\d{2,3})${SEPARATOR}|(\d{3}))${MINUTES}([EW])(?![A-Za-z])`,
+  "g"
+);
+/** What may stand between the latitude and the longitude of one position. */
+const BETWEEN = /^[ \t\r\n,;/]{0,8}$/;
+
+interface Coordinate {
+  readonly start: number;
+  readonly end: number;
+  /** Signed degrees, or the reason the value is not one. */
+  readonly value: number | string;
+}
+
+function coordinates(text: string, pattern: RegExp, maxDegrees: number): Coordinate[] {
+  const found: Coordinate[] = [];
+  for (const m of text.matchAll(pattern)) {
+    const degrees = Number(m[1] ?? m[2]);
+    const minutes = Number((m[3] ?? "").replace(",", "."));
+    const hemisphere = m[4] ?? "";
+    const start = m.index;
+    const end = start + m[0].length;
+    let value: number | string;
+    if (minutes >= 60) {
+      value = "minutes are 60 or more";
+    } else if (degrees > maxDegrees || (degrees === maxDegrees && minutes > 0)) {
+      value = `degrees are over ${maxDegrees}`;
+    } else {
+      const magnitude = degrees + minutes / 60;
+      value = hemisphere === "S" || hemisphere === "W" ? -magnitude : magnitude;
+    }
+    found.push({ start, end, value });
+  }
+  return found;
+}
+
+/**
+ * Every position in `text`, latitude before longitude, in the order written,
+ * and every piece of text that looks like half a position or has a value out
+ * of range. Nothing is guessed: a latitude with no longitude after it is a
+ * problem, never a position (plan §5).
+ */
+export function readPositions(text: string): PositionsRead {
+  const latitudes = coordinates(text, LATITUDE, 90);
+  const longitudes = coordinates(text, LONGITUDE, 180);
+  const positions: ReadPosition[] = [];
+  const problems: PositionProblem[] = [];
+  const paired = new Set<Coordinate>();
+  // Both lists are in text order, so one pass pairs each latitude with the
+  // first longitude after it, and only when nothing but separators is between.
+  let next = 0;
+  for (const lat of latitudes) {
+    while ((longitudes[next]?.start ?? Infinity) < lat.end) {
+      next += 1;
+    }
+    const candidate = longitudes[next];
+    const lon =
+      candidate !== undefined &&
+      candidate.start - lat.end <= 8 &&
+      BETWEEN.test(text.slice(lat.end, candidate.start))
+        ? candidate
+        : undefined;
+    if (lon === undefined) {
+      problems.push({ start: lat.start, end: lat.end, reason: "a latitude with no longitude" });
+      continue;
+    }
+    paired.add(lon);
+    if (typeof lat.value === "string" || typeof lon.value === "string") {
+      const reason =
+        typeof lat.value === "string" ? `latitude ${lat.value}` : `longitude ${lon.value}`;
+      problems.push({ start: lat.start, end: lon.end, reason });
+      continue;
+    }
+    positions.push({ position: [lon.value, lat.value], start: lat.start, end: lon.end });
+  }
+  for (const lon of longitudes) {
+    if (!paired.has(lon)) {
+      problems.push({ start: lon.start, end: lon.end, reason: "a longitude with no latitude" });
+    }
+  }
+  problems.sort((a, b) => a.start - b.start);
+  return { positions, problems };
+}
