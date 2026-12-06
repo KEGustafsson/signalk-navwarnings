@@ -1,0 +1,146 @@
+import type { WarningGeometry } from "../foundation/geometry";
+import type { NavWarning, WarningReport, WarningState } from "../foundation/model";
+import { parseIso, type IsoTime } from "../foundation/time";
+import type { StoreState, WarningRecord } from "./state";
+
+/**
+ * The state of a warning at `nowMs` (plan §6.3). First match wins:
+ * cancelled by its authority; past its end time; no longer listed by any
+ * source that reported it; otherwise in force.
+ */
+export function deriveState(record: WarningRecord, nowMs: number): WarningState {
+  if (record.cancelled !== undefined) {
+    return {
+      status: "cancelled",
+      reason: "cancellation",
+      at: record.cancelled.at,
+      by: record.cancelled.by
+    };
+  }
+  const reports = [...record.reports.values()];
+  const until = validUntil(reports);
+  const untilMs = parseIso(until);
+  if (until !== undefined && untilMs !== undefined && untilMs <= nowMs) {
+    return { status: "expired", at: until };
+  }
+  const withdrawn = reports.map((r) => r.withdrawnAt);
+  const withdrawnAt = withdrawn.includes(undefined) ? undefined : latest(withdrawn);
+  if (withdrawnAt !== undefined) {
+    return { status: "cancelled", reason: "withdrawn", at: withdrawnAt };
+  }
+  return { status: "inForce" };
+}
+
+/** The latest end time any report states: where sources differ, the warning is kept longer. */
+function validUntil(reports: readonly WarningReport[]): IsoTime | undefined {
+  const live = reports.filter((r) => r.withdrawnAt === undefined);
+  return latest((live.length > 0 ? live : reports).map((r) => r.observation.validUntil));
+}
+
+function latest(times: readonly (IsoTime | undefined)[]): IsoTime | undefined {
+  let best: IsoTime | undefined;
+  let bestMs = -Infinity;
+  for (const time of times) {
+    const ms = parseIso(time);
+    if (time !== undefined && ms !== undefined && ms > bestMs) {
+      best = time;
+      bestMs = ms;
+    }
+  }
+  return best;
+}
+
+/** Reports a source still lists come first, then by source id. */
+function ordered(record: WarningRecord): WarningReport[] {
+  return [...record.reports.values()].sort(
+    (a, b) =>
+      Number(a.withdrawnAt !== undefined) - Number(b.withdrawnAt !== undefined) ||
+      (a.sourceId < b.sourceId ? -1 : a.sourceId > b.sourceId ? 1 : 0)
+  );
+}
+
+/** Geometry the source gave wins over geometry read from text; each report keeps its own
+ *  (plan §6.2). */
+function mergedGeometry(reports: readonly WarningReport[]): readonly WarningGeometry[] {
+  for (const provenance of ["source", "parsed"] as const) {
+    for (const report of reports) {
+      const shapes = report.observation.geometry.filter((g) => g.provenance === provenance);
+      if (shapes.length > 0) {
+        return shapes;
+      }
+    }
+  }
+  return [];
+}
+
+function mergedText(reports: readonly WarningReport[]): Record<string, string> {
+  const text: Record<string, string> = {};
+  for (const report of reports) {
+    for (const [lang, value] of Object.entries(report.observation.text)) {
+      if (!Object.hasOwn(text, lang)) {
+        text[lang] = value;
+      }
+    }
+  }
+  return text;
+}
+
+/** The merged warning. `undefined` for a record with no report, which the reducer never makes. */
+export function projectWarning(record: WarningRecord, nowMs: number): NavWarning | undefined {
+  const reports = ordered(record);
+  const first = reports[0]?.observation;
+  if (first === undefined) {
+    return undefined;
+  }
+  const pick = <T>(read: (r: WarningReport) => T | undefined): T | undefined => {
+    for (const report of reports) {
+      const value = read(report);
+      if (value !== undefined) {
+        return value;
+      }
+    }
+    return undefined;
+  };
+  const geometry = mergedGeometry(reports);
+  const optional = {
+    hazard: pick((r) => r.observation.hazard),
+    hazardDetail: pick((r) => r.observation.hazardDetail),
+    issued: pick((r) => r.observation.issued),
+    validFrom: pick((r) => r.observation.validFrom),
+    validUntil: validUntil(reports),
+    unlocatedReason: geometry.length > 0 ? undefined : pick((r) => r.observation.unlocatedReason),
+    area: pick((r) => r.observation.area),
+    locality: pick((r) => r.observation.locality)
+  };
+  return {
+    key: record.key,
+    authority: first.authority,
+    identifier: first.identifier,
+    kind: first.kind,
+    text: mergedText(reports),
+    cancels: [...new Set(reports.flatMap((r) => r.observation.cancels))],
+    geometry,
+    reports,
+    state: deriveState(record, nowMs),
+    ...definedOnly(optional)
+  };
+}
+
+function definedOnly<T extends object>(value: T): { [K in keyof T]?: Exclude<T[K], undefined> } {
+  return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as {
+    [K in keyof T]?: Exclude<T[K], undefined>;
+  };
+}
+
+/** Every warning in the store, in key order. */
+export function projectAll(state: StoreState, nowMs: number): NavWarning[] {
+  const out: NavWarning[] = [];
+  for (const key of [...state.warnings.keys()].sort()) {
+    const record = state.warnings.get(key);
+    const warning = record === undefined ? undefined : projectWarning(record, nowMs);
+    if (warning !== undefined) {
+      out.push(warning);
+    }
+  }
+  return out;
+}

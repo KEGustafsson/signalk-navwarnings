@@ -1,12 +1,45 @@
+import fs from "fs";
+import os from "os";
+import path from "path";
 import navWarnings = require("../src/index");
 import { NO_SOURCES, PLUGIN_ID } from "../src/foundation/ids";
+import { traficomFetch } from "./helpers/make";
 
-/** Plugin lifecycle: identity, settings schema and the status at start. */
+/** Plugin lifecycle: identity, settings schema, status, polling, storage and stop. */
 
-function fakeApp() {
+type Handler = (req: unknown, res: unknown) => void;
+
+function fakeApp(dataDir = "") {
   const statuses: string[] = [];
-  const app = { setPluginStatus: (s: string) => statuses.push(s) };
-  return { app, statuses };
+  const errors: string[] = [];
+  const logged: string[] = [];
+  const app = {
+    setPluginStatus: (s: string) => statuses.push(s),
+    setPluginError: (s: string) => errors.push(s),
+    error: (s: string) => logged.push(s),
+    getDataDirPath: () => dataDir
+  };
+  return { app, statuses, errors, logged };
+}
+
+function routesOf(plugin: ReturnType<typeof navWarnings>) {
+  const handlers = new Map<string, Handler>();
+  const routes = { get: (p: string, h: Handler) => handlers.set(p, h) };
+  plugin.registerWithRouter?.({ ...routes, access: () => routes } as never);
+  return (p: string): { status: number; body?: unknown } => {
+    const out: { status: number; body?: unknown } = { status: 200 };
+    const res = {
+      status: (code: number) => {
+        out.status = code;
+        return res;
+      },
+      json: (body: unknown) => {
+        out.body = body;
+      }
+    };
+    handlers.get(p)?.({ query: {}, params: {} }, res);
+    return out;
+  };
 }
 
 describe("plugin lifecycle", () => {
@@ -14,9 +47,16 @@ describe("plugin lifecycle", () => {
     expect(navWarnings(fakeApp().app as never).id).toBe(PLUGIN_ID);
   });
 
-  test("the settings schema is an object schema", () => {
-    const schema = navWarnings(fakeApp().app as never).schema as () => { type: string };
-    expect(schema().type).toBe("object");
+  test("the settings schema is an object schema with the Traficom source, off by default", () => {
+    const schema = navWarnings(fakeApp().app as never).schema as () => object;
+    expect(schema()).toMatchObject({
+      type: "object",
+      properties: {
+        sources: {
+          properties: { traficom: { properties: { enabled: { default: false } } } }
+        }
+      }
+    });
   });
 
   test("with no source enabled the status says so", () => {
@@ -24,6 +64,132 @@ describe("plugin lifecycle", () => {
     const plugin = navWarnings(f.app as never);
     plugin.start({}, () => undefined);
     expect(f.statuses).toEqual([NO_SOURCES]);
+    expect(routesOf(plugin)("/v1/warnings").status).toBe(503);
     expect(() => plugin.stop()).not.toThrow();
+  });
+});
+
+describe("plugin with Traficom enabled", () => {
+  const realFetch = globalThis.fetch;
+  const config = { sources: { traficom: { enabled: true } } };
+  let dir: string;
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "navwarnings-plugin-"));
+    jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate", "hrtime"] });
+    jest.setSystemTime(Date.UTC(2026, 11, 6, 10, 5, 0));
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+    globalThis.fetch = realFetch;
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** Lets the read under way finish and waits, on the real clock, for its write to land. */
+  async function settle(): Promise<void> {
+    await jest.advanceTimersByTimeAsync(0);
+    const deadline = process.hrtime.bigint() + 5_000_000_000n;
+    while (!fs.existsSync(path.join(dir, "warnings.json")) && process.hrtime.bigint() < deadline) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+  }
+
+  test("reads the source, shows the status, serves and stores the warnings", async () => {
+    globalThis.fetch = traficomFetch();
+    const f = fakeApp(dir);
+    const plugin = navWarnings(f.app as never);
+    const get = routesOf(plugin);
+    plugin.start(config, () => undefined);
+    expect(f.statuses).toEqual([
+      "Traficom STALE (not read yet): 0 in force, last complete read never"
+    ]);
+    await settle();
+    expect(f.statuses.at(-1)).toBe("Traficom: 11 in force, read 2026-12-06 10:05Z");
+    expect(f.errors).toEqual([]);
+    const body = get("/v1/warnings").body as { warnings: unknown[]; coverage: object[] };
+    expect(body.warnings).toHaveLength(11);
+    expect(body.coverage).toMatchObject([{ sourceId: "traficom", state: "current", located: 11 }]);
+    const stored = JSON.parse(fs.readFileSync(path.join(dir, "warnings.json"), "utf8")) as {
+      warnings: unknown[];
+    };
+    expect(stored.warnings).toHaveLength(11);
+    plugin.stop();
+    expect(get("/v1/warnings").status).toBe(503);
+  });
+
+  test("invariants 1 and 2: a failing source is a plugin error and its warnings stay", async () => {
+    let failing = false;
+    globalThis.fetch = traficomFetch(() =>
+      failing ? new Response("down", { status: 502 }) : undefined
+    );
+    const f = fakeApp(dir);
+    const plugin = navWarnings(f.app as never);
+    const get = routesOf(plugin);
+    plugin.start(config, () => undefined);
+    await settle();
+    failing = true;
+    await jest.advanceTimersByTimeAsync(17 * 60_000);
+    expect(f.errors.at(-1)).toBe(
+      "Traficom FAILING (HTTP 502 from navigational_warnings_p): 11 in force, " +
+        "last complete read 2026-12-06 10:05Z"
+    );
+    const body = get("/v1/warnings").body as { warnings: unknown[]; coverage: object[] };
+    expect(body.warnings).toHaveLength(11);
+    expect(body.coverage).toMatchObject([{ state: "failing" }]);
+    plugin.stop();
+  });
+
+  test("a restart without the network shows the stored warnings and a source that is not current", async () => {
+    globalThis.fetch = traficomFetch();
+    const first = navWarnings(fakeApp(dir).app as never);
+    first.start(config, () => undefined);
+    await settle();
+    first.stop();
+
+    globalThis.fetch = (() => Promise.reject(new TypeError("fetch failed"))) as typeof fetch;
+    jest.setSystemTime(Date.UTC(2026, 11, 7, 10, 5, 0));
+    const f = fakeApp(dir);
+    const second = navWarnings(f.app as never);
+    second.start(config, () => undefined);
+    expect(f.statuses[0]).toBe(
+      "Traficom STALE (no complete read since 2026-12-06T10:05:00.000Z): 11 in force, " +
+        "last complete read 2026-12-06 10:05Z"
+    );
+    await settle();
+    expect(f.errors.at(-1)).toContain("Traficom FAILING (navigational_warnings_p: fetch failed)");
+    expect(
+      (routesOf(second)("/v1/warnings").body as { warnings: unknown[] }).warnings
+    ).toHaveLength(11);
+    second.stop();
+  });
+
+  test("a damaged store file is named in the status", async () => {
+    fs.writeFileSync(path.join(dir, "warnings.json"), "{");
+    globalThis.fetch = traficomFetch();
+    const f = fakeApp(dir);
+    const plugin = navWarnings(f.app as never);
+    plugin.start(config, () => undefined);
+    expect(f.statuses[0]).toMatch(/; stored warnings not used: /);
+    plugin.stop();
+  });
+
+  test("stop cancels the poll and the clock; start again replaces the running instance", async () => {
+    let fetches = 0;
+    globalThis.fetch = traficomFetch(() => {
+      fetches += 1;
+      return undefined;
+    });
+    const f = fakeApp(dir);
+    const plugin = navWarnings(f.app as never);
+    plugin.start(config, () => undefined);
+    plugin.start(config, () => undefined);
+    await settle();
+    plugin.stop();
+    const after = fetches;
+    const statuses = f.statuses.length;
+    await jest.advanceTimersByTimeAsync(3 * 60 * 60_000);
+    expect(fetches).toBe(after);
+    expect(f.statuses).toHaveLength(statuses);
+    expect(jest.getTimerCount()).toBe(0);
   });
 });

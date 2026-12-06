@@ -1,0 +1,86 @@
+import fs from "fs";
+import { toIso } from "../foundation/time";
+import { decodeState, encodeState } from "./codec";
+import { emptyState, type StoreState } from "./state";
+
+export interface Loaded {
+  readonly state: StoreState;
+  /** Why the stored warnings were not used, when a file was there. */
+  readonly problem?: string;
+}
+
+/**
+ * The store on disk (plan §6.4): one JSON file in the plugin's data directory,
+ * replaced by write-then-rename so a power cut leaves the previous file whole.
+ */
+export class StateFile {
+  private pending: StoreState | undefined;
+  private writing: Promise<void> | undefined;
+
+  constructor(
+    private readonly file: string,
+    private readonly now: () => number,
+    private readonly onError: (message: string) => void
+  ) {}
+
+  /** Synchronous, at plugin start. An unreadable file is kept beside the new one as
+   *  `<file>.unreadable` and reported; the store starts empty. */
+  load(): Loaded {
+    let raw: string;
+    try {
+      raw = fs.readFileSync(this.file, "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        return { state: emptyState() };
+      }
+      return { state: emptyState(), problem: `stored warnings not read: ${message(error)}` };
+    }
+    let problem: string;
+    try {
+      const decoded = decodeState(JSON.parse(raw));
+      if (decoded.ok) {
+        return { state: decoded.state };
+      }
+      problem = decoded.problem;
+    } catch (error) {
+      problem = message(error);
+    }
+    try {
+      fs.renameSync(this.file, `${this.file}.unreadable`);
+    } catch {
+      // The next save replaces the file either way.
+    }
+    return { state: emptyState(), problem: `stored warnings not used: ${problem}` };
+  }
+
+  /** Writes `state` after any write under way; of several waiting states only the last is
+   *  written. */
+  save(state: StoreState): void {
+    this.pending = state;
+    this.writing ??= this.drain();
+  }
+
+  /** Resolves when no write is under way or waiting. */
+  idle(): Promise<void> {
+    return this.writing ?? Promise.resolve();
+  }
+
+  private async drain(): Promise<void> {
+    while (this.pending !== undefined) {
+      const state = this.pending;
+      this.pending = undefined;
+      try {
+        const tmp = `${this.file}.tmp`;
+        await fs.promises.writeFile(tmp, JSON.stringify(encodeState(state, toIso(this.now()))));
+        await fs.promises.rename(tmp, this.file);
+      } catch (error) {
+        this.onError(`warnings not stored: ${message(error)}`);
+      }
+    }
+    this.writing = undefined;
+  }
+}
+
+function message(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
