@@ -243,9 +243,17 @@ describe("shapes", () => {
     expect(unbroken.map((s) => s.type)).toEqual(["Polygon", "Point"]);
   });
 
-  test("a full stop with a letter after it still ends the sentence", () => {
-    const shapes = shapesOf("RADIUS OF 2 NM.UNLIT BUOY 56-00.0N 021-00.0E.");
-    expect(shapes.map((s) => s.type)).toEqual(["Point"]);
+  test("a full stop that is not between two digits ends the sentence", () => {
+    for (const text of [
+      "RADIUS OF 2 NM.UNLIT BUOY 56-00.0N 021-00.0E.",
+      "RADIUS OF 2 NM.1 UNLIT BUOY 56-00.0N 021-00.0E."
+    ]) {
+      expect([text, shapesOf(text).map((s) => s.type)]).toEqual([text, ["Point"]]);
+    }
+    // A decimal point, between two digits, does not.
+    expect(shapesOf("BUOY 56-00.0N 021-00.0E WITHIN 1.5 NM.").map((s) => s.type)).toEqual([
+      "Polygon"
+    ]);
   });
 
   test("a radius that names a centre belongs to the position after it", () => {
