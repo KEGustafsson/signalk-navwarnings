@@ -240,7 +240,10 @@ authority. A cancellation applies whichever of the two warnings is read first: a
 arrives in the store is cancelled when a warning the store holds names it. Each report keeps the
 time of the read in which it first named each warning it cancels. That time is the time of the
 cancellation, so no cancellation is dated before the store knew of it, and of several reports
-that name a warning the one that named it first counts. This holds for as long as the cancelling
+that name a warning the one that named it first counts. First is by the times of the reads: the
+store orders reads by the plugin's clock alone, as it does for first seen, last seen, withdrawal
+and retention, so after the clock is set back the later of two such reports can be the one
+named. The warning is cancelled either way. This holds for as long as the cancelling
 warning is in the store, also for a cancelled warning that left the store and is listed again;
 nothing is stored for it beside the reports. Cancelled, expired and withdrawn warnings stay in
 the store for 24 h for the panel and the service's history, then go; one that a source still

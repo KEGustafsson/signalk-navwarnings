@@ -123,6 +123,12 @@ function cancelArrivals(warnings: Warnings, arrived: ReadonlySet<WarningKey>): v
   }
 }
 
+/**
+ * Whether `a` was made before `b`, by the times of the reads that made them:
+ * the store has no order of reads apart from the plugin's clock (plan §6.3).
+ * A clock set back between two reads can therefore change which of two
+ * cancelling warnings is named, never whether the warning is cancelled.
+ */
 function precedes(a: Cancellation, b: Cancellation | undefined): boolean {
   if (b === undefined) {
     return true;
