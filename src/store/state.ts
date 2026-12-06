@@ -34,10 +34,11 @@ export interface StoreState {
   readonly sources: ReadonlyMap<string, SourceHealth>;
   /**
    * Cancellations of warnings the store does not hold yet, by the key of the
-   * warning cancelled. Applied when that warning arrives, so the order in which
-   * a warning and its cancellation are read does not matter (plan §6.3).
+   * warning cancelled: one per cancelling warning, in the order they were read.
+   * The earliest applies when that warning arrives, so the order in which a
+   * warning and its cancellation are read does not matter (plan §6.3).
    */
-  readonly pendingCancellations: ReadonlyMap<WarningKey, Cancellation>;
+  readonly pendingCancellations: ReadonlyMap<WarningKey, readonly Cancellation[]>;
 }
 
 export function emptyState(): StoreState {

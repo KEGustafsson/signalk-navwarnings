@@ -97,11 +97,35 @@ describe("plugin with Traficom enabled", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  /** Lets the read under way finish and waits, on the real clock, for its write to land. */
-  async function settle(): Promise<void> {
+  interface StoredFile {
+    warnings: unknown[];
+    sources: { sourceId: string; consecutiveFailures: number }[];
+  }
+
+  /** The store file as it is now, or `undefined` while there is none or it cannot be read. */
+  function storedFile(): StoredFile | undefined {
+    try {
+      return JSON.parse(fs.readFileSync(path.join(dir, "warnings.json"), "utf8")) as StoredFile;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * Lets the read under way finish and waits, on the real clock, until the store file holds
+   * what `written` looks for and no write is under way. A test that goes on to count the
+   * files passes the mark of its last change, since an earlier save leaves the same file name.
+   */
+  async function settle(written: (file: StoredFile) => boolean = () => true): Promise<void> {
     await jest.advanceTimersByTimeAsync(0);
     const deadline = process.hrtime.bigint() + 5_000_000_000n;
-    while (!fs.existsSync(path.join(dir, "warnings.json")) && process.hrtime.bigint() < deadline) {
+    const landed = (): boolean => {
+      const file = storedFile();
+      return (
+        file !== undefined && written(file) && !fs.existsSync(path.join(dir, "warnings.json.tmp"))
+      );
+    };
+    while (!landed() && process.hrtime.bigint() < deadline) {
       await new Promise((resolve) => setImmediate(resolve));
     }
   }
@@ -192,14 +216,12 @@ describe("plugin with Traficom enabled", () => {
     failing = true;
     plugin.stop();
     plugin.start(config, () => undefined);
-    await settle();
+    // The failed read is the store's last change, so its save is the last write.
+    await settle((file) => file.sources.some((s) => s.consecutiveFailures === 1));
     expect((get("/v1/warnings").body as { warnings: unknown[] }).warnings).toHaveLength(11);
     expect(f.errors.at(-1)).toContain("Traficom FAILING (HTTP 502");
     plugin.stop();
-    const stored = JSON.parse(fs.readFileSync(path.join(dir, "warnings.json"), "utf8")) as {
-      warnings: unknown[];
-    };
-    expect(stored.warnings).toHaveLength(11);
+    expect(storedFile()?.warnings).toHaveLength(11);
     expect(fs.readdirSync(dir)).toEqual(["warnings.json"]);
   });
 

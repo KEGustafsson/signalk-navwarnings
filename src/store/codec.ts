@@ -23,7 +23,9 @@ export function encodeState(state: StoreState, savedAt: IsoTime): unknown {
       reports: [...record.reports.values()]
     })),
     sources: [...state.sources].map(([sourceId, health]) => ({ sourceId, ...health })),
-    pendingCancellations: [...state.pendingCancellations].map(([target, c]) => ({ target, ...c }))
+    pendingCancellations: [...state.pendingCancellations].flatMap(([target, waiting]) =>
+      waiting.map((c) => ({ target, ...c }))
+    )
   };
 }
 
@@ -224,6 +226,36 @@ function health(value: unknown): [string, SourceHealth] {
   ];
 }
 
+/**
+ * The waiting cancellations, in the order stored. One cancelling warning has one
+ * cancellation of a target. None waits for a warning the store holds, since `applyRead`
+ * applies it when that warning arrives, and none outlives its cancelling warning, since
+ * `prune` drops it with that warning.
+ */
+function pending(
+  value: unknown,
+  warnings: ReadonlyMap<WarningKey, WarningRecord>
+): Map<WarningKey, readonly Cancellation[]> {
+  const byTarget = new Map<WarningKey, Cancellation[]>();
+  for (const item of array(value, "pending cancellations")) {
+    const target = key(object(item, "pending cancellation").target, "pending cancellation target");
+    if (warnings.has(target)) {
+      fail(`a cancellation waits for ${target}, which is stored`);
+    }
+    const c = cancellation(item, `cancellation of ${target}`);
+    if (!warnings.has(c.by)) {
+      fail(`the cancellation of ${target} is by ${c.by}, which is not stored`);
+    }
+    const waiting = byTarget.get(target) ?? [];
+    if (waiting.some((w) => w.by === c.by)) {
+      fail(`the cancellation of ${target} by ${c.by} is stored twice`);
+    }
+    waiting.push(c);
+    byTarget.set(target, waiting);
+  }
+  return byTarget;
+}
+
 export type Decoded =
   | { readonly ok: true; readonly state: StoreState }
   | { readonly ok: false; readonly problem: string };
@@ -253,17 +285,7 @@ export function decodeState(value: unknown): Decoded {
       }
       sources.set(sourceId, h);
     }
-    const pendingCancellations = new Map<WarningKey, Cancellation>();
-    for (const item of array(file.pendingCancellations, "pending cancellations")) {
-      const target = key(
-        object(item, "pending cancellation").target,
-        "pending cancellation target"
-      );
-      if (pendingCancellations.has(target)) {
-        fail(`the cancellation of ${target} is stored twice`);
-      }
-      pendingCancellations.set(target, cancellation(item, `cancellation of ${target}`));
-    }
+    const pendingCancellations = pending(file.pendingCancellations, warnings);
     return { ok: true, state: { warnings, sources, pendingCancellations } };
   } catch (error) {
     if (error instanceof Invalid) {
