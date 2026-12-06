@@ -145,8 +145,8 @@ export function readShapes(text: string, positions: readonly ReadPosition[]): Re
   return shapes;
 }
 
-/** A sentence ends at a full stop that is not a decimal point. */
-const SENTENCE_END = /\.(?!\d)/g;
+/** A sentence ends at a full stop that is not a decimal point, one between two digits. */
+const SENTENCE_END = /(?<!\d)\.|\.(?!\d)/g;
 /** A radius that names a centre (`RADIUS OF 2 NM FROM CENTRE PSN`) belongs to the position after it. */
 const CENTRE = /\bCENT(?:ER|RE)(?:ED)?\b/;
 
