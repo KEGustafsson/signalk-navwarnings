@@ -20,7 +20,8 @@ export class StateFile {
   constructor(
     private readonly file: string,
     private readonly now: () => number,
-    private readonly onError: (message: string) => void
+    /** Called after every write with what went wrong, or `undefined` when it was stored. */
+    private readonly onResult: (problem: string | undefined) => void
   ) {}
 
   /** Synchronous, at plugin start. An unreadable file is kept beside the new one as
@@ -73,8 +74,9 @@ export class StateFile {
         const tmp = `${this.file}.tmp`;
         await fs.promises.writeFile(tmp, JSON.stringify(encodeState(state, toIso(this.now()))));
         await fs.promises.rename(tmp, this.file);
+        this.onResult(undefined);
       } catch (error) {
-        this.onError(`warnings not stored: ${message(error)}`);
+        this.onResult(`warnings not stored: ${message(error)}`);
       }
     }
     this.writing = undefined;

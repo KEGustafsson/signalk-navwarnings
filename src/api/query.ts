@@ -8,7 +8,8 @@ export interface WarningQuery {
   readonly at?: number;
 }
 
-const DECIMAL = /^-?(\d+\.?\d*|\.\d+)$/;
+// The fraction is optional as a whole, so a long run of digits is matched one way only.
+const DECIMAL = /^-?(?:\d+(?:\.\d*)?|\.\d+)$/;
 
 export type ParsedQuery =
   | { readonly ok: true; readonly query: WarningQuery }

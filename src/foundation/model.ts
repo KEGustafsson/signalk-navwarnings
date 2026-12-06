@@ -140,6 +140,8 @@ export interface NavWarning {
   readonly cancels: readonly WarningKey[];
   /** The shapes of one report; `[]` when no report has any. */
   readonly geometry: readonly ReportedGeometry[];
+  /** Why `geometry` is empty, or why a shape that a source gave is in no report's geometry.
+   *  A warning with a reason matches every `bbox` (plan §7.3). */
   readonly unlocatedReason?: string;
   readonly area?: string;
   readonly locality?: string;

@@ -242,6 +242,41 @@ describe("plugin with Traficom enabled", () => {
     expect(fs.readdirSync(dir)).toEqual(["warnings.json"]);
   });
 
+  test("invariant 2: a save that fails stays in the status until a save succeeds", async () => {
+    globalThis.fetch = traficomFetch();
+    const write = jest.spyOn(fs.promises, "writeFile").mockRejectedValue(new Error("disk full"));
+    const f = fakeApp(dir);
+    const plugin = navWarnings(f.app as never);
+    const shows = (text: string): boolean => f.statuses.at(-1)?.includes(text) === true;
+    /** Lets reads and writes under way finish, on the real clock, until `reached`. */
+    const until = async (reached: () => boolean): Promise<void> => {
+      const deadline = process.hrtime.bigint() + 4_000_000_000n;
+      while (!reached()) {
+        if (process.hrtime.bigint() > deadline) {
+          throw new Error(`not reached; the status is ${f.statuses.at(-1)}`);
+        }
+        await jest.advanceTimersByTimeAsync(0);
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    };
+    try {
+      plugin.start(config, () => undefined);
+      await until(() => shows("warnings not stored: disk full"));
+      const since = f.statuses.length - 1;
+      // The next read changes the store and asks for a save, which fails again.
+      await jest.advanceTimersByTimeAsync(17 * 60_000);
+      await until(() => write.mock.calls.length >= 2 && shows("read 2026-12-06 10:2"));
+      expect(f.statuses.slice(since).filter((s) => !s.includes("warnings not stored"))).toEqual([]);
+      write.mockRestore();
+      await jest.advanceTimersByTimeAsync(17 * 60_000);
+      await until(() => !shows("warnings not stored"));
+      expect(f.statuses.at(-1)).toMatch(/^Traficom: 11 in force, read 2026-12-06 10:\d\dZ$/);
+    } finally {
+      write.mockRestore();
+      plugin.stop();
+    }
+  });
+
   test("a damaged store file is named in the status", async () => {
     fs.writeFileSync(path.join(dir, "warnings.json"), "{");
     globalThis.fetch = traficomFetch();

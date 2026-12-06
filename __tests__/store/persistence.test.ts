@@ -74,9 +74,6 @@ describe("stored form", () => {
     }
     expect(projectAll(decoded.state, T0 + 3)).toEqual(projectAll(state, T0 + 3));
     expect([...decoded.state.sources]).toEqual([...state.sources]);
-    expect([...decoded.state.pendingCancellations]).toEqual([
-      [key(9), [{ by: key(2), at: toIso(T0) }]]
-    ]);
     expect(json(decoded.state)).toEqual(json(state));
   });
 
@@ -85,7 +82,6 @@ describe("stored form", () => {
       version: number;
       warnings: { key: string; cancelled?: unknown; reports: Record<string, unknown>[] }[];
       sources: Record<string, unknown>[];
-      pendingCancellations: Record<string, unknown>[];
     };
     const damage: [string, (f: typeof good) => void][] = [
       ["stored version 99 is not supported", (f) => (f.version = 99)],
@@ -148,24 +144,36 @@ describe("stored form", () => {
       ],
       ["source b is stored twice", (f) => f.sources.push(structuredClone(f.sources[1]) as never)],
       [
-        "pending cancellations is not a list",
-        (f) => delete (f as { pendingCancellations?: unknown }).pendingCancellations
+        "which cannot cancel it",
+        (f) =>
+          ((f.warnings[0] as { cancelled: unknown }).cancelled = {
+            by: f.warnings[0]?.key,
+            at: toIso(T0)
+          })
       ],
       [
-        "is stored twice",
-        (f) => f.pendingCancellations.push(structuredClone(f.pendingCancellations[0]) as never)
+        "which cannot cancel it",
+        (f) =>
+          ((f.warnings[0] as { cancelled: unknown }).cancelled = {
+            by: "OTHER-9-2026",
+            at: toIso(T0)
+          })
       ],
       [
-        "which is stored",
-        (f) => ((f.pendingCancellations[0] as Record<string, unknown>).target = f.warnings[0]?.key)
+        "failure count and last failure disagree",
+        (f) => delete (f.sources[1] as { lastFailure?: unknown }).lastFailure
       ],
       [
-        "which is not stored",
-        (f) => ((f.pendingCancellations[0] as Record<string, unknown>).by = "DANISHNAVWARN-77-2026")
+        "failure count and last failure disagree",
+        (f) => ((f.sources[0] as Record<string, unknown>).consecutiveFailures = 1)
       ],
       [
-        "pending cancellation target is not a warning key",
-        (f) => ((f.pendingCancellations[0] as Record<string, unknown>).target = "x")
+        "last attempt is neither its last failure nor its last complete read",
+        (f) => ((f.sources[1] as Record<string, unknown>).lastAttempt = toIso(T0))
+      ],
+      [
+        "last attempt is neither its last failure nor its last complete read",
+        (f) => delete (f.sources[0] as { lastCompleteRead?: unknown }).lastCompleteRead
       ],
       ["the file is not an object", () => undefined]
     ];
@@ -196,18 +204,19 @@ function geom(file: Stored, g: number): Record<string, unknown> {
 describe("StateFile (plan §6.4)", () => {
   let dir: string;
   let file: string;
-  const errors: string[] = [];
+  /** One entry per write: what went wrong, or `undefined` when it was stored. */
+  const results: (string | undefined)[] = [];
   const open = (): StateFile =>
     new StateFile(
       file,
       () => T0,
-      (m) => errors.push(m)
+      (problem) => results.push(problem)
     );
 
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "navwarnings-state-"));
     file = path.join(dir, "warnings.json");
-    errors.length = 0;
+    results.length = 0;
   });
   afterEach(() => {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -226,7 +235,7 @@ describe("StateFile (plan §6.4)", () => {
     expect(loaded.problem).toBeUndefined();
     expect(projectAll(loaded.state, T0)).toEqual(projectAll(state, T0));
     expect(fs.readdirSync(dir)).toEqual(["warnings.json"]);
-    expect(errors).toEqual([]);
+    expect(results).toEqual([undefined]);
   });
 
   test("of several saves made while one is being written, the last one is on disk", async () => {
@@ -263,15 +272,16 @@ describe("StateFile (plan §6.4)", () => {
     const saver = new StateFile(
       path.join(dir, "missing", "warnings.json"),
       () => T0,
-      (m) => errors.push(m)
+      (problem) => results.push(problem)
     );
     saver.save(emptyState());
     await saver.idle();
-    expect(errors).toHaveLength(1);
-    expect(errors[0]).toMatch(/^warnings not stored: /);
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatch(/^warnings not stored: /);
     fs.mkdirSync(path.join(dir, "missing"));
     saver.save(emptyState());
     await saver.idle();
+    expect(results).toEqual([results[0], undefined]);
     expect(fs.existsSync(path.join(dir, "missing", "warnings.json"))).toBe(true);
   });
 });

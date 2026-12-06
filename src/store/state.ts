@@ -22,7 +22,11 @@ export interface WarningRecord {
   readonly cancelled?: Cancellation;
 }
 
-/** The warning that cancels another, and when the store learned of it. */
+/**
+ * The warning that cancels another, and when the store learned of it: the read
+ * that brought the cancellation, or, for a warning that arrives after its
+ * cancellation, the time the cancelling report was first seen.
+ */
 export interface Cancellation {
   readonly by: WarningKey;
   readonly at: IsoTime;
@@ -32,15 +36,8 @@ export interface StoreState {
   readonly warnings: ReadonlyMap<WarningKey, WarningRecord>;
   /** By source id. */
   readonly sources: ReadonlyMap<string, SourceHealth>;
-  /**
-   * Cancellations of warnings the store does not hold yet, by the key of the
-   * warning cancelled: one per cancelling warning, in the order they were read.
-   * The earliest applies when that warning arrives, so the order in which a
-   * warning and its cancellation are read does not matter (plan §6.3).
-   */
-  readonly pendingCancellations: ReadonlyMap<WarningKey, readonly Cancellation[]>;
 }
 
 export function emptyState(): StoreState {
-  return { warnings: new Map(), sources: new Map(), pendingCancellations: new Map() };
+  return { warnings: new Map(), sources: new Map() };
 }

@@ -18,6 +18,8 @@ interface Held {
   readonly store: WarningStore;
   /** What went wrong loading or saving, by which of the two. */
   readonly problems: Map<string, string>;
+  /** `refresh` shows the status again; set while the plugin runs. */
+  readonly shown: { refresh: (() => void) | undefined };
 }
 
 interface Runtime {
@@ -32,19 +34,28 @@ function describe(error: unknown): string {
 /** Loads the stored warnings and saves the store after every change. */
 function openStore(app: ServerAPI): Held {
   const problems = new Map<string, string>();
-  const file = new StateFile(path.join(app.getDataDirPath(), "warnings.json"), Date.now, (m) => {
-    problems.set("save", m);
-  });
+  const shown: Held["shown"] = { refresh: undefined };
+  // A failed save stays in the status until a save succeeds, and the status follows
+  // the result of each write, not the request for one.
+  const saved = (problem: string | undefined): void => {
+    if (problem === problems.get("save")) {
+      return;
+    }
+    if (problem === undefined) {
+      problems.delete("save");
+    } else {
+      problems.set("save", problem);
+    }
+    shown.refresh?.();
+  };
+  const file = new StateFile(path.join(app.getDataDirPath(), "warnings.json"), Date.now, saved);
   const loaded = file.load();
   if (loaded.problem !== undefined) {
     problems.set("load", loaded.problem);
   }
   const store = new WarningStore(loaded.state, (e) => app.error(`listener: ${describe(e)}`));
-  store.onChange(() => {
-    problems.delete("save");
-    file.save(store.snapshot());
-  });
-  return { store, problems };
+  store.onChange(() => file.save(store.snapshot()));
+  return { store, problems, shown };
 }
 
 /**
@@ -75,6 +86,7 @@ function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
   };
 
   const unsubscribe = store.onChange(showStatus);
+  held.shown.refresh = showStatus;
   const pollers = sources
     .filter((s) => s.enabled)
     .map((s) =>
@@ -99,6 +111,7 @@ function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
       }
       clearInterval(ticker);
       unsubscribe();
+      held.shown.refresh = undefined;
     }
   };
 }

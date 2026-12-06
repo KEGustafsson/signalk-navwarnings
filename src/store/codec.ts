@@ -1,5 +1,5 @@
 import { isWellFormedShape, type WarningGeometry, type WarningShape } from "../foundation/geometry";
-import { asWarningKey, type WarningKey } from "../foundation/key";
+import { asWarningKey, keyAuthority, type WarningKey } from "../foundation/key";
 import type {
   ReadFailure,
   WarningKind,
@@ -22,10 +22,7 @@ export function encodeState(state: StoreState, savedAt: IsoTime): unknown {
       ...(record.cancelled === undefined ? {} : { cancelled: record.cancelled }),
       reports: [...record.reports.values()]
     })),
-    sources: [...state.sources].map(([sourceId, health]) => ({ sourceId, ...health })),
-    pendingCancellations: [...state.pendingCancellations].flatMap(([target, waiting]) =>
-      waiting.map((c) => ({ target, ...c }))
-    )
+    sources: [...state.sources].map(([sourceId, health]) => ({ sourceId, ...health }))
   };
 }
 
@@ -171,9 +168,15 @@ function report(value: unknown, what: string): WarningReport {
   });
 }
 
-function cancellation(value: unknown, what: string): Cancellation {
-  const c = object(value, what);
-  return { by: key(c.by, `${what} by`), at: time(c.at, `${what} at`) };
+/** A cancellation the reducer could have made: by another warning of the same authority. The
+ *  cancelling warning need not be stored still; a cancellation outlives it. */
+function cancellation(value: unknown, target: WarningKey): Cancellation {
+  const c = object(value, `${target} cancelled`);
+  const by = key(c.by, `${target} cancelled by`);
+  if (by === target || keyAuthority(by) !== keyAuthority(target)) {
+    fail(`${target} is stored as cancelled by ${by}, which cannot cancel it`);
+  }
+  return { by, at: time(c.at, `${target} cancelled at`) };
 }
 
 function record(value: unknown): WarningRecord {
@@ -193,7 +196,7 @@ function record(value: unknown): WarningRecord {
   if (reports.size === 0) {
     fail(`${k} has no report`);
   }
-  const cancelled = optional(w.cancelled, (v) => cancellation(v, `${k} cancelled`));
+  const cancelled = optional(w.cancelled, (v) => cancellation(v, k));
   return compact({ key: k, reports, cancelled });
 }
 
@@ -212,48 +215,24 @@ function health(value: unknown): [string, SourceHealth] {
     };
   });
   const failures = h.consecutiveFailures;
+  const lastAttempt = optional(h.lastAttempt, (v) => time(v, `${sourceId} lastAttempt`));
+  const lastCompleteRead = optional(h.lastCompleteRead, (v) => time(v, `${sourceId} last read`));
+  if (typeof failures !== "number" || !Number.isInteger(failures) || failures < 0) {
+    fail(`${sourceId} failure count is not a count`);
+  }
+  // As `applyRead` leaves it: the last attempt is the last failure while failures are
+  // counted, and the last complete read otherwise. A file that says less could show a
+  // failing source as current.
+  if (failures > 0 !== (lastFailure !== undefined)) {
+    fail(`${sourceId} failure count and last failure disagree`);
+  }
+  if (lastAttempt !== (lastFailure === undefined ? lastCompleteRead : lastFailure.at)) {
+    fail(`${sourceId} last attempt is neither its last failure nor its last complete read`);
+  }
   return [
     sourceId,
-    compact({
-      lastAttempt: optional(h.lastAttempt, (v) => time(v, `${sourceId} lastAttempt`)),
-      lastCompleteRead: optional(h.lastCompleteRead, (v) => time(v, `${sourceId} last read`)),
-      lastFailure,
-      consecutiveFailures:
-        typeof failures === "number" && Number.isInteger(failures) && failures >= 0
-          ? failures
-          : fail(`${sourceId} failure count is not a count`)
-    })
+    compact({ lastAttempt, lastCompleteRead, lastFailure, consecutiveFailures: failures })
   ];
-}
-
-/**
- * The waiting cancellations, in the order stored. One cancelling warning has one
- * cancellation of a target. None waits for a warning the store holds, since `applyRead`
- * applies it when that warning arrives, and none outlives its cancelling warning, since
- * `prune` drops it with that warning.
- */
-function pending(
-  value: unknown,
-  warnings: ReadonlyMap<WarningKey, WarningRecord>
-): Map<WarningKey, readonly Cancellation[]> {
-  const byTarget = new Map<WarningKey, Cancellation[]>();
-  for (const item of array(value, "pending cancellations")) {
-    const target = key(object(item, "pending cancellation").target, "pending cancellation target");
-    if (warnings.has(target)) {
-      fail(`a cancellation waits for ${target}, which is stored`);
-    }
-    const c = cancellation(item, `cancellation of ${target}`);
-    if (!warnings.has(c.by)) {
-      fail(`the cancellation of ${target} is by ${c.by}, which is not stored`);
-    }
-    const waiting = byTarget.get(target) ?? [];
-    if (waiting.some((w) => w.by === c.by)) {
-      fail(`the cancellation of ${target} by ${c.by} is stored twice`);
-    }
-    waiting.push(c);
-    byTarget.set(target, waiting);
-  }
-  return byTarget;
 }
 
 export type Decoded =
@@ -285,8 +264,7 @@ export function decodeState(value: unknown): Decoded {
       }
       sources.set(sourceId, h);
     }
-    const pendingCancellations = pending(file.pendingCancellations, warnings);
-    return { ok: true, state: { warnings, sources, pendingCancellations } };
+    return { ok: true, state: { warnings, sources } };
   } catch (error) {
     if (error instanceof Invalid) {
       return { ok: false, problem: error.message };

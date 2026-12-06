@@ -80,6 +80,35 @@ function mergedGeometry(reports: readonly WarningReport[]): ReportedGeometry[] {
   return [];
 }
 
+/**
+ * Without geometry: the first reason a report gives. With geometry: the reason
+ * its report gives for a shape it lacks, or else the reason of another report
+ * that a source still lists and that has shapes but lacks one. The merged
+ * warning then says that part of it is not located, whichever report its
+ * shapes come from.
+ */
+function unlocatedReason(
+  reports: readonly WarningReport[],
+  geometry: readonly ReportedGeometry[]
+): string | undefined {
+  const reason = (r: WarningReport | undefined): string | undefined =>
+    r?.observation.unlocatedReason;
+  if (geometry.length === 0) {
+    return reason(reports.find((r) => reason(r) !== undefined));
+  }
+  return (
+    reason(reports.find((r) => r.sourceId === geometry[0]?.sourceId)) ??
+    reason(
+      reports.find(
+        (r) =>
+          r.withdrawnAt === undefined &&
+          r.observation.geometry.length > 0 &&
+          reason(r) !== undefined
+      )
+    )
+  );
+}
+
 function mergedText(reports: readonly WarningReport[]): Record<string, string> {
   const text: Record<string, string> = {};
   for (const report of reports) {
@@ -115,12 +144,7 @@ export function projectWarning(record: WarningRecord, nowMs: number): NavWarning
     issued: pick((r) => r.observation.issued),
     validFrom: pick((r) => r.observation.validFrom),
     validUntil: validUntil(reports),
-    // With geometry: the reason its report gives for a shape it lacks, if any.
-    unlocatedReason: pick((r) =>
-      geometry.length === 0 || r.sourceId === geometry[0]?.sourceId
-        ? r.observation.unlocatedReason
-        : undefined
-    ),
+    unlocatedReason: unlocatedReason(reports, geometry),
     area: pick((r) => r.observation.area),
     locality: pick((r) => r.observation.locality)
   };
