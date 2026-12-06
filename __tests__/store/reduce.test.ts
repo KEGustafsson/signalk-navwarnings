@@ -199,6 +199,24 @@ describe("applyRead", () => {
     });
   });
 
+  test("a clock set back between reads changes which cancelling warning is named, not the state", () => {
+    // K3 names K1 at T0 + 60. K2 is seen at T0 + 120 and names K1 after the clock went back to T0.
+    let state = applyRead(
+      emptyState(),
+      complete("b", T0 + 60, [observation(K3, { cancels: [K1] })]),
+      B
+    );
+    state = applyRead(state, complete("a", T0 + 120, [observation(K2)]), A);
+    state = applyRead(state, complete("a", T0, [observation(K2, { cancels: [K1] })]), A);
+    state = applyRead(state, incompleteRead("b", T0 + 1, [observation(K1)]), B);
+    expect(projectAll(state, T0 + 1).find((w) => w.key === K1)?.state).toEqual({
+      status: "cancelled",
+      reason: "cancellation",
+      at: toIso(T0),
+      by: K2
+    });
+  });
+
   test("of two reports that first named a warning in the same read, the lower key cancels", () => {
     const both = [observation(K3, { cancels: [K1] }), observation(K2, { cancels: [K1] })];
     let state = applyRead(emptyState(), complete("a", T0, both), A);
