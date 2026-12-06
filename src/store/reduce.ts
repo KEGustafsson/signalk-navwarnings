@@ -14,7 +14,7 @@ import type { Cancellation, SourceHealth, StoreState, WarningRecord } from "./st
 export const RETENTION_MS = 24 * HOUR_MS;
 
 type Warnings = Map<WarningKey, WarningRecord>;
-type Pending = Map<WarningKey, Cancellation>;
+type Pending = Map<WarningKey, readonly Cancellation[]>;
 
 /**
  * The state after a read. Pure: the same state and read give the same result,
@@ -71,7 +71,9 @@ function upsertReport(
 /**
  * A warning cancels only warnings of its own authority, and never itself
  * (plan §6.3). A cancellation of a warning the store does not hold waits in
- * `pending` until a read reports that warning.
+ * `pending` until a read reports that warning. Each cancelling warning's
+ * cancellation waits on its own, so one of them leaving the store does not
+ * take another's with it.
  */
 function applyCancellations(
   warnings: Warnings,
@@ -85,8 +87,9 @@ function applyCancellations(
     }
     const record = warnings.get(target);
     if (record === undefined) {
-      if (!pending.has(target)) {
-        pending.set(target, { by: by.key, at: read.at });
+      const waiting = pending.get(target) ?? [];
+      if (!waiting.some((c) => c.by === by.key)) {
+        pending.set(target, [...waiting, { by: by.key, at: read.at }]);
       }
     } else if (record.cancelled === undefined) {
       warnings.set(target, { ...record, cancelled: { by: by.key, at: read.at } });
@@ -94,16 +97,18 @@ function applyCancellations(
   }
 }
 
-/** Cancels the warnings that a waiting cancellation names and that the store now holds. */
+/** Cancels the warnings that a waiting cancellation names and that the store now holds, each
+ *  by the earliest cancellation waiting for it. */
 function applyPending(warnings: Warnings, pending: Pending): void {
-  for (const [target, cancellation] of pending) {
+  for (const [target, waiting] of pending) {
     const record = warnings.get(target);
     if (record === undefined) {
       continue;
     }
     pending.delete(target);
-    if (record.cancelled === undefined) {
-      warnings.set(target, { ...record, cancelled: cancellation });
+    const earliest = waiting[0];
+    if (record.cancelled === undefined && earliest !== undefined) {
+      warnings.set(target, { ...record, cancelled: earliest });
     }
   }
 }
@@ -149,13 +154,7 @@ export function prune(state: StoreState, nowMs: number): StoreState {
       warnings.delete(key);
     }
   }
-  let pending: Pending | undefined;
-  for (const [target, cancellation] of state.pendingCancellations) {
-    if (!(warnings ?? state.warnings).has(cancellation.by)) {
-      pending ??= new Map(state.pendingCancellations);
-      pending.delete(target);
-    }
-  }
+  const pending = warnings === undefined ? undefined : prunePending(state, warnings);
   if (warnings === undefined && pending === undefined) {
     return state;
   }
@@ -164,6 +163,25 @@ export function prune(state: StoreState, nowMs: number): StoreState {
     sources: state.sources,
     pendingCancellations: pending ?? state.pendingCancellations
   };
+}
+
+/** The waiting cancellations without those whose cancelling warning is not in `held`, or
+ *  `undefined` when every one stays. */
+function prunePending(state: StoreState, held: Warnings): Pending | undefined {
+  let pending: Pending | undefined;
+  for (const [target, waiting] of state.pendingCancellations) {
+    const kept = waiting.filter((c) => held.has(c.by));
+    if (kept.length === waiting.length) {
+      continue;
+    }
+    pending ??= new Map(state.pendingCancellations);
+    if (kept.length === 0) {
+      pending.delete(target);
+    } else {
+      pending.set(target, kept);
+    }
+  }
+  return pending;
 }
 
 function endedLongAgo(record: WarningRecord, nowMs: number): boolean {

@@ -79,8 +79,13 @@ interface ModelWarning {
 
 class Model {
   readonly warnings = new Map<WarningKey, ModelWarning>();
-  /** Cancellations of warnings not reported yet: target to canceller and time. */
-  readonly pending = new Map<WarningKey, { by: WarningKey; at: number }>();
+  /** Cancellations of warnings not reported yet: target to each canceller and its time,
+   *  earliest first. */
+  readonly pending = new Map<WarningKey, { by: WarningKey; at: number }[]>();
+
+  waiting(): number {
+    return [...this.pending.values()].reduce((n, list) => n + list.length, 0);
+  }
 
   read(sourceId: string, seen: readonly WarningObservation[], isComplete: boolean, now: number) {
     for (const o of seen) {
@@ -91,7 +96,7 @@ class Model {
     for (const [target, waiting] of this.pending) {
       const w = this.warnings.get(target);
       if (w !== undefined) {
-        w.cancelledAt ??= waiting.at;
+        w.cancelledAt ??= waiting[0]?.at;
         this.pending.delete(target);
       }
     }
@@ -100,8 +105,12 @@ class Model {
         const w = this.warnings.get(target);
         if (w !== undefined) {
           w.cancelledAt ??= now;
-        } else if (!this.pending.has(target)) {
-          this.pending.set(target, { by: o.key, at: now });
+        } else {
+          const list = this.pending.get(target) ?? [];
+          if (!list.some((c) => c.by === o.key)) {
+            list.push({ by: o.key, at: now });
+          }
+          this.pending.set(target, list);
         }
       }
     }
@@ -148,8 +157,11 @@ class Model {
       this.warnings.delete(k);
     }
     for (const [target, waiting] of this.pending) {
-      if (!this.warnings.has(waiting.by)) {
+      const kept = waiting.filter((c) => this.warnings.has(c.by));
+      if (kept.length === 0) {
         this.pending.delete(target);
+      } else {
+        this.pending.set(target, kept);
       }
     }
     return gone;
@@ -232,10 +244,9 @@ function run(events: readonly Event[]): string[] {
         `event ${i}: store holds ${state.warnings.size}, model ${model.warnings.size}`
       );
     }
-    if (state.pendingCancellations.size !== model.pending.size) {
-      violations.push(
-        `event ${i}: ${state.pendingCancellations.size} cancellations wait, model ${model.pending.size}`
-      );
+    const waiting = [...state.pendingCancellations.values()].reduce((n, c) => n + c.length, 0);
+    if (waiting !== model.waiting()) {
+      violations.push(`event ${i}: ${waiting} cancellations wait, model ${model.waiting()}`);
     }
   });
   return violations;

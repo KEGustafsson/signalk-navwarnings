@@ -237,9 +237,11 @@ A warning is `cancelled` by its authority's cancellation from any source, `expir
 `validUntil`, and withdrawn when every source that reported it has withdrawn it. Where sources
 state different end times the latest counts. A warning cancels only warnings of its own
 authority. A cancellation read before the warning it names waits in the store and applies when
-that warning arrives; it is dropped when the cancelling warning leaves the store. Cancelled, expired and withdrawn warnings stay in the store for 24 h for the panel
-and the service's history, then go; one that a source still lists stays as long as it is listed.
-A withdrawn warning that a later read lists again is in force again.
+that warning arrives; it is dropped when the cancelling warning leaves the store. Where several
+warnings cancel one that has not arrived, each cancellation waits on its own and the earliest
+still waiting applies. Cancelled, expired and withdrawn warnings stay in the store for 24 h for
+the panel and the service's history, then go; one that a source still lists stays as long as it
+is listed. A withdrawn warning that a later read lists again is in force again.
 
 ### 6.4 Persistence
 

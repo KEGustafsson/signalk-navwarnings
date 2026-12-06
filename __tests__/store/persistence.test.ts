@@ -75,7 +75,7 @@ describe("stored form", () => {
     expect(projectAll(decoded.state, T0 + 3)).toEqual(projectAll(state, T0 + 3));
     expect([...decoded.state.sources]).toEqual([...state.sources]);
     expect([...decoded.state.pendingCancellations]).toEqual([
-      [key(9), { by: key(2), at: toIso(T0) }]
+      [key(9), [{ by: key(2), at: toIso(T0) }]]
     ]);
     expect(json(decoded.state)).toEqual(json(state));
   });
@@ -154,6 +154,14 @@ describe("stored form", () => {
       [
         "is stored twice",
         (f) => f.pendingCancellations.push(structuredClone(f.pendingCancellations[0]) as never)
+      ],
+      [
+        "which is stored",
+        (f) => ((f.pendingCancellations[0] as Record<string, unknown>).target = f.warnings[0]?.key)
+      ],
+      [
+        "which is not stored",
+        (f) => ((f.pendingCancellations[0] as Record<string, unknown>).by = "DANISHNAVWARN-77-2026")
       ],
       [
         "pending cancellation target is not a warning key",

@@ -1,9 +1,8 @@
 # Navigational Warnings
 
 A [Signal K](https://signalk.org/) server plugin that collects navigational warnings from
-national warning services and NAVTEX text, merges them into one model shaped after IHO S-124,
-shows them in [Freeboard-SK](https://github.com/SignalK/freeboard-sk) and raises a notification
-when a warning lies on the boat's way or its active route.
+national warning services, merges them into one model shaped after IHO S-124 and serves them,
+with each source's state, to other plugins and clients.
 
 > **Not a substitute for the official broadcasts.** Navigational warnings are promulgated by
 > NAVTEX, VHF and SafetyNET. The web services this plugin reads say themselves that they do not
@@ -12,8 +11,9 @@ when a warning lies on the boat's way or its active route.
 
 ## Sources
 
-The sources, their formats and licences are listed in the development plan (§2), checked on the
-date stated there. In outline:
+The plugin's settings list the sources the installed version reads. The development plan (§2)
+lists every warning service the design covers, with its format and licence, checked on the date
+stated there. In outline:
 
 | Source                                  | Area                                 | Form                   |
 | --------------------------------------- | ------------------------------------ | ---------------------- |
