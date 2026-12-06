@@ -30,6 +30,12 @@ list the sources the installed version reads. Warnings are kept across restarts 
 data directory. The plugin status names every source with its state and the time of its last
 complete read.
 
+Warnings in force with a position are on the chart of any client that shows Signal K `notes` and
+`regions`, such as Freeboard-SK: an area is a region, a point is a note, and a line is a note at
+each of its positions. They are read-only and carry the warning's text, its sources and their
+state. A warning without a position is not on the chart; it is in the list below. An empty chart
+does not mean that the sources were read: the plugin status says whether they were.
+
 The warnings and the sources are served under `/plugins/signalk-navwarnings`:
 
 - `/v1/warnings`: the warnings in force, with each source's coverage. `bbox=west,south,east,north`

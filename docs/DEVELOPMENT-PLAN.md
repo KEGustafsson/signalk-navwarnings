@@ -272,11 +272,49 @@ status says so.
 
 ### 7.1 Resources
 
-- Polygons are published as `regions`, points and lines as `notes`, read-only, through a
-  resource provider registered for those types. Each carries the key, authority, text, times,
-  provenance and attribution, and links to the source.
-- An unlocated warning is not published as a resource: there is no position to put it at. It is
-  listed in the status, the REST API and, from W8, the panel.
+Warnings in force are published as read-only resources, through providers the plugin registers
+for `notes` and `regions`. The resources are made from the store on each request and kept nowhere
+else: the user's own notes and regions stay with the provider that holds them, and nothing of the
+plugin's is left in the server when it stops.
+
+- **One resource per shape.** A polygon is a region and a point is a note. A line is a note at
+  each of its positions: no resource type draws a line, since a route can be activated and a
+  region needs an area. Every position the source gave is then on the chart and none that it did
+  not give. Each of those notes says which position of the line it marks and that the line is
+  not drawn, and carries the whole line. The id is `<key>-<shape number>`, followed by
+  `-<position number>` for a line's notes.
+- **What each carries.** A name (the authority with the series, number and year, as
+  `Traficom LC 660/2026`), a description, and under `navWarning` the key, authority, identifier, kind, hazard, the text by language as the source
+  wrote it, the times, the whole shape, where the shape comes from (the source, or the span of
+  text and its words), every source that reports the warning with its attribution, licence, link
+  and state, and the notice that the data is not a substitute for the official broadcasts.
+  `navWarning` is in a note's `properties` and in a region's `feature.properties`, each with
+  `readOnly: true`. `timestamp` is the last time a source listed the warning.
+- **The description** repeats the text, the times, where the position comes from, each source and
+  the notice. A note's description is HTML (`mimeType: text/html`) with every character of the
+  text escaped: Freeboard-SK 3.5.0 inserts a note's description as HTML, where an unescaped `<`
+  could drop text. A region's description is plain text.
+- **A source that is not current** is named, with its reason, in the description of every warning
+  it reports. A list of resources has no place for the coverage itself, so an empty list does
+  not say that the sources were read: the status, the REST API and, from W8, the panel do.
+- **Not published.** A warning that is cancelled or expired has no resource. Neither has an
+  unlocated warning: there is no position to put it at. It is listed in the status, the REST API
+  and, from W8, the panel. A warning with a shape that could not be used says in its description
+  that part of it is not on the chart.
+- **List requests.** `bbox`, `position` with `distance` (a square around the position, or around
+  the vessel when no position is given) and `limit` narrow the list. A shape is listed when the
+  box around it meets the area asked for, and a line's notes are listed together. `href` and
+  `group` match nothing, since no warning resource has either. A parameter that cannot be read,
+  or that the plugin does not know, does not narrow the list.
+- **Writes are refused.** `PUT` and `DELETE` on a warning's resource are rejected. A read of any
+  other id is rejected as not found, so the server sends the user's own resources to the provider
+  that holds them. When no other provider for the type is running, the server sends a new note or
+  region to this one, which refuses it.
+- **Changes are announced** as the Resources API announces writes: a delta at
+  `resources.<type>.<id>` with the resource, or `null` when it is gone. A read that changes only
+  `timestamp` announces nothing. On stop every announced resource is withdrawn with `null`.
+- **A server that does not take the providers** is named in the plugin status: the warnings are
+  then in the status and the REST API but not on the chart.
 
 ### 7.2 Notifications
 
@@ -373,6 +411,10 @@ Raspberry Pi 4 is the reference, as for `signalk-underkeel`.
   store is sized for 5 000 warnings under 20 MB.
 - **Relevance.** Under 5 ms per evaluation for 5 000 warnings, with an R-tree over their bounding
   boxes.
+- **Resources.** Made on each request, and compared with what was last announced on each store
+  change and once a minute; the announcer keeps a digest per resource, not the resource. With
+  5 000 warnings of 1 200 characters each, on the development container on 2026-12-06: 30 ms to
+  make the resources and 75 ms to make and compare them. Not measured on a Pi 4.
 
 ## 11. Testing
 
@@ -407,7 +449,9 @@ Raspberry Pi 4 is the reference, as for `signalk-underkeel`.
 | W8  | Freeboard-SK panel over the Plotter Extensions bus: list, filter, unlocated warnings, sources                                  | live Freeboard-SK trial                                                                                                         |
 
 Status on 2026-12-06: W1 has the model, store, lifecycle, persistence, Traficom adapter, status,
-REST routes and live-read script. Resources for Freeboard-SK are not written.
+REST routes, live-read script and resources. Its exit criterion is open: the resources have not
+been tried in a running Freeboard-SK. They were written against the Resources API of
+signalk-server 2.38.0 and the Freeboard-SK 3.5.0 bundle as read from the published packages.
 
 ## 13. Open questions
 
@@ -421,7 +465,8 @@ REST routes and live-read script. Resources for Freeboard-SK are not written.
   The store follows §6.3: the cancellation.
 - What happens to the stored warnings of a source the user switches off. They stay in force
   with the source shown as `off`, and are never withdrawn, because no read of it is made.
-- Where the note for a line is placed (§7.1): a note has one position.
+- Whether a chart client can draw a warning's line itself. Until one does, a line is a note at
+  each of its positions (§7.1).
 - How Traficom's identifiers map to `FINNISH NAV WARN nnn/yy` on the Sjöfartsverket page.
 - The DMA terms for Niord data, and whether Sjöfartsverket allows automated reading of its pages
   or has a feed to offer instead.
@@ -429,5 +474,6 @@ REST routes and live-read script. Resources for Freeboard-SK are not written.
 - Which NMEA 0183 sentence the NAVTEX receivers on hand send, or whether they send raw text.
 - The hold time for a NAVTEX warning that is no longer received.
 - Whether `regions` and `notes` from a read-only provider show in Freeboard-SK next to the user's
-  own, or whether a resource type of its own works better.
+  own, or whether a resource type of its own works better. Not tried in a running Freeboard-SK
+  yet (§12).
 - Whether an unlocated warning filed under the NAVTEX area the boat is in raises a notification.

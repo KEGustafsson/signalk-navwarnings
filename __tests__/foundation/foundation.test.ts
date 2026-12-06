@@ -5,7 +5,13 @@ import {
   isWellFormedShape,
   withinBBox
 } from "../../src/foundation/geometry";
-import { asWarningKey, keyAuthority, warningKey } from "../../src/foundation/key";
+import {
+  asWarningKey,
+  keyAuthority,
+  keyCitation,
+  warningKey,
+  type WarningKey
+} from "../../src/foundation/key";
 import { normaliseIso, parseIso, toIso } from "../../src/foundation/time";
 
 describe("warning key (plan §6.2)", () => {
@@ -48,6 +54,17 @@ describe("warning key (plan §6.2)", () => {
   test("the authority is the part before the first dash", () => {
     const k = warningKey({ authority: "Traficom", series: "LC", number: 1, year: 2026 });
     expect(k === undefined ? "" : keyAuthority(k)).toBe("TRAFICOM");
+  });
+});
+
+describe("warning citation", () => {
+  test("series, number and year as a warning is cited", () => {
+    const cite = (id: Parameters<typeof warningKey>[0]): string =>
+      keyCitation(warningKey(id) as WarningKey);
+    expect(cite({ authority: "Traficom", series: "LC", number: 660, year: 2026 })).toBe(
+      "LC 660/2026"
+    );
+    expect(cite({ authority: "Danish Nav Warn", number: 7, year: 2026 })).toBe("7/2026");
   });
 });
 

@@ -15,4 +15,7 @@ All notable changes to signalk-navwarnings are documented here.
   (`sources.traficom.enabled`, off by default), every 15 minutes by default.
 - Plugin status per source, and REST routes `/v1/warnings`, `/v1/warnings/{key}` and
   `/v1/sources` under `/plugins/signalk-navwarnings`.
+- Warnings in force as read-only Signal K `notes` (points, and each position of a line) and
+  `regions` (areas), with the text, sources and notice, announced as resource deltas when they
+  appear, change or go.
 - `scripts/live-read.js`: reads every source once from the network and prints what it got.

@@ -1,11 +1,15 @@
 import path from "path";
-import type { Plugin, ServerAPI } from "@signalk/server-api";
+import type { Delta, Plugin, ServerAPI, SKVersion } from "@signalk/server-api";
 import { registerRoutes, type RouterLike } from "./api/routes";
 import { readSettings, settingsSchema } from "./api/settings";
 import { statusLine } from "./api/status";
 import { NOT_A_SUBSTITUTE, PLUGIN_ID } from "./foundation/ids";
 import type { WarningsAnswer } from "./foundation/model";
 import { MINUTE_MS } from "./foundation/time";
+import { ResourceAnnouncer } from "./publish/resource-changes";
+import { warningResourceProviders } from "./publish/resource-provider";
+import { warningResources } from "./publish/resources";
+import { vesselPosition } from "./publish/vessel";
 import { startPolling } from "./sources/poller";
 import { ADAPTERS } from "./sources/registry";
 import { coverage } from "./store/coverage";
@@ -59,6 +63,31 @@ function openStore(app: ServerAPI): Held {
 }
 
 /**
+ * Registers the read-only `notes` and `regions` providers (plan §7.1). The
+ * server removes them when the plugin stops, so every start registers them
+ * again. A server that does not take them is named in the status: the warnings
+ * are then in the status and the REST API but not on the chart (invariant 2).
+ */
+function registerResources(
+  app: ServerAPI,
+  problems: Map<string, string>,
+  answer: () => WarningsAnswer | undefined
+): void {
+  problems.delete("resources");
+  const host = {
+    answer,
+    vessel: () => vesselPosition(app.getSelfPath("navigation.position"))
+  };
+  try {
+    for (const provider of warningResourceProviders(host)) {
+      app.registerResourceProvider(provider);
+    }
+  } catch (e) {
+    problems.set("resources", `warnings are not on the chart: ${describe(e)}`);
+  }
+}
+
+/**
  * Starts one poller per enabled source and keeps the status current. With no
  * source enabled it still answers, with what the store holds and every source
  * listed as off (invariant 2).
@@ -85,7 +114,27 @@ function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
     }
   };
 
-  const unsubscribe = store.onChange(showStatus);
+  // Clients that follow resource deltas show a new warning and drop a cancelled one at once.
+  const announcer = new ResourceAnnouncer((changes) =>
+    app.handleMessage(
+      PLUGIN_ID,
+      { updates: [{ values: changes }] } as unknown as Partial<Delta>,
+      "v2" as SKVersion
+    )
+  );
+  const announce = (): void => {
+    try {
+      announcer.update(warningResources(answer()));
+    } catch (e) {
+      app.error(`resources: ${describe(e)}`);
+    }
+  };
+  const changed = (): void => {
+    showStatus();
+    announce();
+  };
+
+  const unsubscribe = store.onChange(changed);
   held.shown.refresh = showStatus;
   const pollers = sources
     .filter((s) => s.enabled)
@@ -97,11 +146,12 @@ function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
         onError: (e) => app.error(`${s.descriptor.id}: ${describe(e)}`)
       })
     );
+  // A warning also leaves the chart when its end time passes, with no change to the store.
   const ticker = setInterval(() => {
     store.tick(Date.now());
-    showStatus();
+    changed();
   }, MINUTE_MS);
-  showStatus();
+  changed();
 
   return {
     answer,
@@ -112,6 +162,11 @@ function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
       clearInterval(ticker);
       unsubscribe();
       held.shown.refresh = undefined;
+      try {
+        announcer.clear();
+      } catch (e) {
+        app.error(`resources: ${describe(e)}`);
+      }
     }
   };
 }
@@ -132,6 +187,7 @@ function navWarnings(app: ServerAPI): Plugin {
         // What went wrong loading the file belongs to the start that loaded it.
         held.problems.delete("load");
       }
+      registerResources(app, held.problems, () => runtime?.answer());
       runtime = startRuntime(app, config, held);
     },
     stop: () => {

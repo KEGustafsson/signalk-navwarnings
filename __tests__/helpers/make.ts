@@ -1,14 +1,21 @@
 import fs from "fs";
 import path from "path";
+import { NOT_A_SUBSTITUTE } from "../../src/foundation/ids";
 import { warningKey, type WarningKey } from "../../src/foundation/key";
 import type {
   CompleteRead,
   IncompleteRead,
   SourceDescriptor,
-  WarningObservation
+  SourceRead,
+  WarningObservation,
+  WarningsAnswer
 } from "../../src/foundation/model";
 import { toIso } from "../../src/foundation/time";
 import type { ReadContext } from "../../src/sources/adapter";
+import { coverage } from "../../src/store/coverage";
+import { projectAll } from "../../src/store/project";
+import { applyRead } from "../../src/store/reduce";
+import { emptyState } from "../../src/store/state";
 
 /** 2026-12-06T10:00:00Z, the day the Traficom fixtures were recorded. */
 export const T0 = Date.UTC(2026, 11, 6, 10, 0, 0);
@@ -102,4 +109,30 @@ export function traficomFetch(
       (await override(layer, url)) ?? new Response(fixture(`traficom/2026-12-06/${layer}.json`))
     );
   }) as typeof fetch;
+}
+
+/**
+ * The answer the plugin gives at `nowMs` after these reads, each from a source
+ * that is enabled and goes stale 45 minutes after its last complete read.
+ */
+export function answerAt(nowMs: number, reads: readonly SourceRead[]): WarningsAnswer {
+  let state = emptyState();
+  const ids: string[] = [];
+  for (const read of reads) {
+    state = applyRead(state, read, source(read.sourceId));
+    if (!ids.includes(read.sourceId)) {
+      ids.push(read.sourceId);
+    }
+  }
+  const warnings = projectAll(state, nowMs);
+  const settings = ids.map((id) => ({
+    descriptor: source(id),
+    enabled: true,
+    staleAfterMs: 45 * 60_000
+  }));
+  return {
+    warnings,
+    coverage: coverage(state, settings, warnings, nowMs),
+    notice: NOT_A_SUBSTITUTE
+  };
 }
