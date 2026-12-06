@@ -26,15 +26,19 @@ export interface PositionsRead {
 // or spaces, or written together: `55-31.1N`, `55 31.1 N`, `55°31.1'N`,
 // `5531.1N`. Written together, latitude has two digits of degrees and
 // longitude three; with a separator, longitude has two or three (§2.6). The
-// hemisphere letter must not start a word, so `9 NM` is not read.
+// hemisphere letter must not start a word, so `9 NM` is not read. A coordinate
+// does not start inside a word or a number: not after a letter, a digit or a
+// decimal mark, nor after a comma that follows a digit (`54-31,5N`), but it
+// may follow a comma after a hemisphere letter (`55-31.1N,012-44.7E`).
+const START = String.raw`(?<![\w.]|\d,)`;
 const MINUTES = String.raw`(\d{2}(?:[.,]\d{1,4})?)['′]?[ \t]?`;
 const SEPARATOR = String.raw`(?:-|°[ \t]?|[ \t]{1,3})`;
 const LATITUDE = new RegExp(
-  String.raw`(?<![\w.,])(?:(\d{1,2})${SEPARATOR}|(\d{2}))${MINUTES}([NS])(?![A-Za-z])`,
+  String.raw`${START}(?:(\d{1,2})${SEPARATOR}|(\d{2}))${MINUTES}([NS])(?![A-Za-z])`,
   "g"
 );
 const LONGITUDE = new RegExp(
-  String.raw`(?<![\w.,])(?:(\d{2,3})${SEPARATOR}|(\d{3}))${MINUTES}([EW])(?![A-Za-z])`,
+  String.raw`${START}(?:(\d{2,3})${SEPARATOR}|(\d{3}))${MINUTES}([EW])(?![A-Za-z])`,
   "g"
 );
 /** What may stand between the latitude and the longitude of one position. */

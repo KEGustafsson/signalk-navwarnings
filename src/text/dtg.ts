@@ -48,14 +48,16 @@ function at(group: DateTimeGroup, year: number): number | undefined {
     : undefined;
 }
 
-/** A day either way, for clocks and broadcasts a little apart. */
+/** A day, for an issue time a little ahead of the clock that reads it. */
 const SLACK_MS = 86_400_000;
 
 /**
  * The group as milliseconds since the epoch, or `undefined` when it is not a
  * date in the calendar. A group without a year takes the year that puts it on
- * the named side of `anchorMs`: an issue time is `before` the read, an end time
- * `after` the issue. Of several such years, the one nearest `anchorMs`.
+ * the named side of `anchorMs`: an issue time is `before` the read, with a day
+ * of slack, and an end time `after` the issue, with none, so an end time is
+ * never read as one before the warning was issued. Of several such years, the
+ * one nearest `anchorMs`.
  */
 export function dateTimeGroupMs(
   group: DateTimeGroup,
@@ -69,7 +71,7 @@ export function dateTimeGroupMs(
   const candidates = [year - 1, year, year + 1]
     .map((y) => at(group, y))
     .filter((ms): ms is number => ms !== undefined)
-    .filter((ms) => (side === "before" ? ms <= anchorMs + SLACK_MS : ms >= anchorMs - SLACK_MS));
+    .filter((ms) => (side === "before" ? ms <= anchorMs + SLACK_MS : ms >= anchorMs));
   if (candidates.length === 0) {
     return undefined;
   }

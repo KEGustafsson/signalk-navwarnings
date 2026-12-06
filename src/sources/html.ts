@@ -58,3 +58,33 @@ export function slices(html: string, open: string, close: string): Slice[] {
     from = stop + close.length;
   }
 }
+
+/**
+ * Each `<tag>` or `<tag attributes>` element of `html` up to the first closing
+ * tag after it, with the markup inside it. Like `slices`, it suits only markup
+ * that does not nest the element.
+ */
+export function elements(html: string, tag: string): Slice[] {
+  const found: Slice[] = [];
+  const open = `<${tag}`;
+  const close = `</${tag}>`;
+  let from = 0;
+  for (;;) {
+    const start = html.indexOf(open, from);
+    if (start < 0) {
+      return found;
+    }
+    const after = html.charAt(start + open.length);
+    if (after !== ">" && !/\s/.test(after)) {
+      from = start + open.length;
+      continue;
+    }
+    const opened = html.indexOf(">", start);
+    const stop = opened < 0 ? -1 : html.indexOf(close, opened + 1);
+    if (stop < 0) {
+      return found;
+    }
+    found.push({ start, inner: html.slice(opened + 1, stop), end: stop + close.length });
+    from = stop + close.length;
+  }
+}

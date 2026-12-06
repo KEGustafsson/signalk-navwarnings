@@ -97,7 +97,7 @@ describe("positions in every notation of plan §5", () => {
           minLength: 1,
           maxLength: 6
         }),
-        fc.constantFrom(" ", "\n", ", ", " AND ", " 2. ", "\nTHEN "),
+        fc.constantFrom(" ", "\n", ", ", ",", " AND ", " 2. ", "\nTHEN "),
         (list, gap) => {
           const text = list.map(([w, n]) => (notations[n] as Notation)(w)).join(gap);
           const read = readPositions(text);
@@ -176,6 +176,14 @@ describe("text that is not a whole position", () => {
     ["words that begin with N, S, E or W", "12 NORTH 34 EAST 56 SOUTH 78 WEST 1234 NM"]
   ])("%s are neither positions nor problems", (_name, text) => {
     expect(readPositions(text)).toEqual({ positions: [], problems: [] });
+  });
+
+  test("a comma may part latitude and longitude, but a coordinate does not start inside a number", () => {
+    expect(readPositions("55-31.1N,012-44.7E").positions.map((p) => p.position)).toEqual([
+      [12 + 44.7 / 60, 55 + 31.1 / 60]
+    ]);
+    // `1,123-45.6E` is not read as the longitude `123-45.6E`.
+    expect(readPositions("55-31.1N 1,123-45.6E").positions).toEqual([]);
   });
 
   test("exactly 90° and 180° are positions", () => {
