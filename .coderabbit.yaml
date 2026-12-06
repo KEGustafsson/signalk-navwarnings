@@ -5,9 +5,13 @@ reviews:
   auto_review:
     enabled: true
     drafts: false
+    # Pull requests go to main (AGENTS.md); without this entry CodeRabbit reviews
+    # only those whose base is the repository's default branch.
+    base_branches:
+      - main
 
   path_instructions:
-    - path: '**/*'
+    - path: "**/*"
       instructions: |
         ## Echo comments
         Flag any comment that merely restates what the code already says.
