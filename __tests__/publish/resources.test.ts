@@ -5,6 +5,8 @@ import { warningKey } from "../../src/foundation/key";
 import type { WarningsAnswer } from "../../src/foundation/model";
 import { HOUR_MS, toIso } from "../../src/foundation/time";
 import {
+  MAX_LINE_NOTES,
+  notedPositions,
   warningResources,
   type NoteValue,
   type RegionValue,
@@ -104,7 +106,9 @@ describe("a point", () => {
       validFrom: toIso(T0),
       validUntil: toIso(T0 + 48 * HOUR_MS),
       area: "Archipelago Sea",
-      shape: POINT,
+      shapeType: "Point",
+      positions: 1,
+      restPath: `/plugins/signalk-navwarnings/v1/warnings/${key(1)}`,
       origin: { from: "source", sourceId: "a" },
       sources: [
         {
@@ -161,7 +165,7 @@ describe("a polygon", () => {
 describe("a line", () => {
   const resources = warningResources(oneWarning({ geometry: given(LINE) }));
 
-  test("is a note at each of its positions, each carrying the whole line", () => {
+  test("is a note at each of its positions, each with its number on the line", () => {
     expect(resources.map((r) => [r.type, r.id])).toEqual([
       ["notes", `${key(1)}-1-1`],
       ["notes", `${key(1)}-1-2`],
@@ -173,15 +177,52 @@ describe("a line", () => {
       { latitude: 60.5, longitude: 22 }
     ]);
     expect(resources.map((r) => r.bbox)).toEqual(Array(3).fill([21, 60, 22, 60.5]));
-    expect(resources.map((r) => noteOf(r).properties.navWarning.shape)).toEqual(
-      Array(3).fill(LINE)
-    );
+    expect(resources.map((r) => r.shapeId)).toEqual(Array(3).fill(`${key(1)}-1`));
+    expect(resources.map((r) => noteOf(r).properties.navWarning)).toMatchObject([
+      { shapeType: "LineString", positions: 3, marks: 1 },
+      { shapeType: "LineString", positions: 3, marks: 2 },
+      { shapeType: "LineString", positions: 3, marks: 3 }
+    ]);
   });
 
   test("each note says which position of the line it marks and that the line is not drawn", () => {
     expect(noteOf(resources[1]).description).toContain(
       "The warning gives a line of 3 positions. This note marks position 2; " +
-        "the line itself is not drawn."
+        "the line itself is not drawn.<br>" +
+        `Every position of the line is at /plugins/signalk-navwarnings/v1/warnings/${key(1)}.`
+    );
+  });
+
+  test("a line of many positions gets 25 notes, both ends among them, each of bounded size", () => {
+    const long: WarningShape = {
+      type: "LineString",
+      coordinates: Array.from({ length: 10_000 }, (_, i): Position => [20 + i / 10_000, 60])
+    };
+    const notes = warningResources(oneWarning({ geometry: given(long) }));
+    expect(notes).toHaveLength(MAX_LINE_NOTES);
+    expect([notes[0]?.id, notes.at(-1)?.id]).toEqual([`${key(1)}-1-1`, `${key(1)}-1-10000`]);
+    expect(notes.map((r) => noteOf(r).position.longitude)).toEqual(
+      notedPositions(10_000).map((i) => 20 + i / 10_000)
+    );
+    expect(noteOf(notes[3]).description).toContain(
+      "Notes mark 25 of the positions, the two ends among them."
+    );
+    // Each note holds the text and its own position, not the line.
+    expect(Math.max(...notes.map((r) => JSON.stringify(r.value).length))).toBeLessThan(3_000);
+  });
+
+  test("the positions a line's notes stand at are distinct, in order, and include both ends", () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 2, max: 100_000 }), (count) => {
+        const noted = notedPositions(count);
+        expect([
+          noted.length,
+          noted[0],
+          noted.at(-1),
+          noted.every((v, i) => i === 0 || v > (noted[i - 1] ?? Infinity))
+        ]).toEqual([Math.min(count, MAX_LINE_NOTES), 0, count - 1, true]);
+      }),
+      { numRuns: 300 }
     );
   });
 });
@@ -379,7 +420,7 @@ describe("properties", () => {
   const shape: fc.Arbitrary<WarningShape> = fc.oneof(
     position.map((coordinates) => ({ type: "Point" as const, coordinates })),
     fc
-      .array(position, { minLength: 2, maxLength: 6 })
+      .array(position, { minLength: 2, maxLength: 40 })
       .map((coordinates) => ({ type: "LineString" as const, coordinates })),
     fc
       .array(position, { minLength: 3, maxLength: 6 })
@@ -407,7 +448,7 @@ describe("properties", () => {
     return out;
   }
 
-  test("every position of every warning in force is on the chart, and no other position is", () => {
+  test("every position of every warning in force is on the chart, up to 25 of a line, and no other position is", () => {
     fc.assert(
       fc.property(fc.array(warning, { maxLength: 6 }), (warnings) => {
         const observations = warnings.map((w, i) =>
@@ -420,7 +461,11 @@ describe("properties", () => {
         const resources = warningResources(answerAt(T0, [complete("a", T0, observations)]));
         const expected = new Map<string, Position[]>();
         warnings.forEach((w, i) => {
-          const positions = w.shapes.flatMap((s) => [...shapePositions(s)]);
+          const positions = w.shapes.flatMap((s): Position[] =>
+            s.type === "LineString"
+              ? notedPositions(s.coordinates.length).map((n) => s.coordinates[n] as Position)
+              : [...shapePositions(s)]
+          );
           if (!w.ended && positions.length > 0) {
             expected.set(key(i + 1), positions);
           }

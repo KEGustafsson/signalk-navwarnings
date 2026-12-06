@@ -1,4 +1,10 @@
-import { bboxOf, type BBox, type Position, type WarningShape } from "../foundation/geometry";
+import {
+  bboxOf,
+  shapePositions,
+  type BBox,
+  type Position,
+  type WarningShape
+} from "../foundation/geometry";
 import { PLUGIN_ID } from "../foundation/ids";
 import { keyCitation, type WarningKey } from "../foundation/key";
 import type {
@@ -16,6 +22,13 @@ import type { IsoTime } from "../foundation/time";
 export type WarningResourceType = "notes" | "regions";
 
 export const WARNING_RESOURCE_TYPES: readonly WarningResourceType[] = ["notes", "regions"];
+
+/**
+ * The most notes one line gets. Each note carries the warning's text, so a
+ * line of many positions would otherwise make the resources, and every
+ * comparison of them, grow with the number of positions (plan §10).
+ */
+export const MAX_LINE_NOTES = 25;
 
 /** Where the shape on the chart comes from (invariant 4). */
 export type ShapeOrigin =
@@ -62,8 +75,15 @@ export interface WarningDetails {
   readonly validUntil?: IsoTime;
   readonly area?: string;
   readonly locality?: string;
-  /** The whole shape this resource shows or marks one position of. */
-  readonly shape: WarningShape;
+  /** The shape this resource shows or marks a position of. The shape itself is the note's
+   *  position or the region's feature; a line's positions are at `restPath`. */
+  readonly shapeType: WarningShape["type"];
+  /** How many positions the shape has. */
+  readonly positions: number;
+  /** On a note for a line: the number of the position it stands at. */
+  readonly marks?: number;
+  /** The plugin's REST path of the whole warning, with every shape and report. */
+  readonly restPath: string;
   readonly origin: ShapeOrigin;
   /** Why a shape that a source gave for this warning is not published. */
   readonly unlocatedReason?: string;
@@ -104,6 +124,8 @@ export interface WarningResource {
   readonly type: WarningResourceType;
   /** The warning key, the number of the shape and, for a line, of the position. */
   readonly id: string;
+  /** The warning key and the number of the shape: the notes of one line share it. */
+  readonly shapeId: string;
   /** The box around the whole shape, also for a note that marks one position of a line. */
   readonly bbox: BBox;
   readonly value: NoteValue | RegionValue;
@@ -180,7 +202,8 @@ function resourceSource(
 function details(
   warning: NavWarning,
   geometry: ReportedGeometry,
-  answer: WarningsAnswer
+  answer: WarningsAnswer,
+  marks: number | undefined
 ): WarningDetails {
   const optional = {
     hazard: warning.hazard,
@@ -190,7 +213,8 @@ function details(
     validUntil: warning.validUntil,
     area: warning.area,
     locality: warning.locality,
-    unlocatedReason: warning.unlocatedReason
+    unlocatedReason: warning.unlocatedReason,
+    marks
   };
   return {
     key: warning.key,
@@ -198,7 +222,9 @@ function details(
     identifier: warning.identifier,
     kind: warning.kind,
     text: warning.text,
-    shape: geometry.shape,
+    shapeType: geometry.shape.type,
+    positions: shapePositions(geometry.shape).length,
+    restPath: `/plugins/${PLUGIN_ID}/v1/warnings/${warning.key}`,
     origin: origin(warning, geometry),
     sources: warning.reports.map((r) => resourceSource(r, answer.coverage)),
     notice: answer.notice,
@@ -229,20 +255,29 @@ function sourceLines(s: ResourceSource): string[] {
   return lines;
 }
 
-/** `marks`: the number of the position a line's note stands at. */
-function paragraphs(d: WarningDetails, marks?: number): Paragraphs {
+function lineLines(d: WarningDetails): string[] {
+  if (d.shapeType !== "LineString" || d.marks === undefined) {
+    return [];
+  }
+  const noted = Math.min(d.positions, MAX_LINE_NOTES);
+  return [
+    `The warning gives a line of ${d.positions} positions. ` +
+      `This note marks position ${d.marks}; the line itself is not drawn.`,
+    ...(noted < d.positions
+      ? [`Notes mark ${noted} of the positions, the two ends among them.`]
+      : []),
+    `Every position of the line is at ${d.restPath}.`
+  ];
+}
+
+function paragraphs(d: WarningDetails): Paragraphs {
   const facts = [
     `${d.authority}, ${d.identifier}.`,
     ...(d.issued === undefined ? [] : [`Issued ${d.issued}.`]),
     ...(d.validFrom === undefined ? [] : [`In force from ${d.validFrom}.`]),
     ...(d.validUntil === undefined ? [] : [`In force until ${d.validUntil}.`]),
     originLine(d),
-    ...(d.shape.type === "LineString" && marks !== undefined
-      ? [
-          `The warning gives a line of ${d.shape.coordinates.length} positions. ` +
-            `This note marks position ${marks}; the line itself is not drawn.`
-        ]
-      : []),
+    ...lineLines(d),
     ...(d.unlocatedReason === undefined
       ? []
       : [`Part of this warning is not on the chart: ${d.unlocatedReason}.`])
@@ -276,12 +311,11 @@ function note(
   warning: NavWarning,
   geometry: ReportedGeometry,
   at: Position,
-  d: WarningDetails,
-  marks?: number
+  d: WarningDetails
 ): NoteValue {
   return {
     name: name(warning),
-    description: asHtml(paragraphs(d, marks)),
+    description: asHtml(paragraphs(d)),
     mimeType: "text/html",
     url: link(warning, geometry),
     position: { latitude: at[1], longitude: at[0] },
@@ -314,6 +348,19 @@ function region(
   };
 }
 
+/**
+ * The positions of a line that get a note, by index: every one up to
+ * `MAX_LINE_NOTES`, else that many spread along the line, both ends among
+ * them. Each is a position the source gave; none is made up.
+ */
+export function notedPositions(count: number): number[] {
+  if (count <= MAX_LINE_NOTES) {
+    return Array.from({ length: count }, (_, i) => i);
+  }
+  const step = (count - 1) / (MAX_LINE_NOTES - 1);
+  return Array.from({ length: MAX_LINE_NOTES }, (_, i) => Math.round(i * step));
+}
+
 function shapeResources(
   warning: NavWarning,
   geometry: ReportedGeometry,
@@ -325,26 +372,35 @@ function shapeResources(
   if (bbox === undefined) {
     return [];
   }
-  const id = `${warning.key}-${shapeNumber}`;
-  const d = details(warning, geometry, answer);
+  const shapeId = `${warning.key}-${shapeNumber}`;
   switch (shape.type) {
-    case "Point":
-      return [{ type: "notes", id, bbox, value: note(warning, geometry, shape.coordinates, d) }];
+    case "Point": {
+      const d = details(warning, geometry, answer, undefined);
+      const value = note(warning, geometry, shape.coordinates, d);
+      return [{ type: "notes", id: shapeId, shapeId, bbox, value }];
+    }
     case "LineString":
-      return shape.coordinates.map((at, i) => ({
-        type: "notes",
-        id: `${id}-${i + 1}`,
-        bbox,
-        value: note(warning, geometry, at, d, i + 1)
-      }));
-    case "Polygon":
-      return [{ type: "regions", id, bbox, value: region(warning, id, shape.coordinates, d) }];
+      return notedPositions(shape.coordinates.length).flatMap((i) => {
+        const at = shape.coordinates[i];
+        if (at === undefined) {
+          return [];
+        }
+        const d = details(warning, geometry, answer, i + 1);
+        const value = note(warning, geometry, at, d);
+        return [{ type: "notes" as const, id: `${shapeId}-${i + 1}`, shapeId, bbox, value }];
+      });
+    case "Polygon": {
+      const d = details(warning, geometry, answer, undefined);
+      const value = region(warning, shapeId, shape.coordinates, d);
+      return [{ type: "regions", id: shapeId, shapeId, bbox, value }];
+    }
   }
 }
 
 /**
  * The resources for the warnings in force (plan §7.1): a region for each
- * polygon, a note for each point and for each position of a line. A warning
+ * polygon, a note for each point and for each position of a line, up to
+ * `MAX_LINE_NOTES` positions of one line. A warning
  * that is cancelled or expired has none, and neither has one without geometry:
  * there is no position to put it at (invariant 4). Each resource carries the
  * warning's text, authority, identifier, sources and the notice (invariants 5

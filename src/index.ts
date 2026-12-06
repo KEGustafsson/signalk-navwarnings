@@ -24,6 +24,9 @@ interface Held {
   readonly problems: Map<string, string>;
   /** `refresh` shows the status again; set while the plugin runs. */
   readonly shown: { refresh: (() => void) | undefined };
+  /** What clients were told of the resources. Kept across stop and start, so that a
+   *  withdrawal that failed at stop is sent at the next start. */
+  readonly announcer: ResourceAnnouncer;
 }
 
 interface Runtime {
@@ -59,7 +62,15 @@ function openStore(app: ServerAPI): Held {
   }
   const store = new WarningStore(loaded.state, (e) => app.error(`listener: ${describe(e)}`));
   store.onChange(() => file.save(store.snapshot()));
-  return { store, problems, shown };
+  // Clients that follow resource deltas show a new warning and drop a cancelled one at once.
+  const announcer = new ResourceAnnouncer((changes) =>
+    app.handleMessage(
+      PLUGIN_ID,
+      { updates: [{ values: changes }] } as unknown as Partial<Delta>,
+      "v2" as SKVersion
+    )
+  );
+  return { store, problems, shown, announcer };
 }
 
 /**
@@ -114,14 +125,7 @@ function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
     }
   };
 
-  // Clients that follow resource deltas show a new warning and drop a cancelled one at once.
-  const announcer = new ResourceAnnouncer((changes) =>
-    app.handleMessage(
-      PLUGIN_ID,
-      { updates: [{ values: changes }] } as unknown as Partial<Delta>,
-      "v2" as SKVersion
-    )
-  );
+  const { announcer } = held;
   const announce = (): void => {
     try {
       announcer.update(warningResources(answer()));

@@ -115,16 +115,27 @@ describe("the list filter", () => {
     expect(ids({ distance: 30_000 }, () => [29.6, 60])).toEqual([`${key(3)}-1`]);
   });
 
-  test("bbox and distance together must both hold", () => {
+  test("bbox and distance together must both hold, each against the whole shape", () => {
     expect(ids({ bbox: [0, 0, 40, 70], position: [20, 60], distance: 1000 })).toEqual([
       `${key(2)}-1`
     ]);
     expect(ids({ bbox: [0, 0, 15, 70], position: [20, 60], distance: 1000 })).toEqual([]);
+    // The line from 24°E to 26°E meets the box at one end and the square at the other,
+    // though the box and the square do not meet.
+    expect(ids({ bbox: [23.9, 60.9, 24.1, 61.1], position: [26, 61], distance: 1000 })).toEqual([
+      `${key(4)}-1-1`,
+      `${key(4)}-1-2`
+    ]);
   });
 
-  test("limit gives the first resources in order", () => {
+  test("limit counts shapes: the notes of one line are listed together", () => {
     expect(ids({ limit: 2 })).toEqual(all.slice(0, 2));
     expect(ids({ limit: 2.9 })).toEqual(all.slice(0, 2));
+    expect(ids({ limit: 4 })).toEqual(all);
+    expect(ids({ bbox: [24.9, 60.9, 25.1, 61.1], limit: 1 })).toEqual([
+      `${key(4)}-1-1`,
+      `${key(4)}-1-2`
+    ]);
   });
 
   test("href and group match nothing: no warning resource has either", () => {
