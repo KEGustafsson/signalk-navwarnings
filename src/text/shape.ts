@@ -51,10 +51,10 @@ function lastEnd(pattern: RegExp, text: string): number {
 }
 
 const NM = 1852;
-/** `WITHIN 2 NM OF`, `RADIUS OF 9 NM`, `WITHIN 5 CABLES`, `2 NM RADIUS`. */
+/** `WITHIN 2 NM OF`, `RADIUS OF 9 NM`, `WITHIN 5 CABLES`, `2 NM RADIUS`, `5 CABLES AROUND`. */
 const RADIUS = [
   /\b(?:WITHIN|RADIUS\s+OF)\s+(\d{1,3}(?:[.,]\d{1,2})?)\s*(NM|NAUTICAL\s+MILES?|CABLES?|CBLS?|METRES|METERS|M)\b/g,
-  /\b(\d{1,3}(?:[.,]\d{1,2})?)\s*(NM|CABLES?|CBLS?|METRES|METERS|M)\s+RADIUS\b/g
+  /\b(\d{1,3}(?:[.,]\d{1,2})?)\s*(NM|CABLES?|CBLS?|METRES|METERS|M)\s+(?:RADIUS|AROUND)\b/g
 ];
 /** A radius over this is not a circle around one position but a misreading. */
 const MAX_RADIUS_M = 50 * NM;
@@ -126,24 +126,40 @@ function samePosition(a: Position | undefined, b: Position | undefined): boolean
  */
 export function readShapes(text: string, positions: readonly ReadPosition[]): ReadShape[] {
   const runs = lists(positions, text);
-  return runs.flatMap((run, i) => {
+  const shapes: ReadShape[] = [];
+  // Where the text the previous shape took ends: a radius stated after one
+  // position belongs to it, not to the next.
+  let taken = 0;
+  runs.forEach((run, i) => {
     const previous = runs[i - 1];
-    const from = previous?.[previous.length - 1]?.end ?? 0;
+    const from = Math.max(taken, previous?.[previous.length - 1]?.end ?? 0);
     const to = runs[i + 1]?.[0]?.start ?? text.length;
     const [only] = run;
-    return only !== undefined && run.length === 1
-      ? [single(text, only, from, to)]
-      : listShapes(text, run, from);
+    const read =
+      only !== undefined && run.length === 1
+        ? [single(text, only, from, to)]
+        : listShapes(text, run, from);
+    shapes.push(...read);
+    taken = Math.max(taken, ...read.map((s) => s.end));
   });
+  return shapes;
 }
 
-/** One position: a circle when a radius is stated in its sentence or just before it. */
+/** A sentence ends at a full stop followed by white space or the end of the text. */
+const SENTENCE_END = /\.(?:\s|$)/g;
+
+/**
+ * One position: a circle when a radius is stated in its own sentence, after it
+ * or before it. Neither search crosses a full stop, the text a shape before it
+ * took, or another position.
+ */
 function single(text: string, p: ReadPosition, from: number, to: number): ReadShape {
-  const near = Math.max(from, p.start - 120);
-  const after = text.slice(p.end, Math.min(to, p.end + 60));
-  const radius =
-    radiusIn(after.split(/\.(?:\s|$)|\n/)[0] ?? "", p.end) ??
-    radiusIn(text.slice(near, p.start), near);
+  const window = text.slice(p.end, Math.min(to, p.end + 60));
+  const after = window.split(SENTENCE_END)[0] ?? "";
+  const lead = text.slice(Math.max(from, p.start - 120), p.start);
+  const sentenceStart = lastEnd(SENTENCE_END, lead);
+  const near = p.start - lead.length + Math.max(sentenceStart, 0);
+  const radius = radiusIn(after, p.end) ?? radiusIn(text.slice(near, p.start), near);
   return radius === undefined
     ? { shape: { type: "Point", coordinates: p.position }, start: p.start, end: p.end }
     : {

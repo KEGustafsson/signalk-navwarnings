@@ -11,7 +11,7 @@ import { readIdentifier } from "../text/identifier";
 import { locateText, readTextEnd } from "../text/warning-text";
 import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
 import { fetchText } from "./bounded-fetch";
-import { decodeHtml, slices } from "./html";
+import { decodeHtml, elements, slices, type Slice } from "./html";
 
 /**
  * Sjöfartsverket's pages of warnings in force (plan §2.2): each warning's issue
@@ -86,23 +86,47 @@ interface AreaBlock {
   readonly index: number;
   readonly heading: string;
   readonly warnings: readonly PageWarning[];
-  /** Paragraphs that are neither a warning nor the page's "no warnings" line. */
-  readonly unread: number;
+  /** What the block holds besides its heading, its warnings and the "no warnings" line. */
+  readonly unread: readonly string[];
 }
 
 const WARNING =
   /^\s*(\d{6} UTC [A-Z]{3})\s*<br\s*\/?>\s*<b>([^<]*)<\/b>\s*<span style="white-space: pre-line">([^<]*)<\/span>\s*$/;
 const NO_WARNINGS = "No current warnings in the area";
 
-/** `<div id="display-area-1" ...><h5>Kattegat</h5><p>...</p>...</div>`. */
+/** `html` without the stretches of `taken`, which are in order and do not overlap. */
+function without(html: string, taken: readonly Slice[]): string {
+  let rest = "";
+  let from = 0;
+  for (const t of taken) {
+    rest += html.slice(from, t.start);
+    from = t.end;
+  }
+  return rest + html.slice(from);
+}
+
+function quote(html: string): string {
+  const text = words(html.replace(/<[^>]*>/g, " "));
+  return `"${text.length > 60 ? `${text.slice(0, 60)}...` : text}"`;
+}
+
+/**
+ * `<div id="display-area-1" ...><h5>Kattegat</h5><p>...</p>...</div>`. Every
+ * paragraph, with or without attributes, is a warning or the "no warnings"
+ * line, and the block holds nothing else, or what it holds is unread: a
+ * message from the page in another form must not read as an empty area.
+ */
 function areaBlocks(html: string): AreaBlock[] {
   return slices(html, '<div id="display-area-', "</div>").map(({ inner }) => {
     const index = /^(\d+)"/.exec(inner);
-    const heading = slices(inner, "<h5>", "</h5>")[0];
+    const body = inner.slice(inner.indexOf(">") + 1);
+    const heading = elements(body, "h5")[0];
+    const paragraphs = elements(body, "p");
+    const name = heading === undefined ? "" : words(heading.inner);
     const warnings: PageWarning[] = [];
-    let unread = 0;
-    for (const p of slices(inner, "<p>", "</p>")) {
-      const m = WARNING.exec(p.inner);
+    const unread: string[] = [];
+    for (const p of paragraphs) {
+      const m = /^<p>/.test(body.slice(p.start, p.start + 3)) ? WARNING.exec(p.inner) : null;
       if (m !== null) {
         warnings.push({
           dtg: m[1] ?? "",
@@ -112,15 +136,17 @@ function areaBlocks(html: string): AreaBlock[] {
             .trim()
         });
       } else if (words(p.inner) !== NO_WARNINGS) {
-        unread += 1;
+        unread.push(`${quote(p.inner)} in ${name || "an area"}`);
       }
     }
-    return {
-      index: index === null ? -1 : Number(index[1]),
-      heading: heading === undefined ? "" : words(heading.inner),
-      warnings,
-      unread
-    };
+    const taken = [...(heading === undefined ? [] : [heading]), ...paragraphs].sort(
+      (a, b) => a.start - b.start
+    );
+    const rest = without(body, taken);
+    if (rest.trim() !== "") {
+      unread.push(`${quote(rest)} in ${name || "an area"}`);
+    }
+    return { index: index === null ? -1 : Number(index[1]), heading: name, warnings, unread };
   });
 }
 
@@ -207,13 +233,19 @@ interface Listed {
   readonly headings: string[];
 }
 
-function byIdentifier(blocks: readonly AreaBlock[]): Map<string, Listed> {
+/** Identifiers written differently (`030/26`, `30/26`) can name one warning: one key, one group. */
+function groupOf(warning: PageWarning): string {
+  return readIdentifier(warning.identifier)?.key ?? warning.identifier;
+}
+
+function byWarning(blocks: readonly AreaBlock[]): Map<string, Listed> {
   const listed = new Map<string, Listed>();
   for (const block of blocks) {
     for (const warning of block.warnings) {
-      const seen = listed.get(warning.identifier);
+      const group = groupOf(warning);
+      const seen = listed.get(group);
       if (seen === undefined) {
-        listed.set(warning.identifier, { warning, index: block.index, headings: [block.heading] });
+        listed.set(group, { warning, index: block.index, headings: [block.heading] });
       } else if (!seen.headings.includes(block.heading)) {
         seen.headings.push(block.heading);
       }
@@ -225,20 +257,17 @@ function byIdentifier(blocks: readonly AreaBlock[]): Map<string, Listed> {
 function failureOf(
   label: string,
   marker: string | undefined,
-  unmapped: readonly string[],
-  unread: number
+  unmapped: readonly string[]
 ): ReadFailure | undefined {
   if (marker !== undefined) {
     return { kind: "completenessMarker", detail: `${label}: ${marker}` };
   }
-  if (unmapped.length === 0 && unread === 0) {
-    return undefined;
-  }
-  const example = unmapped[0] ?? "a paragraph that is not a warning";
-  return {
-    kind: "unmappedItems",
-    detail: `${label}: ${unmapped.length + unread} items not understood, first: ${example}`
-  };
+  return unmapped.length === 0
+    ? undefined
+    : {
+        kind: "unmappedItems",
+        detail: `${label}: ${unmapped.length} items not understood, first: ${unmapped[0] ?? ""}`
+      };
 }
 
 function adapterFor(descriptor: SourceDescriptor, label: string): SourceAdapter {
@@ -250,21 +279,20 @@ function adapterFor(descriptor: SourceDescriptor, label: string): SourceAdapter 
     }
     const nowMs = ctx.now();
     const blocks = areaBlocks(fetched.body);
-    const byKey = new Map<string, WarningObservation>();
+    const warnings: WarningObservation[] = [];
     const unmapped: string[] = [];
-    for (const { warning, index, headings } of byIdentifier(blocks).values()) {
+    for (const { warning, index, headings } of byWarning(blocks).values()) {
       const link = `${page}#display-area-${index}`;
       const mapped = mapPageWarning(warning, headings.join(", "), link, descriptor, nowMs);
       if (typeof mapped === "string") {
         unmapped.push(mapped);
-      } else if (!byKey.has(mapped.key)) {
-        byKey.set(mapped.key, mapped);
+      } else {
+        warnings.push(mapped);
       }
     }
-    const warnings = [...byKey.values()];
     const marker = completeness(fetched.body, listedAreas(fetched.body), blocks);
-    const unread = blocks.reduce((n, b) => n + b.unread, 0);
-    const failure = failureOf(label, marker, unmapped, unread);
+    unmapped.push(...blocks.flatMap((b) => b.unread));
+    const failure = failureOf(label, marker, unmapped);
     return failure === undefined
       ? { outcome: "complete", sourceId: descriptor.id, at: toIso(nowMs), warnings }
       : incomplete(descriptor.id, nowMs, failure, warnings);

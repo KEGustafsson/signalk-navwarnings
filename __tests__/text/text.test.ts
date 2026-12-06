@@ -51,6 +51,16 @@ describe("date-time groups", () => {
     expect(dateTimeGroupMs(jan!, Date.UTC(2026, 11, 20), "after")).toBe(Date.UTC(2027, 0, 2, 12));
   });
 
+  test("an end time is never before the issue: no slack on that side", () => {
+    // Issued 6 December 12:00; "061100 UTC DEC" is not read as an hour before the
+    // issue, which would end the warning at once, but as the next such time.
+    const [early] = readDateTimeGroups("061100 UTC DEC");
+    const issued = Date.UTC(2026, 11, 6, 12);
+    expect(dateTimeGroupMs(early!, issued, "after")).toBe(Date.UTC(2027, 11, 6, 11));
+    const [next] = readDateTimeGroups("071100 UTC DEC");
+    expect(dateTimeGroupMs(next!, issued, "after")).toBe(Date.UTC(2026, 11, 7, 11));
+  });
+
   test("a group that is not in the calendar is no time at all", () => {
     for (const written of [
       "311200 UTC NOV",
@@ -140,6 +150,12 @@ describe("cancellations", () => {
     const text = "SHIPS EXERCISES 302100 UTC NOV THRU 312100 UTC DEC\nVALID UFN.";
     expect(readTextEnd(text, german, DEC_6)).toEqual({ cancels: [] });
   });
+
+  test("a cancellation without a time sets no end: the warning stays until it is no longer listed", () => {
+    for (const text of ["CANCEL THIS MESSAGE.", "CANCEL MESSAGE", "CANCEL THIS MSG ON ARRIVAL"]) {
+      expect([text, readTextEnd(text, german, DEC_6)]).toEqual([text, { cancels: [] }]);
+    }
+  });
 });
 
 describe("shapes", () => {
@@ -201,6 +217,30 @@ describe("shapes", () => {
     expect(after.map((s) => s.type)).toEqual(["Point"]);
     const own = shapesOf("WRECK 55-00.0N 020-00.0E WITHIN 5 CABLES.");
     expect(own.map((s) => s.type)).toEqual(["Polygon"]);
+  });
+
+  test("n CABLES AROUND before a position is a circle", () => {
+    expect(shapesOf("DANGER 5 CABLES AROUND PSN 55-00.0N 020-00.0E.").map((s) => s.type)).toEqual([
+      "Polygon"
+    ]);
+  });
+
+  test("a radius wrapped onto the next line stays in the position's sentence", () => {
+    expect(shapesOf("WRECK 55-00.0N 020-00.0E\nWITHIN 5 CABLES.").map((s) => s.type)).toEqual([
+      "Polygon"
+    ]);
+  });
+
+  test("a radius is not reused for the next position", () => {
+    const shapes = shapesOf(
+      "WRECK 55-00.0N 020-00.0E WITHIN 5 CABLES. BUOY 56-00.0N 021-00.0E UNLIT."
+    );
+    expect(shapes.map((s) => s.type)).toEqual(["Polygon", "Point"]);
+    // Nor across a full stop before the position, nor when no full stop parts them.
+    const before = shapesOf("RADIUS OF 2 NM. BUOY 56-00.0N 021-00.0E UNLIT.");
+    expect(before.map((s) => s.type)).toEqual(["Point"]);
+    const unbroken = shapesOf("WRECK 55-00.0N 020-00.0E WITHIN 5 CABLES, BUOY 56-00.0N 021-00.0E");
+    expect(unbroken.map((s) => s.type)).toEqual(["Polygon", "Point"]);
   });
 
   test("a safety distance is not a circle, and nor is a radius of over 50 NM", () => {

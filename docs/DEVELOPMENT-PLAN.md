@@ -133,10 +133,13 @@ Navigational Warnings: 2026-12-06 20:18".
   warnings in the area".
 - A read is complete when the stamp is there and every listed area has its block, under the
   same heading, with as many warnings as the list says, and no block is missing from the list.
-  A paragraph that is neither a warning nor the "no warnings" line, or an identifier that is
-  not `<AUTHORITY> NAV WARN nnn/yy`, makes the read incomplete (§6.1).
-- A warning listed under several areas is one warning, filed under all of their headings and
-  linked to the first one's block.
+  A paragraph, with or without attributes, that is neither a warning nor the "no warnings"
+  line, anything else in a block besides its heading and paragraphs, or an identifier that is
+  not `<AUTHORITY> NAV WARN nnn/yy` makes the read incomplete (§6.1): a message from the page in
+  another form never reads as an empty area.
+- A warning listed under several areas is one warning, filed under all of their headings in page
+  order and linked to the first one's block. Identifiers written differently that give one key
+  (`030/26`, `30/26`) are one warning.
 - The texts are kept as the page gives them, with `\r\n` as `\n` and the white space around the
   whole text removed. Some begin with their own issue time and identifier.
 - Identifiers: `DANISH NAV WARN 473/26` has the key `DANISHNAVWARN-473-2026`, and
@@ -212,10 +215,11 @@ the span of text it read, so every coordinate can be shown beside its source.
   adapter (W6). Web text has no header: the identifier `<AUTHORITY> NAV WARN nnn/yy` and the
   issue time `DDHHMM UTC MON` are read instead. The year of a warning comes from `yy`. A time
   without a year takes the year that puts an issue time before the read, with a day of slack,
-  and an end time after the issue.
+  and an end time at or after the issue, with none: an end time written as an hour before the
+  issue is read as that time a year later, never as one that ends the warning at once.
 - **Positions.** Degrees and decimal minutes with `.` or `,` as the decimal mark: `55-31.1N
 012-44.7E`, `55-31,1N`, `5531.1N`, `55 31.1 N`, `55°31.1'N`, optional `PSN`, the latitude and
-  longitude on one line or two. Longitude degrees are written with three digits or two
+  longitude on one line or two, or parted by a comma. Longitude degrees are written with three digits or two
   (`21-26.26E`, §2.6); written without a separator, latitude has two and longitude three.
   Latitude before longitude, as in every example read on 2026-12-06. A latitude without a
   longitude after it, a longitude without a latitude before it, minutes of 60 or more, and
@@ -225,15 +229,17 @@ the span of text it read, so every coordinate can be shown beside its source.
   position is a point. Two or more after `BETWEEN`, `ALONG`, `CABLE` or `PIPELINE` are a line.
   Three or more after `AREA`, `BOUNDED BY`, `WITHIN` are a polygon, closed if the text does not
   repeat the first corner. Of an area word and a line word before one list, the nearer counts.
-  A radius in the position's sentence or just before it, `WITHIN n NM OF`, `RADIUS OF n NM`,
-  `n CABLES`, makes one position a circle of 36 sides, stored as a polygon; a radius over 50 NM
-  is not used. `CENTERED` without a radius and `A SAFETY DISTANCE OF n NM` stay points. Any other
+  A radius in the position's sentence, after it or before it, `WITHIN n NM OF`, `RADIUS OF n NM`,
+  `WITHIN n CABLES`, `n CABLES AROUND`, `n NM RADIUS`, makes one position a circle of 36 sides,
+  stored as a polygon; a radius over 50 NM is not used. A sentence ends at a full stop, not at a
+  line break. A radius that a position took is not taken again by the next one. `CENTERED` without a radius and `A SAFETY DISTANCE OF n NM` stay points. Any other
   list of positions is a set of points.
 - **Cancellations.** `CANCEL NAV WARN nnn/yy`, also with an authority (`CANCEL LITHUANIAN NAV
-WARN 074(T)/26`) and with several numbers; a warning never cancels itself. `CANCEL THIS MSG
-DDHHMM UTC MON`, `CANCEL THIS MESSAGE`, `CANCEL MESSAGE`, `CANCEL ... ON` and `CANCEL DDHHMM
-UTC MON` set `validUntil`. Of several, the latest counts, and a time not in the calendar is
-  not used, so a misread never ends a warning early.
+WARN 074(T)/26`) and with several numbers; a warning never cancels itself. A date-time group after
+  `CANCEL THIS MSG`, `CANCEL THIS MESSAGE`, `CANCEL MESSAGE`, `CANCEL ... ON` or `CANCEL` sets
+  `validUntil`. Of several, the latest counts, and a time not in the calendar is not used, so a
+  misread never ends a warning early. A cancellation of the warning itself without a time sets
+  nothing: the warning stays in force until its source stops listing it.
 - **Failure.** A warning whose positions cannot be read keeps its text and area and is unlocated
   (invariant 4) with the reason: "the text gives no position", or the first piece of text not
   read and why. A shape with a position outside the source's service area is not used and is

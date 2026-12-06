@@ -172,6 +172,22 @@ describe("Sjöfartsverket adapters on the recorded pages", () => {
     );
   });
 
+  test("one warning written two ways is one warning, filed under the areas of both", async () => {
+    // The second of the eight listings of 030/26 written without its leading zero.
+    let seen = 0;
+    const page = NAVTEX.replace(/BALTIC SEA NAV WARN(\s+)030\/26/g, (whole, gap: string) =>
+      ++seen === 2 ? `BALTIC SEA NAV WARN${gap}30/26` : whole
+    );
+    const [read, recorded] = [
+      await readPage(sjofartsverketNavtex, page),
+      await readPage(sjofartsverketNavtex, NAVTEX)
+    ];
+    expect([read.outcome, read.warnings.length]).toEqual(["complete", 25]);
+    expect(warning(read, "BALTICSEANAVWARN-30-2026").area).toBe(
+      warning(recorded, "BALTICSEANAVWARN-30-2026").area
+    );
+  });
+
   test("a warning under several areas is one warning filed under all of them", async () => {
     const read = await readPage(sjofartsverketNavtex, NAVTEX);
     const baltic = warning(read, "BALTICSEANAVWARN-30-2026");
@@ -288,7 +304,24 @@ describe("Sjöfartsverket adapters: incomplete reads (invariant 1)", () => {
       "a paragraph that is not a warning",
       NAVTEX.replace("<h5>Skagerrak</h5>", "<h5>Skagerrak</h5><p>Warnings resume at 06 UTC</p>"),
       "unmappedItems",
-      "the NAVTEX page: 1 items not understood, first: a paragraph that is not a warning",
+      'the NAVTEX page: 1 items not understood, first: "Warnings resume at 06 UTC" in Skagerrak',
+      25
+    ],
+    [
+      "a paragraph with attributes in an area listed as empty",
+      NAVTEX.replace(
+        "<h5>Skagerrak</h5>",
+        '<h5>Skagerrak</h5><p class="alert">Warning data temporarily unavailable</p>'
+      ),
+      "unmappedItems",
+      'the NAVTEX page: 1 items not understood, first: "Warning data temporarily unavailable" in Skagerrak',
+      25
+    ],
+    [
+      "text outside any paragraph",
+      NAVTEX.replace("<h5>Skagerrak</h5>", "<h5>Skagerrak</h5><span>Data unavailable</span>"),
+      "unmappedItems",
+      'the NAVTEX page: 1 items not understood, first: "Data unavailable" in Skagerrak',
       25
     ],
     [
@@ -305,6 +338,38 @@ describe("Sjöfartsverket adapters: incomplete reads (invariant 1)", () => {
     expect(read).toMatchObject({ outcome: "incomplete", failure: { kind, detail } });
     expect(read.warnings).toHaveLength(kept);
   });
+
+  test.each([
+    [sjofartsverketNavtex, NAVTEX, "the NAVTEX page did not answer in 30 s", 25],
+    [sjofartsverketVhf, VHF, "the VHF page did not answer in 30 s", 12]
+  ] as const)(
+    "a timeout of %#: incomplete, and every warning stays",
+    async (adapter, page, detail, count) => {
+      const state = applyRead(emptyState(), await readPage(adapter, page), adapter.descriptor);
+      // A page that never answers: the read gives up when the bounded fetch aborts it.
+      const hanging = ((_input: unknown, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+        })) as typeof fetch;
+      jest.useFakeTimers();
+      try {
+        const pending = adapter.read(context(hanging, READ_AT + 60_000));
+        await jest.advanceTimersByTimeAsync(30_000);
+        const read = await pending;
+        expect(read).toMatchObject({
+          outcome: "incomplete",
+          sourceId: adapter.descriptor.id,
+          failure: { kind: "timeout", detail }
+        });
+        const after = applyRead(state, read, adapter.descriptor);
+        expect(projectAll(after, READ_AT + 60_000).map((w) => w.state.status)).toEqual(
+          Array(count).fill("inForce")
+        );
+      } finally {
+        jest.useRealTimers();
+      }
+    }
+  );
 
   test("the VHF adapter names its own page", async () => {
     const read = await readPage(sjofartsverketVhf, VHF.replace("Latest Update", "Last update"));
