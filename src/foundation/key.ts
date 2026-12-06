@@ -55,3 +55,15 @@ export function asWarningKey(value: unknown): WarningKey | undefined {
 export function keyAuthority(key: WarningKey): string {
   return key.slice(0, key.indexOf("-"));
 }
+
+/**
+ * The series, number and year of a key as a warning is cited, e.g. `LC 660/2026`,
+ * or `660/2026` for an authority with one series.
+ */
+export function keyCitation(key: WarningKey): string {
+  const parts = key.split("-");
+  const year = parts[parts.length - 1] ?? "";
+  const number = parts[parts.length - 2] ?? "";
+  const series = parts.length > 3 ? `${parts[1] ?? ""} ` : "";
+  return `${series}${number}/${year}`;
+}

@@ -105,3 +105,39 @@ export function bboxOf(shapes: readonly WarningShape[]): BBox | undefined {
 export function bboxesMeet(a: BBox, b: BBox): boolean {
   return a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
 }
+
+/** Mean radius of the Earth, metres (IUGG). */
+export const EARTH_RADIUS_M = 6_371_008.8;
+
+/**
+ * The square whose edges are `metres` north, south, east and west of `centre`,
+ * as one box, or two where it crosses the antimeridian. Near a pole, where the
+ * square spans every meridian, the boxes cover all longitudes.
+ */
+export function boxesAround(centre: Position, metres: number): BBox[] {
+  const [lon, lat] = centre;
+  const dLat = (metres / EARTH_RADIUS_M) * (180 / Math.PI);
+  const south = Math.max(-90, lat - dLat);
+  const north = Math.min(90, lat + dLat);
+  // The square is widest, in degrees of longitude, at the edge nearer the pole.
+  const cos = Math.cos((Math.max(Math.abs(south), Math.abs(north)) * Math.PI) / 180);
+  const dLon = cos > 0 ? dLat / cos : Infinity;
+  if (dLon >= 180) {
+    return [[-180, south, 180, north]];
+  }
+  const west = lon - dLon;
+  const east = lon + dLon;
+  if (west < -180) {
+    return [
+      [west + 360, south, 180, north],
+      [-180, south, east, north]
+    ];
+  }
+  if (east > 180) {
+    return [
+      [west, south, 180, north],
+      [-180, south, east - 360, north]
+    ];
+  }
+  return [[west, south, east, north]];
+}

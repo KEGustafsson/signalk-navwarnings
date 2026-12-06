@@ -2,24 +2,47 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import navWarnings = require("../src/index");
-import { NO_SOURCES, PLUGIN_ID } from "../src/foundation/ids";
+import { NO_SOURCES, NOT_A_SUBSTITUTE, PLUGIN_ID } from "../src/foundation/ids";
 import { traficomFetch } from "./helpers/make";
 
 /** Plugin lifecycle: identity, settings schema, status, polling, storage and stop. */
 
 type Handler = (req: unknown, res: unknown) => void;
 
+interface Provider {
+  type: string;
+  methods: {
+    listResources(query: Record<string, unknown>): Promise<Record<string, unknown>>;
+    getResource(id: string): Promise<object>;
+  };
+}
+
+interface SentDelta {
+  id: string;
+  version: unknown;
+  values: { path: string; value: unknown }[];
+}
+
 function fakeApp(dataDir = "") {
   const statuses: string[] = [];
   const errors: string[] = [];
   const logged: string[] = [];
+  const providers: Provider[] = [];
+  const deltas: SentDelta[] = [];
   const app = {
     setPluginStatus: (s: string) => statuses.push(s),
     setPluginError: (s: string) => errors.push(s),
     error: (s: string) => logged.push(s),
-    getDataDirPath: () => dataDir
+    getDataDirPath: () => dataDir,
+    getSelfPath: (): unknown => undefined,
+    registerResourceProvider: (provider: Provider) => providers.push(provider),
+    handleMessage: (
+      id: string,
+      delta: { updates: { values: SentDelta["values"] }[] },
+      version: unknown
+    ) => deltas.push({ id, version, values: delta.updates.flatMap((u) => u.values) })
   };
-  return { app, statuses, errors, logged };
+  return { app, statuses, errors, logged, providers, deltas };
 }
 
 function routesOf(plugin: ReturnType<typeof navWarnings>) {
@@ -308,6 +331,118 @@ describe("plugin with Traficom enabled", () => {
     await jest.advanceTimersByTimeAsync(3 * 60 * 60_000);
     expect(fetches).toBe(after);
     expect(f.statuses).toHaveLength(statuses);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  test("plan §7.1: the warnings in force are read-only notes and regions, announced as they come", async () => {
+    globalThis.fetch = traficomFetch();
+    const f = fakeApp(dir);
+    f.app.getSelfPath = () => ({ value: { latitude: 60.1, longitude: 24.9 } });
+    const plugin = navWarnings(f.app as never);
+    const get = routesOf(plugin);
+    plugin.start(config, () => undefined);
+    expect(f.providers.map((p) => p.type)).toEqual(["notes", "regions"]);
+    const [notes, regions] = f.providers;
+    await expect(notes?.methods.listResources({})).resolves.toEqual({});
+    expect(f.deltas).toEqual([]);
+    await settle();
+
+    const warnings = (get("/v1/warnings").body as { warnings: { geometry: unknown[] }[] }).warnings;
+    const listed = {
+      ...(await notes?.methods.listResources({})),
+      ...(await regions?.methods.listResources({}))
+    };
+    // The recorded read has points and polygons only, so each shape is one resource.
+    expect(Object.keys(listed)).toHaveLength(warnings.flatMap((w) => w.geometry).length);
+    expect(Object.keys(listed).length).toBeGreaterThanOrEqual(11);
+    expect(Object.values(listed).map((r) => JSON.stringify(r).includes(NOT_A_SUBSTITUTE))).toEqual(
+      Object.keys(listed).map(() => true)
+    );
+    expect(f.deltas).toHaveLength(1);
+    expect(f.deltas[0]).toMatchObject({ id: PLUGIN_ID, version: "v2" });
+    expect(f.deltas[0]?.values.map((v) => v.path.split(".").slice(1).join("/")).sort()).toEqual(
+      [
+        ...Object.keys((await notes?.methods.listResources({})) ?? {}).map((id) => `notes/${id}`),
+        ...Object.keys((await regions?.methods.listResources({})) ?? {}).map(
+          (id) => `regions/${id}`
+        )
+      ].sort()
+    );
+    // The vessel is off Helsinki: a distance alone is measured from it.
+    const near = await notes?.methods.listResources({ distance: 100 });
+    expect(Object.keys(near ?? {})).toEqual([]);
+
+    // A later read that lists the same warnings announces nothing.
+    await jest.advanceTimersByTimeAsync(16 * 60_000);
+    expect(f.deltas).toHaveLength(1);
+    plugin.stop();
+  });
+
+  test("stop withdraws the announced resources and the providers stop answering", async () => {
+    globalThis.fetch = traficomFetch();
+    const f = fakeApp(dir);
+    const plugin = navWarnings(f.app as never);
+    plugin.start(config, () => undefined);
+    await settle();
+    const announced = f.deltas[0]?.values.map((v) => v.path) ?? [];
+    expect(announced.length).toBeGreaterThanOrEqual(11);
+    plugin.stop();
+    expect(f.deltas).toHaveLength(2);
+    expect(f.deltas[1]?.values).toEqual(announced.map((p) => ({ path: p, value: null })));
+    await expect(f.providers[0]?.methods.listResources({})).rejects.toThrow(
+      "signalk-navwarnings is not running; no warnings were checked"
+    );
+    plugin.stop();
+    expect(f.deltas).toHaveLength(2);
+
+    // The server drops a plugin's providers at stop, so each start registers them again.
+    plugin.start(config, () => undefined);
+    expect(f.providers.map((p) => p.type)).toEqual(["notes", "regions", "notes", "regions"]);
+    await expect(f.providers[2]?.methods.listResources({})).resolves.not.toEqual({});
+    expect(f.deltas[2]?.values.map((v) => v.path)).toEqual(announced);
+    plugin.stop();
+  });
+
+  test("invariant 2: a server that takes no resource provider is named in the status", () => {
+    const f = fakeApp(dir);
+    f.app.registerResourceProvider = () => {
+      throw new Error("no Resources API");
+    };
+    const plugin = navWarnings(f.app as never);
+    plugin.start({}, () => undefined);
+    expect(f.statuses.at(-1)).toContain("warnings are not on the chart: no Resources API");
+    plugin.stop();
+    f.app.registerResourceProvider = () => 0;
+    plugin.start({}, () => undefined);
+    expect(f.statuses.at(-1)).not.toContain("not on the chart");
+    plugin.stop();
+  });
+
+  test("a delta the server refuses is logged and does not stop the plugin or its stop", async () => {
+    globalThis.fetch = traficomFetch();
+    const f = fakeApp(dir);
+    const accept = f.app.handleMessage;
+    const refuse = (): never => {
+      throw new Error("no delta");
+    };
+    f.app.handleMessage = refuse;
+    const plugin = navWarnings(f.app as never);
+    plugin.start(config, () => undefined);
+    await settle();
+    expect(f.statuses.at(-1)).toBe("Traficom: 11 in force, read 2026-12-06 10:05Z");
+    expect(f.logged).toContain("resources: no delta");
+    expect(f.deltas).toEqual([]);
+
+    // What could not be announced is announced at the next minute.
+    f.app.handleMessage = accept;
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(f.deltas).toHaveLength(1);
+    expect(f.deltas[0]?.values.length).toBeGreaterThanOrEqual(11);
+
+    f.app.handleMessage = refuse;
+    const logged = f.logged.length;
+    plugin.stop();
+    expect(f.logged.slice(logged)).toEqual(["resources: no delta"]);
     expect(jest.getTimerCount()).toBe(0);
   });
 });
