@@ -40,13 +40,13 @@ export const TRAFICOM_LAYERS = [
   "navigational_warnings_l",
   "navigational_warnings_a"
 ] as const;
-const PAGE_SIZE = 1000;
-const MAX_PAGES = 10;
+/** A layer with more features than this reads as incomplete. The read of 2026-12-06 had 6. */
+const MAX_FEATURES = 2000;
 
-export function traficomLayerUrl(layer: string, startIndex: number): string {
+export function traficomLayerUrl(layer: string): string {
   return (
     `${BASE}?service=WFS&version=2.0.0&request=GetFeature&typeNames=avoin:${layer}` +
-    `&outputFormat=application/json&srsName=EPSG:4326&count=${PAGE_SIZE}&startIndex=${startIndex}`
+    `&outputFormat=application/json&srsName=EPSG:4326&count=${MAX_FEATURES}`
   );
 }
 
@@ -62,47 +62,38 @@ interface LayerRead {
 }
 
 /**
- * All pages of one layer. Complete only when every page parses and the features
- * read are as many as the server's `numberMatched` (plan §6.1).
+ * One layer in one request, so that the answer is one state of the list: read
+ * over several pages, a list that changes between two of them can lose a
+ * feature while the count and the feature ids still agree. Complete only when
+ * the features are as many as the server's `numberMatched`, each once
+ * (plan §6.1). The features that were read are returned either way.
  */
 async function readLayer(layer: string, ctx: ReadContext): Promise<LayerRead> {
-  const features: unknown[] = [];
+  const fetched = await fetchText(traficomLayerUrl(layer), ctx, layer);
+  if (!fetched.ok) {
+    return { features: [], failure: fetched.failure };
+  }
+  let body: unknown;
+  try {
+    body = JSON.parse(fetched.body);
+  } catch {
+    return { features: [], failure: { kind: "parse", detail: `${layer} is not JSON` } };
+  }
+  if (!isObject(body) || !Array.isArray(body.features)) {
+    return { features: [], failure: { kind: "parse", detail: `${layer} has no feature list` } };
+  }
+  const features = body.features as unknown[];
   const marker = (detail: string): LayerRead => ({
     features,
     failure: { kind: "completenessMarker", detail: `${layer}: ${detail}` }
   });
-  let matched: number | undefined;
-  for (let page = 0; page < MAX_PAGES; page += 1) {
-    const fetched = await fetchText(traficomLayerUrl(layer, features.length), ctx, layer);
-    if (!fetched.ok) {
-      return { features, failure: fetched.failure };
-    }
-    let body: unknown;
-    try {
-      body = JSON.parse(fetched.body);
-    } catch {
-      return { features, failure: { kind: "parse", detail: `${layer} is not JSON` } };
-    }
-    if (!isObject(body) || !Array.isArray(body.features)) {
-      return { features, failure: { kind: "parse", detail: `${layer} has no feature list` } };
-    }
-    const pageMatched = body.numberMatched;
-    if (typeof pageMatched !== "number" || !Number.isInteger(pageMatched)) {
-      return marker("no numberMatched");
-    }
-    if (matched !== undefined && pageMatched !== matched) {
-      return marker("the list changed during the read");
-    }
-    matched = pageMatched;
-    features.push(...(body.features as unknown[]));
-    if (features.length >= matched || body.features.length === 0) {
-      break;
-    }
+  const matched = body.numberMatched;
+  if (typeof matched !== "number" || !Number.isInteger(matched)) {
+    return marker("no numberMatched");
   }
   if (features.length !== matched) {
     return marker(`read ${features.length} of ${matched}`);
   }
-  // A feature returned on two pages fills the count while another one is missing.
   const ids = features.map((f) => (isObject(f) ? f.id : undefined));
   return new Set(ids).size === ids.length ? { features } : marker("a feature was returned twice");
 }
@@ -201,7 +192,7 @@ function locate(geometry: unknown): Located {
 function linkOf(layer: string, featureId: unknown): string {
   const id = typeof featureId === "string" && /^[\w.-]+$/.test(featureId) ? featureId : undefined;
   return id === undefined
-    ? traficomLayerUrl(layer, 0)
+    ? traficomLayerUrl(layer)
     : `${BASE}?service=WFS&version=2.0.0&request=GetFeature&typeNames=avoin:${layer}` +
         `&featureID=${id}&outputFormat=application/json&srsName=EPSG:4326`;
 }
@@ -247,15 +238,20 @@ export function mapFeature(feature: unknown, layer: string): WarningObservation 
   };
 }
 
-/** A warning with features in more than one layer is one observation with all their shapes. */
+/**
+ * A warning with features in more than one layer is one observation with all
+ * their shapes and every language either feature has; where both have a
+ * language, the earlier layer's text is kept. The reason for geometry that
+ * was not used is kept even when another feature located the warning.
+ */
 function merge(a: WarningObservation, b: WarningObservation): WarningObservation {
-  const geometry = [...a.geometry, ...b.geometry];
   const { unlocatedReason, ...rest } = a;
   const reason = unlocatedReason ?? b.unlocatedReason;
   return {
     ...rest,
-    geometry,
-    ...(geometry.length === 0 && reason !== undefined ? { unlocatedReason: reason } : {})
+    text: { ...b.text, ...a.text },
+    geometry: [...a.geometry, ...b.geometry],
+    ...(reason === undefined ? {} : { unlocatedReason: reason })
   };
 }
 

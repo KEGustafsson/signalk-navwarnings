@@ -3,7 +3,7 @@ import type { Plugin, ServerAPI } from "@signalk/server-api";
 import { registerRoutes, type RouterLike } from "./api/routes";
 import { readSettings, settingsSchema } from "./api/settings";
 import { statusLine } from "./api/status";
-import { NOT_A_SUBSTITUTE, NO_SOURCES, PLUGIN_ID } from "./foundation/ids";
+import { NOT_A_SUBSTITUTE, PLUGIN_ID } from "./foundation/ids";
 import type { WarningsAnswer } from "./foundation/model";
 import { MINUTE_MS } from "./foundation/time";
 import { startPolling } from "./sources/poller";
@@ -11,6 +11,14 @@ import { ADAPTERS } from "./sources/registry";
 import { coverage } from "./store/coverage";
 import { StateFile } from "./store/persistence";
 import { WarningStore } from "./store/warning-store";
+
+/** The store and its file. One per plugin instance, kept across stop and start, so a restart
+ *  neither loads a file that a save under way is about to replace nor opens a second writer. */
+interface Held {
+  readonly store: WarningStore;
+  /** What went wrong loading or saving, by which of the two. */
+  readonly problems: Map<string, string>;
+}
 
 interface Runtime {
   answer(): WarningsAnswer;
@@ -21,14 +29,8 @@ function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** Loads the stored warnings, starts one poller per enabled source and keeps the status
- *  current. `undefined` when no source is enabled. */
-function startRuntime(app: ServerAPI, config: unknown): Runtime | undefined {
-  const sources = readSettings(config, ADAPTERS);
-  if (!sources.some((s) => s.enabled)) {
-    app.setPluginStatus(NO_SOURCES);
-    return undefined;
-  }
+/** Loads the stored warnings and saves the store after every change. */
+function openStore(app: ServerAPI): Held {
   const problems = new Map<string, string>();
   const file = new StateFile(path.join(app.getDataDirPath(), "warnings.json"), Date.now, (m) => {
     problems.set("save", m);
@@ -38,6 +40,21 @@ function startRuntime(app: ServerAPI, config: unknown): Runtime | undefined {
     problems.set("load", loaded.problem);
   }
   const store = new WarningStore(loaded.state, (e) => app.error(`listener: ${describe(e)}`));
+  store.onChange(() => {
+    problems.delete("save");
+    file.save(store.snapshot());
+  });
+  return { store, problems };
+}
+
+/**
+ * Starts one poller per enabled source and keeps the status current. With no
+ * source enabled it still answers, with what the store holds and every source
+ * listed as off (invariant 2).
+ */
+function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
+  const { store, problems } = held;
+  const sources = readSettings(config, ADAPTERS);
 
   const answer = (): WarningsAnswer => {
     const nowMs = Date.now();
@@ -57,11 +74,7 @@ function startRuntime(app: ServerAPI, config: unknown): Runtime | undefined {
     }
   };
 
-  const unsubscribe = store.onChange(() => {
-    problems.delete("save");
-    file.save(store.snapshot());
-    showStatus();
-  });
+  const unsubscribe = store.onChange(showStatus);
   const pollers = sources
     .filter((s) => s.enabled)
     .map((s) =>
@@ -91,6 +104,7 @@ function startRuntime(app: ServerAPI, config: unknown): Runtime | undefined {
 }
 
 function navWarnings(app: ServerAPI): Plugin {
+  let held: Held | undefined;
   let runtime: Runtime | undefined;
   return {
     id: PLUGIN_ID,
@@ -99,7 +113,8 @@ function navWarnings(app: ServerAPI): Plugin {
     schema: () => settingsSchema(ADAPTERS),
     start: (config: unknown) => {
       runtime?.stop();
-      runtime = startRuntime(app, config);
+      held ??= openStore(app);
+      runtime = startRuntime(app, config, held);
     },
     stop: () => {
       runtime?.stop();

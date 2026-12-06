@@ -58,6 +58,10 @@ export function startPolling(options: PollerOptions): Poller {
     } catch (error) {
       options.onError?.(error);
     }
+    // `onRead` may have stopped the poller.
+    if (stopper.signal.aborted) {
+      return;
+    }
     timer = setTimeout(() => void cycle(), nextDelay(intervalMs, failures, random()));
   };
   void cycle();

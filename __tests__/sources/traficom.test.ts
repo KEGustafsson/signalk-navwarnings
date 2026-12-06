@@ -47,7 +47,7 @@ describe("Traficom adapter on the recorded read", () => {
     });
   });
 
-  test("asks each layer for JSON in WGS 84 with paging", async () => {
+  test("asks each layer once, for JSON in WGS 84", async () => {
     const urls: string[] = [];
     await readWith(
       traficomFetch((_layer, url) => {
@@ -60,7 +60,7 @@ describe("Traficom adapter on the recorded read", () => {
         (layer) =>
           "https://julkinen.traficom.fi/inspirepalvelu/avoin/wfs?service=WFS&version=2.0.0" +
           `&request=GetFeature&typeNames=avoin:${layer}&outputFormat=application/json` +
-          "&srsName=EPSG:4326&count=1000&startIndex=0"
+          "&srsName=EPSG:4326&count=2000"
       )
     );
   });
@@ -183,7 +183,7 @@ describe("Traficom adapter: incomplete reads (invariant 1)", () => {
       5
     ],
     [
-      "a page that is not a feature collection",
+      "an answer that is not a feature collection",
       (layer) => (layer.endsWith("_l") ? respond({ error: "ServiceException" }) : undefined),
       "parse",
       "navigational_warnings_l has no feature list",
@@ -199,7 +199,7 @@ describe("Traficom adapter: incomplete reads (invariant 1)", () => {
         return respond({ ...all, features: all.features.slice(0, 2), numberReturned: 2 });
       },
       "completenessMarker",
-      "navigational_warnings_a: the list changed during the read",
+      "navigational_warnings_a: read 2 of 5",
       8
     ],
     [
@@ -213,7 +213,20 @@ describe("Traficom adapter: incomplete reads (invariant 1)", () => {
       },
       "completenessMarker",
       "navigational_warnings_p: no numberMatched",
-      5
+      11
+    ],
+    [
+      "a feature returned twice in place of another",
+      (layer) => {
+        if (!layer.endsWith("_p")) {
+          return undefined;
+        }
+        const all = recorded(layer);
+        return respond({ ...all, features: [...all.features.slice(0, 5), all.features[0]] });
+      },
+      "completenessMarker",
+      "navigational_warnings_p: a feature was returned twice",
+      10
     ],
     [
       "a network failure",
@@ -225,17 +238,7 @@ describe("Traficom adapter: incomplete reads (invariant 1)", () => {
   ];
 
   test.each(cases)("%s", async (_name, override, kind, detail, kept) => {
-    let pages = 0;
-    const read = await readWith(
-      traficomFetch((layer) => {
-        pages += 1;
-        // The short page of "fewer features" is followed by a page whose count differs.
-        if (kind === "completenessMarker" && layer.endsWith("_a") && pages > 3) {
-          return respond({ ...recorded(layer), features: [], numberMatched: 4, numberReturned: 0 });
-        }
-        return override(layer);
-      })
-    );
+    const read = await readWith(traficomFetch(override));
     expect(read).toMatchObject({ outcome: "incomplete", failure: { kind, detail } });
     expect(read.warnings).toHaveLength(kept);
   });
@@ -300,7 +303,7 @@ describe("Traficom adapter: incomplete reads (invariant 1)", () => {
       )
     );
     state = applyRead(state, emptyButIncomplete, TRAFICOM);
-    expect([...failures, emptyButIncomplete.outcome]).toEqual(Array(7).fill("incomplete"));
+    expect([...failures, emptyButIncomplete.outcome]).toEqual(Array(8).fill("incomplete"));
     expect(projectAll(state, T0 + 120_000).map((w) => w.state.status)).toEqual(
       Array(11).fill("inForce")
     );
@@ -334,67 +337,24 @@ describe("Traficom adapter: incomplete reads (invariant 1)", () => {
   });
 });
 
-describe("Traficom adapter: paging and layers", () => {
-  test("pages until numberMatched features are read", async () => {
-    const starts: string[] = [];
-    const read = await readWith(
-      traficomFetch((layer, url) => {
-        if (!layer.endsWith("_p")) {
-          return undefined;
-        }
-        const start = Number(/startIndex=(\d+)/.exec(url)?.[1]);
-        starts.push(String(start));
-        const all = recorded(layer);
-        const features = all.features.slice(start, start + 4);
-        return respond({ ...all, features, numberReturned: features.length });
-      })
-    );
-    expect(starts).toEqual(["0", "4"]);
-    expect(read.outcome).toBe("complete");
-    expect(read.warnings).toHaveLength(11);
-    expect(traficomLayerUrl("navigational_warnings_p", 4)).toContain("&startIndex=4");
-  });
-
-  test("a feature returned on two pages does not stand in for the one that is missing", async () => {
-    const read = await readWith(
-      traficomFetch((layer, url) => {
-        if (!layer.endsWith("_p")) {
-          return undefined;
-        }
-        const all = recorded(layer);
-        const page = url.includes("startIndex=0")
-          ? all.features.slice(0, 3)
-          : all.features.slice(2, 5);
-        return respond({ ...all, features: page, numberReturned: 3 });
-      })
-    );
-    expect(read).toMatchObject({
-      outcome: "incomplete",
-      failure: {
-        kind: "completenessMarker",
-        detail: "navigational_warnings_p: a feature was returned twice"
-      }
-    });
-  });
-
-  test("a server that never returns the last feature stops the read after 10 pages", async () => {
-    let pages = 0;
+describe("Traficom adapter: layers", () => {
+  test("a layer with more features than one request returns is incomplete, not paged", async () => {
+    let requests = 0;
     const read = await readWith(
       traficomFetch((layer) => {
         if (!layer.endsWith("_p")) {
           return undefined;
         }
-        pages += 1;
-        const all = recorded(layer);
-        const one = { ...all.features[0], id: `navigational_warnings_p.${pages}` };
-        return respond({ ...all, features: [one], numberMatched: 1000 });
+        requests += 1;
+        return respond({ ...recorded(layer), numberMatched: 2001 });
       })
     );
-    expect(pages).toBe(10);
+    expect(requests).toBe(1);
     expect(read).toMatchObject({
       outcome: "incomplete",
-      failure: { detail: "navigational_warnings_p: read 10 of 1000" }
+      failure: { detail: "navigational_warnings_p: read 6 of 2001" }
     });
+    expect(read.warnings).toHaveLength(11);
   });
 
   test("a warning with features in two layers is one observation with both shapes", async () => {
@@ -425,6 +385,41 @@ describe("Traficom adapter: paging and layers", () => {
     const w = byId(read, "urn:mrn:fin:navwarn:FI05:LC:2026:657");
     expect(w.geometry.map((g) => g.shape.type)).toEqual(["Point", "LineString"]);
     expect(w.unlocatedReason).toBeUndefined();
+  });
+
+  test("invariant 5: a second layer's feature adds its languages and keeps the first layer's", async () => {
+    const point = recorded("navigational_warnings_p").features[0];
+    const read = await readWith(
+      traficomFetch((layer) => {
+        if (layer.endsWith("_p")) {
+          const all = recorded(layer);
+          const first = {
+            ...point,
+            properties: { ...point?.properties, WARNINGINFORMATION_SV: null }
+          };
+          return respond({ ...all, features: [first, ...all.features.slice(1)] });
+        }
+        if (!layer.endsWith("_l")) {
+          return undefined;
+        }
+        const line = {
+          ...point,
+          id: "navigational_warnings_l.1",
+          properties: { ...point?.properties, WARNINGINFORMATION_EN: "LATER LAYER TEXT" },
+          geometry: null
+        };
+        return respond({ features: [line], numberMatched: 1, numberReturned: 1 });
+      })
+    );
+    const w = byId(read, "urn:mrn:fin:navwarn:FI05:LC:2026:657");
+    expect(w.text).toEqual({
+      en: point?.properties.WARNINGINFORMATION_EN,
+      fi: point?.properties.WARNINGINFORMATION_FI,
+      sv: point?.properties.WARNINGINFORMATION_SV
+    });
+    // The point locates the warning; the reason the line was not used is kept.
+    expect(w.geometry.map((g) => g.shape.type)).toEqual(["Point"]);
+    expect(w.unlocatedReason).toBe("the source gave no geometry");
   });
 });
 
@@ -559,7 +554,7 @@ describe("Traficom feature mapping (invariant 4)", () => {
         ["hazard", "hazardDetail", "issued", "locality"].includes(k)
       )
     ).toEqual([]);
-    expect(mapped.link).toBe(traficomLayerUrl("navigational_warnings_p", 0));
+    expect(mapped.link).toBe(traficomLayerUrl("navigational_warnings_p"));
     const kinds = ["Sub-Area Navigational Warning", "Something new", 7].map((type) => {
       const m = map({}, { MESSAGESERIESIDENTIFIERWARNINGTYPE: type });
       return typeof m === "string" ? m : m.kind;

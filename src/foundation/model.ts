@@ -29,7 +29,7 @@ export interface WarningObservation {
   readonly cancels: readonly WarningKey[];
   /** Empty for an unlocated warning (invariant 4). */
   readonly geometry: readonly WarningGeometry[];
-  /** Why `geometry` is empty or lacks something the source gave. */
+  /** Why `geometry` is empty or lacks a shape the source gave. */
   readonly unlocatedReason?: string;
   /** The area the source files the warning under. */
   readonly area?: string;
@@ -118,6 +118,13 @@ export type WarningState =
     }
   | { readonly status: "expired"; readonly at: IsoTime };
 
+/**
+ * A shape in a merged warning, with the report it comes from. The span of a
+ * parsed shape indexes that report's text, `reports[i].observation.text`, which
+ * can differ from the merged `text` of the same language.
+ */
+export type ReportedGeometry = WarningGeometry & { readonly sourceId: string };
+
 /** A warning merged across the sources that report it (plan §4). */
 export interface NavWarning {
   readonly key: WarningKey;
@@ -131,7 +138,8 @@ export interface NavWarning {
   readonly validFrom?: IsoTime;
   readonly validUntil?: IsoTime;
   readonly cancels: readonly WarningKey[];
-  readonly geometry: readonly WarningGeometry[];
+  /** The shapes of one report; `[]` when no report has any. */
+  readonly geometry: readonly ReportedGeometry[];
   readonly unlocatedReason?: string;
   readonly area?: string;
   readonly locality?: string;

@@ -18,7 +18,7 @@ function sampleState(): StoreState {
     validUntil: toIso(T0 + 48 * HOUR_MS),
     area: "Gulf of Finland",
     locality: "HELSINKI",
-    cancels: [key(1)],
+    cancels: [key(1), key(9)],
     geometry: [
       {
         provenance: "parsed",
@@ -74,6 +74,9 @@ describe("stored form", () => {
     }
     expect(projectAll(decoded.state, T0 + 3)).toEqual(projectAll(state, T0 + 3));
     expect([...decoded.state.sources]).toEqual([...state.sources]);
+    expect([...decoded.state.pendingCancellations]).toEqual([
+      [key(9), { by: key(2), at: toIso(T0) }]
+    ]);
     expect(json(decoded.state)).toEqual(json(state));
   });
 
@@ -82,6 +85,7 @@ describe("stored form", () => {
       version: number;
       warnings: { key: string; cancelled?: unknown; reports: Record<string, unknown>[] }[];
       sources: Record<string, unknown>[];
+      pendingCancellations: Record<string, unknown>[];
     };
     const damage: [string, (f: typeof good) => void][] = [
       ["stored version 99 is not supported", (f) => (f.version = 99)],
@@ -120,6 +124,40 @@ describe("stored form", () => {
         "failure kind is not text",
         (f) =>
           ((f.sources[1] as { lastFailure: unknown }).lastFailure = { at: toIso(T0), failure: {} })
+      ],
+      [
+        "geometry has a span outside its text",
+        (f) => (geom(f, 0).span = { lang: "zz", start: 0, end: 7 })
+      ],
+      [
+        "geometry has a span outside its text",
+        (f) => (geom(f, 0).span = { lang: "en", start: -1, end: 7 })
+      ],
+      [
+        "geometry has a span outside its text",
+        (f) => (geom(f, 0).span = { lang: "en", start: 0, end: 999999 })
+      ],
+      [
+        "geometry has a span outside its text",
+        (f) => (geom(f, 0).span = { lang: "en", start: 5, end: 5 })
+      ],
+      ["is stored twice", (f) => f.warnings.push(structuredClone(f.warnings[0]) as never)],
+      [
+        "has two reports from a",
+        (f) => f.warnings[0]?.reports.push(structuredClone(f.warnings[0]?.reports[0]) as never)
+      ],
+      ["source b is stored twice", (f) => f.sources.push(structuredClone(f.sources[1]) as never)],
+      [
+        "pending cancellations is not a list",
+        (f) => delete (f as { pendingCancellations?: unknown }).pendingCancellations
+      ],
+      [
+        "is stored twice",
+        (f) => f.pendingCancellations.push(structuredClone(f.pendingCancellations[0]) as never)
+      ],
+      [
+        "pending cancellation target is not a warning key",
+        (f) => ((f.pendingCancellations[0] as Record<string, unknown>).target = "x")
       ],
       ["the file is not an object", () => undefined]
     ];

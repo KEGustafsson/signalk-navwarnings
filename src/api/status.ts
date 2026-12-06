@@ -34,8 +34,8 @@ export function statusLine(
   const on = coverage.filter((c) => c.state !== "off");
   const off = coverage.filter((c) => c.state === "off");
   const parts = on.length === 0 ? [NO_SOURCES] : on.map(sourcePart);
-  if (off.length > 0 && on.length > 0) {
-    parts.push(`Off: ${off.map((c) => c.name).join(", ")}`);
+  if (off.length > 0) {
+    parts.push(`Off: ${off.map((c) => `${c.name} (${c.reason ?? "no reason given"})`).join(", ")}`);
   }
   parts.push(...problems);
   return { message: parts.join("; "), failing: on.some((c) => c.state === "failing") };

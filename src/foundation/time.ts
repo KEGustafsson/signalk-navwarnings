@@ -8,18 +8,44 @@ export function toIso(ms: number): IsoTime {
   return new Date(ms).toISOString();
 }
 
-const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+const ISO =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-](\d{2}):(\d{2}))$/;
+
+function daysIn(year: number, month: number): number {
+  if (month === 2) {
+    return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 29 : 28;
+  }
+  return [4, 6, 9, 11].includes(month) ? 30 : 31;
+}
 
 /**
  * Milliseconds since the epoch for an ISO 8601 time that states its offset, or
  * `undefined`. A time without an offset is refused: reading it as local time
- * would shift a warning's validity by the server's time zone.
+ * would shift a warning's validity by the server's time zone. A date that is
+ * not in the calendar is refused too: `Date.parse` reads 30 February as 2 March.
  */
 export function parseIso(value: unknown): number | undefined {
-  if (typeof value !== "string" || !ISO.test(value)) {
+  const m = typeof value === "string" ? ISO.exec(value) : null;
+  if (m === null) {
     return undefined;
   }
-  const ms = Date.parse(value);
+  const part = (i: number): number => Number(m[i] ?? 0);
+  const month = part(2);
+  const day = part(3);
+  if (
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > daysIn(part(1), month) ||
+    part(4) > 23 ||
+    part(5) > 59 ||
+    part(6) > 59 ||
+    part(7) > 23 ||
+    part(8) > 59
+  ) {
+    return undefined;
+  }
+  const ms = Date.parse(value as string);
   return Number.isNaN(ms) ? undefined : ms;
 }
 

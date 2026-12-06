@@ -112,11 +112,41 @@ describe("applyRead", () => {
     expect(statuses(state, T0 + 5)[K2]).toBe("inForce");
   });
 
+  test("a cancellation read before the warning it names cancels that warning when it arrives", () => {
+    const canceller = observation(K2, { cancels: [K1] });
+    let early = applyRead(emptyState(), incompleteRead("b", T0, [canceller]), B);
+    expect([...early.pendingCancellations]).toEqual([[K1, { by: K2, at: toIso(T0) }]]);
+    early = applyRead(early, complete("a", T0 + 5, [observation(K1)]), A);
+    let late = applyRead(emptyState(), complete("a", T0, [observation(K1)]), A);
+    late = applyRead(late, incompleteRead("b", T0 + 5, [canceller]), B);
+    expect(statuses(early, T0 + 5)).toEqual(statuses(late, T0 + 5));
+    expect(projectAll(early, T0 + 5)[0]?.state).toEqual({
+      status: "cancelled",
+      reason: "cancellation",
+      at: toIso(T0),
+      by: K2
+    });
+    expect(early.pendingCancellations.size).toBe(0);
+  });
+
+  test("a waiting cancellation goes when the warning that made it has left the store", () => {
+    let state = applyRead(emptyState(), complete("a", T0, [observation(K2, { cancels: [K1] })]), A);
+    expect(prune(state, T0 + 10 * RETENTION_MS)).toBe(state);
+    state = applyRead(state, complete("a", T0 + 1, []), A);
+    state = prune(state, T0 + 1 + RETENTION_MS);
+    expect([state.warnings.size, state.pendingCancellations.size]).toEqual([0, 0]);
+    state = applyRead(state, complete("a", T0 + 2 + RETENTION_MS, [observation(K1)]), A);
+    expect(statuses(state, T0 + 2 + RETENTION_MS)).toEqual({ [K1]: "inForce" });
+  });
+
   test("a warning cancels neither itself nor another authority's warning", () => {
     const other = key(9, "OTHER NAV WARN");
     let state = applyRead(emptyState(), complete("a", T0, [observation(other)]), A);
     state = applyRead(state, complete("b", T0, [observation(K1, { cancels: [K1, other] })]), B);
     expect(statuses(state, T0)).toEqual({ [other]: "inForce", [K1]: "inForce" });
+    const absent = key(8, "OTHER NAV WARN");
+    state = applyRead(state, complete("b", T0, [observation(K1, { cancels: [absent] })]), B);
+    expect(state.pendingCancellations.size).toBe(0);
   });
 
   test("a warning past its end time is expired; the later of two stated end times counts", () => {
@@ -193,13 +223,46 @@ describe("merge across sources (plan §6.2)", () => {
     let state = applyRead(emptyState(), complete("a", T0, [parsed]), A);
     state = applyRead(state, complete("b", T0, [given]), B);
     const [w] = projectAll(state, T0);
-    expect(w?.geometry).toEqual(given.geometry);
+    expect(w?.geometry).toEqual(given.geometry.map((g) => ({ ...g, sourceId: "b" })));
     expect(w?.text).toEqual({ en: "PSN 60-00.0N 020-00.0E", sv: "POS 60-00.0N 020-00.0E" });
     expect(w?.reports.map((r) => [r.sourceId, r.observation.geometry[0]?.provenance])).toEqual([
       ["a", "parsed"],
       ["b", "source"]
     ]);
     expect(w?.reports.map((r) => r.attribution)).toEqual(["a authority", "b authority"]);
+  });
+
+  test("parsed geometry names its report, whose text its span indexes, not the merged text", () => {
+    const first = observation(K1, { text: { en: "SHORT" }, geometry: [] });
+    const parsed = observation(K1, {
+      text: { en: "A LONGER TEXT WITH PSN 60-00.0N 020-00.0E" },
+      geometry: [
+        {
+          provenance: "parsed",
+          shape: { type: "Point", coordinates: [20, 60] },
+          span: { lang: "en", start: 23, end: 41 }
+        }
+      ]
+    });
+    let state = applyRead(emptyState(), complete("a", T0, [first]), A);
+    state = applyRead(state, complete("b", T0, [parsed]), B);
+    const [w] = projectAll(state, T0);
+    const shape = w?.geometry[0];
+    expect(w?.text).toEqual({ en: "SHORT" });
+    expect(shape).toMatchObject({ provenance: "parsed", sourceId: "b" });
+    const report = w?.reports.find((r) => r.sourceId === shape?.sourceId);
+    const span = shape?.provenance === "parsed" ? shape.span : undefined;
+    expect(report?.observation.text.en?.slice(span?.start, span?.end)).toBe("60-00.0N 020-00.0E");
+  });
+
+  test("the reason for a shape that was not used stays with the geometry of its report", () => {
+    const partial = observation(K1, { unlocatedReason: "the line could not be read" });
+    const other = observation(K1, { geometry: [], unlocatedReason: "no position in the text" });
+    let state = applyRead(emptyState(), complete("a", T0, [partial]), A);
+    state = applyRead(state, complete("b", T0, [other]), B);
+    const [w] = projectAll(state, T0);
+    expect(w?.geometry).toHaveLength(1);
+    expect(w?.unlocatedReason).toBe("the line could not be read");
   });
 
   test("invariant 4: a warning without geometry is kept, unlocated, with its text and reason", () => {

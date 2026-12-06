@@ -86,8 +86,8 @@ function cover(overrides: Partial<SourceCoverage>): SourceCoverage {
 
 describe("plugin status (invariant 2)", () => {
   test("no source enabled", () => {
-    expect(statusLine([cover({ state: "off" })], [])).toEqual({
-      message: NO_SOURCES,
+    expect(statusLine([cover({ state: "off", reason: "not enabled" })], [])).toEqual({
+      message: `${NO_SOURCES}; Off: A (not enabled)`,
       failing: false
     });
     expect(statusLine([], [])).toEqual({ message: NO_SOURCES, failing: false });
@@ -122,7 +122,7 @@ describe("plugin status (invariant 2)", () => {
         "A FAILING (HTTP 503 from x): 9 in force, last complete read 2026-12-06 10:00Z; " +
         "B STALE (not read yet): 0 in force, last complete read never; " +
         "D STALE (no reason given): 11 in force (2 unlocated), last complete read 2026-12-06 10:00Z; " +
-        "Off: C; stored warnings not used: damaged",
+        "Off: C (not enabled); stored warnings not used: damaged",
       failing: true
     });
   });
@@ -141,10 +141,19 @@ describe("query", () => {
       { bbox: "22,59,19,61" },
       { bbox: "19,61,22,59" },
       { bbox: ["19", "59", "22", "61"] },
+      { bbox: ",,," },
+      { bbox: "19, ,22,61" },
+      { bbox: "19,59,22,0x3d" },
       { at: "tomorrow" },
-      { at: "2026-12-06T10:00:00" }
+      { at: "2026-12-06T10:00:00" },
+      { at: "2026-02-30T00:00:00Z" }
     ].map((params) => parseQuery(params).ok);
-    expect(errors).toEqual(Array(7).fill(false));
+    expect(errors).toEqual(Array(11).fill(false));
+    expect(parseQuery({ bbox: "0,0,0,0" })).toEqual({ ok: true, query: { bbox: [0, 0, 0, 0] } });
+    expect(parseQuery({ bbox: " -1.5, -.5 ,2.,3 " })).toEqual({
+      ok: true,
+      query: { bbox: [-1.5, -0.5, 2, 3] }
+    });
   });
 
   const A = source("a");

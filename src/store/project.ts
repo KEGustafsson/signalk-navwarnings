@@ -1,5 +1,9 @@
-import type { WarningGeometry } from "../foundation/geometry";
-import type { NavWarning, WarningReport, WarningState } from "../foundation/model";
+import type {
+  NavWarning,
+  ReportedGeometry,
+  WarningReport,
+  WarningState
+} from "../foundation/model";
 import { parseIso, type IsoTime } from "../foundation/time";
 import type { StoreState, WarningRecord } from "./state";
 
@@ -59,14 +63,17 @@ function ordered(record: WarningRecord): WarningReport[] {
   );
 }
 
-/** Geometry the source gave wins over geometry read from text; each report keeps its own
- *  (plan §6.2). */
-function mergedGeometry(reports: readonly WarningReport[]): readonly WarningGeometry[] {
+/**
+ * Geometry the source gave wins over geometry read from text; each report
+ * keeps its own (plan §6.2). All the shapes come from one report, which each
+ * names, so a parsed span is read against that report's text.
+ */
+function mergedGeometry(reports: readonly WarningReport[]): ReportedGeometry[] {
   for (const provenance of ["source", "parsed"] as const) {
     for (const report of reports) {
       const shapes = report.observation.geometry.filter((g) => g.provenance === provenance);
       if (shapes.length > 0) {
-        return shapes;
+        return shapes.map((g) => ({ ...g, sourceId: report.sourceId }));
       }
     }
   }
@@ -108,7 +115,12 @@ export function projectWarning(record: WarningRecord, nowMs: number): NavWarning
     issued: pick((r) => r.observation.issued),
     validFrom: pick((r) => r.observation.validFrom),
     validUntil: validUntil(reports),
-    unlocatedReason: geometry.length > 0 ? undefined : pick((r) => r.observation.unlocatedReason),
+    // With geometry: the reason its report gives for a shape it lacks, if any.
+    unlocatedReason: pick((r) =>
+      geometry.length === 0 || r.sourceId === geometry[0]?.sourceId
+        ? r.observation.unlocatedReason
+        : undefined
+    ),
     area: pick((r) => r.observation.area),
     locality: pick((r) => r.observation.locality)
   };
