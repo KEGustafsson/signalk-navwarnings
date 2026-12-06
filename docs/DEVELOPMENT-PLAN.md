@@ -120,6 +120,34 @@ no line features, 5 area features.
   (`026-58.08E`); the other five points agree with their texts to 0.05′.
 - The text of `LC` 656/2026 writes the longitude with two digits of degrees: `61-07.90N 21-26.26E`.
 
+### 2.7 Sjöfartsverket pages as read
+
+Read on 2026-12-06 21:36 UTC and recorded in `fixtures/sjofartsverket/2026-12-06/`: the NAVTEX
+page lists 25 warnings under 18 areas, the VHF page 12 under 15, both stamped "Latest Update of
+Navigational Warnings: 2026-12-06 20:18".
+
+- An area list names each area with the number of warnings under it, `Skagerrak (0)`, and links
+  to its block, `#display-area-0`. Each block has the area's heading and, per warning, a
+  paragraph: the issue time `DDHHMM UTC MON`, the identifier in bold, the text in a span with
+  `white-space: pre-line` and `&#xD;&#xA;` line breaks. An area with none says "No current
+  warnings in the area".
+- A read is complete when the stamp is there and every listed area has its block, under the
+  same heading, with as many warnings as the list says, and no block is missing from the list.
+  A paragraph that is neither a warning nor the "no warnings" line, or an identifier that is
+  not `<AUTHORITY> NAV WARN nnn/yy`, makes the read incomplete (§6.1).
+- A warning listed under several areas is one warning, filed under all of their headings and
+  linked to the first one's block.
+- The texts are kept as the page gives them, with `\r\n` as `\n` and the white space around the
+  whole text removed. Some begin with their own issue time and identifier.
+- Identifiers: `DANISH NAV WARN 473/26` has the key `DANISHNAVWARN-473-2026`, and
+  `LITHUANIAN NAV WARN 074(T)/26` the series `T`. `BALTIC SEA NAV WARN` warnings are of kind
+  `subarea`; the others `coastal`.
+- The pages state no licence and no terms of use (§13). The agency's rights-of-use page, last
+  updated 2024-01-19, covers chart and maritime geographic information and does not name the
+  warnings. The pages say that their availability on the web does not relieve masters of the
+  requirement to receive warnings over IMO/IHO approved broadcast systems, and that their
+  updating can be delayed.
+
 ## 3. Architecture
 
 ```text
@@ -175,27 +203,44 @@ Geometry is WGS 84, longitude before latitude, as GeoJSON. Times are ISO 8601 UT
 
 ## 5. Text parsing
 
-The parser reads the NAVTEX and notice text of §2.2. It returns, for each position, the span of
-text it read, so every coordinate can be shown beside its source.
+The parser (`src/text/`) reads the NAVTEX and notice text of §2.2. It returns, for each position,
+the span of text it read, so every coordinate can be shown beside its source.
 
 - **Header.** `ZCZC B1B2B3B4` from a receiver: station `B1`, subject `B2`, serial `B3B4`. Subjects
   `A` (navigational warnings), `D` (search and rescue, piracy) and `L` (navigational warnings
-  additional to `A`) are read; others are ignored. Web text has no header: the identifier
-  `<AUTHORITY> NAV WARN nnn/yy` and the issue time `DDHHMM UTC MON` are read instead; the year
-  comes from `yy`, or from the fetch date when the identifier has none.
+  additional to `A`) are read; others are ignored. Not built yet: it comes with the receiver
+  adapter (W6). Web text has no header: the identifier `<AUTHORITY> NAV WARN nnn/yy` and the
+  issue time `DDHHMM UTC MON` are read instead. The year of a warning comes from `yy`. A time
+  without a year takes the year that puts an issue time before the read, with a day of slack,
+  and an end time after the issue.
 - **Positions.** Degrees and decimal minutes with `.` or `,` as the decimal mark: `55-31.1N
-012-44.7E`, `55-31,1N`, `5531.1N`, `55 31.1 N`, optional `PSN`. Longitude degrees are written
-  with three digits or two (`21-26.26E`, §2.6). Latitude before longitude, as in
-  every example read on 2026-12-06. A latitude without a longitude, or values out of range, are a
-  parse failure for that position, never a guess.
-- **Shape.** One position is a point. Two or more after `BETWEEN`, `ALONG`, `CABLE` or `PIPELINE`
-  are a line. Three or more after `AREA`, `BOUNDED BY`, `WITHIN` a polygon, closed if the text
-  does not repeat the first corner. `WITHIN n NM OF` or `n CABLES` around a point is a circle,
-  stored as a polygon. Any other list of positions is a set of points.
-- **Cancellations.** `CANCEL NAV WARN nnn/yy` and `CANCEL THIS MESSAGE DDHHMM UTC MON` (the
-  latter sets `validUntil`).
+012-44.7E`, `55-31,1N`, `5531.1N`, `55 31.1 N`, `55°31.1'N`, optional `PSN`, the latitude and
+  longitude on one line or two. Longitude degrees are written with three digits or two
+  (`21-26.26E`, §2.6); written without a separator, latitude has two and longitude three.
+  Latitude before longitude, as in every example read on 2026-12-06. A latitude without a
+  longitude after it, a longitude without a latitude before it, minutes of 60 or more, and
+  degrees over 90 or 180 are problems for that position, never a guess.
+- **Shape.** Positions with only separators, `AND`, `TO`, `PSN` and list numbers between them are
+  one list; the Polish warnings glue the number to the longitude before it (`014-27.88E2.`). One
+  position is a point. Two or more after `BETWEEN`, `ALONG`, `CABLE` or `PIPELINE` are a line.
+  Three or more after `AREA`, `BOUNDED BY`, `WITHIN` are a polygon, closed if the text does not
+  repeat the first corner. Of an area word and a line word before one list, the nearer counts.
+  A radius in the position's sentence or just before it, `WITHIN n NM OF`, `RADIUS OF n NM`,
+  `n CABLES`, makes one position a circle of 36 sides, stored as a polygon; a radius over 50 NM
+  is not used. `CENTERED` without a radius and `A SAFETY DISTANCE OF n NM` stay points. Any other
+  list of positions is a set of points.
+- **Cancellations.** `CANCEL NAV WARN nnn/yy`, also with an authority (`CANCEL LITHUANIAN NAV
+WARN 074(T)/26`) and with several numbers; a warning never cancels itself. `CANCEL THIS MSG
+DDHHMM UTC MON`, `CANCEL THIS MESSAGE`, `CANCEL MESSAGE`, `CANCEL ... ON` and `CANCEL DDHHMM
+UTC MON` set `validUntil`. Of several, the latest counts, and a time not in the calendar is
+  not used, so a misread never ends a warning early.
 - **Failure.** A warning whose positions cannot be read keeps its text and area and is unlocated
-  (invariant 4). The status counts unlocated warnings per source.
+  (invariant 4) with the reason: "the text gives no position", or the first piece of text not
+  read and why. A shape with a position outside the source's service area is not used and is
+  named in the reason. A warning with some shapes read and some text not read keeps the shapes
+  and says what was not read. The status counts unlocated warnings per source.
+- **Not read.** Start times and time windows in the text (`08-09 DEC 09:00-11:00 UTC`); the
+  warning is in force from the time it is listed.
 
 The grammar is grown from recorded pages and receiver logs. Each message the parser mishandles
 becomes a fixture before the fix.
@@ -422,6 +467,11 @@ Raspberry Pi 4 is the reference, as for `signalk-underkeel`.
   make the resources and 75 ms to make and compare them. A line of 10 000 positions gives 25 notes,
   89 kB in all. Not measured on a Pi 4.
 
+- **Text.** Reading positions, shapes and cancellations takes time in proportion to the text: on
+  the development container on 2026-12-06, 2 MB of latitudes with no longitude, or 100 000
+  positions in one list, took under 250 ms. The Sjöfartsverket page is cut into areas and
+  paragraphs by plain search, not by patterns over the whole page.
+
 ## 11. Testing
 
 - **Hermetic.** `npm test` reads every source from recorded fixtures in `fixtures/`, with each
@@ -454,7 +504,10 @@ Raspberry Pi 4 is the reference, as for `signalk-underkeel`.
 | W7  | BarentsWatch, NGA, Portugal, USCG and PING adapters; S-124 reader on the Canadian trial, then Traficom and DEMA when published | per source, as W1                                                                                                               |
 | W8  | Freeboard-SK panel over the Plotter Extensions bus: list, filter, unlocated warnings, sources                                  | live Freeboard-SK trial                                                                                                         |
 
-Status on 2026-12-06: W1 has the model, store, lifecycle, persistence, Traficom adapter, status,
+Status on 2026-12-06: W2 has the text parser and the Sjöfartsverket NAVTEX and VHF adapters. On
+the pages recorded that day each warning is located, or unlocated with its reason (one, `BALTIC
+SEA NAV WARN 030/26`, gives no position), and every parsed shape reads back from its span of
+text (`__tests__/sources/sjofartsverket.test.ts`). W1 has the model, store, lifecycle, persistence, Traficom adapter, status,
 REST routes, live-read script and resources. Its exit criterion is open: the resources have not
 been tried in a running Freeboard-SK. They were written against the Resources API of
 signalk-server 2.38.0 and the Freeboard-SK 3.5.0 bundle as read from the published packages.
@@ -475,7 +528,13 @@ signalk-server 2.38.0 and the Freeboard-SK 3.5.0 bundle as read from the publish
   each of its positions (§7.1).
 - How Traficom's identifiers map to `FINNISH NAV WARN nnn/yy` on the Sjöfartsverket page.
 - The DMA terms for Niord data, and whether Sjöfartsverket allows automated reading of its pages
-  or has a feed to offer instead.
+  or has a feed to offer instead. Its pages state no licence (§2.7); the recorded pages are in
+  `fixtures/` on that basis, and the adapters are off until the user switches them on.
+- What the `(T)` in `LITHUANIAN NAV WARN 074(T)/26` stands for. It is read as a series of its
+  own, so `074(T)/26` and `074/26` are two warnings and a cancellation of one does not end the
+  other.
+- How Danish warnings on the Sjöfartsverket page (`DANISHNAVWARN-473-2026`) and in Niord get one
+  key (W3).
 - The data source behind Transpordiamet's warning map.
 - Which NMEA 0183 sentence the NAVTEX receivers on hand send, or whether they send raw text.
 - The hold time for a NAVTEX warning that is no longer received.

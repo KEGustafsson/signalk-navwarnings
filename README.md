@@ -20,6 +20,7 @@ stated there. In outline:
 | Traficom open WFS                       | Finland                              | features (S-124 based) |
 | Niord public API                        | Denmark                              | JSON with GeoJSON      |
 | Sjöfartsverket NAVTEX warnings in force | Baltic Sea, all coastal NAVTEX areas | text                   |
+| Sjöfartsverket VHF warnings             | Swedish waters                       | text                   |
 | BarentsWatch FishInfo API               | Norway                               | JSON, app registration |
 | An onboard NAVTEX receiver              | wherever the boat receives           | text                   |
 
@@ -35,6 +36,11 @@ Warnings in force with a position are on the chart of any client that shows Sign
 each of its positions. They are read-only and carry the warning's text, its sources and their
 state. A warning without a position is not on the chart; it is in the list below. An empty chart
 does not mean that the sources were read: the plugin status says whether they were.
+
+Positions in a text warning, such as those on the Sjöfartsverket pages, are read by the plugin.
+Each one keeps the stretch of text it was read from, and the warning says so beside its text;
+check it against the text. A warning whose position cannot be read is listed as unlocated with
+the reason, never placed at a guessed point.
 
 The warnings and the sources are served under `/plugins/signalk-navwarnings`:
 

@@ -1,0 +1,81 @@
+import {
+  isWellFormedShape,
+  shapePositions,
+  withinBBox,
+  type BBox,
+  type WarningGeometry
+} from "../foundation/geometry";
+import type { WarningKey } from "../foundation/key";
+import { toIso, type IsoTime } from "../foundation/time";
+import { dateTimeGroupMs } from "./dtg";
+import { readCancelledWarnings, readCancelTimes, type NavWarnIdentifier } from "./identifier";
+import { readPositions } from "./position";
+import { readShapes } from "./shape";
+
+export interface TextLocation {
+  /** Parsed shapes, each with the span of text it was read from. */
+  readonly geometry: readonly WarningGeometry[];
+  /** Why there is no shape, or why some of the text was not read as one. */
+  readonly unlocatedReason?: string;
+}
+
+function quoted(text: string, start: number, end: number): string {
+  return `"${text.slice(start, end).replace(/\s+/g, " ").trim()}"`;
+}
+
+/**
+ * The shapes in a warning's text in language `lang` (plan §5). A shape with a
+ * position outside `serviceArea` is not used: a misread position is not put on
+ * the chart (invariant 4). Text that looks like a position and is not read as
+ * one is named in the reason, so the warning says what it does not show.
+ */
+export function locateText(text: string, lang: string, serviceArea: BBox): TextLocation {
+  const { positions, problems } = readPositions(text);
+  const reasons = problems.map((p) => `${quoted(text, p.start, p.end)} is ${p.reason}`);
+  const geometry: WarningGeometry[] = [];
+  for (const read of readShapes(text, positions)) {
+    const inside = shapePositions(read.shape).every((p) => withinBBox(p, serviceArea));
+    if (!inside || !isWellFormedShape(read.shape)) {
+      reasons.push(`${quoted(text, read.start, read.end)} lies outside the source's service area`);
+      continue;
+    }
+    geometry.push({
+      provenance: "parsed",
+      shape: read.shape,
+      span: { lang, start: read.start, end: read.end }
+    });
+  }
+  const first = reasons[0];
+  if (first === undefined) {
+    return geometry.length > 0
+      ? { geometry }
+      : { geometry, unlocatedReason: "the text gives no position" };
+  }
+  const more = reasons.length > 1 ? `, and ${reasons.length - 1} more` : "";
+  const what =
+    geometry.length > 0
+      ? "part of the text was not read as a position"
+      : "no position could be read from the text";
+  return { geometry, unlocatedReason: `${what}: ${first}${more}` };
+}
+
+export interface TextEnd {
+  /** Warnings of the same authority, or of an authority the text names, that this one cancels. */
+  readonly cancels: readonly WarningKey[];
+  /** The latest time the text says it is cancelled at. */
+  readonly validUntil?: IsoTime;
+}
+
+/**
+ * What the text says about ending: the warnings it cancels, and the time it
+ * cancels itself at (plan §5). A cancel time without a year takes the first
+ * year that puts it after `issuedMs`. Of several, the latest counts, so a
+ * misread never ends a warning early.
+ */
+export function readTextEnd(text: string, id: NavWarnIdentifier, issuedMs: number): TextEnd {
+  const ends = readCancelTimes(text)
+    .map((group) => dateTimeGroupMs(group, issuedMs, "after"))
+    .filter((ms): ms is number => ms !== undefined);
+  const cancels = readCancelledWarnings(text, id);
+  return ends.length === 0 ? { cancels } : { cancels, validUntil: toIso(Math.max(...ends)) };
+}

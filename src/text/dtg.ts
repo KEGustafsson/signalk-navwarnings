@@ -1,0 +1,77 @@
+/** A date-time group as NAVTEX writes it: `DDHHMM UTC MON`, with an optional year (plan §5). */
+export interface DateTimeGroup {
+  readonly day: number;
+  readonly hour: number;
+  readonly minute: number;
+  /** 1 to 12. */
+  readonly month: number;
+  /** Four digits, when the text gives a year. */
+  readonly year?: number;
+  readonly start: number;
+  readonly end: number;
+}
+
+const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+
+/** The pattern without flags, to be built into others. Groups: day, hour, minute, month, year. */
+export const DTG_SOURCE = String.raw`(?<!\d)(\d{2})(\d{2})(\d{2})[ \t]*UTC[ \t]+(${MONTHS.join("|")})(?:[ \t]+(\d{4}|\d{2}))?(?![\w])`;
+
+/** The group from a match of a pattern built on `DTG_SOURCE`, its groups starting at `first`. */
+export function groupFrom(m: RegExpMatchArray, first: number, start: number): DateTimeGroup {
+  const year = m[first + 4];
+  const whole = m[0];
+  return {
+    day: Number(m[first]),
+    hour: Number(m[first + 1]),
+    minute: Number(m[first + 2]),
+    month: MONTHS.indexOf(m[first + 3] ?? "") + 1,
+    ...(year === undefined ? {} : { year: year.length === 2 ? 2000 + Number(year) : Number(year) }),
+    start,
+    end: start + whole.length
+  };
+}
+
+/** Every date-time group in `text`, in order. */
+export function readDateTimeGroups(text: string): DateTimeGroup[] {
+  return [...text.matchAll(new RegExp(DTG_SOURCE, "g"))].map((m) => groupFrom(m, 1, m.index));
+}
+
+function at(group: DateTimeGroup, year: number): number | undefined {
+  const ms = Date.UTC(year, group.month - 1, group.day, group.hour, group.minute);
+  const d = new Date(ms);
+  // Date.UTC rolls 31 November over to 1 December; such a group is not a time.
+  return group.hour <= 23 &&
+    group.minute <= 59 &&
+    d.getUTCDate() === group.day &&
+    d.getUTCMonth() === group.month - 1
+    ? ms
+    : undefined;
+}
+
+/** A day either way, for clocks and broadcasts a little apart. */
+const SLACK_MS = 86_400_000;
+
+/**
+ * The group as milliseconds since the epoch, or `undefined` when it is not a
+ * date in the calendar. A group without a year takes the year that puts it on
+ * the named side of `anchorMs`: an issue time is `before` the read, an end time
+ * `after` the issue. Of several such years, the one nearest `anchorMs`.
+ */
+export function dateTimeGroupMs(
+  group: DateTimeGroup,
+  anchorMs: number,
+  side: "before" | "after"
+): number | undefined {
+  if (group.year !== undefined) {
+    return at(group, group.year);
+  }
+  const year = new Date(anchorMs).getUTCFullYear();
+  const candidates = [year - 1, year, year + 1]
+    .map((y) => at(group, y))
+    .filter((ms): ms is number => ms !== undefined)
+    .filter((ms) => (side === "before" ? ms <= anchorMs + SLACK_MS : ms >= anchorMs - SLACK_MS));
+  if (candidates.length === 0) {
+    return undefined;
+  }
+  return side === "before" ? Math.max(...candidates) : Math.min(...candidates);
+}

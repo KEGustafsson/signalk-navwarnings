@@ -1,0 +1,60 @@
+const NAMED: Readonly<Record<string, string>> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: String.fromCharCode(0xa0)
+};
+
+function codePoint(value: number): string {
+  return Number.isInteger(value) &&
+    value > 0 &&
+    value <= 0x10ffff &&
+    (value < 0xd800 || value > 0xdfff)
+    ? String.fromCodePoint(value)
+    : String.fromCharCode(0xfffd);
+}
+
+/** Text with the character references a page uses replaced by their characters. */
+export function decodeHtml(text: string): string {
+  return text.replace(/&(#[xX][0-9a-fA-F]{1,6}|#\d{1,7}|[a-z]{2,4});/g, (whole, ref: string) => {
+    if (ref.startsWith("#x") || ref.startsWith("#X")) {
+      return codePoint(parseInt(ref.slice(2), 16));
+    }
+    if (ref.startsWith("#")) {
+      return codePoint(Number(ref.slice(1)));
+    }
+    return NAMED[ref] ?? whole;
+  });
+}
+
+/** One element's inner markup, found by plain search: no pattern scans the page twice. */
+export interface Slice {
+  readonly start: number;
+  readonly inner: string;
+  /** Just after the closing tag. */
+  readonly end: number;
+}
+
+/**
+ * Each stretch of `html` that starts with `open` and ends at the first `close`
+ * after it. Elements of the same name inside it are not counted, so it suits
+ * only markup that does not nest them.
+ */
+export function slices(html: string, open: string, close: string): Slice[] {
+  const found: Slice[] = [];
+  let from = 0;
+  for (;;) {
+    const start = html.indexOf(open, from);
+    if (start < 0) {
+      return found;
+    }
+    const stop = html.indexOf(close, start + open.length);
+    if (stop < 0) {
+      return found;
+    }
+    found.push({ start, inner: html.slice(start + open.length, stop), end: stop + close.length });
+    from = stop + close.length;
+  }
+}

@@ -18,4 +18,11 @@ All notable changes to signalk-navwarnings are documented here.
 - Warnings in force as read-only Signal K `notes` (points, and each position of a line) and
   `regions` (areas), with the text, sources and notice, announced as resource deltas when they
   appear, change or go.
+- Text parser for NAVTEX and notice text (`src/text/`): positions in the notations of plan §5,
+  each with the span of text it was read from; points, lines, polygons and circles; identifiers,
+  issue times, cancellations of other warnings and the time a warning cancels itself.
+- Sjöfartsverket NAVTEX and VHF adapters for the warnings in force on its two pages, read on
+  their own settings (`sources.sjofartsverket-navtex.enabled`, `sources.sjofartsverket-vhf.enabled`,
+  off by default), every 30 minutes by default. A page is a complete read only with its "Latest
+  Update" stamp and every listed area with as many warnings as its list says.
 - `scripts/live-read.js`: reads every source once from the network and prints what it got.

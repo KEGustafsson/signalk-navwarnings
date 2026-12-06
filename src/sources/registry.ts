@@ -1,4 +1,5 @@
 import type { SourceAdapter } from "./adapter";
+import { sjofartsverketNavtex, sjofartsverketVhf } from "./sjofartsverket";
 import { traficom } from "./traficom";
 
 /**
@@ -6,4 +7,8 @@ import { traficom } from "./traficom";
  * and one entry here: the settings schema, the polling, the store and the
  * coverage are built from this list.
  */
-export const ADAPTERS: readonly SourceAdapter[] = [traficom];
+export const ADAPTERS: readonly SourceAdapter[] = [
+  traficom,
+  sjofartsverketNavtex,
+  sjofartsverketVhf
+];
