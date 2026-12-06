@@ -37,7 +37,7 @@ export function applyRead(
     upsertReport(warnings, observation, read, source);
   }
   cancelArrivals(warnings, arrived);
-  for (const observation of read.warnings) {
+  for (const observation of [...read.warnings].sort(byKey)) {
     applyCancellations(warnings, observation, read);
   }
   if (read.outcome === "complete") {
@@ -80,7 +80,17 @@ function cancels(by: WarningKey, target: WarningKey): boolean {
   return target !== by && keyAuthority(target) === keyAuthority(by);
 }
 
-/** Cancels the warnings this observation names that the store holds. */
+function byKey(a: WarningObservation, b: WarningObservation): number {
+  return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+}
+
+/**
+ * Cancels the warnings this observation names that the store holds and that
+ * are not cancelled yet. A cancellation stays with the warning that first made
+ * it: a later read of another warning that names the same one changes nothing.
+ * The caller passes a read's observations in key order, so of several in one
+ * read the lower key is named, as in `cancelArrivals`.
+ */
 function applyCancellations(warnings: Warnings, by: WarningObservation, read: SourceRead): void {
   for (const target of by.cancels) {
     const record = warnings.get(target);
@@ -127,7 +137,8 @@ function cancelArrivals(warnings: Warnings, arrived: ReadonlySet<WarningKey>): v
  * Whether `a` was made before `b`, by the times of the reads that made them:
  * the store has no order of reads apart from the plugin's clock (plan §6.3).
  * A clock set back between two reads can therefore change which of two
- * cancelling warnings is named, never whether the warning is cancelled.
+ * cancelling warnings is named for a warning that arrives, never whether the
+ * warning is cancelled.
  */
 function precedes(a: Cancellation, b: Cancellation | undefined): boolean {
   if (b === undefined) {

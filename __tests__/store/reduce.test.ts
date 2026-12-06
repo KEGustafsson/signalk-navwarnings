@@ -217,6 +217,29 @@ describe("applyRead", () => {
     });
   });
 
+  test("a held warning keeps its first cancellation; of two in one read the lower key is named", () => {
+    let state = applyRead(emptyState(), complete("a", T0 + 60, [observation(K1)]), A);
+    const both = [observation(K3, { cancels: [K1] }), observation(K2, { cancels: [K1] })];
+    state = applyRead(state, complete("b", T0 + 60, both), B);
+    const cancelled = { status: "cancelled", reason: "cancellation", at: toIso(T0 + 60), by: K2 };
+    expect(projectAll(state, T0 + 60).find((w) => w.key === K1)?.state).toEqual(cancelled);
+    // Another warning names it in a later read, here with an earlier time: nothing changes.
+    const K4 = key(4);
+    state = applyRead(
+      state,
+      complete("a", T0, [observation(K1), observation(K4, { cancels: [K1] })]),
+      A
+    );
+    expect(projectAll(state, T0 + 60).find((w) => w.key === K1)?.state).toEqual(cancelled);
+    // Nor when the warnings that cancelled it have left the store.
+    state = applyRead(state, complete("b", T0 + 61, []), B);
+    state = prune(state, T0 + 61 + RETENTION_MS);
+    expect([...state.warnings.keys()].sort()).toEqual([K1, K4]);
+    expect(projectAll(state, T0 + 61 + RETENTION_MS).find((w) => w.key === K1)?.state).toEqual(
+      cancelled
+    );
+  });
+
   test("of two reports that first named a warning in the same read, the lower key cancels", () => {
     const both = [observation(K3, { cancels: [K1] }), observation(K2, { cancels: [K1] })];
     let state = applyRead(emptyState(), complete("a", T0, both), A);
