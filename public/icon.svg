@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 64 64" role="img" aria-label="Navigational Warnings">
+  <title>Navigational Warnings</title>
+  <defs>
+    <clipPath id="tile"><rect width="64" height="64" rx="14"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="64" height="64" fill="#9ccce6"/>
+    <path d="M-2 46 C8 40 16 40 26 46 S44 52 54 46 S66 40 70 44 L70 70 L-2 70 Z" fill="#c8e4f2"/>
+    <path d="M-2 54 C8 48 16 48 26 54 S44 60 54 54 S66 48 70 52 L70 70 L-2 70 Z" fill="#f2f9fc"/>
+    <path d="M32 8 L54 46 L10 46 Z" fill="#f4c430" stroke="#7a5a00" stroke-width="2.4" stroke-linejoin="round"/>
+    <rect x="29.6" y="19" width="4.8" height="15" rx="2.2" fill="#3b2a00"/>
+    <circle cx="32" cy="39.5" r="2.8" fill="#3b2a00"/>
+  </g>
+</svg>

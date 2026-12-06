@@ -1,0 +1,351 @@
+# Navigational warnings: development plan
+
+`signalk-navwarnings` is a Signal K server plugin. It reads navigational warnings from national
+warning services and from NAVTEX text, merges them into one model shaped after IHO S-124,
+publishes them as Signal K resources, raises notifications when a warning lies on the boat's way
+or its active route, and serves them to `signalk-underkeel` and `signalk-route-planner`.
+
+The plugin is advisory. The official channels for navigational warnings are NAVTEX, VHF and
+SafetyNET; the web services it reads state that they do not replace those broadcasts.
+
+## 1. What exists, and what this adds
+
+Checked on 2026-12-06 against the npm registry, the plugins' pages and the products' documentation:
+
+| Product                 | Coverage                                                          | Geometry                                                     | Signal K output                                                               |
+| ----------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| signalk-avurnav 0.1.4   | France (PING WFS)                                                 | from the WFS; warnings without one placed at France's centre | regions, notes, `notifications.navigation.avurnav.<id>` within 1 NM or inside |
+| signalk-navtex-plugin   | the boat's NAVTEX receiver (serial)                               | none documented                                              | a message viewer page and MFD display                                         |
+| Binnacle chartplotter   | weather warnings from a weather provider                          | n/a                                                          | display only                                                                  |
+| Aqua Map (not Signal K) | Denmark, France, USA, Canada; not Germany (article of 2026-06-10) | from each service                                            | n/a                                                                           |
+
+No Signal K plugin reads more than one country's service, reads positions out of warning text,
+or lets another plugin check a route against warnings. This plan does:
+
+1. **One adapter per source** behind one model, so a country is added without touching the merge,
+   publishing or the service.
+2. **Text to geometry with provenance.** NAVTEX-style text is the only form for most of the
+   Baltic (§2.2). Positions are read from the text, and each one records the span of text it came
+   from. A warning whose position cannot be read is kept and shown as unlocated.
+3. **Merge across sources.** A warning reported by two sources is one warning with two sources.
+4. **Never silent.** Every answer carries each source's coverage and freshness; no warnings from a
+   failing source never reads as no warnings.
+5. **A service for other plugins** (§8): `signalk-underkeel`'s route check and
+   `signalk-route-planner` read warnings in-process.
+
+## 2. Sources
+
+Checked on 2026-12-06. "Not read" means the planning environment could not open it; the
+milestone that adds the source reads it first.
+
+### 2.1 Structured
+
+| Source                           | Area                         | Address                                                                                                     | Form                                                                                                                         | Access                           | Licence and terms                              |
+| -------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | ---------------------------------------------- |
+| Traficom open WFS                | Finland                      | `https://julkinen.traficom.fi/inspirepalvelu/avoin/wfs`, layers `avoin:navigational_warnings_p`, `_l`, `_a` | WFS 2.0.0; warnings modelled on S-124 since 2026-01-13. Field names not read.                                                | none                             | Traficom open data, CC BY 4.0                  |
+| Niord public API (Denmark)       | Danish waters                | `https://niord.brs2.dk/rest/public/v1/messages?mainType=NW&lang=en`                                         | JSON; each message part's geometry is a GeoJSON FeatureCollection; filters `areaId`, `wkt`; `dateFormat=ISO_8601`; no paging | none; no CORS (server-side only) | DMA "Conditions for the use of data", not read |
+| BarentsWatch FishInfo API        | Norway                       | paths in the FishInfo documentation, not read                                                               | JSON                                                                                                                         | OpenID Connect app registration  | NLOD                                           |
+| Instituto Hidrográfico           | Portugal                     | `https://api-features.hidrografico.pt/collections/nav_warning_local`                                        | OGC API Features, GeoJSON, local warnings in force                                                                           | none                             | linked from the collection, not read           |
+| PING (SHOM, DGAMPA)              | France and NAVAREA II        | WFS, address in signalk-avurnav, not read                                                                   | WFS                                                                                                                          | none                             | not read                                       |
+| USCG NAVCEN MSI                  | USA                          | GeoJSON files under `https://navcen.uscg.gov/sites/default/files/msi/`; no index found                      | GeoJSON with `BEGIN_DATE`, `END_DATE`, `MSI_UID`                                                                             | none                             | not read                                       |
+| Canadian Coast Guard S-124 trial | St. Lawrence; all Canada set | `https://s124.ccg-gcc.gc.ca/api/secom/v1/object`                                                            | S-124 v2.0.0 exchange sets over SECOM; a trial, not official                                                                 | SECOM                            | not read                                       |
+
+The Traficom server is the one `signalk-underkeel` already reads for depths. Its client
+(`src/ingest/wfs-fetch.ts` there) asks for `outputFormat=application/json` and pages with
+`count` and `startIndex`; whether the warning layers answer in the same form is the first check
+of W1.
+
+### 2.2 Text
+
+| Source                                   | Area                                                                                   | Address                                                            | Form                                                                                                                                                                                                                                                  |
+| ---------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sjöfartsverket, NAVTEX warnings in force | the Baltic NAVTEX areas, the Sound, the Belts, Kattegat, Skagerrak, Vänern and Mälaren | `https://navvarn.sjofartsverket.se/en/Navigationsvarningar/Navtex` | HTML. Each warning: issue time `DDHHMM UTC MON`, `<AUTHORITY> NAV WARN nnn/yy`, free text with positions such as `PSN 55-31.1N 012-44.7E` or `54-31,5N 011-18,5E`; grouped under area headings; one warning repeated under several areas; no end time |
+| Sjöfartsverket, VHF warnings             | Swedish waters                                                                         | `https://navvarn.sjofartsverket.se/en/Navigationsvarningar/VHF`    | HTML, same form                                                                                                                                                                                                                                       |
+| NGA MSI                                  | NAVAREA IV, XII, HYDROLANT, HYDROPAC, HYDROARC                                         | `https://msi.nga.mil/api/publications/broadcast-warn?output=json`  | JSON records (`msgYear`, `msgNumber`, `navArea`, `text`, `issueDate`, cancellation fields); positions only in `text`                                                                                                                                  |
+| Onboard NAVTEX receiver                  | wherever the boat receives                                                             | serial or NMEA 0183 connection on Signal K                         | `ZCZC B1B2B3B4` … `NNNN` messages; the sentence a receiver uses is an open question (§13)                                                                                                                                                             |
+
+The Sjöfartsverket page on 2026-12-06 listed Danish, German, Polish, Lithuanian, Latvian,
+Estonian, Russian, Finnish, Swedish and Baltic-wide warnings. With the Traficom and Niord
+adapters it gives the whole Baltic.
+
+### 2.3 Withdrawn or not used
+
+- Digitraffic `nautical-warning/v1`: the warnings left Digitraffic in the first half of 2026 for
+  the Traficom WFS (Traficom, 2026-01-13).
+- Digitraffic `bridge-lock/v1/disruptions`: ended 2026-04-20, no replacement.
+- Digitraffic `sse/v1/measurements`: ended October 2026, no replacement.
+- BSH (Germany): PDFs (`www2.bsh.de/aktdat/nwn/nwn-ost.pdf`, `nwn-nord.pdf`) and ELWIS pages; no
+  feed found. German coastal warnings are on the Sjöfartsverket page and on NAVTEX.
+- ELWIS-Abo: email or SMS with an optional XML attachment; no API.
+- EuRIS: 13 countries' inland waterway notices; no open API found.
+- UKHO (`msi.admiralty.co.uk`): NAVAREA I and UK coastal warnings as web pages; no feed found.
+- Transpordiamet (Estonia): a map viewer at `gis.transpordiamet.ee/navhoiatused/en.html` whose
+  data source was not read.
+
+### 2.4 Announced, not published
+
+- Traficom S-124 distribution: announced for early 2026, to be announced separately; no address
+  found on 2026-12-06.
+- Danish S-124 service: announced by DEMA for 2026.
+- Sjöfartsverket: S-101 and S-102 from 2026, S-104 and S-111 from about 2028; no S-124 date
+  found.
+
+### 2.5 Attribution
+
+Each source's licence and required attribution is stored with the adapter and carried on every
+warning it reports (§4). The resources and the plugin's page show it. Traficom's CC BY 4.0 terms
+ask for the source and the licence link.
+
+## 3. Architecture
+
+```text
+Traficom WFS ─┐
+Niord ────────┤                                    ┌─► resources: regions, notes (Freeboard-SK)
+Sjöfartsverket┼─► sources ─► text ─► store ─► publish ┼─► notifications.navigation.navWarnings.<id>
+NAVTEX (NMEA)─┤   (adapters)  (parse)  (merge,   │    └─► plugin status, per-source coverage
+NGA, others ──┘                         lifecycle)│
+                                                  └─► api: REST, warnings service v1 ─► signalk-underkeel
+                                                                                    └─► signalk-route-planner
+```
+
+Layers, lowest first, as in `AGENTS.md`: `foundation` (model, geometry, time, path constants),
+`text` (NAVTEX and notice text), `sources` (one adapter each), `store` (identity, merge,
+lifecycle, persistence), `publish` (resources, notifications, relevance), `api` (REST, the
+service, status). ESLint holds the import order.
+
+An adapter has one job: read its source and return a **read**: the warnings it saw, whether the
+read was complete (§6.1), and the source's attribution. It never removes anything itself.
+
+## 4. Warning model
+
+Field names follow S-124 where S-124 has one; S-124 v2.0.0 data from the Canadian trial is the
+reference for the mapping.
+
+| Field                               | Content                                                                                                               |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `key`                               | identity across sources: authority, series, number and year, normalised (§6.2)                                        |
+| `authority`                         | the issuing service as the source names it (`DANISH NAV WARN`, `NAVAREA I`, `Traficom`)                               |
+| `kind`                              | `navarea`, `coastal`, `local` or `other` (S-124 `warningType`)                                                        |
+| `hazard`                            | S-124 hazard category, when the source states one                                                                     |
+| `text`                              | the original text per language, verbatim                                                                              |
+| `issued`, `validFrom`, `validUntil` | times as the source states them; absent when it states none                                                           |
+| `cancels`                           | keys of warnings this one cancels                                                                                     |
+| `geometry`                          | zero or more points, lines and polygons; each with `provenance: "source" \| "parsed"` and, when parsed, the text span |
+| `area`                              | the area name or NAVTEX area the source files it under                                                                |
+| `reports`                           | one entry per source: source id, link, first and last seen, attribution, licence                                      |
+| `state`                             | `inForce`, `cancelled`, `expired`, with the reason and time of the change                                             |
+
+Geometry is WGS 84, longitude before latitude, as GeoJSON. Times are ISO 8601 UTC.
+
+## 5. Text parsing
+
+The parser reads the NAVTEX and notice text of §2.2. It returns, for each position, the span of
+text it read, so every coordinate can be shown beside its source.
+
+- **Header.** `ZCZC B1B2B3B4` from a receiver: station `B1`, subject `B2`, serial `B3B4`. Subjects
+  `A` (navigational warnings), `D` (search and rescue, piracy) and `L` (navigational warnings
+  additional to `A`) are read; others are ignored. Web text has no header: the identifier
+  `<AUTHORITY> NAV WARN nnn/yy` and the issue time `DDHHMM UTC MON` are read instead; the year
+  comes from `yy`, or from the fetch date when the identifier has none.
+- **Positions.** Degrees and decimal minutes with `.` or `,` as the decimal mark: `55-31.1N
+012-44.7E`, `55-31,1N`, `5531.1N`, `55 31.1 N`, optional `PSN`. Latitude before longitude, as in
+  every example read on 2026-12-06. A latitude without a longitude, or values out of range, are a
+  parse failure for that position, never a guess.
+- **Shape.** One position is a point. Two or more after `BETWEEN`, `ALONG`, `CABLE` or `PIPELINE`
+  are a line. Three or more after `AREA`, `BOUNDED BY`, `WITHIN` a polygon, closed if the text
+  does not repeat the first corner. `WITHIN n NM OF` or `n CABLES` around a point is a circle,
+  stored as a polygon. Any other list of positions is a set of points.
+- **Cancellations.** `CANCEL NAV WARN nnn/yy` and `CANCEL THIS MESSAGE DDHHMM UTC MON` (the
+  latter sets `validUntil`).
+- **Failure.** A warning whose positions cannot be read keeps its text and area and is unlocated
+  (invariant 4). The status counts unlocated warnings per source.
+
+The grammar is grown from recorded pages and receiver logs. Each message the parser mishandles
+becomes a fixture before the fix.
+
+## 6. Merge and lifecycle
+
+### 6.1 Complete reads
+
+A source is read one of two ways:
+
+- **In-force list** (Traficom WFS, Niord, Sjöfartsverket, Portugal, NGA with `status=active`): a
+  complete read is the full list. A warning absent from a complete read is withdrawn by that
+  source. A read is complete only when the HTTP status is 200, the body parses, and the source's
+  own completeness marker holds: `numberMatched` equals the features read for WFS; for the
+  Sjöfartsverket page, its "Latest Update" stamp and every area heading are found.
+- **Message stream** (NAVTEX receiver): there is no list. A warning ends by a cancellation, its
+  `validUntil`, or after it has not been received for a hold time (§13), and is shown as
+  "not heard since" before that.
+
+A timeout, an error status, a parse error or a missing completeness marker makes the read
+incomplete: its new warnings are added, nothing is withdrawn (invariant 1).
+
+### 6.2 Identity
+
+`key` is the authority, series, number and year, upper case, with spaces and leading zeros
+removed. The same warning reported by two sources (a Danish warning in Niord and on the
+Sjöfartsverket page) has one key and two reports. The geometry with `provenance: "source"` wins
+over parsed geometry; both are kept. Where two sources name one warning differently (Traficom's
+identifiers against `FINNISH NAV WARN nnn/yy`), the mapping is a table in the adapter, built
+from recorded reads (§13).
+
+### 6.3 State
+
+A warning is `cancelled` by its authority's cancellation from any source, `expired` after
+`validUntil`, and withdrawn when every source that reported it has withdrawn it. Cancelled and
+expired warnings stay in the store for 24 h for the panel and the service's history, then go.
+
+### 6.4 Persistence
+
+The store is written to the plugin's data directory after each change and read at start, so a
+restart away from the network keeps what was known, with each report's last-seen time.
+
+## 7. Signal K output
+
+### 7.1 Resources
+
+- Polygons are published as `regions`, points and lines as `notes`, read-only, through a
+  resource provider registered for those types. Each carries the key, authority, text, times,
+  provenance and attribution, and links to the source.
+- An unlocated warning is not published as a resource: there is no position to put it at. It is
+  listed in the status, the REST API and, from W8, the panel.
+
+### 7.2 Notifications
+
+One notification per relevant warning at `notifications.navigation.navWarnings.<key>`:
+
+| Relevance                                                                                                        | State              |
+| ---------------------------------------------------------------------------------------------------------------- | ------------------ |
+| the boat is inside a polygon, or within the alert distance of a point or line                                    | `alert`            |
+| the active route's corridor crosses it, or the look-ahead along COG at SOG reaches it within the look-ahead time | `warn`             |
+| neither, or the warning is cancelled or expired                                                                  | `normal` (cleared) |
+
+The alert distance (default 1 NM) and look-ahead time (default 30 min) are settings. The route is
+read from the Course API's `navigation.course.activeRoute`. Relevance is evaluated at most once a
+second, on position updates, and on every store change. A notification carries the key and the
+first line of the text, and is acknowledged through Signal K's notification API.
+
+### 7.3 Status and REST
+
+The plugin status names each source's state (`current`, `stale`, `failing`, `off`) with the last
+complete read and the count of located and unlocated warnings. REST, under
+`/plugins/signalk-navwarnings/v1`:
+
+- `GET /warnings?bbox=&at=`: warnings in force, with per-source coverage.
+- `GET /warnings/{key}`: one warning with all its reports.
+- `GET /sources`: each source's state, last complete read, counts, attribution.
+
+## 8. Use in signalk-underkeel and signalk-route-planner
+
+### 8.1 Warnings service v1
+
+Registered on start under `globalThis[Symbol.for("signalk-navwarnings.warnings")]` and removed on
+stop, the same pattern as `signalk-underkeel`'s planning API, since all three plugins run in the
+Signal K server's Node process:
+
+```ts
+interface NavWarningsApiV1 {
+  version: 1;
+  /** Warnings in force whose geometry meets `area` during `[from, to]`, and every unlocated
+   *  warning filed under an area that meets it; with the coverage of each source. */
+  query(
+    area: GeoJSON.Polygon,
+    from: Date,
+    to: Date
+  ): {
+    warnings: NavWarning[];
+    coverage: SourceCoverage[];
+  };
+  /** Called after every store change. Returns the function that unsubscribes. */
+  onChange(listener: () => void): () => void;
+}
+```
+
+`SourceCoverage` names the source, its service area, its state and its last complete read. The
+answer never says an area is clear (invariant 3).
+
+### 8.2 Route check and planning
+
+- `signalk-underkeel`'s `/route-check` adds each warning a leg's corridor meets, at the leg's
+  time, to that leg's explanation, with its key and provenance. Whether a warning changes a leg's
+  status is decided in an RFC in that repository; a warning never makes a status safer.
+- `signalk-route-planner` costs legs through located warning areas and names the warnings a plan
+  passes. Treating a warning area as an obstacle is a request option, off by default, because a
+  parsed polygon can be wrong.
+- With the warnings service missing, both plugins work as now and say the warnings were not
+  checked.
+
+## 9. Safety invariants
+
+`AGENTS.md` lists them; each has tests named in the pull request that touches it:
+
+1. A failed fetch never cancels (§6.1).
+2. Never silent: failing, stale and unconfigured sources are in the status and the coverage.
+3. No warning is not clear water: the service gives warnings and coverage, never "clear".
+4. Parsed geometry is labelled; an unreadable position leaves the warning unlocated, not dropped.
+5. The original text, authority, identifier and link are kept.
+6. Attribution and "not a substitute for the official broadcast" on every published warning.
+7. No automatic actuation.
+8. Own notification path `notifications.navigation.navWarnings.<key>`.
+
+## 10. Performance budget
+
+Raspberry Pi 4 is the reference, as for `signalk-underkeel`.
+
+- **Polling.** Default intervals: Traficom and Niord 15 min, Sjöfartsverket 30 min, NGA and
+  BarentsWatch 60 min, each with random jitter of up to 10 % and conditional requests
+  (`If-Modified-Since`, `ETag`) where the source sends them. After a failed read the interval
+  doubles, up to 2 h.
+- **Response size.** A read over 5 MB is cut off and counts as incomplete.
+- **Memory.** The Sjöfartsverket page listed about 30 warnings for the Baltic on 2026-12-06. The
+  store is sized for 5 000 warnings under 20 MB.
+- **Relevance.** Under 5 ms per evaluation for 5 000 warnings, with an R-tree over their bounding
+  boxes.
+
+## 11. Testing
+
+- **Hermetic.** `npm test` reads every source from recorded fixtures in `fixtures/`, with each
+  fixture's source, fetch date and licence in `fixtures/README.md`. It stays under 120 s
+  (`NAVWARNINGS_TEST_BUDGET_S`), in `__tests__/helpers/node-realm-environment.js`, with at most
+  5 000 `expect()` calls per test, as in `signalk-underkeel` and `signalk-route-planner`.
+- **Parser properties (fast-check).** Positions written in every notation of §5 read back to
+  within 0.05′; a position whose minutes are 60 or more, or whose degrees are out of range, is
+  never returned; every returned position's span reads back to the same value.
+- **Lifecycle properties.** For any sequence of complete reads, incomplete reads, cancellations
+  and clock steps: a warning never leaves the store on an incomplete read; a warning is withdrawn
+  only when every source that reported it withdrew it.
+- **Adapters.** One test file per adapter against its fixtures, including a changed page layout,
+  an HTTP error, a timeout and a truncated body.
+- **Live reads.** A script (W1) reads every enabled source once and prints counts, unlocated
+  warnings and parse failures. It needs network, so it is not part of `npm test`; each adapter
+  pull request records its output.
+
+## 12. Milestones
+
+| W   | Scope                                                                                                                          | Exit criteria                                                                                                                   |
+| --- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| W0  | Package, CI, release checks, this plan                                                                                         | `npm run verify:ci-local` passes                                                                                                |
+| W1  | Model, store, lifecycle, persistence; Traficom WFS adapter; resources; status; live-read script                                | Finnish warnings in force shown in Freeboard-SK; lifecycle properties pass                                                      |
+| W2  | Text parser; Sjöfartsverket NAVTEX and VHF adapters                                                                            | on the recorded Baltic pages, each warning is located or listed as unlocated with its reason; no position without its text span |
+| W3  | Niord adapter; merge across sources                                                                                            | a Danish warning in Niord and on the Sjöfartsverket page is one warning with two reports                                        |
+| W4  | Notifications: inside, near, look-ahead, active route                                                                          | a recorded track raises and clears each notification state in order                                                             |
+| W5  | Warnings service v1; route-check annotation in underkeel; warning cost in the route planner (pull requests in both)            | contract tests in all three repositories                                                                                        |
+| W6  | NAVTEX receiver adapter                                                                                                        | a recorded receiver log yields the same warnings as the page of the same day                                                    |
+| W7  | BarentsWatch, NGA, Portugal, USCG and PING adapters; S-124 reader on the Canadian trial, then Traficom and DEMA when published | per source, as W1                                                                                                               |
+| W8  | Freeboard-SK panel over the Plotter Extensions bus: list, filter, unlocated warnings, sources                                  | live Freeboard-SK trial                                                                                                         |
+
+## 13. Open questions
+
+- The field names of the Traficom warning layers, and whether they answer
+  `outputFormat=application/json` (their capabilities were not readable from the planning
+  environment).
+- How Traficom's identifiers map to `FINNISH NAV WARN nnn/yy` on the Sjöfartsverket page.
+- The DMA terms for Niord data, and whether Sjöfartsverket allows automated reading of its pages
+  or has a feed to offer instead.
+- The data source behind Transpordiamet's warning map.
+- Which NMEA 0183 sentence the NAVTEX receivers on hand send, or whether they send raw text.
+- The hold time for a NAVTEX warning that is no longer received.
+- Whether `regions` and `notes` from a read-only provider show in Freeboard-SK next to the user's
+  own, or whether a resource type of its own works better.
+- Whether an unlocated warning filed under the NAVTEX area the boat is in raises a notification.
