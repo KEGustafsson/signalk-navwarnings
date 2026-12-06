@@ -24,19 +24,19 @@ function sourcePart(c: SourceCoverage): string {
 }
 
 /**
- * The plugin status (plan §7.3): every source by name with its state, so a
- * failing, stale or switched-off source is in the line (invariant 2).
+ * The plugin status (plan §7.3): every source by name with its state, count
+ * and last complete read, so a failing, stale or switched-off source is in the
+ * line (invariant 2). A switched-off source keeps its count: the warnings it
+ * reported stay in the store and are still served.
  */
 export function statusLine(
   coverage: readonly SourceCoverage[],
   problems: readonly string[]
 ): StatusLine {
-  const on = coverage.filter((c) => c.state !== "off");
-  const off = coverage.filter((c) => c.state === "off");
-  const parts = on.length === 0 ? [NO_SOURCES] : on.map(sourcePart);
-  if (off.length > 0) {
-    parts.push(`Off: ${off.map((c) => `${c.name} (${c.reason ?? "no reason given"})`).join(", ")}`);
-  }
-  parts.push(...problems);
-  return { message: parts.join("; "), failing: on.some((c) => c.state === "failing") };
+  const parts = [
+    ...(coverage.some((c) => c.state !== "off") ? [] : [NO_SOURCES]),
+    ...coverage.map(sourcePart),
+    ...problems
+  ];
+  return { message: parts.join("; "), failing: coverage.some((c) => c.state === "failing") };
 }

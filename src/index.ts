@@ -113,7 +113,12 @@ function navWarnings(app: ServerAPI): Plugin {
     schema: () => settingsSchema(ADAPTERS),
     start: (config: unknown) => {
       runtime?.stop();
-      held ??= openStore(app);
+      if (held === undefined) {
+        held = openStore(app);
+      } else {
+        // What went wrong loading the file belongs to the start that loaded it.
+        held.problems.delete("load");
+      }
       runtime = startRuntime(app, config, held);
     },
     stop: () => {

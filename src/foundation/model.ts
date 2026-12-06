@@ -162,8 +162,9 @@ export interface SourceCoverage {
   readonly reason?: string;
   readonly lastAttempt?: IsoTime;
   readonly lastCompleteRead?: IsoTime;
-  /** Warnings in force that this source still lists. */
+  /** Warnings in force that this source still lists and gives at least one shape for. */
   readonly located: number;
+  /** Those it gives no shape for. */
   readonly unlocated: number;
   readonly attribution: string;
   readonly licence: string;

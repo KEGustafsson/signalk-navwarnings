@@ -61,13 +61,15 @@ describe("plugin lifecycle", () => {
 
   test("invariant 2: with no source enabled the status and the coverage name each source as off", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "navwarnings-plugin-"));
+    const f = fakeApp(dir);
+    const plugin = navWarnings(f.app as never);
     try {
-      const f = fakeApp(dir);
-      const plugin = navWarnings(f.app as never);
       const get = routesOf(plugin);
       expect(get("/v1/sources").status).toBe(503);
       plugin.start({}, () => undefined);
-      expect(f.statuses).toEqual([`${NO_SOURCES}; Off: Traficom (not enabled)`]);
+      expect(f.statuses).toEqual([
+        `${NO_SOURCES}; Traficom OFF (not enabled): 0 in force, last complete read never`
+      ]);
       expect(get("/v1/sources")).toMatchObject({
         status: 200,
         body: { sources: [{ sourceId: "traficom", state: "off", reason: "not enabled" }] }
@@ -76,6 +78,8 @@ describe("plugin lifecycle", () => {
       plugin.stop();
       expect(get("/v1/sources").status).toBe(503);
     } finally {
+      // Stops the minute clock also when an assertion above fails.
+      plugin.stop();
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -245,6 +249,10 @@ describe("plugin with Traficom enabled", () => {
     const plugin = navWarnings(f.app as never);
     plugin.start(config, () => undefined);
     expect(f.statuses[0]).toMatch(/; stored warnings not used: /);
+    plugin.stop();
+    // The store is kept across a restart of the plugin; the load is not repeated or reported again.
+    plugin.start(config, () => undefined);
+    expect(f.statuses.at(-1)).not.toContain("stored warnings");
     plugin.stop();
   });
 
