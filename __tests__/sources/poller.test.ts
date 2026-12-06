@@ -147,6 +147,22 @@ describe("startPolling", () => {
     expect(jest.getTimerCount()).toBe(0);
   });
 
+  test("a listener that stops the poller leaves no timer behind", async () => {
+    let calls = 0;
+    const poller = startPolling({
+      adapter: adapter(async () => {
+        calls += 1;
+        return complete("a", T0, []);
+      }),
+      intervalMs: 1000,
+      onRead: () => poller.stop()
+    });
+    await settle();
+    expect(jest.getTimerCount()).toBe(0);
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(calls).toBe(1);
+  });
+
   test("a listener that throws is reported and polling goes on", async () => {
     const errors: unknown[] = [];
     let calls = 0;

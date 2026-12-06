@@ -1,5 +1,6 @@
 import fc from "fast-check";
 import type { WarningKey } from "../../src/foundation/key";
+import type { WarningObservation } from "../../src/foundation/model";
 import { HOUR_MS, toIso } from "../../src/foundation/time";
 import { projectAll } from "../../src/store/project";
 import { applyRead, prune } from "../../src/store/reduce";
@@ -11,9 +12,9 @@ import { complete, incompleteRead, key, observation, source, T0 } from "../helpe
  * incomplete reads, cancellations and clock steps from two sources.
  *
  * The reference model below is written from plan §6 alone and shares no code
- * with the store: a warning is in force unless it was cancelled, is past its
+ * with the store. A warning is in force unless it was cancelled, is past its
  * end time, or every source that reported it has since given a complete read
- * without it.
+ * without it. It leaves 24 h after it ended, once no source lists it.
  */
 
 const SOURCES = [source("a"), source("b")] as const;
@@ -23,6 +24,8 @@ const UNTIL = new Map<WarningKey, number>([
   [KEYS[3] as WarningKey, T0 + 10 * HOUR_MS],
   [KEYS[4] as WarningKey, T0 + 40 * HOUR_MS]
 ]);
+/** Plan §6.3. */
+const RETENTION = 24 * HOUR_MS;
 
 interface Listed {
   readonly k: number;
@@ -57,17 +60,107 @@ const event: fc.Arbitrary<Event> = fc.oneof(
   fc.record({ type: fc.constant("tick" as const), dt })
 );
 
-interface ModelWarning {
-  /** Source id to whether that source still lists the warning. */
-  readonly sources: Map<string, boolean>;
-  cancelled: boolean;
+function observations(listedNow: readonly Listed[]): WarningObservation[] {
+  return listedNow.map((l) => {
+    const k = KEYS[l.k] as WarningKey;
+    const until = UNTIL.get(k);
+    return observation(k, {
+      cancels: l.cancels === undefined ? [] : [KEYS[l.cancels] as WarningKey],
+      ...(until === undefined ? {} : { validUntil: toIso(until) })
+    });
+  });
 }
 
-function modelInForce(k: WarningKey, w: ModelWarning, nowMs: number): boolean {
-  const until = UNTIL.get(k);
-  return (
-    !w.cancelled && (until === undefined || until > nowMs) && [...w.sources.values()].includes(true)
-  );
+interface ModelWarning {
+  /** Source id to the time that source withdrew the warning, or `undefined` while it lists it. */
+  readonly sources: Map<string, number | undefined>;
+  cancelledAt?: number;
+}
+
+class Model {
+  readonly warnings = new Map<WarningKey, ModelWarning>();
+  /** Cancellations of warnings not reported yet: target to canceller and time. */
+  readonly pending = new Map<WarningKey, { by: WarningKey; at: number }>();
+
+  read(sourceId: string, seen: readonly WarningObservation[], isComplete: boolean, now: number) {
+    for (const o of seen) {
+      const w = this.warnings.get(o.key) ?? { sources: new Map<string, number | undefined>() };
+      w.sources.set(sourceId, undefined);
+      this.warnings.set(o.key, w);
+    }
+    for (const [target, waiting] of this.pending) {
+      const w = this.warnings.get(target);
+      if (w !== undefined) {
+        w.cancelledAt ??= waiting.at;
+        this.pending.delete(target);
+      }
+    }
+    for (const o of seen) {
+      for (const target of o.cancels.filter((t) => t !== o.key)) {
+        const w = this.warnings.get(target);
+        if (w !== undefined) {
+          w.cancelledAt ??= now;
+        } else if (!this.pending.has(target)) {
+          this.pending.set(target, { by: o.key, at: now });
+        }
+      }
+    }
+    if (isComplete) {
+      const listedKeys = new Set(seen.map((o) => o.key));
+      for (const [k, w] of this.warnings) {
+        if (
+          w.sources.has(sourceId) &&
+          w.sources.get(sourceId) === undefined &&
+          !listedKeys.has(k)
+        ) {
+          w.sources.set(sourceId, now);
+        }
+      }
+    }
+  }
+
+  isListed(w: ModelWarning): boolean {
+    return [...w.sources.values()].includes(undefined);
+  }
+
+  /** When the warning ended, or `undefined` while it is in force. */
+  endedAt(k: WarningKey, w: ModelWarning, now: number): number | undefined {
+    const until = UNTIL.get(k);
+    if (w.cancelledAt !== undefined) {
+      return w.cancelledAt;
+    }
+    if (until !== undefined && until <= now) {
+      return until;
+    }
+    return this.isListed(w) ? undefined : Math.max(...[...w.sources.values()].map((t) => t ?? 0));
+  }
+
+  /** The keys that leave at `now`. */
+  prune(now: number): WarningKey[] {
+    const gone: WarningKey[] = [];
+    for (const [k, w] of this.warnings) {
+      const ended = this.endedAt(k, w, now);
+      if (ended !== undefined && !this.isListed(w) && now - ended >= RETENTION) {
+        gone.push(k);
+      }
+    }
+    for (const k of gone) {
+      this.warnings.delete(k);
+    }
+    for (const [target, waiting] of this.pending) {
+      if (!this.warnings.has(waiting.by)) {
+        this.pending.delete(target);
+      }
+    }
+    return gone;
+  }
+
+  inForce(now: number): WarningKey[] {
+    return [...this.warnings]
+      .filter(([k, w]) => this.endedAt(k, w, now) === undefined)
+      .map(([k]) => k)
+      .sort();
+  }
 }
 
 function inForceKeys(state: StoreState, nowMs: number): WarningKey[] {
@@ -78,7 +171,7 @@ function inForceKeys(state: StoreState, nowMs: number): WarningKey[] {
 
 function run(events: readonly Event[]): string[] {
   const violations: string[] = [];
-  const model = new Map<WarningKey, ModelWarning>();
+  const model = new Model();
   let state = emptyState();
   let now = T0;
 
@@ -89,62 +182,35 @@ function run(events: readonly Event[]): string[] {
 
     if (e.type === "tick") {
       state = prune(state, now);
-      for (const k of before.warnings.keys()) {
-        const m = model.get(k);
-        if (state.warnings.has(k) || m === undefined) {
-          continue;
-        }
-        if (modelInForce(k, m, now) || [...m.sources.values()].includes(true)) {
-          violations.push(`event ${i}: ${k} pruned while a source lists it or it is in force`);
-        }
-        model.delete(k);
+      const expected = model.prune(now).sort();
+      const gone = [...before.warnings.keys()].filter((k) => !state.warnings.has(k)).sort();
+      // Both ways: nothing leaves before its 24 h or while listed, and nothing overstays.
+      if (JSON.stringify(gone) !== JSON.stringify(expected)) {
+        violations.push(
+          `event ${i}: pruned ${gone.join(" ")}; plan §6.3 gives ${expected.join(" ")}`
+        );
       }
     } else {
       const src = SOURCES[e.s];
-      const observations = e.listed.map((l) => {
-        const k = KEYS[l.k] as WarningKey;
-        const until = UNTIL.get(k);
-        return observation(k, {
-          cancels: l.cancels === undefined ? [] : [KEYS[l.cancels] as WarningKey],
-          ...(until === undefined ? {} : { validUntil: toIso(until) })
-        });
-      });
-      const read =
-        e.type === "complete"
-          ? complete(src.id, now, observations)
-          : incompleteRead(src.id, now, observations);
-      state = applyRead(state, read, src);
-
-      for (const o of observations) {
-        const m = model.get(o.key) ?? { sources: new Map<string, boolean>(), cancelled: false };
-        m.sources.set(src.id, true);
-        model.set(o.key, m);
-      }
-      for (const o of observations) {
-        for (const target of o.cancels) {
-          const m = model.get(target);
-          if (m !== undefined && target !== o.key) {
-            m.cancelled = true;
-          }
-        }
-      }
-      if (e.type === "complete") {
-        const seen = new Set(observations.map((o) => o.key));
-        for (const [k, m] of model) {
-          if (m.sources.has(src.id) && !seen.has(k)) {
-            m.sources.set(src.id, false);
-          }
-        }
-      }
+      const seen = observations(e.listed);
+      state = applyRead(
+        state,
+        e.type === "complete" ? complete(src.id, now, seen) : incompleteRead(src.id, now, seen),
+        src
+      );
+      model.read(src.id, seen, e.type === "complete", now);
 
       // Invariant 1, stated without the model: a read never removes a warning from the
-      // store, and an incomplete read that carries no cancellation ends none.
+      // store, and an incomplete read ends none unless a cancellation it carries, or one
+      // that was waiting for a warning it brings, does.
       for (const k of before.warnings.keys()) {
         if (!state.warnings.has(k)) {
           violations.push(`event ${i}: a read removed ${k}`);
         }
       }
-      if (e.type === "incomplete" && e.listed.every((l) => l.cancels === undefined)) {
+      const cancelsNothing =
+        e.listed.every((l) => l.cancels === undefined) && before.pendingCancellations.size === 0;
+      if (e.type === "incomplete" && cancelsNothing) {
         const after = new Set(inForceKeys(state, now));
         for (const k of inForceBefore) {
           if (!after.has(k)) {
@@ -154,18 +220,22 @@ function run(events: readonly Event[]): string[] {
       }
     }
 
-    const expected = [...model]
-      .filter(([k, m]) => modelInForce(k, m, now))
-      .map(([k]) => k)
-      .sort();
+    const expected = model.inForce(now);
     const actual = inForceKeys(state, now);
     if (JSON.stringify(actual) !== JSON.stringify(expected)) {
       violations.push(
         `event ${i}: in force ${actual.join(" ")}; plan §6 gives ${expected.join(" ")}`
       );
     }
-    if (state.warnings.size !== model.size) {
-      violations.push(`event ${i}: store holds ${state.warnings.size}, model ${model.size}`);
+    if (state.warnings.size !== model.warnings.size) {
+      violations.push(
+        `event ${i}: store holds ${state.warnings.size}, model ${model.warnings.size}`
+      );
+    }
+    if (state.pendingCancellations.size !== model.pending.size) {
+      violations.push(
+        `event ${i}: ${state.pendingCancellations.size} cancellations wait, model ${model.pending.size}`
+      );
     }
   });
   return violations;
@@ -193,26 +263,23 @@ describe("lifecycle properties (plan §11)", () => {
         for (const e of events) {
           now += e.dt;
           if (e.type === "tick") {
-            if (prune(state, now) !== state) {
+            if (prune(state, now).warnings.size < state.warnings.size) {
               seen.add("pruned");
             }
             state = prune(state, now);
             continue;
           }
           const src = SOURCES[e.s];
-          const obs = e.listed.map((l) => {
-            const k = KEYS[l.k] as WarningKey;
-            const until = UNTIL.get(k);
-            return observation(k, {
-              cancels: l.cancels === undefined ? [] : [KEYS[l.cancels] as WarningKey],
-              ...(until === undefined ? {} : { validUntil: toIso(until) })
-            });
-          });
+          const obs = observations(e.listed);
+          const waiting = state.pendingCancellations.size;
           state = applyRead(
             state,
             e.type === "complete" ? complete(src.id, now, obs) : incompleteRead(src.id, now, obs),
             src
           );
+          if (state.pendingCancellations.size < waiting) {
+            seen.add("cancelled on arrival");
+          }
           for (const w of projectAll(state, now)) {
             seen.add(w.state.status === "cancelled" ? w.state.reason : w.state.status);
           }
@@ -220,6 +287,13 @@ describe("lifecycle properties (plan §11)", () => {
       }),
       { numRuns: 300 }
     );
-    expect([...seen].sort()).toEqual(["cancellation", "expired", "inForce", "pruned", "withdrawn"]);
+    expect([...seen].sort()).toEqual([
+      "cancellation",
+      "cancelled on arrival",
+      "expired",
+      "inForce",
+      "pruned",
+      "withdrawn"
+    ]);
   });
 });

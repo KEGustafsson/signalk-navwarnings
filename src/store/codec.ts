@@ -7,7 +7,7 @@ import type {
   WarningReport
 } from "../foundation/model";
 import { parseIso, type IsoTime } from "../foundation/time";
-import type { SourceHealth, StoreState, WarningRecord } from "./state";
+import type { Cancellation, SourceHealth, StoreState, WarningRecord } from "./state";
 
 /** Raised when the stored form changes in a way an older reader cannot use. */
 export const STATE_VERSION = 1;
@@ -22,7 +22,8 @@ export function encodeState(state: StoreState, savedAt: IsoTime): unknown {
       ...(record.cancelled === undefined ? {} : { cancelled: record.cancelled }),
       reports: [...record.reports.values()]
     })),
-    sources: [...state.sources].map(([sourceId, health]) => ({ sourceId, ...health }))
+    sources: [...state.sources].map(([sourceId, health]) => ({ sourceId, ...health })),
+    pendingCancellations: [...state.pendingCancellations].map(([target, c]) => ({ target, ...c }))
   };
 }
 
@@ -110,9 +111,30 @@ function text(value: unknown, what: string): Record<string, string> {
   return Object.keys(out).length > 0 ? out : fail(`${what} is empty`);
 }
 
+/** A parsed shape's span must lie inside the text of its language (invariant 4). */
+function spansLieInText(
+  shapes: readonly WarningGeometry[],
+  words: Readonly<Record<string, string>>
+): boolean {
+  return shapes.every((g) => {
+    if (g.provenance !== "parsed") {
+      return true;
+    }
+    const length = Object.hasOwn(words, g.span.lang) ? words[g.span.lang]?.length : undefined;
+    return (
+      length !== undefined && g.span.start >= 0 && g.span.start < g.span.end && g.span.end <= length
+    );
+  });
+}
+
 function observation(value: unknown, what: string): WarningObservation {
   const o = object(value, what);
   const kind = KINDS.find((k) => k === o.kind) ?? fail(`${what} kind is unknown`);
+  const words = text(o.text, `${what} text`);
+  const shapes = array(o.geometry, `${what} geometry`).map((g) => geometry(g, `${what} geometry`));
+  if (!spansLieInText(shapes, words)) {
+    fail(`${what} geometry has a span outside its text`);
+  }
   return compact({
     key: key(o.key, `${what} key`),
     authority: string(o.authority, `${what} authority`),
@@ -120,12 +142,12 @@ function observation(value: unknown, what: string): WarningObservation {
     kind,
     hazard: optional(o.hazard, (v) => string(v, `${what} hazard`)),
     hazardDetail: optional(o.hazardDetail, (v) => string(v, `${what} hazard detail`)),
-    text: text(o.text, `${what} text`),
+    text: words,
     issued: optional(o.issued, (v) => time(v, `${what} issued`)),
     validFrom: optional(o.validFrom, (v) => time(v, `${what} validFrom`)),
     validUntil: optional(o.validUntil, (v) => time(v, `${what} validUntil`)),
     cancels: array(o.cancels, `${what} cancels`).map((k) => key(k, `${what} cancels`)),
-    geometry: array(o.geometry, `${what} geometry`).map((g) => geometry(g, `${what} geometry`)),
+    geometry: shapes,
     unlocatedReason: optional(o.unlocatedReason, (v) => string(v, `${what} unlocated reason`)),
     area: optional(o.area, (v) => string(v, `${what} area`)),
     locality: optional(o.locality, (v) => string(v, `${what} locality`)),
@@ -147,6 +169,11 @@ function report(value: unknown, what: string): WarningReport {
   });
 }
 
+function cancellation(value: unknown, what: string): Cancellation {
+  const c = object(value, what);
+  return { by: key(c.by, `${what} by`), at: time(c.at, `${what} at`) };
+}
+
 function record(value: unknown): WarningRecord {
   const w = object(value, "warning");
   const k = key(w.key, "warning key");
@@ -156,15 +183,15 @@ function record(value: unknown): WarningRecord {
     if (r.observation.key !== k) {
       fail(`${k} holds a report of ${r.observation.key}`);
     }
+    if (reports.has(r.sourceId)) {
+      fail(`${k} has two reports from ${r.sourceId}`);
+    }
     reports.set(r.sourceId, r);
   }
   if (reports.size === 0) {
     fail(`${k} has no report`);
   }
-  const cancelled = optional(w.cancelled, (v) => {
-    const c = object(v, `${k} cancelled`);
-    return { by: key(c.by, `${k} cancelled by`), at: time(c.at, `${k} cancelled at`) };
-  });
+  const cancelled = optional(w.cancelled, (v) => cancellation(v, `${k} cancelled`));
   return compact({ key: k, reports, cancelled });
 }
 
@@ -212,12 +239,32 @@ export function decodeState(value: unknown): Decoded {
     const warnings = new Map<WarningKey, WarningRecord>();
     for (const item of array(file.warnings, "warnings")) {
       const r = record(item);
+      // A second record would replace the first without a trace.
+      if (warnings.has(r.key)) {
+        fail(`${r.key} is stored twice`);
+      }
       warnings.set(r.key, r);
     }
-    return {
-      ok: true,
-      state: { warnings, sources: new Map(array(file.sources, "sources").map(health)) }
-    };
+    const sources = new Map<string, SourceHealth>();
+    for (const item of array(file.sources, "sources")) {
+      const [sourceId, h] = health(item);
+      if (sources.has(sourceId)) {
+        fail(`source ${sourceId} is stored twice`);
+      }
+      sources.set(sourceId, h);
+    }
+    const pendingCancellations = new Map<WarningKey, Cancellation>();
+    for (const item of array(file.pendingCancellations, "pending cancellations")) {
+      const target = key(
+        object(item, "pending cancellation").target,
+        "pending cancellation target"
+      );
+      if (pendingCancellations.has(target)) {
+        fail(`the cancellation of ${target} is stored twice`);
+      }
+      pendingCancellations.set(target, cancellation(item, `cancellation of ${target}`));
+    }
+    return { ok: true, state: { warnings, sources, pendingCancellations } };
   } catch (error) {
     if (error instanceof Invalid) {
       return { ok: false, problem: error.message };

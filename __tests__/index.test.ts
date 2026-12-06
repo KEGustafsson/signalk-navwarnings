@@ -59,13 +59,25 @@ describe("plugin lifecycle", () => {
     });
   });
 
-  test("with no source enabled the status says so", () => {
-    const f = fakeApp();
-    const plugin = navWarnings(f.app as never);
-    plugin.start({}, () => undefined);
-    expect(f.statuses).toEqual([NO_SOURCES]);
-    expect(routesOf(plugin)("/v1/warnings").status).toBe(503);
-    expect(() => plugin.stop()).not.toThrow();
+  test("invariant 2: with no source enabled the status and the coverage name each source as off", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "navwarnings-plugin-"));
+    try {
+      const f = fakeApp(dir);
+      const plugin = navWarnings(f.app as never);
+      const get = routesOf(plugin);
+      expect(get("/v1/sources").status).toBe(503);
+      plugin.start({}, () => undefined);
+      expect(f.statuses).toEqual([`${NO_SOURCES}; Off: Traficom (not enabled)`]);
+      expect(get("/v1/sources")).toMatchObject({
+        status: 200,
+        body: { sources: [{ sourceId: "traficom", state: "off", reason: "not enabled" }] }
+      });
+      expect(get("/v1/warnings")).toMatchObject({ status: 200, body: { warnings: [] } });
+      plugin.stop();
+      expect(get("/v1/sources").status).toBe(503);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
@@ -161,6 +173,34 @@ describe("plugin with Traficom enabled", () => {
       (routesOf(second)("/v1/warnings").body as { warnings: unknown[] }).warnings
     ).toHaveLength(11);
     second.stop();
+  });
+
+  test("a restart of the plugin while a save is under way keeps what was just read", async () => {
+    let failing = false;
+    globalThis.fetch = traficomFetch(() =>
+      failing ? new Response("down", { status: 502 }) : undefined
+    );
+    const f = fakeApp(dir);
+    const plugin = navWarnings(f.app as never);
+    const get = routesOf(plugin);
+    plugin.start(config, () => undefined);
+    const deadline = process.hrtime.bigint() + 5_000_000_000n;
+    while (!f.statuses.at(-1)?.includes("11 in force") && process.hrtime.bigint() < deadline) {
+      await jest.advanceTimersByTimeAsync(0);
+    }
+    // The read has been applied; its save may not have reached the file yet.
+    failing = true;
+    plugin.stop();
+    plugin.start(config, () => undefined);
+    await settle();
+    expect((get("/v1/warnings").body as { warnings: unknown[] }).warnings).toHaveLength(11);
+    expect(f.errors.at(-1)).toContain("Traficom FAILING (HTTP 502");
+    plugin.stop();
+    const stored = JSON.parse(fs.readFileSync(path.join(dir, "warnings.json"), "utf8")) as {
+      warnings: unknown[];
+    };
+    expect(stored.warnings).toHaveLength(11);
+    expect(fs.readdirSync(dir)).toEqual(["warnings.json"]);
   });
 
   test("a damaged store file is named in the status", async () => {

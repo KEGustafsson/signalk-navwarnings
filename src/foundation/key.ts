@@ -34,7 +34,7 @@ export function warningKey(id: WarningId): WarningKey | undefined {
   const series = id.series === undefined ? "" : normaliseKeyPart(id.series);
   if (
     authority === "" ||
-    !Number.isInteger(id.number) ||
+    !Number.isSafeInteger(id.number) ||
     id.number < 1 ||
     !Number.isInteger(id.year) ||
     id.year < 1000 ||

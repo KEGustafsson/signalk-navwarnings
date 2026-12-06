@@ -51,7 +51,7 @@ milestone that adds the source reads it first.
 | Canadian Coast Guard S-124 trial | St. Lawrence; all Canada set | `https://s124.ccg-gcc.gc.ca/api/secom/v1/object`                                                            | S-124 v2.0.0 exchange sets over SECOM; a trial, not official                                                                                                                             | SECOM                            | not read                                       |
 
 The Traficom server is the one `signalk-underkeel` already reads for depths, in the same form:
-`outputFormat=application/json`, paged with `count` and `startIndex` (§2.6).
+`outputFormat=application/json`. §2.6 says how the adapter reads the warning layers.
 
 ### 2.2 Text
 
@@ -99,6 +99,10 @@ ask for the source and the licence link.
 Read on 2026-12-06 10:05 UTC and recorded in `fixtures/traficom/2026-12-06/`: 6 point features,
 no line features, 5 area features.
 
+- The adapter reads each layer in one request (`count=2000`), so that the answer is one state of
+  the list. Read over several pages, a list that changes between two of them can lose a feature
+  while `numberMatched` and the feature ids still agree. A layer with more than 2 000 features
+  reads as incomplete.
 - Geometry is `MultiPoint`, `MultiLineString` or `MultiPolygon`. With `srsName=EPSG:4326` the
   JSON has longitude first: feature `navigational_warnings_p.1643` is at `[26.953379, 60.353543]`
   and its text says `60-21.21N 026-57.20E`.
@@ -161,7 +165,8 @@ reference for the mapping.
 | `issued`, `validFrom`, `validUntil` | times as the source states them; absent when it states none                                                           |
 | `cancels`                           | keys of warnings this one cancels                                                                                     |
 | `geometry`                          | zero or more points, lines and polygons; each with `provenance: "source" \| "parsed"` and, when parsed, the text span |
-| `unlocatedReason`                   | why `geometry` is empty, when it is                                                                                   |
+| `geometry[].sourceId`               | in the merged warning, the report the shape comes from; a parsed span indexes that report's text                      |
+| `unlocatedReason`                   | why `geometry` is empty or lacks a shape the source gave                                                              |
 | `area`, `locality`                  | the area name or NAVTEX area the source files it under, and the place within it                                       |
 | `reports`                           | one entry per source: source id, what that source stated, first and last seen, withdrawal time, attribution, licence  |
 | `state`                             | `inForce`; `cancelled` by `cancellation` or because it was `withdrawn`; `expired`; with the time of the change        |
@@ -221,7 +226,8 @@ one, and so does an adapter that throws.
 removed, joined as `AUTHORITY[-SERIES]-NUMBER-YEAR` in the characters `A-Z`, `0-9` and `-`
 (`TRAFICOM-LC-657-2026`), so it is usable as a Signal K path segment. The same warning reported by two sources (a Danish warning in Niord and on the
 Sjöfartsverket page) has one key and two reports. The geometry with `provenance: "source"` wins
-over parsed geometry; both are kept. Where two sources name one warning differently (Traficom's
+over parsed geometry; both are kept. The merged warning's shapes all come from one report, which
+each shape names. Where two sources name one warning differently (Traficom's
 identifiers against `FINNISH NAV WARN nnn/yy`), the mapping is a table in the adapter, built
 from recorded reads (§13).
 
@@ -230,7 +236,8 @@ from recorded reads (§13).
 A warning is `cancelled` by its authority's cancellation from any source, `expired` after
 `validUntil`, and withdrawn when every source that reported it has withdrawn it. Where sources
 state different end times the latest counts. A warning cancels only warnings of its own
-authority. Cancelled, expired and withdrawn warnings stay in the store for 24 h for the panel
+authority. A cancellation read before the warning it names waits in the store and applies when
+that warning arrives; it is dropped when the cancelling warning leaves the store. Cancelled, expired and withdrawn warnings stay in the store for 24 h for the panel
 and the service's history, then go; one that a source still lists stays as long as it is listed.
 A withdrawn warning that a later read lists again is in force again.
 
@@ -272,7 +279,8 @@ first line of the text, and is acknowledged through Signal K's notification API.
 The plugin status names each source's state (`current`, `stale`, `failing`, `off`) with the last
 complete read and the count of located and unlocated warnings. `failing`: the last read was
 incomplete. `stale`: no complete read within three poll intervals, or none yet. A failing source
-makes the status a plugin error. REST, under
+makes the status a plugin error. A source that is `off` is named with its reason, also when no
+source is enabled. REST, under
 `/plugins/signalk-navwarnings/v1`:
 
 - `GET /warnings?bbox=&at=`: warnings in force, with per-source coverage. An unlocated warning

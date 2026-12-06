@@ -17,7 +17,8 @@ async function main() {
   if (unknown.length > 0) {
     console.error(`unknown source: ${unknown.join(", ")}`);
     console.error(`known: ${ADAPTERS.map((a) => a.descriptor.id).join(", ")}`);
-    process.exit(2);
+    process.exitCode = 2;
+    return;
   }
   let incomplete = 0;
   for (const adapter of ADAPTERS) {
@@ -46,10 +47,11 @@ async function main() {
       console.log(`  ${w.key}  ${w.kind}  ${w.issued ?? "no issue time"}  [${shapes}]`);
     }
   }
-  process.exit(incomplete > 0 ? 1 : 0);
+  // Not process.exit(): that can drop output still queued on a pipe.
+  process.exitCode = incomplete > 0 ? 1 : 0;
 }
 
 main().catch((error) => {
   console.error(error);
-  process.exit(1);
+  process.exitCode = 1;
 });

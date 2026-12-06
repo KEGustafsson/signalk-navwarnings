@@ -8,6 +8,8 @@ export interface WarningQuery {
   readonly at?: number;
 }
 
+const DECIMAL = /^-?(\d+\.?\d*|\.\d+)$/;
+
 export type ParsedQuery =
   | { readonly ok: true; readonly query: WarningQuery }
   | { readonly ok: false; readonly error: string };
@@ -17,7 +19,9 @@ export type ParsedQuery =
 export function parseQuery(params: Readonly<Record<string, unknown>>): ParsedQuery {
   const query: { bbox?: BBox; at?: number } = {};
   if (params.bbox !== undefined) {
-    const n = typeof params.bbox === "string" ? params.bbox.split(",").map(Number) : [];
+    const parts = typeof params.bbox === "string" ? params.bbox.split(",") : [];
+    // Number("") is 0: an empty part must not read as the equator or Greenwich.
+    const n = parts.every((part) => DECIMAL.test(part.trim())) ? parts.map(Number) : [];
     const [west, south, east, north] = n;
     if (
       n.length !== 4 ||
