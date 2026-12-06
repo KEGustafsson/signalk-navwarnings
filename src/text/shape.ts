@@ -54,7 +54,7 @@ const NM = 1852;
 /** `WITHIN 2 NM OF`, `RADIUS OF 9 NM`, `WITHIN 5 CABLES`, `2 NM RADIUS`, `5 CABLES AROUND`. */
 const RADIUS = [
   /\b(?:WITHIN|RADIUS\s+OF)\s+(\d{1,3}(?:[.,]\d{1,2})?)\s*(NM|NAUTICAL\s+MILES?|CABLES?|CBLS?|METRES|METERS|M)\b/g,
-  /\b(\d{1,3}(?:[.,]\d{1,2})?)\s*(NM|CABLES?|CBLS?|METRES|METERS|M)\s+(?:RADIUS|AROUND)\b/g
+  /(?<![\w.,])(\d{1,3}(?:[.,]\d{1,2})?)\s*(NM|CABLES?|CBLS?|METRES|METERS|M)\s+(?:RADIUS|AROUND)\b/g
 ];
 /** A radius over this is not a circle around one position but a misreading. */
 const MAX_RADIUS_M = 50 * NM;
@@ -145,8 +145,10 @@ export function readShapes(text: string, positions: readonly ReadPosition[]): Re
   return shapes;
 }
 
-/** A sentence ends at a full stop followed by white space or the end of the text. */
-const SENTENCE_END = /\.(?:\s|$)/g;
+/** A sentence ends at a full stop that is not a decimal point. */
+const SENTENCE_END = /\.(?!\d)/g;
+/** A radius that names a centre (`RADIUS OF 2 NM FROM CENTRE PSN`) belongs to the position after it. */
+const CENTRE = /\bCENT(?:ER|RE)(?:ED)?\b/;
 
 /**
  * One position: a circle when a radius is stated in its own sentence, after it
@@ -159,7 +161,7 @@ function single(text: string, p: ReadPosition, from: number, to: number): ReadSh
   const lead = text.slice(Math.max(from, p.start - 120), p.start);
   const sentenceStart = lastEnd(SENTENCE_END, lead);
   const near = p.start - lead.length + Math.max(sentenceStart, 0);
-  const radius = radiusIn(after, p.end) ?? radiusIn(text.slice(near, p.start), near);
+  const radius = forward(text, after, p.end, to) ?? radiusIn(text.slice(near, p.start), near);
   return radius === undefined
     ? { shape: { type: "Point", coordinates: p.position }, start: p.start, end: p.end }
     : {
@@ -167,6 +169,21 @@ function single(text: string, p: ReadPosition, from: number, to: number): ReadSh
         start: Math.min(p.start, radius.start),
         end: Math.max(p.end, radius.end)
       };
+}
+
+/**
+ * The radius stated in `after`, the text just after a position, unless it
+ * names a centre and the next position, at `to`, follows in the same sentence:
+ * then it is that position's.
+ */
+function forward(text: string, after: string, offset: number, to: number): Radius | undefined {
+  const radius = radiusIn(after, offset);
+  if (radius === undefined || to >= text.length) {
+    return radius;
+  }
+  const rest = text.slice(radius.end, to);
+  const sameSentence = rest.search(SENTENCE_END) === -1;
+  return sameSentence && CENTRE.test(rest) ? undefined : radius;
 }
 
 /** A list of two or more positions, read with the words between `from` and the list. */

@@ -226,16 +226,22 @@ export function mapPageWarning(
   };
 }
 
-/** Each warning once, with the headings of every area it is listed under and the first one's index. */
+/**
+ * Each warning once: every distinct copy of it on the page, with the area index
+ * of each, and the headings of every area it is listed under.
+ */
 interface Listed {
-  readonly warning: PageWarning;
-  readonly index: number;
+  readonly copies: { readonly warning: PageWarning; readonly index: number }[];
   readonly headings: string[];
 }
 
 /** Identifiers written differently (`030/26`, `30/26`) can name one warning: one key, one group. */
 function groupOf(warning: PageWarning): string {
   return readIdentifier(warning.identifier)?.key ?? warning.identifier;
+}
+
+function sameCopy(a: PageWarning, b: PageWarning): boolean {
+  return a.identifier === b.identifier && a.dtg === b.dtg && a.text === b.text;
 }
 
 function byWarning(blocks: readonly AreaBlock[]): Map<string, Listed> {
@@ -245,8 +251,13 @@ function byWarning(blocks: readonly AreaBlock[]): Map<string, Listed> {
       const group = groupOf(warning);
       const seen = listed.get(group);
       if (seen === undefined) {
-        listed.set(group, { warning, index: block.index, headings: [block.heading] });
-      } else if (!seen.headings.includes(block.heading)) {
+        listed.set(group, { copies: [{ warning, index: block.index }], headings: [block.heading] });
+        continue;
+      }
+      if (!seen.copies.some((c) => sameCopy(c.warning, warning))) {
+        seen.copies.push({ warning, index: block.index });
+      }
+      if (!seen.headings.includes(block.heading)) {
         seen.headings.push(block.heading);
       }
     }
@@ -281,13 +292,21 @@ function adapterFor(descriptor: SourceDescriptor, label: string): SourceAdapter 
     const blocks = areaBlocks(fetched.body);
     const warnings: WarningObservation[] = [];
     const unmapped: string[] = [];
-    for (const { warning, index, headings } of byWarning(blocks).values()) {
-      const link = `${page}#display-area-${index}`;
-      const mapped = mapPageWarning(warning, headings.join(", "), link, descriptor, nowMs);
-      if (typeof mapped === "string") {
-        unmapped.push(mapped);
-      } else {
-        warnings.push(mapped);
+    for (const { copies, headings } of byWarning(blocks).values()) {
+      // Every copy is read: one that cannot be makes the read incomplete, and
+      // the first that can is the warning, whichever comes first on the page.
+      let kept: WarningObservation | undefined;
+      for (const { warning, index } of copies) {
+        const link = `${page}#display-area-${index}`;
+        const mapped = mapPageWarning(warning, headings.join(", "), link, descriptor, nowMs);
+        if (typeof mapped === "string") {
+          unmapped.push(mapped);
+        } else {
+          kept ??= mapped;
+        }
+      }
+      if (kept !== undefined) {
+        warnings.push(kept);
       }
     }
     const marker = completeness(fetched.body, listedAreas(fetched.body), blocks);

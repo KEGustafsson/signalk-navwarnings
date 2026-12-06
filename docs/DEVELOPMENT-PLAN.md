@@ -138,8 +138,9 @@ Navigational Warnings: 2026-12-06 20:18".
   not `<AUTHORITY> NAV WARN nnn/yy` makes the read incomplete (§6.1): a message from the page in
   another form never reads as an empty area.
 - A warning listed under several areas is one warning, filed under all of their headings in page
-  order and linked to the first one's block. Identifiers written differently that give one key
-  (`030/26`, `30/26`) are one warning.
+  order. Identifiers written differently that give one key (`030/26`, `30/26`) are one warning.
+  Each different copy is read: a copy that cannot be read makes the read incomplete, and the first
+  copy that can be read is the warning, linked to its own block.
 - The texts are kept as the page gives them, with `\r\n` as `\n` and the white space around the
   whole text removed. Some begin with their own issue time and identifier.
 - Identifiers: `DANISH NAV WARN 473/26` has the key `DANISHNAVWARN-473-2026`, and
@@ -229,11 +230,16 @@ the span of text it read, so every coordinate can be shown beside its source.
   position is a point. Two or more after `BETWEEN`, `ALONG`, `CABLE` or `PIPELINE` are a line.
   Three or more after `AREA`, `BOUNDED BY`, `WITHIN` are a polygon, closed if the text does not
   repeat the first corner. Of an area word and a line word before one list, the nearer counts.
-  A radius in the position's sentence, after it or before it, `WITHIN n NM OF`, `RADIUS OF n NM`,
-  `WITHIN n CABLES`, `n CABLES AROUND`, `n NM RADIUS`, makes one position a circle of 36 sides,
-  stored as a polygon; a radius over 50 NM is not used. A sentence ends at a full stop, not at a
-  line break. A radius that a position took is not taken again by the next one. `CENTERED` without a radius and `A SAFETY DISTANCE OF n NM` stay points. Any other
-  list of positions is a set of points.
+  A radius in the position's sentence, `WITHIN n NM OF`, `RADIUS OF n NM`, `WITHIN n CABLES`,
+  `n CABLES AROUND`, `n NM RADIUS`, makes one position a circle of 36 sides, stored as a polygon; a
+  radius over 50 NM is not used. The parser looks for it in the 60 characters after the position,
+  then in the 120 before it, so a radius farther away in a long sentence is not read and the
+  position stays a point. A sentence ends at a full stop that is not a decimal point, not at a
+  line break. A number is read whole, so `1000.5 NM AROUND` is not a radius of 5 NM. A radius that
+  a position took is not taken again by the next one, and a radius that names a centre (`RADIUS OF
+2 NM FROM CENTRE PSN`) belongs to the position after it in the same sentence. `CENTERED` without
+  a radius and `A SAFETY DISTANCE OF n NM` stay points. Any other list of positions is a set of
+  points.
 - **Cancellations.** `CANCEL NAV WARN nnn/yy`, also with an authority (`CANCEL LITHUANIAN NAV
 WARN 074(T)/26`) and with several numbers; a warning never cancels itself. A date-time group after
   `CANCEL THIS MSG`, `CANCEL THIS MESSAGE`, `CANCEL MESSAGE`, `CANCEL ... ON` or `CANCEL` sets

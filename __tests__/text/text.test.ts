@@ -243,6 +243,38 @@ describe("shapes", () => {
     expect(unbroken.map((s) => s.type)).toEqual(["Polygon", "Point"]);
   });
 
+  test("a full stop with a letter after it still ends the sentence", () => {
+    const shapes = shapesOf("RADIUS OF 2 NM.UNLIT BUOY 56-00.0N 021-00.0E.");
+    expect(shapes.map((s) => s.type)).toEqual(["Point"]);
+  });
+
+  test("a radius that names a centre belongs to the position after it", () => {
+    const shapes = shapesOf(
+      "BUOY 55-00.0N 020-00.0E UNLIT;\nRADIUS OF 2 NM FROM CENTER PSN 56-00.0N 021-00.0E"
+    );
+    expect(shapes.map((s) => s.type)).toEqual(["Point", "Polygon"]);
+    const centre = shapes[1];
+    expect(centre?.type === "Polygon" && centre.coordinates[0]?.length).toBe(37);
+    // A centre named in a later sentence does not take the radius from the first position.
+    const later = shapesOf(
+      "WRECK 55-00.0N 020-00.0E WITHIN 2 NM. EXERCISE CENTRE BUOY 56-00.0N 021-00.0E."
+    );
+    expect(later.map((s) => s.type)).toEqual(["Polygon", "Point"]);
+  });
+
+  test("a radius is not read from the end of a longer number", () => {
+    for (const text of [
+      "DANGER 1000.5 NM AROUND PSN 55-00.0N 020-00.0E.",
+      "DANGER 1000,5 NM RADIUS PSN 55-00.0N 020-00.0E.",
+      "DANGER 12345 M AROUND PSN 55-00.0N 020-00.0E."
+    ]) {
+      expect([text, shapesOf(text).map((s) => s.type)]).toEqual([text, ["Point"]]);
+    }
+    expect(shapesOf("DANGER 0,5 NM AROUND PSN 55-00.0N 020-00.0E.").map((s) => s.type)).toEqual([
+      "Polygon"
+    ]);
+  });
+
   test("a safety distance is not a circle, and nor is a radius of over 50 NM", () => {
     expect(
       shapesOf("AROUND POSITION 54-52,8N 013-46,0E. A SAFETY DISTANCE OF 0,5 NM IS REQUIRED.").map(

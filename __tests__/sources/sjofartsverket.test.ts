@@ -188,6 +188,26 @@ describe("Sjöfartsverket adapters on the recorded pages", () => {
     );
   });
 
+  test("a copy that cannot be read does not hide a copy of the same warning that can", async () => {
+    // The first listing of 030/26 without its text, the second written as 30/26.
+    let seen = 0;
+    const page = NAVTEX.replace(
+      /(BALTIC SEA NAV WARN\s+)030\/26(\s*<\/b>\s*<span style="white-space: pre-line">)([^<]*)/g,
+      (whole, name: string, between: string, text: string) => {
+        seen += 1;
+        if (seen === 1) {
+          return `${name}030/26${between}`;
+        }
+        return seen === 2 ? `${name}30/26${between}${text}` : whole;
+      }
+    );
+    const read = await readPage(sjofartsverketNavtex, page);
+    expect(read.outcome).toBe("incomplete");
+    expect(read.outcome === "incomplete" && read.failure.detail).toContain("030/26 has no text");
+    expect(warning(read, "BALTICSEANAVWARN-30-2026").text.en).toContain("GULF OF FINLAND");
+    expect(read.warnings).toHaveLength(25);
+  });
+
   test("a warning under several areas is one warning filed under all of them", async () => {
     const read = await readPage(sjofartsverketNavtex, NAVTEX);
     const baltic = warning(read, "BALTICSEANAVWARN-30-2026");
