@@ -281,12 +281,12 @@ first line of the text, and is acknowledged through Signal K's notification API.
 The plugin status names each source's state (`current`, `stale`, `failing`, `off`) with the last
 complete read and the count of located and unlocated warnings. `failing`: the last read was
 incomplete. `stale`: no complete read within three poll intervals, or none yet. A failing source
-makes the status a plugin error. A source that is `off` is named with its reason, also when no
-source is enabled. REST, under
+makes the status a plugin error. A source that is `off` is named with its reason and the count of
+warnings it reported that are still in force, also when no source is enabled. REST, under
 `/plugins/signalk-navwarnings/v1`:
 
-- `GET /warnings?bbox=&at=`: warnings in force, with per-source coverage. An unlocated warning
-  matches every `bbox`.
+- `GET /warnings?bbox=&at=`: warnings in force, with per-source coverage. An unlocated warning,
+  and one that states why a shape its source gave is missing, matches every `bbox`.
 - `GET /warnings/{key}`: one warning with all its reports.
 - `GET /sources`: each source's state, last complete read, counts, attribution.
 

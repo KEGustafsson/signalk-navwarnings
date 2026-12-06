@@ -78,6 +78,15 @@ describe("time", () => {
     expect(parseIso("2026-12-31T23:59:59.999+14:00")).toBe(Date.UTC(2026, 11, 31, 9, 59, 59, 999));
   });
 
+  test("a time that toIso would write with another year form is refused, so what is stored reads back", () => {
+    const outside = ["9999-12-31T23:30:00-01:00", "0000-01-01T00:00:00+02:00"];
+    expect(outside.map(parseIso)).toEqual([undefined, undefined]);
+    expect(outside.map(normaliseIso)).toEqual([undefined, undefined]);
+    const edges = ["0000-01-01T00:00:00.000Z", "9999-12-31T23:59:59.999Z"];
+    expect(edges.map(normaliseIso)).toEqual(edges);
+    expect(edges.map((e) => parseIso(normaliseIso(e)) !== undefined)).toEqual([true, true]);
+  });
+
   test("a time without an offset, a date alone and a non-string are refused", () => {
     expect(
       ["2026-11-29T19:23:21", "2026-11-29", "29.11.2026", "2026-13-45T99:99:99Z", 5].map(parseIso)

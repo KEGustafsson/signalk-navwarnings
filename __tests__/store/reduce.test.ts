@@ -139,6 +139,19 @@ describe("applyRead", () => {
     expect(statuses(state, T0 + 2 + RETENTION_MS)).toEqual({ [K1]: "inForce" });
   });
 
+  test("of two cancellations waiting for one warning, the earliest applies when it arrives", () => {
+    let state = applyRead(emptyState(), complete("a", T0, [observation(K2, { cancels: [K1] })]), A);
+    state = applyRead(state, complete("b", T0 + 5, [observation(K3, { cancels: [K1] })]), B);
+    state = applyRead(state, incompleteRead("b", T0 + 9, [observation(K1)]), B);
+    expect(projectAll(state, T0 + 9).find((w) => w.key === K1)?.state).toEqual({
+      status: "cancelled",
+      reason: "cancellation",
+      at: toIso(T0),
+      by: K2
+    });
+    expect(state.pendingCancellations.size).toBe(0);
+  });
+
   test("of two cancellations waiting for one warning, one outlives the other's cancelling warning", () => {
     const first = observation(K2, { cancels: [K1] });
     const second = observation(K3, { cancels: [K1] });

@@ -87,7 +87,9 @@ function cover(overrides: Partial<SourceCoverage>): SourceCoverage {
 describe("plugin status (invariant 2)", () => {
   test("no source enabled", () => {
     expect(statusLine([cover({ state: "off", reason: "not enabled" })], [])).toEqual({
-      message: `${NO_SOURCES}; Off: A (not enabled)`,
+      message:
+        `${NO_SOURCES}; ` +
+        "A OFF (not enabled): 11 in force (2 unlocated), last complete read 2026-12-06 10:00Z",
       failing: false
     });
     expect(statusLine([], [])).toEqual({ message: NO_SOURCES, failing: false });
@@ -121,8 +123,9 @@ describe("plugin status (invariant 2)", () => {
       message:
         "A FAILING (HTTP 503 from x): 9 in force, last complete read 2026-12-06 10:00Z; " +
         "B STALE (not read yet): 0 in force, last complete read never; " +
+        "C OFF (not enabled): 11 in force (2 unlocated), last complete read 2026-12-06 10:00Z; " +
         "D STALE (no reason given): 11 in force (2 unlocated), last complete read 2026-12-06 10:00Z; " +
-        "Off: C (not enabled); stored warnings not used: damaged",
+        "stored warnings not used: damaged",
       failing: true
     });
   });
@@ -167,7 +170,11 @@ describe("query", () => {
       observation(key(3), { geometry: [], unlocatedReason: "no position in the text" }),
       observation(key(4), { validFrom: toIso(T0 + HOUR_MS), validUntil: toIso(T0 + 2 * HOUR_MS) }),
       observation(key(5), { cancels: [key(6)] }),
-      observation(key(6))
+      observation(key(6)),
+      observation(key(7), {
+        geometry: [{ provenance: "source", shape: { type: "Point", coordinates: [30, 65] } }],
+        unlocatedReason: "the source's line lies outside its service area and was not used"
+      })
     ]),
     A
   );
@@ -175,19 +182,20 @@ describe("query", () => {
     selectWarnings(projectAll(state, nowMs), query).map((w) => w.key);
 
   test("only warnings in force are selected", () => {
-    expect(keys({})).toEqual([key(1), key(2), key(3), key(4), key(5)]);
-    expect(keys({}, T0 + 2 * HOUR_MS)).toEqual([key(1), key(2), key(3), key(5)]);
+    expect(keys({})).toEqual([key(1), key(2), key(3), key(4), key(5), key(7)]);
+    expect(keys({}, T0 + 2 * HOUR_MS)).toEqual([key(1), key(2), key(3), key(5), key(7)]);
   });
 
-  test("invariant 4: an unlocated warning matches every bbox", () => {
-    expect(keys({ bbox: [19, 59, 22, 61] })).toEqual([key(1), key(3), key(4), key(5)]);
-    expect(keys({ bbox: [-10, -10, -5, -5] })).toEqual([key(3)]);
+  test("invariant 4: a warning with no shape, or lacking one its source gave, matches every bbox", () => {
+    expect(keys({ bbox: [19, 59, 22, 61] })).toEqual([key(1), key(3), key(4), key(5), key(7)]);
+    expect(keys({ bbox: [-10, -10, -5, -5] })).toEqual([key(3), key(7)]);
+    expect(keys({ bbox: [29, 64, 31, 66] })).toEqual([key(2), key(3), key(7)]);
   });
 
   test("at selects by the stated validity; a warning that states none is always selected", () => {
-    expect(keys({ at: T0 })).toEqual([key(1), key(2), key(3), key(5)]);
-    expect(keys({ at: T0 + HOUR_MS })).toEqual([key(1), key(2), key(3), key(4), key(5)]);
-    expect(keys({ at: T0 + 2 * HOUR_MS })).toEqual([key(1), key(2), key(3), key(5)]);
+    expect(keys({ at: T0 })).toEqual([key(1), key(2), key(3), key(5), key(7)]);
+    expect(keys({ at: T0 + HOUR_MS })).toEqual([key(1), key(2), key(3), key(4), key(5), key(7)]);
+    expect(keys({ at: T0 + 2 * HOUR_MS })).toEqual([key(1), key(2), key(3), key(5), key(7)]);
   });
 });
 

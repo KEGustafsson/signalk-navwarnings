@@ -1,7 +1,7 @@
 export const PLUGIN_ID = "signalk-navwarnings";
 
 /** Plugin status while no source adapter is enabled (docs/DEVELOPMENT-PLAN.md §12). */
-export const NO_SOURCES = "Not running: no warning sources are enabled";
+export const NO_SOURCES = "No warning source is enabled";
 
 /** Carried on every answer and resource (invariant 6). */
 export const NOT_A_SUBSTITUTE =

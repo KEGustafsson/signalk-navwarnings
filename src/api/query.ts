@@ -60,8 +60,9 @@ function inForceAt(warning: NavWarning, at: number | undefined): boolean {
 }
 
 /**
- * The warnings in force that the query asks for. An unlocated warning matches
- * every `bbox`: where it applies is not known, so it is never left out
+ * The warnings in force that the query asks for. A warning without geometry,
+ * or with a stated reason why a shape its source gave is missing, matches
+ * every `bbox`: where all of it applies is not known, so it is never left out
  * (invariant 4).
  */
 export function selectWarnings(warnings: readonly NavWarning[], query: WarningQuery): NavWarning[] {
@@ -69,7 +70,10 @@ export function selectWarnings(warnings: readonly NavWarning[], query: WarningQu
     if (!inForceAt(warning, query.at)) {
       return false;
     }
+    if (query.bbox === undefined || warning.unlocatedReason !== undefined) {
+      return true;
+    }
     const box = bboxOf(warning.geometry.map((g) => g.shape));
-    return query.bbox === undefined || box === undefined || bboxesMeet(box, query.bbox);
+    return box === undefined || bboxesMeet(box, query.bbox);
   });
 }
