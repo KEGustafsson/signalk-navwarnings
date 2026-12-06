@@ -23,6 +23,14 @@ date stated there. In outline:
 | BarentsWatch FishInfo API               | Norway                               | JSON, app registration |
 | An onboard NAVTEX receiver              | wherever the boat receives           | text                   |
 
+## Status
+
+Version 0.1.0 reads the Traficom open WFS (Finland) when that source is switched on in the
+plugin's settings. It keeps the warnings across restarts, shows each source's state in the
+plugin status, and serves them at `/plugins/signalk-navwarnings/v1/warnings`,
+`/v1/warnings/{key}` and `/v1/sources`. It does not yet show warnings in Freeboard-SK or raise
+notifications; the other sources in the table are planned (plan §12).
+
 ## Documentation map
 
 - [`docs/DEVELOPMENT-PLAN.md`](docs/DEVELOPMENT-PLAN.md): sources, data model, text parsing,

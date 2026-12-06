@@ -1,0 +1,71 @@
+import { bboxOf, bboxesMeet, type BBox } from "../foundation/geometry";
+import type { NavWarning } from "../foundation/model";
+import { parseIso } from "../foundation/time";
+
+export interface WarningQuery {
+  readonly bbox?: BBox;
+  /** Milliseconds since the epoch. */
+  readonly at?: number;
+}
+
+export type ParsedQuery =
+  | { readonly ok: true; readonly query: WarningQuery }
+  | { readonly ok: false; readonly error: string };
+
+/** Reads `bbox=west,south,east,north` and `at=<ISO 8601 with offset>`; a value that is not
+ *  one is an error, never ignored. */
+export function parseQuery(params: Readonly<Record<string, unknown>>): ParsedQuery {
+  const query: { bbox?: BBox; at?: number } = {};
+  if (params.bbox !== undefined) {
+    const n = typeof params.bbox === "string" ? params.bbox.split(",").map(Number) : [];
+    const [west, south, east, north] = n;
+    if (
+      n.length !== 4 ||
+      west === undefined ||
+      south === undefined ||
+      east === undefined ||
+      north === undefined ||
+      !n.every(Number.isFinite) ||
+      west > east ||
+      south > north
+    ) {
+      return { ok: false, error: "bbox must be west,south,east,north in degrees" };
+    }
+    query.bbox = [west, south, east, north];
+  }
+  if (params.at !== undefined) {
+    const at = parseIso(params.at);
+    if (at === undefined) {
+      return { ok: false, error: "at must be an ISO 8601 time with Z or an offset" };
+    }
+    query.at = at;
+  }
+  return { ok: true, query };
+}
+
+function inForceAt(warning: NavWarning, at: number | undefined): boolean {
+  if (warning.state.status !== "inForce") {
+    return false;
+  }
+  if (at === undefined) {
+    return true;
+  }
+  const from = parseIso(warning.validFrom);
+  const until = parseIso(warning.validUntil);
+  return (from === undefined || from <= at) && (until === undefined || until > at);
+}
+
+/**
+ * The warnings in force that the query asks for. An unlocated warning matches
+ * every `bbox`: where it applies is not known, so it is never left out
+ * (invariant 4).
+ */
+export function selectWarnings(warnings: readonly NavWarning[], query: WarningQuery): NavWarning[] {
+  return warnings.filter((warning) => {
+    if (!inForceAt(warning, query.at)) {
+      return false;
+    }
+    const box = bboxOf(warning.geometry.map((g) => g.shape));
+    return query.bbox === undefined || box === undefined || bboxesMeet(box, query.bbox);
+  });
+}

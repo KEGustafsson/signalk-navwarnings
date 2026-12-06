@@ -40,20 +40,18 @@ milestone that adds the source reads it first.
 
 ### 2.1 Structured
 
-| Source                           | Area                         | Address                                                                                                     | Form                                                                                                                         | Access                           | Licence and terms                              |
-| -------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | ---------------------------------------------- |
-| Traficom open WFS                | Finland                      | `https://julkinen.traficom.fi/inspirepalvelu/avoin/wfs`, layers `avoin:navigational_warnings_p`, `_l`, `_a` | WFS 2.0.0; warnings modelled on S-124 since 2026-01-13. Field names not read.                                                | none                             | Traficom open data, CC BY 4.0                  |
-| Niord public API (Denmark)       | Danish waters                | `https://niord.brs2.dk/rest/public/v1/messages?mainType=NW&lang=en`                                         | JSON; each message part's geometry is a GeoJSON FeatureCollection; filters `areaId`, `wkt`; `dateFormat=ISO_8601`; no paging | none; no CORS (server-side only) | DMA "Conditions for the use of data", not read |
-| BarentsWatch FishInfo API        | Norway                       | paths in the FishInfo documentation, not read                                                               | JSON                                                                                                                         | OpenID Connect app registration  | NLOD                                           |
-| Instituto Hidrográfico           | Portugal                     | `https://api-features.hidrografico.pt/collections/nav_warning_local`                                        | OGC API Features, GeoJSON, local warnings in force                                                                           | none                             | linked from the collection, not read           |
-| PING (SHOM, DGAMPA)              | France and NAVAREA II        | WFS, address in signalk-avurnav, not read                                                                   | WFS                                                                                                                          | none                             | not read                                       |
-| USCG NAVCEN MSI                  | USA                          | GeoJSON files under `https://navcen.uscg.gov/sites/default/files/msi/`; no index found                      | GeoJSON with `BEGIN_DATE`, `END_DATE`, `MSI_UID`                                                                             | none                             | not read                                       |
-| Canadian Coast Guard S-124 trial | St. Lawrence; all Canada set | `https://s124.ccg-gcc.gc.ca/api/secom/v1/object`                                                            | S-124 v2.0.0 exchange sets over SECOM; a trial, not official                                                                 | SECOM                            | not read                                       |
+| Source                           | Area                         | Address                                                                                                     | Form                                                                                                                                                                                     | Access                           | Licence and terms                              |
+| -------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | ---------------------------------------------- |
+| Traficom open WFS                | Finland                      | `https://julkinen.traficom.fi/inspirepalvelu/avoin/wfs`, layers `avoin:navigational_warnings_p`, `_l`, `_a` | WFS 2.0.0; answers `outputFormat=application/json` with `numberMatched` and pages with `count` and `startIndex`; S-124 field names (§2.6); no end time, no cancellation field, no `ETag` | none                             | Traficom open data, CC BY 4.0                  |
+| Niord public API (Denmark)       | Danish waters                | `https://niord.brs2.dk/rest/public/v1/messages?mainType=NW&lang=en`                                         | JSON; each message part's geometry is a GeoJSON FeatureCollection; filters `areaId`, `wkt`; `dateFormat=ISO_8601`; no paging                                                             | none; no CORS (server-side only) | DMA "Conditions for the use of data", not read |
+| BarentsWatch FishInfo API        | Norway                       | paths in the FishInfo documentation, not read                                                               | JSON                                                                                                                                                                                     | OpenID Connect app registration  | NLOD                                           |
+| Instituto Hidrográfico           | Portugal                     | `https://api-features.hidrografico.pt/collections/nav_warning_local`                                        | OGC API Features, GeoJSON, local warnings in force                                                                                                                                       | none                             | linked from the collection, not read           |
+| PING (SHOM, DGAMPA)              | France and NAVAREA II        | WFS, address in signalk-avurnav, not read                                                                   | WFS                                                                                                                                                                                      | none                             | not read                                       |
+| USCG NAVCEN MSI                  | USA                          | GeoJSON files under `https://navcen.uscg.gov/sites/default/files/msi/`; no index found                      | GeoJSON with `BEGIN_DATE`, `END_DATE`, `MSI_UID`                                                                                                                                         | none                             | not read                                       |
+| Canadian Coast Guard S-124 trial | St. Lawrence; all Canada set | `https://s124.ccg-gcc.gc.ca/api/secom/v1/object`                                                            | S-124 v2.0.0 exchange sets over SECOM; a trial, not official                                                                                                                             | SECOM                            | not read                                       |
 
-The Traficom server is the one `signalk-underkeel` already reads for depths. Its client
-(`src/ingest/wfs-fetch.ts` there) asks for `outputFormat=application/json` and pages with
-`count` and `startIndex`; whether the warning layers answer in the same form is the first check
-of W1.
+The Traficom server is the one `signalk-underkeel` already reads for depths, in the same form:
+`outputFormat=application/json`, paged with `count` and `startIndex` (§2.6).
 
 ### 2.2 Text
 
@@ -96,6 +94,28 @@ Each source's licence and required attribution is stored with the adapter and ca
 warning it reports (§4). The resources and the plugin's page show it. Traficom's CC BY 4.0 terms
 ask for the source and the licence link.
 
+### 2.6 Traficom layers as read
+
+Read on 2026-12-06 10:05 UTC and recorded in `fixtures/traficom/2026-12-06/`: 6 point features,
+no line features, 5 area features.
+
+- Geometry is `MultiPoint`, `MultiLineString` or `MultiPolygon`. With `srsName=EPSG:4326` the
+  JSON has longitude first: feature `navigational_warnings_p.1643` is at `[26.953379, 60.353543]`
+  and its text says `60-21.21N 026-57.20E`.
+- Identity: `MESSAGESERIESIDENTIFIERINTEROPERABILITYIDENTIFIER`, for example
+  `urn:mrn:fin:navwarn:FI05:LC:2026:657`, with `MESSAGESERIESIDENTIFIERWARNINGNUMBER` and
+  `MESSAGESERIESIDENTIFIERYEAR` repeating its last two parts. Two series were present: `LC`
+  ("Coastal and Local Warnings") and `VV` ("Warnings for Yachtmen").
+- Text: `WARNINGINFORMATION_FI`, `_SV`, `_EN`. Kind: `MESSAGESERIESIDENTIFIERWARNINGTYPE`
+  ("Local Navigational Warning", "Coastal Navigational Warning"). Hazard:
+  `NAVWARNTYPEGENERAL_EN` and `WARNINGINFORMATIONNAVWARNTYPEDETAILS_EN`. Issue time:
+  `PUBLICATIONTIME`. Area: `GENERALAREALOCATIONNAME_*`, `LOCALITYLOCATIONNAME_*`.
+- `INTSERVICE` is `"true    "` on the `LC` features and `"false   "` on four of the five `VV`
+  ones; its meaning was not read.
+- The point of `LC` 660/2026 is 1.63′ of longitude west of the position in its own text
+  (`026-58.08E`); the other five points agree with their texts to 0.05′.
+- The text of `LC` 656/2026 writes the longitude with two digits of degrees: `61-07.90N 21-26.26E`.
+
 ## 3. Architecture
 
 ```text
@@ -113,8 +133,17 @@ Layers, lowest first, as in `AGENTS.md`: `foundation` (model, geometry, time, pa
 lifecycle, persistence), `publish` (resources, notifications, relevance), `api` (REST, the
 service, status). ESLint holds the import order.
 
-An adapter has one job: read its source and return a **read**: the warnings it saw, whether the
-read was complete (§6.1), and the source's attribution. It never removes anything itself.
+An adapter has one job: read its source and return a **read**: the warnings it saw and whether
+the read was complete (§6.1). It never removes anything itself. A read is `complete` or
+`incomplete` with a reason; the function that withdraws warnings takes only a `complete` read,
+so the compiler refuses a withdrawal on any other (`src/store/reduce.ts`).
+
+The store keeps each source's report of a warning apart and computes the merged warning and its
+state from the reports (`src/store/project.ts`). The reducer and the projection are pure
+functions of the state, the read and the time; nothing in `src/store/` reads a clock.
+
+Adding a source is one module under `src/sources/` and one entry in `src/sources/registry.ts`.
+The settings form, the polling, the store and the coverage are built from that list.
 
 ## 4. Warning model
 
@@ -125,15 +154,17 @@ reference for the mapping.
 | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `key`                               | identity across sources: authority, series, number and year, normalised (§6.2)                                        |
 | `authority`                         | the issuing service as the source names it (`DANISH NAV WARN`, `NAVAREA I`, `Traficom`)                               |
-| `kind`                              | `navarea`, `coastal`, `local` or `other` (S-124 `warningType`)                                                        |
-| `hazard`                            | S-124 hazard category, when the source states one                                                                     |
+| `identifier`                        | the warning's identifier as the source writes it (`urn:mrn:fin:navwarn:FI05:LC:2026:657`)                             |
+| `kind`                              | `navarea`, `subarea`, `coastal`, `local` or `other` (S-124 `warningType`)                                             |
+| `hazard`, `hazardDetail`            | S-124 hazard category and detail, when the source states them                                                         |
 | `text`                              | the original text per language, verbatim                                                                              |
 | `issued`, `validFrom`, `validUntil` | times as the source states them; absent when it states none                                                           |
 | `cancels`                           | keys of warnings this one cancels                                                                                     |
 | `geometry`                          | zero or more points, lines and polygons; each with `provenance: "source" \| "parsed"` and, when parsed, the text span |
-| `area`                              | the area name or NAVTEX area the source files it under                                                                |
-| `reports`                           | one entry per source: source id, link, first and last seen, attribution, licence                                      |
-| `state`                             | `inForce`, `cancelled`, `expired`, with the reason and time of the change                                             |
+| `unlocatedReason`                   | why `geometry` is empty, when it is                                                                                   |
+| `area`, `locality`                  | the area name or NAVTEX area the source files it under, and the place within it                                       |
+| `reports`                           | one entry per source: source id, what that source stated, first and last seen, withdrawal time, attribution, licence  |
+| `state`                             | `inForce`; `cancelled` by `cancellation` or because it was `withdrawn`; `expired`; with the time of the change        |
 
 Geometry is WGS 84, longitude before latitude, as GeoJSON. Times are ISO 8601 UTC.
 
@@ -148,7 +179,8 @@ text it read, so every coordinate can be shown beside its source.
   `<AUTHORITY> NAV WARN nnn/yy` and the issue time `DDHHMM UTC MON` are read instead; the year
   comes from `yy`, or from the fetch date when the identifier has none.
 - **Positions.** Degrees and decimal minutes with `.` or `,` as the decimal mark: `55-31.1N
-012-44.7E`, `55-31,1N`, `5531.1N`, `55 31.1 N`, optional `PSN`. Latitude before longitude, as in
+012-44.7E`, `55-31,1N`, `5531.1N`, `55 31.1 N`, optional `PSN`. Longitude degrees are written
+  with three digits or two (`21-26.26E`, §2.6). Latitude before longitude, as in
   every example read on 2026-12-06. A latitude without a longitude, or values out of range, are a
   parse failure for that position, never a guess.
 - **Shape.** One position is a point. Two or more after `BETWEEN`, `ALONG`, `CABLE` or `PIPELINE`
@@ -172,19 +204,22 @@ A source is read one of two ways:
 - **In-force list** (Traficom WFS, Niord, Sjöfartsverket, Portugal, NGA with `status=active`): a
   complete read is the full list. A warning absent from a complete read is withdrawn by that
   source. A read is complete only when the HTTP status is 200, the body parses, and the source's
-  own completeness marker holds: `numberMatched` equals the features read for WFS; for the
+  own completeness marker holds: `numberMatched` equals the features read for WFS, each once; for the
   Sjöfartsverket page, its "Latest Update" stamp and every area heading are found.
 - **Message stream** (NAVTEX receiver): there is no list. A warning ends by a cancellation, its
   `validUntil`, or after it has not been received for a hold time (§13), and is shown as
   "not heard since" before that.
 
 A timeout, an error status, a parse error or a missing completeness marker makes the read
-incomplete: its new warnings are added, nothing is withdrawn (invariant 1).
+incomplete: its new warnings are added, nothing is withdrawn (invariant 1). So does an item the
+adapter cannot map to a warning, since the warning it stood for cannot be told from an absent
+one, and so does an adapter that throws.
 
 ### 6.2 Identity
 
 `key` is the authority, series, number and year, upper case, with spaces and leading zeros
-removed. The same warning reported by two sources (a Danish warning in Niord and on the
+removed, joined as `AUTHORITY[-SERIES]-NUMBER-YEAR` in the characters `A-Z`, `0-9` and `-`
+(`TRAFICOM-LC-657-2026`), so it is usable as a Signal K path segment. The same warning reported by two sources (a Danish warning in Niord and on the
 Sjöfartsverket page) has one key and two reports. The geometry with `provenance: "source"` wins
 over parsed geometry; both are kept. Where two sources name one warning differently (Traficom's
 identifiers against `FINNISH NAV WARN nnn/yy`), the mapping is a table in the adapter, built
@@ -193,13 +228,19 @@ from recorded reads (§13).
 ### 6.3 State
 
 A warning is `cancelled` by its authority's cancellation from any source, `expired` after
-`validUntil`, and withdrawn when every source that reported it has withdrawn it. Cancelled and
-expired warnings stay in the store for 24 h for the panel and the service's history, then go.
+`validUntil`, and withdrawn when every source that reported it has withdrawn it. Where sources
+state different end times the latest counts. A warning cancels only warnings of its own
+authority. Cancelled, expired and withdrawn warnings stay in the store for 24 h for the panel
+and the service's history, then go; one that a source still lists stays as long as it is listed.
+A withdrawn warning that a later read lists again is in force again.
 
 ### 6.4 Persistence
 
-The store is written to the plugin's data directory after each change and read at start, so a
-restart away from the network keeps what was known, with each report's last-seen time.
+The store is written to `warnings.json` in the plugin's data directory after each change, by
+write-then-rename, and read at start, so a restart away from the network keeps what was known,
+with each report's last-seen time. The file carries a version. A file that is damaged or of
+another version is renamed to `warnings.json.unreadable`, the store starts empty and the plugin
+status says so.
 
 ## 7. Signal K output
 
@@ -229,10 +270,13 @@ first line of the text, and is acknowledged through Signal K's notification API.
 ### 7.3 Status and REST
 
 The plugin status names each source's state (`current`, `stale`, `failing`, `off`) with the last
-complete read and the count of located and unlocated warnings. REST, under
+complete read and the count of located and unlocated warnings. `failing`: the last read was
+incomplete. `stale`: no complete read within three poll intervals, or none yet. A failing source
+makes the status a plugin error. REST, under
 `/plugins/signalk-navwarnings/v1`:
 
-- `GET /warnings?bbox=&at=`: warnings in force, with per-source coverage.
+- `GET /warnings?bbox=&at=`: warnings in force, with per-source coverage. An unlocated warning
+  matches every `bbox`.
 - `GET /warnings/{key}`: one warning with all its reports.
 - `GET /sources`: each source's state, last complete read, counts, attribution.
 
@@ -335,11 +379,22 @@ Raspberry Pi 4 is the reference, as for `signalk-underkeel`.
 | W7  | BarentsWatch, NGA, Portugal, USCG and PING adapters; S-124 reader on the Canadian trial, then Traficom and DEMA when published | per source, as W1                                                                                                               |
 | W8  | Freeboard-SK panel over the Plotter Extensions bus: list, filter, unlocated warnings, sources                                  | live Freeboard-SK trial                                                                                                         |
 
+Status on 2026-12-06: W1 has the model, store, lifecycle, persistence, Traficom adapter, status,
+REST routes and live-read script. Resources for Freeboard-SK are not written.
+
 ## 13. Open questions
 
-- The field names of the Traficom warning layers, and whether they answer
-  `outputFormat=application/json` (their capabilities were not readable from the planning
-  environment).
+- What `INTSERVICE` means on the Traficom features (§2.6).
+- Whether a complete read that lists nothing, from a source that listed warnings on the read
+  before, withdraws them at once or only when a second read agrees. Today it withdraws at once:
+  a `200` answer with `numberMatched: 0` satisfies §6.1.
+- Whether a warning whose source geometry and text position disagree, as `LC` 660/2026 does by
+  1.63′ (§2.6), is marked once W2 reads positions from text.
+- Which wins when an in-force list still lists a warning that another warning's text cancels.
+  The store follows §6.3: the cancellation.
+- What happens to the stored warnings of a source the user switches off. They stay in force
+  with the source shown as `off`, and are never withdrawn, because no read of it is made.
+- Where the note for a line is placed (§7.1): a note has one position.
 - How Traficom's identifiers map to `FINNISH NAV WARN nnn/yy` on the Sjöfartsverket page.
 - The DMA terms for Niord data, and whether Sjöfartsverket allows automated reading of its pages
   or has a feed to offer instead.

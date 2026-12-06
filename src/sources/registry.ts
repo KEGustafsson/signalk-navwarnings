@@ -1,0 +1,9 @@
+import type { SourceAdapter } from "./adapter";
+import { traficom } from "./traficom";
+
+/**
+ * Every source this version can read. Adding a source is one adapter module
+ * and one entry here: the settings schema, the polling, the store and the
+ * coverage are built from this list.
+ */
+export const ADAPTERS: readonly SourceAdapter[] = [traficom];
