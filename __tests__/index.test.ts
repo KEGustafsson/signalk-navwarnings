@@ -115,17 +115,30 @@ describe("plugin with Traficom enabled", () => {
    * Lets the read under way finish and waits, on the real clock, until the store file holds
    * what `written` looks for and no write is under way. A test that goes on to count the
    * files passes the mark of its last change, since an earlier save leaves the same file name.
+   *
+   * The file is opened only while there is no `warnings.json.tmp`: the rename that ends a
+   * write runs on another thread, and on Windows it fails when the file it replaces is open.
    */
-  async function settle(written: (file: StoredFile) => boolean = () => true): Promise<void> {
+  async function settle(written?: (file: StoredFile) => boolean): Promise<void> {
     await jest.advanceTimersByTimeAsync(0);
-    const deadline = process.hrtime.bigint() + 5_000_000_000n;
+    const deadline = process.hrtime.bigint() + 4_000_000_000n;
     const landed = (): boolean => {
+      const names = fs.readdirSync(dir);
+      if (!names.includes("warnings.json") || names.includes("warnings.json.tmp")) {
+        return false;
+      }
+      if (written === undefined) {
+        return true;
+      }
       const file = storedFile();
-      return (
-        file !== undefined && written(file) && !fs.existsSync(path.join(dir, "warnings.json.tmp"))
-      );
+      return file !== undefined && written(file);
     };
-    while (!landed() && process.hrtime.bigint() < deadline) {
+    while (!landed()) {
+      if (process.hrtime.bigint() > deadline) {
+        throw new Error(
+          `the store file did not land; the directory holds ${fs.readdirSync(dir).join(", ")}`
+        );
+      }
       await new Promise((resolve) => setImmediate(resolve));
     }
   }
