@@ -34,4 +34,7 @@ All notable changes to signalk-navwarnings are documented here.
   boat (`alert`), ahead on its course or on its active route (`warn`), with hysteresis, ended as
   `normal` and removed at stop. Alert distance and look-ahead time are settings. Without a
   current vessel position, or without the Course API, the plugin status says what is not checked.
+- Warnings service v1 for other plugins in the same server, at
+  `globalThis[Symbol.for("signalk-navwarnings.warnings")]` while the plugin runs: `query(area,
+from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 - `scripts/live-read.js`: reads every source once from the network and prints what it got.

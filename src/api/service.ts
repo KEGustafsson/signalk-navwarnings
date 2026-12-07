@@ -1,0 +1,213 @@
+import { pathDistanceM } from "../foundation/distance";
+import {
+  bboxesMeet,
+  bboxOf,
+  isPosition,
+  isWellFormedShape,
+  type BBox,
+  type Position,
+  type WarningShape
+} from "../foundation/geometry";
+import type { NavWarning, WarningsAnswer } from "../foundation/model";
+import { parseIso } from "../foundation/time";
+
+/**
+ * Warnings service v1 (plan §8.1): the in-process interface signalk-underkeel
+ * and signalk-route-planner read warnings through. All three plugins run in the
+ * Signal K server's Node process; this one registers the object under
+ * `WARNINGS_SERVICE` while it runs.
+ */
+export const WARNINGS_SERVICE = Symbol.for("signalk-navwarnings.warnings");
+
+/** A GeoJSON polygon: rings of `[lon, lat]` in degrees, each closed, the first the outer one. */
+export interface ServicePolygon {
+  readonly type: "Polygon";
+  readonly coordinates: readonly (readonly Position[])[];
+}
+
+export interface NavWarningsApiV1 {
+  readonly version: 1;
+  /**
+   * The warnings in force whose geometry meets `area` and whose time of validity
+   * meets `[from, to]`, and every warning whose position is not known, or not
+   * known in full, that a source serving water that meets `area` reports; with
+   * the coverage of every source and the notice. It never says an area is clear:
+   * no warning listed is not clear water (invariant 3). Throws `TypeError` on an
+   * area or time it cannot read, and `Error` once the plugin has stopped.
+   */
+  query(area: ServicePolygon, from: Date, to: Date): WarningsAnswer;
+  /**
+   * `listener` is called after every change to the store, and once more when the
+   * service is removed, after which it is not called again; a consumer then looks
+   * the service up anew. Coverage also changes as time passes with no store
+   * change (a source turns stale), so ask again rather than keep an answer.
+   * Returns the function that unsubscribes.
+   */
+  onChange(listener: () => void): () => void;
+}
+
+export interface ServiceHost {
+  /** Every warning in the store with the coverage. */
+  answer(): WarningsAnswer;
+  /** Subscribes to store changes; returns the function that unsubscribes. */
+  onStoreChange(listener: () => void): () => void;
+  /** Where a listener's error is reported. */
+  onError(error: unknown): void;
+}
+
+export interface WarningsService {
+  readonly api: NavWarningsApiV1;
+  /** Ends the service: drops the store subscription, calls each listener once and forgets them. */
+  stop(): void;
+}
+
+export const STOPPED_ERROR = "signalk-navwarnings has stopped; no warnings were checked";
+
+/** Reads the area, or throws `TypeError` naming what is wrong. */
+function readArea(area: unknown): WarningShape & { type: "Polygon" } {
+  const candidate = area as Partial<ServicePolygon> | null;
+  const rings = candidate?.coordinates;
+  const shape = { type: "Polygon", coordinates: rings } as WarningShape & { type: "Polygon" };
+  if (
+    candidate?.type !== "Polygon" ||
+    !Array.isArray(rings) ||
+    !rings.every((ring) => Array.isArray(ring) && ring.every(isPosition)) ||
+    !isWellFormedShape(shape)
+  ) {
+    throw new TypeError("area must be a GeoJSON Polygon of closed rings of [lon, lat] in degrees");
+  }
+  return shape;
+}
+
+function readWindow(from: unknown, to: unknown): [number, number] {
+  const a = from instanceof Date ? from.getTime() : Number.NaN;
+  const b = to instanceof Date ? to.getTime() : Number.NaN;
+  if (!Number.isFinite(a) || !Number.isFinite(b) || a > b) {
+    throw new TypeError("from and to must be valid Dates with from not after to");
+  }
+  return [a, b];
+}
+
+/** Whether the warning is in force and its time of validity meets `[from, to]`. */
+function inForceDuring(warning: NavWarning, from: number, to: number): boolean {
+  if (warning.state.status !== "inForce") {
+    return false;
+  }
+  const start = parseIso(warning.validFrom);
+  const end = parseIso(warning.validUntil);
+  return (start === undefined || start <= to) && (end === undefined || end > from);
+}
+
+/**
+ * Whether `shape` touches or lies in `area`. Either the area's rings meet the
+ * shape, which covers a crossing and an area inside the shape, or they do not,
+ * and then the shape is wholly inside the area or wholly outside it, which any
+ * one of its positions tells.
+ */
+export function meetsArea(area: WarningShape & { type: "Polygon" }, shape: WarningShape): boolean {
+  if (area.coordinates.some((ring) => pathDistanceM(ring, shape, 0) === 0)) {
+    return true;
+  }
+  const first =
+    shape.type === "Point"
+      ? shape.coordinates
+      : shape.type === "LineString"
+        ? shape.coordinates[0]
+        : shape.coordinates[0]?.[0];
+  return first !== undefined && pathDistanceM([first], area, 0) === 0;
+}
+
+/**
+ * The warnings `query` answers with (see `NavWarningsApiV1.query`). A warning
+ * with no shape, or with an `unlocatedReason`, may lie anywhere its sources
+ * serve, so it is listed
+ * when the service area of a source that reports it meets the area's box
+ * (invariant 4); a source missing from the coverage counts as serving everywhere.
+ */
+export function selectForArea(
+  answer: WarningsAnswer,
+  area: WarningShape & { type: "Polygon" },
+  from: number,
+  to: number
+): NavWarning[] {
+  const box = bboxOf([area]) as BBox;
+  const served = new Map(answer.coverage.map((c) => [c.sourceId, c.serviceArea]));
+  const servesArea = (warning: NavWarning): boolean =>
+    warning.reports.some((r) => {
+      const serviceArea = served.get(r.sourceId);
+      return serviceArea === undefined || bboxesMeet(serviceArea, box);
+    });
+  return answer.warnings.filter((warning) => {
+    if (!inForceDuring(warning, from, to)) {
+      return false;
+    }
+    const unlocated = warning.geometry.length === 0 || warning.unlocatedReason !== undefined;
+    if (unlocated && servesArea(warning)) {
+      return true;
+    }
+    return warning.geometry.some((g) => meetsArea(area, g.shape));
+  });
+}
+
+/** The service over `host`. Nothing is registered until `registerService` is called. */
+export function warningsService(host: ServiceHost): WarningsService {
+  const listeners = new Set<() => void>();
+  let stopped = false;
+  const call = (): void => {
+    for (const listener of [...listeners]) {
+      try {
+        listener();
+      } catch (error) {
+        host.onError(error);
+      }
+    }
+  };
+  const unsubscribe = host.onStoreChange(call);
+  const api: NavWarningsApiV1 = {
+    version: 1,
+    query(area, from, to) {
+      if (stopped) {
+        throw new Error(STOPPED_ERROR);
+      }
+      const shape = readArea(area);
+      const [a, b] = readWindow(from, to);
+      const answer = host.answer();
+      return { ...answer, warnings: selectForArea(answer, shape, a, b) };
+    },
+    onChange(listener) {
+      if (!stopped) {
+        listeners.add(listener);
+      }
+      return () => {
+        listeners.delete(listener);
+      };
+    }
+  };
+  return {
+    api,
+    stop() {
+      if (stopped) {
+        return;
+      }
+      stopped = true;
+      unsubscribe();
+      call();
+      listeners.clear();
+    }
+  };
+}
+
+type Registry = Record<symbol, NavWarningsApiV1 | undefined>;
+
+/** Publishes `api` under `WARNINGS_SERVICE`; the returned function removes it if it is still ours. */
+export function registerService(
+  api: NavWarningsApiV1,
+  g: Registry = globalThis as unknown as Registry
+): () => void {
+  g[WARNINGS_SERVICE] = api;
+  return () => {
+    if (g[WARNINGS_SERVICE] === api) {
+      delete g[WARNINGS_SERVICE];
+    }
+  };
+}

@@ -499,28 +499,41 @@ warnings it reported that are still in force, also when no source is enabled. RE
 
 Registered on start under `globalThis[Symbol.for("signalk-navwarnings.warnings")]` and removed on
 stop, the same pattern as `signalk-underkeel`'s planning API, since all three plugins run in the
-Signal K server's Node process:
+Signal K server's Node process (`src/api/service.ts`):
 
 ```ts
 interface NavWarningsApiV1 {
   version: 1;
-  /** Warnings in force whose geometry meets `area` during `[from, to]`, and every unlocated
-   *  warning filed under an area that meets it; with the coverage of each source. */
-  query(
-    area: GeoJSON.Polygon,
-    from: Date,
-    to: Date
-  ): {
-    warnings: NavWarning[];
-    coverage: SourceCoverage[];
-  };
-  /** Called after every store change. Returns the function that unsubscribes. */
+  /** Warnings in force whose geometry meets `area` and whose time of validity meets
+   *  `[from, to]`, and every warning without a known position, or without all of it, that a
+   *  source serving water that meets `area` reports; with the coverage of every source and
+   *  the notice. */
+  query(area: GeoJSON.Polygon, from: Date, to: Date): WarningsAnswer;
+  /** Called after every store change, and once more when the service is removed. Returns the
+   *  function that unsubscribes. */
   onChange(listener: () => void): () => void;
 }
 ```
 
+`WarningsAnswer` is `{ warnings, coverage, notice }`, the shape the REST routes answer with.
 `SourceCoverage` names the source, its service area, its state and its last complete read. The
 answer never says an area is clear (invariant 3).
+
+- **Area.** A shape meets the area when the area's rings touch it or one of its positions lies
+  in the area, holes excluded. Longitudes are compared across the antimeridian. A warning with no
+  shape, or with an `unlocatedReason`, is listed when the service area of a source that reports
+  it meets the box of `area`; a source not in the coverage counts as serving everywhere
+  (invariant 4).
+- **Time.** A start time at or before `to` and an end time after `from` meet the window; a time
+  the warning does not state is open. Cancelled and expired warnings are not listed.
+- **Input.** An area that is not a polygon of closed rings of positions in range, or a window
+  that is not two valid `Date`s in order, throws `TypeError`.
+- **Stop.** At stop the service is removed from `globalThis` first, then each listener is called
+  once and dropped, so a consumer that looks the service up again finds it gone. A `query` on a
+  removed service throws. A restart registers a new object, which a consumer finds by looking it
+  up again.
+- **Freshness.** A source turns stale as time passes, with no store change, so a consumer asks
+  again rather than keeps an answer.
 
 ### 8.2 Route check and planning
 
@@ -602,7 +615,9 @@ Raspberry Pi 4 is the reference, as for `signalk-underkeel`.
 | W7  | BarentsWatch, NGA, Portugal, USCG and PING adapters; S-124 reader on the Canadian trial, then Traficom and DEMA when published | per source, as W1                                                                                                               |
 | W8  | Freeboard-SK panel over the Plotter Extensions bus: list, filter, unlocated warnings, sources                                  | live Freeboard-SK trial                                                                                                         |
 
-Status on 2026-12-07: W4 has the notifications of §7.2. A track past `DANISH NAV WARN` 473/26
+Status on 2026-12-07: W5 has the warnings service v1 of §8.1, with its contract tests in this
+repository (`__tests__/api/service.test.ts`); the pull requests in `signalk-underkeel` and
+`signalk-route-planner` are open work. W4 has the notifications of §7.2. A track past `DANISH NAV WARN` 473/26
 from the Niord list recorded on 2026-12-07 raises `warn`, `alert`, `normal` and `warn` again in
 order, and the warning's withdrawal from a complete read clears it
 (`__tests__/publish/track.test.ts`). The track is synthetic, written in the test; no recorded
