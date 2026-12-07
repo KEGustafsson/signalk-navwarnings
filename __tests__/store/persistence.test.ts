@@ -9,6 +9,12 @@ import { applyRead } from "../../src/store/reduce";
 import { emptyState, type StoreState } from "../../src/store/state";
 import { complete, incompleteRead, key, observation, source, T0 } from "../helpers/make";
 
+/**
+ * A save started before `stop()` may still create its temporary file while the
+ * directory is removed (seen on macOS as ENOTEMPTY), so the removal is retried.
+ */
+const REMOVE_DIR = { recursive: true, force: true, maxRetries: 10, retryDelay: 20 } as const;
+
 function sampleState(): StoreState {
   const parsed = observation(key(2), {
     hazard: "Wreck",
@@ -234,7 +240,7 @@ describe("StateFile (plan §6.4)", () => {
     results.length = 0;
   });
   afterEach(() => {
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, REMOVE_DIR);
   });
 
   test("no file: an empty store and no problem", () => {
