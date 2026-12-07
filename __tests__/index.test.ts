@@ -7,6 +7,7 @@ import { traficomFetch } from "./helpers/make";
 
 /** The status of the two Sjöfartsverket sources, which these tests leave off (invariant 2). */
 const OTHERS_OFF =
+  "; Niord (Denmark) OFF (not enabled): 0 in force, last complete read never" +
   "; Sjöfartsverket NAVTEX OFF (not enabled): 0 in force, last complete read never" +
   "; Sjöfartsverket VHF OFF (not enabled): 0 in force, last complete read never";
 
@@ -103,6 +104,7 @@ describe("plugin lifecycle", () => {
         body: {
           sources: [
             { sourceId: "traficom", state: "off", reason: "not enabled" },
+            { sourceId: "niord-dk", state: "off", reason: "not enabled" },
             { sourceId: "sjofartsverket-navtex", state: "off", reason: "not enabled" },
             { sourceId: "sjofartsverket-vhf", state: "off", reason: "not enabled" }
           ]
@@ -197,6 +199,7 @@ describe("plugin with Traficom enabled", () => {
     expect(body.warnings).toHaveLength(11);
     expect(body.coverage).toMatchObject([
       { sourceId: "traficom", state: "current", located: 11 },
+      { sourceId: "niord-dk", state: "off" },
       { sourceId: "sjofartsverket-navtex", state: "off" },
       { sourceId: "sjofartsverket-vhf", state: "off" }
     ]);
@@ -226,7 +229,12 @@ describe("plugin with Traficom enabled", () => {
     );
     const body = get("/v1/warnings").body as { warnings: unknown[]; coverage: object[] };
     expect(body.warnings).toHaveLength(11);
-    expect(body.coverage).toMatchObject([{ state: "failing" }, { state: "off" }, { state: "off" }]);
+    expect(body.coverage).toMatchObject([
+      { state: "failing" },
+      { state: "off" },
+      { state: "off" },
+      { state: "off" }
+    ]);
     plugin.stop();
   });
 
@@ -309,7 +317,7 @@ describe("plugin with Traficom enabled", () => {
       await jest.advanceTimersByTimeAsync(17 * 60_000);
       await until(() => !shows("warnings not stored"));
       expect(f.statuses.at(-1)).toMatch(
-        /^Traficom: 11 in force, read 2026-12-06 10:\d\dZ; Sjöfartsverket NAVTEX OFF/
+        /^Traficom: 11 in force, read 2026-12-06 10:\d\dZ; Niord \(Denmark\) OFF/
       );
     } finally {
       write.mockRestore();

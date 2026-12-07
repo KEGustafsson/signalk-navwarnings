@@ -25,4 +25,9 @@ All notable changes to signalk-navwarnings are documented here.
   their own settings (`sources.sjofartsverket-navtex.enabled`, `sources.sjofartsverket-vhf.enabled`,
   off by default), every 30 minutes by default. A page is a complete read only with its "Latest
   Update" stamp and every listed area with as many warnings as its list says.
+- Niord adapter for the Danish navigational and local warnings in force
+  (`sources.niord-dk.enabled`, off by default), every 15 minutes by default, with the
+  geometry Niord gives. A Danish warning in Niord and on the Sjöfartsverket page is one warning
+  with two reports. Firing exercises are not read.
+- The text parser reads a latitude and longitude parted by a dash (`55° 57.4'N - 010° 59.5'E`).
 - `scripts/live-read.js`: reads every source once from the network and prints what it got.

@@ -42,6 +42,8 @@ const NOTATIONS: Record<string, Notation> = {
     `PSN ${pad(w.latDeg, 2)}-${minutes(w.latCenti, ".")}${ns(w)} ${pad(w.lonDeg, w.lonDeg < 100 ? 2 : 3)}-${minutes(w.lonCenti, ".")}${ew(w)}`,
   "degree and minute marks": (w) =>
     `${pad(w.latDeg, 2)}°${minutes(w.latCenti, ".")}'${ns(w)} ${pad(w.lonDeg, 3)}°${minutes(w.lonCenti, ".")}'${ew(w)}`,
+  "Niord: degree marks with a space, a dash between": (w) =>
+    `${pad(w.latDeg, 2)}° ${minutes(w.latCenti, ".")}'${ns(w)} - ${pad(w.lonDeg, 3)}° ${minutes(w.lonCenti, ".")}'${ew(w)}`,
   "across a line break": (w) =>
     `${pad(w.latDeg, 2)}-${minutes(w.latCenti, ".")}${ns(w)}\n${pad(w.lonDeg, 3)}-${minutes(w.lonCenti, ".")}${ew(w)}`
 };

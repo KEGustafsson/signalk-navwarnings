@@ -43,7 +43,7 @@ milestone that adds the source reads it first.
 | Source                           | Area                         | Address                                                                                                     | Form                                                                                                                                                                                     | Access                           | Licence and terms                              |
 | -------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | ---------------------------------------------- |
 | Traficom open WFS                | Finland                      | `https://julkinen.traficom.fi/inspirepalvelu/avoin/wfs`, layers `avoin:navigational_warnings_p`, `_l`, `_a` | WFS 2.0.0; answers `outputFormat=application/json` with `numberMatched` and pages with `count` and `startIndex`; S-124 field names (§2.6); no end time, no cancellation field, no `ETag` | none                             | Traficom open data, CC BY 4.0                  |
-| Niord public API (Denmark)       | Danish waters                | `https://niord.brs2.dk/rest/public/v1/messages?mainType=NW&lang=en`                                         | JSON; each message part's geometry is a GeoJSON FeatureCollection; filters `areaId`, `wkt`; `dateFormat=ISO_8601`; no paging                                                             | none; no CORS (server-side only) | DMA "Conditions for the use of data", not read |
+| Niord public API (Denmark)       | Danish waters                | `https://niord.dma.dk/rest/public/v1/messages?mainType=NW&lang=en` (§2.8)                                   | JSON; each message part's geometry is a GeoJSON FeatureCollection; filters `areaId`, `wkt`; `dateFormat=ISO_8601`; no paging                                                             | none; no CORS (server-side only) | DMA "Conditions for the use of data", not read |
 | BarentsWatch FishInfo API        | Norway                       | paths in the FishInfo documentation, not read                                                               | JSON                                                                                                                                                                                     | OpenID Connect app registration  | NLOD                                           |
 | Instituto Hidrográfico           | Portugal                     | `https://api-features.hidrografico.pt/collections/nav_warning_local`                                        | OGC API Features, GeoJSON, local warnings in force                                                                                                                                       | none                             | linked from the collection, not read           |
 | PING (SHOM, DGAMPA)              | France and NAVAREA II        | WFS, address in signalk-avurnav, not read                                                                   | WFS                                                                                                                                                                                      | none                             | not read                                       |
@@ -152,6 +152,45 @@ Navigational Warnings: 2026-12-06 20:18".
   requirement to receive warnings over IMO/IHO approved broadcast systems, and that their
   updating can be delayed.
 
+### 2.8 Niord as read
+
+Read on 2026-12-07 01:43 UTC and recorded in `fixtures/niord/2026-12-07/`: 35 messages, 8 in the
+series `dma-nw`, 18 in `dma-nw-local` and 9 in `dma-fe`.
+
+- The address first written in §2.1, `niord.brs2.dk`, is a test server. On 2026-12-07 it listed
+  25 messages, the latest published on 2026-12-01; `niord.dma.dk` listed 35, among them
+  `NW-473-26` of 2026-12-06. Read from the test server, the plugin would have shown an old list
+  as complete. The adapter reads `niord.dma.dk`.
+- The adapter asks `mainType=NW&lang=en&dateFormat=ISO_8601`. The answer is a JSON list with no
+  paging and no count. A read is complete when the answer is a list, no message is listed twice,
+  no two messages give one key, the list has at most 2 000 messages, and every message is mapped
+  or is a firing exercise (§6.1).
+- Identity: `dma-nw` messages have `shortId` `NW-473-26` and `number` 473. They are the
+  warnings broadcast as `DANISH NAV WARN 473/26`, so they get that key, `DANISHNAVWARN-473-2026`,
+  and merge with the same warning on the Sjöfartsverket page (§6.2). On 2026-12-07, 469/26 and
+  473/26 were on both. `dma-nw-local` messages, `Local Warning-262-26`, are numbered on their own
+  and get the series `LOCAL`: `DANISHNAVWARN-LOCAL-262-2026`. A message of another series, a
+  `shortId` that does not match its series or its `number`, or a status other than `PUBLISHED`
+  is not mapped and makes the read incomplete.
+- `dma-fe` messages (firing exercises) have no `number` or `shortId`, so they cannot be keyed.
+  They are not read, and the source's area says so (§13).
+- Text: the message's `title`, then each part's `subject`, unless the part sets `hideSubject`,
+  and its `details`. The details are HTML; the adapter keeps the words and line breaks and drops
+  the markup. The identifier is the `shortId`; the link is the message at
+  `/rest/public/v1/message/<id>?lang=en`.
+- Kind from `type` (`COASTAL_WARNING`, `LOCAL_WARNING`). Hazard: the first category's parent
+  (`Light buoy`) and the category (`Light buoy unlit`). Area: the message's first area and the
+  areas it lies in (`Denmark, Kattegat`). Locality: `vicinity`. Issue time: `publishDateFrom`.
+  End: `publishDateTo` where given, or a cancel time in the text, the later of the two.
+- Geometry: each part's `geometry` is a GeoJSON FeatureCollection; every feature of every part
+  is used, with longitude first. A part whose geometry cannot be read, or a shape outside the
+  service area `[3, 54, 16, 58.5]`, leaves the warning unlocated with the reason. A feature
+  property whose name starts with `buffer` is stated in the reason, since the shape drawn is
+  smaller than the area meant. A message with no geometry is located from its text (§5). All 26
+  numbered messages of 2026-12-07 had a point.
+- The terms of use were not read: the DMA pages for them answered 404 or 403 from the planning
+  environment (§13). The adapter is off until the user switches it on.
+
 ## 3. Architecture
 
 ```text
@@ -220,11 +259,12 @@ the span of text it read, so every coordinate can be shown beside its source.
   issue is read as that time a year later, never as one that ends the warning at once.
 - **Positions.** Degrees and decimal minutes with `.` or `,` as the decimal mark: `55-31.1N
 012-44.7E`, `55-31,1N`, `5531.1N`, `55 31.1 N`, `55°31.1'N`, optional `PSN`, the latitude and
-  longitude on one line or two, or parted by a comma. Longitude degrees are written with three digits or two
-  (`21-26.26E`, §2.6); written without a separator, latitude has two and longitude three.
-  Latitude before longitude, as in every example read on 2026-12-06. A latitude without a
-  longitude after it, a longitude without a latitude before it, minutes of 60 or more, and
-  degrees over 90 or 180 are problems for that position, never a guess.
+  longitude on one line or two, or parted by a comma or a dash (Niord's `55° 57.4'N - 010° 59.5'E`).
+  Longitude degrees are written with three digits or two (`21-26.26E`, §2.6); written without a
+  separator, latitude has two and longitude three. Latitude before longitude, as in every example
+  read on 2026-12-06. A latitude without a longitude after it, a longitude without a latitude before
+  it, minutes of 60 or more, and degrees over 90 or 180 are problems for that position, never a
+  guess.
 - **Shape.** Positions with only separators, `AND`, `TO`, `PSN` and list numbers between them are
   one list; the Polish warnings glue the number to the longitude before it (`014-27.88E2.`). One
   position is a point. Two or more after `BETWEEN`, `ALONG`, `CABLE` or `PIPELINE` are a line.
@@ -279,14 +319,15 @@ one, and so does an adapter that throws.
 
 ### 6.2 Identity
 
-`key` is the authority, series, number and year, upper case, with spaces and leading zeros
-removed, joined as `AUTHORITY[-SERIES]-NUMBER-YEAR` in the characters `A-Z`, `0-9` and `-`
-(`TRAFICOM-LC-657-2026`), so it is usable as a Signal K path segment. The same warning reported by two sources (a Danish warning in Niord and on the
-Sjöfartsverket page) has one key and two reports. The geometry with `provenance: "source"` wins
-over parsed geometry; both are kept. The merged warning's shapes all come from one report, which
-each shape names. Where two sources name one warning differently (Traficom's
-identifiers against `FINNISH NAV WARN nnn/yy`), the mapping is a table in the adapter, built
-from recorded reads (§13).
+`key` is the authority, series, number and year, upper case, with spaces and leading zeros removed,
+joined as `AUTHORITY[-SERIES]-NUMBER-YEAR` in the characters `A-Z`, `0-9` and `-`
+(`TRAFICOM-LC-657-2026`), so it is usable as a Signal K path segment. The same warning reported by
+two sources (a Danish warning in Niord and on the Sjöfartsverket page) has one key and two reports.
+The geometry with `provenance: "source"` wins over parsed geometry; both are kept. The merged
+warning's shapes all come from one report, which each shape names. Niord's `NW-473-26` is `DANISH
+NAV WARN 473/26` (§2.8). Where two sources name one warning differently (Traficom's identifiers
+against `FINNISH NAV WARN nnn/yy`), the mapping is a table in the adapter, built from recorded reads
+(§13).
 
 ### 6.3 State
 
@@ -516,13 +557,16 @@ Raspberry Pi 4 is the reference, as for `signalk-underkeel`.
 | W7  | BarentsWatch, NGA, Portugal, USCG and PING adapters; S-124 reader on the Canadian trial, then Traficom and DEMA when published | per source, as W1                                                                                                               |
 | W8  | Freeboard-SK panel over the Plotter Extensions bus: list, filter, unlocated warnings, sources                                  | live Freeboard-SK trial                                                                                                         |
 
-Status on 2026-12-06: W2 has the text parser and the Sjöfartsverket NAVTEX and VHF adapters. On
-the pages recorded that day each warning is located, or unlocated with its reason (one, `BALTIC
-SEA NAV WARN 030/26`, gives no position), and every parsed shape reads back from its span of
-text (`__tests__/sources/sjofartsverket.test.ts`). W1 has the model, store, lifecycle, persistence, Traficom adapter, status,
-REST routes, live-read script and resources. Its exit criterion is open: the resources have not
-been tried in a running Freeboard-SK. They were written against the Resources API of
-signalk-server 2.38.0 and the Freeboard-SK 3.5.0 bundle as read from the published packages.
+Status on 2026-12-07: W3 has the Niord adapter. On the Niord list and the Sjöfartsverket NAVTEX page
+recorded on 2026-12-07 and 2026-12-06, `DANISH NAV WARN` 469/26 and 473/26 are each one warning with
+two reports, located by Niord's geometry (`__tests__/sources/niord.test.ts`). W2 has the text parser
+and the Sjöfartsverket NAVTEX and VHF adapters. On the pages recorded that day each warning is
+located, or unlocated with its reason (one, `BALTIC SEA NAV WARN 030/26`, gives no position), and
+every parsed shape reads back from its span of text (`__tests__/sources/sjofartsverket.test.ts`). W1
+has the model, store, lifecycle, persistence, Traficom adapter, status, REST routes, live-read
+script and resources. Its exit criterion is open: the resources have not been tried in a running
+Freeboard-SK. They were written against the Resources API of signalk-server 2.38.0 and the
+Freeboard-SK 3.5.0 bundle as read from the published packages.
 
 ## 13. Open questions
 
@@ -539,14 +583,16 @@ signalk-server 2.38.0 and the Freeboard-SK 3.5.0 bundle as read from the publish
 - Whether a chart client can draw a warning's line itself. Until one does, a line is a note at
   each of its positions (§7.1).
 - How Traficom's identifiers map to `FINNISH NAV WARN nnn/yy` on the Sjöfartsverket page.
-- The DMA terms for Niord data, and whether Sjöfartsverket allows automated reading of its pages
-  or has a feed to offer instead. Its pages state no licence (§2.7); the recorded pages are in
+- The DMA terms for Niord data (§2.8), and whether Sjöfartsverket allows automated reading of its
+  pages or has a feed to offer instead. Its pages state no licence (§2.7); the recorded pages are in
   `fixtures/` on that basis, and the adapters are off until the user switches them on.
 - What the `(T)` in `LITHUANIAN NAV WARN 074(T)/26` stands for. It is read as a series of its
   own, so `074(T)/26` and `074/26` are two warnings and a cancellation of one does not end the
   other.
-- How Danish warnings on the Sjöfartsverket page (`DANISHNAVWARN-473-2026`) and in Niord get one
-  key (W3).
+- Whether Niord's firing exercises (`dma-fe`), which have no number, are read with a key of
+  their own, such as the message id (§2.8). They are not read today.
+- Whether a Niord message refers to the warning it cancels in a field of its own. None of the
+  messages of 2026-12-07 had one; a cancellation is read only from the text (§5).
 - The data source behind Transpordiamet's warning map.
 - Which NMEA 0183 sentence the NAVTEX receivers on hand send, or whether they send raw text.
 - The hold time for a NAVTEX warning that is no longer received.

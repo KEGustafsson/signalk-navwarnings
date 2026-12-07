@@ -18,7 +18,7 @@ stated there. In outline:
 | Source                                  | Area                                 | Form                   |
 | --------------------------------------- | ------------------------------------ | ---------------------- |
 | Traficom open WFS                       | Finland                              | features (S-124 based) |
-| Niord public API                        | Denmark                              | JSON with GeoJSON      |
+| Niord public API                        | Danish waters                        | JSON with GeoJSON      |
 | Sjöfartsverket NAVTEX warnings in force | Baltic Sea, all coastal NAVTEX areas | text                   |
 | Sjöfartsverket VHF warnings             | Swedish waters                       | text                   |
 | BarentsWatch FishInfo API               | Norway                               | JSON, app registration |
