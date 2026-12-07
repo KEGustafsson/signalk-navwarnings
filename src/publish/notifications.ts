@@ -191,11 +191,19 @@ export class Notifier {
   /**
    * Removes every notification this instance set. When the send throws, the
    * paths are kept and sent again at the next `clear`, or ended by the next
-   * `update`; the plugin keeps the notifier across a restart for that.
+   * `update`; the plugin keeps the notifier across a restart for that. A notice
+   * the removal may have reached is uncertain, so the next `update` sends it
+   * again when it is still raised.
    */
   clear(): void {
     if (this.touched.size === 0) {
       return;
+    }
+    for (const key of this.touched) {
+      const before = this.sent.get(key);
+      if (before !== undefined && before.state !== "normal" && !this.unsure.has(key)) {
+        this.unsure.set(key, before);
+      }
     }
     const values = [...this.touched].map((key) => ({
       path: `${NOTIFICATION_ROOT}.${key}`,

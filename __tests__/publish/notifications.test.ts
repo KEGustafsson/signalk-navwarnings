@@ -334,16 +334,42 @@ describe("Notifier: a send that may have reached the server", () => {
     fail = true;
     expect(() => notifier.clear()).toThrow("bus down");
     fail = false;
-    // The server still holds both: the one still raised is not sent again.
+    // Whether the removal reached the server is not known: the one still
+    // raised is sent again and the other is ended.
     notifier.update(notices([key(2), WARN]), warnings);
     expect(
       sent
         .slice(1)
         .flat()
         .map((v) => [v.path, v.value?.state])
-    ).toEqual([[`${NOTIFICATION_ROOT}.${key(1)}`, "normal"]]);
+    ).toEqual([
+      [`${NOTIFICATION_ROOT}.${key(2)}`, "warn"],
+      [`${NOTIFICATION_ROOT}.${key(1)}`, "normal"]
+    ]);
     notifier.clear();
     expect(sent.at(-1)?.map((v) => v.value)).toEqual([null, null]);
+  });
+
+  test("a removal delivered before its send threw is followed by the notice when it is raised again", () => {
+    const sent: PathValue[][] = [];
+    let fail = false;
+    const notifier = new Notifier((values) => {
+      sent.push(values);
+      if (fail) {
+        throw new Error("bus down");
+      }
+    });
+    notifier.update(notices([key(1), ALERT]), warnings);
+    fail = true;
+    expect(() => notifier.clear()).toThrow("bus down");
+    fail = false;
+    notifier.update(notices([key(1), ALERT]), warnings);
+    expect(sent.map((s) => s.map((v) => v.value?.state ?? null))).toEqual([
+      ["alert"],
+      [null],
+      ["alert"]
+    ]);
+    expect(notifier.states()).toEqual(new Map([[key(1), "alert"]]));
   });
 });
 

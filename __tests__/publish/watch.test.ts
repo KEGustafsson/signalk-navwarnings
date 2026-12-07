@@ -343,6 +343,21 @@ describe("startWatch", () => {
     watch.stop();
   });
 
+  test("a route read overtaken by a later one is dropped when it ends", async () => {
+    const reads: ((v: unknown) => void)[] = [];
+    const t = host({ course: () => new Promise((resolve) => reads.push(resolve)) });
+    const watch = startWatch(t.h);
+    await jest.advanceTimersByTimeAsync(ROUTE_EVERY_MS);
+    expect(reads).toHaveLength(2);
+    reads[1]?.({ activeRoute: null });
+    await jest.advanceTimersByTimeAsync(0);
+    expect(t.problems.at(-1)).toBeUndefined();
+    reads[0]?.({ activeRoute: { href: "/r" } });
+    await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
+    expect(t.problems.at(-1)).toBeUndefined();
+    watch.stop();
+  });
+
   test("a route read that ends after stop changes nothing", async () => {
     let finish: (v: unknown) => void = () => undefined;
     const t = host({ course: () => new Promise((resolve) => (finish = resolve)) });
