@@ -59,6 +59,12 @@ The warnings and the sources are served under `/plugins/signalk-navwarnings`:
 - `/v1/warnings/{key}`: one warning with every source's report of it.
 - `/v1/sources`: each source's state, last complete read, counts and attribution.
 
+Other plugins in the same server read the warnings in-process through the warnings service v1,
+published at `globalThis[Symbol.for("signalk-navwarnings.warnings")]` while the plugin runs. Its
+`query(area, from, to)` gives the warnings in force that meet a GeoJSON polygon during a time
+window, every warning without a known position from a source that serves that water, and each
+source's coverage. Plan §8.1 has the contract.
+
 The plan's milestone table (§12) says which release adds which source and output.
 
 ## Documentation map

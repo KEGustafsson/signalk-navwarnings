@@ -1,6 +1,7 @@
 import path from "path";
 import type { Delta, Plugin, ServerAPI, SKVersion } from "@signalk/server-api";
 import { registerRoutes, type RouterLike } from "./api/routes";
+import { registerService, warningsService } from "./api/service";
 import { readNotificationSettings, readSettings, settingsSchema } from "./api/settings";
 import { statusLine } from "./api/status";
 import { NOT_A_SUBSTITUTE, PLUGIN_ID } from "./foundation/ids";
@@ -146,6 +147,28 @@ function startNotifications(app: ServerAPI, config: unknown, held: Held): Watch 
 }
 
 /**
+ * Publishes the warnings service v1 for signalk-underkeel and
+ * signalk-route-planner (plan §8.1). The returned function removes it, then
+ * tells its listeners, so that one that looks it up again finds it gone.
+ */
+function startService(
+  app: ServerAPI,
+  store: WarningStore,
+  answer: () => WarningsAnswer
+): () => void {
+  const service = warningsService({
+    answer,
+    onStoreChange: (listener) => store.onChange(listener),
+    onError: (e) => app.error(`warnings service listener: ${describe(e)}`)
+  });
+  const unregister = registerService(service.api);
+  return () => {
+    unregister();
+    service.stop();
+  };
+}
+
+/**
  * Starts one poller per enabled source and keeps the status current. With no
  * source enabled it still answers, with what the store holds and every source
  * listed as off (invariant 2).
@@ -205,10 +228,12 @@ function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
     changed();
   }, MINUTE_MS);
   changed();
+  const stopService = startService(app, store, answer);
 
   return {
     answer,
     stop: () => {
+      stopService();
       for (const poller of pollers) {
         poller.stop();
       }

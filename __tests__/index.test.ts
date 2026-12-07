@@ -2,6 +2,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import navWarnings = require("../src/index");
+import { WARNINGS_SERVICE, type NavWarningsApiV1 } from "../src/api/service";
 import { NO_SOURCES, NOT_A_SUBSTITUTE, PLUGIN_ID } from "../src/foundation/ids";
 import { traficomFetch } from "./helpers/make";
 
@@ -367,6 +368,55 @@ describe("plugin with Traficom enabled", () => {
     plugin.start(config, () => undefined);
     expect(f.statuses.at(-1)).not.toContain("stored warnings");
     plugin.stop();
+  });
+
+  test("plan §8.1: the warnings service is published while the plugin runs and removed at stop", async () => {
+    globalThis.fetch = traficomFetch();
+    const g = globalThis as unknown as Record<symbol, NavWarningsApiV1 | undefined>;
+    const f = fakeApp(dir);
+    const plugin = navWarnings(f.app as never);
+    plugin.start(config, () => undefined);
+    const api = g[WARNINGS_SERVICE];
+    expect(api?.version).toBe(1);
+    let heard = 0;
+    api?.onChange(() => {
+      heard += 1;
+    });
+    await settle();
+    expect(heard).toBeGreaterThan(0);
+    // Finnish waters, where the recorded Traficom warnings lie.
+    const finland = {
+      type: "Polygon" as const,
+      coordinates: [
+        [
+          [19, 59],
+          [31, 59],
+          [31, 66],
+          [19, 66],
+          [19, 59]
+        ] as [number, number][]
+      ]
+    };
+    const now = new Date();
+    const answer = api?.query(finland, now, new Date(now.getTime() + 3_600_000));
+    expect(answer?.warnings).toHaveLength(11);
+    expect(answer?.coverage.map((c) => c.sourceId)).toEqual([
+      "traficom",
+      "niord-dk",
+      "sjofartsverket-navtex",
+      "sjofartsverket-vhf"
+    ]);
+    expect(answer?.notice).toBe(NOT_A_SUBSTITUTE);
+    const before = heard;
+    plugin.stop();
+    expect(g[WARNINGS_SERVICE]).toBeUndefined();
+    expect(heard).toBe(before + 1);
+    expect(() => api?.query(finland, now, now)).toThrow(/stopped/);
+    plugin.start(config, () => undefined);
+    expect(g[WARNINGS_SERVICE]).not.toBe(api);
+    expect(g[WARNINGS_SERVICE]?.version).toBe(1);
+    plugin.stop();
+    expect(g[WARNINGS_SERVICE]).toBeUndefined();
   });
 
   test("stop cancels the poll and the clock; start again replaces the running instance", async () => {
