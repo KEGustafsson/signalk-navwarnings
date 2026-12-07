@@ -406,6 +406,27 @@ describe("Notifier.endExcept", () => {
     expect(notifier.states()).toEqual(new Map([[key(1), "alert"]]));
   });
 
+  test("a kept normal whose send threw is not sent again without a position", () => {
+    const sent: PathValue[][] = [];
+    let fail = false;
+    const notifier = new Notifier((values) => {
+      sent.push(values);
+      if (fail) {
+        throw new Error("bus down");
+      }
+    });
+    notifier.update(notices([key(1), ALERT]), warnings);
+    fail = true;
+    expect(() => notifier.update(new Map(), warnings)).toThrow("bus down");
+    fail = false;
+    notifier.endExcept(new Set([key(1)]), warnings);
+    expect(sent.map((s) => s.map((v) => v.value?.state))).toEqual([["alert"], ["normal"]]);
+    // With the position known again and the boat still clear, the end is sent.
+    notifier.update(new Map(), warnings);
+    expect(sent.at(-1)?.map((v) => v.value?.state)).toEqual(["normal"]);
+    expect(sent).toHaveLength(3);
+  });
+
   test("a kept notice whose removal was delivered before its send threw is sent again", () => {
     const sent: PathValue[][] = [];
     let fail = false;

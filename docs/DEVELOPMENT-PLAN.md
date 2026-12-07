@@ -454,9 +454,12 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
 - A position, COG or SOG older than 2 min is not used. Without a current position nothing is
   raised or cleared, and the status says `notifications not updated: no vessel position` (or
   that the position is old). Two exceptions: the notices of warnings no longer in force end (a
-  warning in force that has lost its shape keeps its notice), and a notice of a warning in force
-  whose last send was not confirmed is sent again as it was tried. That notice was judged with a
-  position and may already be shown, so sending it again keeps it from going missing.
+  warning in force that has lost its shape keeps its notice), and an `alert` or `warn` of a
+  warning in force whose last send was not confirmed is sent again as it was tried. That notice
+  was judged with a position and may already be shown, so sending it again keeps it from going
+  missing. A `normal` whose send was not confirmed is not sent again without a position, since
+  that would clear a notice; it is sent when the position is known again and the boat is still
+  clear of the warning.
 - The route is read every 10 s, one read at a time. A read with no answer within 30 s is given
   up and a new one started; the answer of a read given up is dropped. A server without the
   Course API, a route without waypoints, a route that could not be read and a read given up are
