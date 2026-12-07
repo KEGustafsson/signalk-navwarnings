@@ -268,6 +268,15 @@ describe("shapes", () => {
       "WRECK 55-00.0N 020-00.0E WITHIN 2 NM. EXERCISE CENTRE BUOY 56-00.0N 021-00.0E."
     );
     expect(later.map((s) => s.type)).toEqual(["Polygon", "Point"]);
+    // Nor does a centre word later in the same sentence.
+    const clause = shapesOf(
+      "WRECK 55-00.0N 020-00.0E WITHIN 2 NM; EXERCISE CENTRE BUOY 56-00.0N 021-00.0E."
+    );
+    expect(clause.map((s) => s.type)).toEqual(["Polygon", "Point"]);
+    const centred = shapesOf(
+      "BUOY 55-00.0N 020-00.0E UNLIT, 2 NM RADIUS CENTRED ON 56-00.0N 021-00.0E"
+    );
+    expect(centred.map((s) => s.type)).toEqual(["Point", "Polygon"]);
   });
 
   test("a radius is not read from the end of a longer number", () => {

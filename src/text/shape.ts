@@ -147,8 +147,11 @@ export function readShapes(text: string, positions: readonly ReadPosition[]): Re
 
 /** A sentence ends at a full stop that is not a decimal point, one between two digits. */
 const SENTENCE_END = /(?<!\d)\.|\.(?!\d)/g;
-/** A radius that names a centre (`RADIUS OF 2 NM FROM CENTRE PSN`) belongs to the position after it. */
-const CENTRE = /\bCENT(?:ER|RE)(?:ED)?\b/;
+/**
+ * A radius that names a centre straight after it (`RADIUS OF 2 NM FROM CENTRE
+ * PSN`) belongs to the position after it; a centre word later on does not count.
+ */
+const CENTRE = /^\s*(?:(?:FROM|OF|AROUND)\s+)?(?:THE\s+)?CENT(?:ER(?:ED)?|RED?)\b/;
 
 /**
  * One position: a circle when a radius is stated in its own sentence, after it
@@ -172,9 +175,9 @@ function single(text: string, p: ReadPosition, from: number, to: number): ReadSh
 }
 
 /**
- * The radius stated in `after`, the text just after a position, unless it
- * names a centre and the next position, at `to`, follows in the same sentence:
- * then it is that position's.
+ * The radius stated in `after`, the text just after a position, unless the
+ * words straight after it name a centre and the next position, at `to`, follows
+ * in the same sentence: then it is that position's.
  */
 function forward(text: string, after: string, offset: number, to: number): Radius | undefined {
   const radius = radiusIn(after, offset);
