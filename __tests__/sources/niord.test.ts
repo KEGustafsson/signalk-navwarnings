@@ -301,16 +301,22 @@ describe("Niord adapter: incomplete reads (invariant 1)", () => {
   });
 
   test("after a complete read, every failed read keeps all 26 warnings in force", async () => {
-    let state = applyRead(emptyState(), await readWith(BODY), NIORD);
-    const outcomes: string[] = [];
+    const first = await readWith(BODY);
+    let state = applyRead(emptyState(), first, NIORD);
+    const keys = first.warnings.map((w) => w.key);
+    // After each failed read, the outcome and how many of the 26 are still in force:
+    // checked read by read, so a later read cannot restore what an earlier one withdrew.
+    const after: [string, number][] = [];
     for (const [i, [, body]] of cases.entries()) {
-      const failed = await readWith(body, READ_AT + (i + 1) * 60_000);
-      outcomes.push(failed.outcome);
+      const at = READ_AT + (i + 1) * 60_000;
+      const failed = await readWith(body, at);
       state = applyRead(state, failed, NIORD);
+      const inForce = projectAll(state, at).filter(
+        (w) => keys.includes(w.key) && w.state.status === "inForce"
+      );
+      after.push([failed.outcome, inForce.length]);
     }
-    expect(outcomes).toEqual(Array(cases.length).fill("incomplete"));
-    const statuses = projectAll(state, READ_AT + 3_600_000).map((w) => w.state.status);
-    expect(statuses.filter((s) => s === "inForce")).toHaveLength(26);
+    expect(after).toEqual(Array(cases.length).fill(["incomplete", 26]));
   });
 
   test("a complete read that no longer lists a warning withdraws that one only", async () => {
@@ -368,6 +374,51 @@ describe("Niord message mapping", () => {
       geometry: [],
       unlocatedReason: "the source's geometry lies outside its service area and was not used"
     });
+  });
+
+  test("invariant 4: a part without a feature list is not dropped beside a readable one", () => {
+    const m = message("NW-473-26");
+    for (const features of [null, "invalid", undefined, {}]) {
+      const w = mapped({
+        ...m,
+        parts: [...m.parts, { type: "DETAILS", geometry: { type: "FeatureCollection", features } }]
+      });
+      expect([w.geometry, w.unlocatedReason]).toEqual([
+        [],
+        "the source's geometry could not be read"
+      ]);
+    }
+  });
+
+  test("a series named like an object property is not read, and does not throw", async () => {
+    const nw = message("NW-473-26");
+    for (const seriesId of ["constructor", "toString", "__proto__", "hasOwnProperty"]) {
+      expect(mapMessage({ ...nw, messageSeries: { seriesId } }, READ_AT)).toBe(
+        `message ${nw.id} is in the series ${seriesId}, which is not read`
+      );
+    }
+    const read = await readWith([
+      ...recorded(),
+      { ...nw, id: "x", messageSeries: { seriesId: "constructor" } }
+    ]);
+    expect(read).toMatchObject({ outcome: "incomplete", failure: { kind: "unmappedItems" } });
+    expect(read.warnings).toHaveLength(26);
+  });
+
+  test("a non-breaking space in the details is a space, so the position is read", () => {
+    const m = message("NW-473-26");
+    const details =
+      "The buoy in pos. 55&deg;&nbsp;57.4'N&nbsp;-&nbsp;010&deg;&nbsp;59.5'E is unlit.";
+    const w = mapped({
+      ...m,
+      parts: m.parts.map(({ geometry: _g, ...p }) => ({
+        ...p,
+        descs: [{ lang: "en", details }]
+      }))
+    });
+    expect(w.text.en).toContain("55° 57.4'N - 010° 59.5'E");
+    expect(w.geometry.map((g) => g.provenance)).toEqual(["parsed"]);
+    expect(w.unlocatedReason).toBeUndefined();
   });
 
   test("invariant 4: a part whose geometry cannot be read leaves the warning unlocated", () => {

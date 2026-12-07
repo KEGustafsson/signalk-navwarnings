@@ -49,10 +49,10 @@ interface Series {
  * WARN nnn/yy`, so they share that key with the Sjöfartsverket page (§6.2);
  * local warnings are numbered on their own and get the series `LOCAL`.
  */
-const SERIES: Readonly<Record<string, Series>> = {
-  "dma-nw": { shortId: /^NW-(\d{1,4})-(\d{2})$/ },
-  "dma-nw-local": { shortId: /^Local Warning-(\d{1,4})-(\d{2})$/, series: "LOCAL" }
-};
+const SERIES: ReadonlyMap<string, Series> = new Map([
+  ["dma-nw", { shortId: /^NW-(\d{1,4})-(\d{2})$/ }],
+  ["dma-nw-local", { shortId: /^Local Warning-(\d{1,4})-(\d{2})$/, series: "LOCAL" }]
+]);
 
 /** Firing exercises carry no number, so they cannot be keyed; they are not read (§2.8). */
 const SKIPPED = new Set(["dma-fe"]);
@@ -170,8 +170,12 @@ function sourceLocation(message: Json): Located | undefined {
   if (geometries.length === 0) {
     return undefined;
   }
+  // A collection without a feature list is unreadable, not empty: dropping it
+  // would show the warning by its other parts alone.
   const features = geometries.flatMap((g) =>
-    isObject(g) && g.type === "FeatureCollection" ? list(g.features) : [undefined]
+    isObject(g) && g.type === "FeatureCollection" && Array.isArray(g.features)
+      ? (g.features as unknown[])
+      : [undefined]
   );
   const shapes = features.map((f) => (isObject(f) ? geojsonShapes(f.geometry) : undefined));
   const read = shapes.every((s) => s !== undefined) ? shapes.flat() : undefined;
@@ -203,7 +207,7 @@ function identify(message: Json): Identity | null | string {
   if (typeof seriesId === "string" && SKIPPED.has(seriesId)) {
     return null;
   }
-  const series = typeof seriesId === "string" ? SERIES[seriesId] : undefined;
+  const series = typeof seriesId === "string" ? SERIES.get(seriesId) : undefined;
   if (series === undefined) {
     return `${name} is in the series ${String(seriesId)}, which is not read`;
   }
