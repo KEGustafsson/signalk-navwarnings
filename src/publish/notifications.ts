@@ -140,13 +140,37 @@ export class Notifier {
         changed.set(key, value);
       }
     }
+    this.ends(changed, (key) => notices.has(key), byKey);
+    this.commit(changed);
+  }
+
+  /**
+   * Ends every notice whose key is not in `keep` and leaves the others as they
+   * are: for when the boat's position is not known, so nothing can be judged
+   * but whether a warning is still in force.
+   */
+  endExcept(keep: ReadonlySet<WarningKey>, warnings: readonly NavWarning[]): void {
+    const changed = new Map<WarningKey, NotificationValue>();
+    this.ends(changed, (key) => keep.has(key), new Map(warnings.map((w) => [w.key, w])));
+    this.commit(changed);
+  }
+
+  /** Adds to `changed` the `normal` of each notice that may be set and is not kept. */
+  private ends(
+    changed: Map<WarningKey, NotificationValue>,
+    kept: (key: WarningKey) => boolean,
+    byKey: ReadonlyMap<WarningKey, NavWarning>
+  ): void {
     for (const key of new Set([...this.sent.keys(), ...this.unsure.keys()])) {
       const tried = this.unsure.get(key);
       const before = this.sent.get(key);
-      if (!notices.has(key) && (tried !== undefined || before?.state !== "normal")) {
+      if (!kept(key) && (tried !== undefined || before?.state !== "normal")) {
         changed.set(key, ended(key, byKey.get(key), tried ?? before));
       }
     }
+  }
+
+  private commit(changed: ReadonlyMap<WarningKey, NotificationValue>): void {
     if (changed.size === 0) {
       return;
     }

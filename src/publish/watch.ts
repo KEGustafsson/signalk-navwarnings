@@ -1,8 +1,7 @@
 import type { Position } from "../foundation/geometry";
-import type { WarningKey } from "../foundation/key";
 import type { NavWarning } from "../foundation/model";
 import { Notifier, type PathValue } from "./notifications";
-import { relevance, type Notice, type RelevanceSettings } from "./relevance";
+import { relevance, type RelevanceSettings } from "./relevance";
 import { activeRoute, readVessel, routeResourceWaypoints } from "./vessel";
 
 export const EVALUATE_EVERY_MS = 1000;
@@ -74,7 +73,6 @@ export function startWatch(
   host: WatchHost,
   notifier: Notifier = new Notifier((values) => host.send(values))
 ): Watch {
-  let notices = new Map<WarningKey, Notice>();
   let route: RouteState = {
     waypoints: undefined,
     problem:
@@ -89,23 +87,27 @@ export function startWatch(
       const nowMs = host.now();
       const warnings = host.warnings(nowMs);
       const vessel = readVessel((p) => host.read(p), nowMs);
-      const problems: string[] = [];
+      const problems = [
+        ...(typeof vessel === "string" ? [`notifications not updated: ${vessel}`] : []),
+        ...(route.problem === undefined ? [] : [route.problem])
+      ];
+      // The status first: it holds even when sending the notifications fails.
+      host.problem(problems.length > 0 ? problems.join("; ") : undefined);
       if (typeof vessel === "string") {
+        // Only whether a warning is still in force can be judged; what was raised,
+        // also before a restart, stays until the boat's position is known again.
         const inForce = new Set(
           warnings
             .filter((w) => w.state.status === "inForce" && w.geometry.length > 0)
             .map((w) => w.key)
         );
-        notices = new Map([...notices].filter(([key]) => inForce.has(key)));
-        problems.push(`notifications not updated: ${vessel}`);
+        notifier.endExcept(inForce, warnings);
       } else {
-        notices = relevance(warnings, vessel, route.waypoints, host.settings, notifier.states());
+        notifier.update(
+          relevance(warnings, vessel, route.waypoints, host.settings, notifier.states()),
+          warnings
+        );
       }
-      if (route.problem !== undefined) {
-        problems.push(route.problem);
-      }
-      host.problem(problems.length > 0 ? problems.join("; ") : undefined);
-      notifier.update(notices, warnings);
     } catch (e) {
       host.onError(e);
     }

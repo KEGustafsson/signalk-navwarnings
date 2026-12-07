@@ -299,3 +299,19 @@ describe("Notifier: a send that may have reached the server", () => {
     expect(sent.at(-1)?.map((v) => v.value)).toEqual([null, null]);
   });
 });
+
+describe("Notifier.endExcept", () => {
+  test("ends only what is not kept, and leaves the rest as sent", () => {
+    const { sent, notifier } = recording();
+    notifier.update(notices([key(1), ALERT], [key(2), WARN]), warnings);
+    notifier.endExcept(new Set([key(1)]), warnings);
+    notifier.endExcept(new Set([key(1)]), warnings);
+    expect(
+      sent
+        .slice(1)
+        .flat()
+        .map((v) => [v.path, v.value?.state])
+    ).toEqual([[`${NOTIFICATION_ROOT}.${key(2)}`, "normal"]]);
+    expect(notifier.states()).toEqual(new Map([[key(1), "alert"]]));
+  });
+});

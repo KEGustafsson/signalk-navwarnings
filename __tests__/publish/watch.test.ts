@@ -288,6 +288,22 @@ describe("startWatch", () => {
     jest.clearAllTimers();
   });
 
+  test("a later watch without a position keeps what an earlier one raised while it is in force", async () => {
+    const t = host();
+    const notifier = new Notifier((values) => t.h.send(values));
+    startWatch(t.h, notifier).evaluate();
+    jest.clearAllTimers();
+    t.self.delete("navigation.position");
+    const second = startWatch(t.h, notifier);
+    await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS * 3);
+    expect(t.states()).toEqual(["alert"]);
+    expect(t.problems.at(-1)).toBe("notifications not updated: no vessel position");
+    t.setWarnings(WITHDRAWN);
+    await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
+    expect(t.states()).toEqual(["alert", "normal"]);
+    second.stop();
+  });
+
   test("a server without the Course API is named in the status; the boat is still checked", async () => {
     const t = host({ course: undefined });
     const watch = startWatch(t.h);

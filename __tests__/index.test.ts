@@ -575,6 +575,37 @@ describe("plugin with Traficom enabled", () => {
     expect(notifications().slice(2)).toEqual([{ path, value: null }]);
   });
 
+  test("a restart without a vessel position keeps an alert whose removal failed at stop", async () => {
+    globalThis.fetch = traficomFetch();
+    const f = fakeApp(dir);
+    f.app.getSelfPath = (p: string): unknown =>
+      p === "navigation.position"
+        ? { value: { latitude: 60.353543, longitude: 26.953379 } }
+        : undefined;
+    const accept = f.app.handleMessage;
+    const plugin = navWarnings(f.app as never);
+    plugin.start(config, () => undefined);
+    await settle();
+    const notifications = () =>
+      f.deltas.flatMap((d) => d.values).filter((v) => v.path.startsWith("notifications."));
+    expect(notifications().map((v) => (v.value as { state: string }).state)).toEqual(["alert"]);
+    f.app.handleMessage = (): never => {
+      throw new Error("no delta");
+    };
+    plugin.stop();
+
+    // The server still holds the alert, and the warning is still in force.
+    f.app.handleMessage = accept;
+    f.app.getSelfPath = () => undefined;
+    plugin.start(config, () => undefined);
+    await settle();
+    await jest.advanceTimersByTimeAsync(3000);
+    expect(notifications()).toHaveLength(1);
+    expect(f.statuses.at(-1)).toContain("notifications not updated: no vessel position");
+    plugin.stop();
+    expect(notifications().slice(1)).toEqual([{ path: notifications()[0]?.path, value: null }]);
+  });
+
   test("a delta the server refuses is logged and does not stop the plugin or its stop", async () => {
     globalThis.fetch = traficomFetch();
     const f = fakeApp(dir);
