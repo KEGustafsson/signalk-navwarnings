@@ -3,7 +3,7 @@ import type { WarningKey } from "../foundation/key";
 import type { NavWarning } from "../foundation/model";
 import { Notifier, type PathValue } from "./notifications";
 import { relevance, type Notice, type RelevanceSettings } from "./relevance";
-import { readVessel, routeWaypoints } from "./vessel";
+import { activeRoute, readVessel, routeResourceWaypoints } from "./vessel";
 
 export const EVALUATE_EVERY_MS = 1000;
 export const ROUTE_EVERY_MS = 10_000;
@@ -15,6 +15,8 @@ export interface WatchHost {
   read(path: string): unknown;
   /** The Course API's answer; `undefined` when the server has no Course API. */
   readonly course: (() => Promise<unknown>) | undefined;
+  /** A route resource by id; `undefined` when the server has no Resources API. */
+  readonly route: ((id: string) => Promise<unknown>) | undefined;
   send(values: PathValue[]): void;
   /** What keeps notifications from being whole, for the plugin status; `undefined` when nothing. */
   problem(text: string | undefined): void;
@@ -33,16 +35,47 @@ function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+interface RouteState {
+  readonly waypoints: Position[] | undefined;
+  /** Why the route is not checked, for the status. */
+  readonly problem: string | undefined;
+}
+
+/** The active route's waypoints, `undefined` for none, or why they cannot be used. */
+async function waypoints(host: WatchHost): Promise<Position[] | undefined | string> {
+  const active = activeRoute(await host.course?.());
+  if (active === undefined || typeof active === "string" || "waypoints" in active) {
+    return typeof active === "object" ? active.waypoints : active;
+  }
+  if (host.route === undefined) {
+    return "the active route gives no waypoints and the server has no Resources API";
+  }
+  return routeResourceWaypoints(await host.route(active.routeId));
+}
+
+async function routeState(host: WatchHost): Promise<RouteState> {
+  try {
+    const found = await waypoints(host);
+    return typeof found === "string"
+      ? { waypoints: undefined, problem: `the active route is not checked: ${found}` }
+      : { waypoints: found, problem: undefined };
+  } catch (e) {
+    return { waypoints: undefined, problem: `the active route could not be read: ${describe(e)}` };
+  }
+}
+
 /**
  * Raises and clears the warning notifications (plan §7.2). Without a current
  * vessel position nothing is raised or cleared except the notices of warnings
  * that are no longer in force, and the status says why. A route that cannot
  * be read is named in the status, and the other checks go on.
  */
-export function startWatch(host: WatchHost): Watch {
-  const notifier = new Notifier((values) => host.send(values));
+export function startWatch(
+  host: WatchHost,
+  notifier: Notifier = new Notifier((values) => host.send(values))
+): Watch {
   let notices = new Map<WarningKey, Notice>();
-  let route: { waypoints: Position[] | undefined; problem: string | undefined } = {
+  let route: RouteState = {
     waypoints: undefined,
     problem:
       host.course === undefined
@@ -82,19 +115,7 @@ export function startWatch(host: WatchHost): Watch {
     if (host.course === undefined) {
       return;
     }
-    let next: typeof route;
-    try {
-      const found = routeWaypoints(await host.course());
-      next =
-        typeof found === "string"
-          ? { waypoints: undefined, problem: `the active route is not checked: ${found}` }
-          : { waypoints: found, problem: undefined };
-    } catch (e) {
-      next = {
-        waypoints: undefined,
-        problem: `the active route could not be read: ${describe(e)}`
-      };
-    }
+    const next = await routeState(host);
     if (!stopped) {
       route = next;
       evaluate();

@@ -425,12 +425,12 @@ One notification per relevant warning at `notifications.navigation.navWarnings.<
 
 | Relevance                                                                                                        | State              |
 | ---------------------------------------------------------------------------------------------------------------- | ------------------ |
-| the boat is inside a polygon, or within the alert distance of a point or line                                    | `alert`            |
+| the boat is inside an area, or within the alert distance of an area, point or line                               | `alert`            |
 | the active route's corridor crosses it, or the look-ahead along COG at SOG reaches it within the look-ahead time | `warn`             |
 | neither, or the warning is cancelled or expired                                                                  | `normal` (cleared) |
 
-The alert distance (default 1 NM, 0.1 to 20 NM) and look-ahead time (default 30 min, 0 to
-240 min) are settings (`notifications.alertDistanceNm`, `notifications.lookAheadMinutes`). The
+The alert distance and look-ahead time are settings (`notifications.alertDistanceNm`,
+`notifications.lookAheadMinutes`); their defaults and bounds are in `src/api/settings.ts`. The
 rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
 
 - Only warnings in force with a shape are judged. A cancelled, expired or withdrawn warning raises
@@ -439,14 +439,18 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
 - `warn` when the look-ahead or the active route comes within the alert distance of it. The
   look-ahead is the line from the boat along COG for the look-ahead time at SOG. There is none
   below 0.25 m/s, without COG or SOG, or with a look-ahead time of 0. The route is every leg of the
-  active route's waypoints, as the Course API's `activeRoute.waypoints` gives them.
+  active route: the Course API's `activeRoute.waypoints` where it gives them, else the line of the
+  route resource its `href` names (signalk-server 2.38 gives only the `href`).
 - `alert` wins over `warn`; of the two reasons for `warn`, the look-ahead is named first.
-- Hysteresis: a raised notice is kept while the distance that raised it stays within 1.1 times
-  the alert distance, so a boat on the edge does not raise and clear it at each fix.
-- Distances are measured in a flat projection centred on each stretch of at most 2 km of the
-  path (`src/foundation/distance.ts`). Within 30 km, up to 70° of latitude, they agree with the
-  great-circle distance to 0.5 % (a property test); longitude is taken across the antimeridian;
-  near the poles the projection does not hold.
+- Hysteresis, so a boat on the edge does not raise and clear a notice at each fix: an `alert` is
+  kept while the boat is within 1.1 times the alert distance. Once a warning has a notice of
+  either state, the look-ahead and route checks also use 1.1 times the alert distance, so an
+  `alert` the boat has left becomes a `warn` while its look-ahead or route is within that. A
+  `warn` becomes an `alert` only within the alert distance itself.
+- Distances are measured in a flat projection around each short stretch of the path
+  (`src/foundation/distance.ts`), which holds near the path and not near the poles. A property
+  test checks one case: from a position to a point within 30 km, up to 70° of latitude, it
+  agrees with the great-circle distance to 0.5 %.
 - A position, COG or SOG older than 2 min is not used. Without a current position nothing is
   raised or cleared, except the notices of warnings no longer in force, and the status says
   `notifications not updated: no vessel position` (or that the position is old).
@@ -455,13 +459,16 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
   still checked.
 
 Relevance is evaluated every second and on every store change. Only a change is sent: a new
-notice, a changed state or message, or a notice that ended, sent once as `normal` with whether
-the warning ended or the boat is clear of it. A send that the server refuses is sent again at the
-next evaluation. The message names why (`near the boat`, `the boat is inside it`, `ahead on the
-boat's course within 30 min`, `on the active route`), the identifier and the first line of the
-text; `data` holds the key, authority and identifier. It carries no distance, so it does not
-change, and sound again, at each fix. An `alert` has the methods `visual` and `sound`; a `warn`
-has `visual`. At stop each path the plugin set is set to `null`.
+notice, a changed state, message or set of reporting sources, or a notice that ended, sent once
+as `normal` with whether the warning ended or the boat is clear of it. A send that the server
+refuses is sent again at the next evaluation. The message names why (`near the boat`, `the boat
+is inside it`, `ahead on the boat's course within 30 min`, `on the active route`), the
+identifier and the first line of the text. `data` holds the key, authority, identifier and each
+reporting source with its attribution (invariant 6). The message carries no distance, so it does
+not change, and sound again, at each fix. An `alert` has the methods `visual` and `sound`; a
+`warn` has `visual`. At stop each path the plugin set is set to `null`. The plugin keeps what it
+sent across a stop and start, so when the server refuses that removal, the next start ends what
+is no longer raised and the next stop removes the paths again.
 
 ### 7.3 Status and REST
 

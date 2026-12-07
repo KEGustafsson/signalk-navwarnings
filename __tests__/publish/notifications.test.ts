@@ -35,7 +35,12 @@ describe("Notifier", () => {
             state: "alert",
             method: ["visual", "sound"],
             message: `Navigational warning near the boat. TEST NAV WARN ${key(1)}: BUOY UNLIT.`,
-            data: { key: key(1), authority: "TEST NAV WARN", identifier: `TEST NAV WARN ${key(1)}` }
+            data: {
+              key: key(1),
+              authority: "TEST NAV WARN",
+              identifier: `TEST NAV WARN ${key(1)}`,
+              sources: [{ sourceId: "a", attribution: "a authority" }]
+            }
           }
         }
       ]
@@ -76,7 +81,8 @@ describe("Notifier", () => {
         value: {
           state: "normal",
           method: [],
-          message: `Navigational warning no longer near the boat or its route. TEST NAV WARN ${key(1)}: BUOY UNLIT.`
+          message: `Navigational warning no longer near the boat or its route. TEST NAV WARN ${key(1)}: BUOY UNLIT.`,
+          data: expect.objectContaining({ key: key(1), authority: "TEST NAV WARN" })
         }
       }
     ]);
@@ -163,5 +169,85 @@ describe("Notifier when sending fails", () => {
     fail = false;
     notifier.clear();
     expect(sent).toEqual([[{ path: `${NOTIFICATION_ROOT}.${key(1)}`, value: null }]]);
+  });
+});
+
+describe("Notifier: authority and sources (invariant 6)", () => {
+  test("raised and ended notifications name the authority and every reporting source", () => {
+    const merged = answerAt(T0, [
+      complete("a", T0, [observation(key(1))]),
+      complete("b", T0, [observation(key(1))])
+    ]).warnings;
+    const { sent, notifier } = recording();
+    notifier.update(notices([key(1), ALERT]), merged);
+    notifier.update(notices(), []);
+    const datas = sent.flat().map((v) => v.value?.data);
+    const expected = {
+      key: key(1),
+      authority: "TEST NAV WARN",
+      identifier: `TEST NAV WARN ${key(1)}`,
+      sources: [
+        { sourceId: "a", attribution: "a authority" },
+        { sourceId: "b", attribution: "b authority" }
+      ]
+    };
+    expect(datas).toEqual([expected, expected]);
+  });
+
+  test("a change of the reporting sources is sent", () => {
+    const { sent, notifier } = recording();
+    notifier.update(notices([key(1), ALERT]), warnings);
+    const both = answerAt(T0, [
+      complete("a", T0, [observation(key(1), { text: { en: "\n  BUOY UNLIT.\nMORE TEXT" } })]),
+      complete("b", T0, [observation(key(1), { text: { en: "\n  BUOY UNLIT.\nMORE TEXT" } })])
+    ]).warnings;
+    notifier.update(notices([key(1), ALERT]), both);
+    notifier.update(notices([key(1), ALERT]), both);
+    expect(sent.map((s) => s[0]?.value?.data?.sources.length)).toEqual([1, 2]);
+  });
+});
+
+describe("Notifier: a send that may have reached the server", () => {
+  test("a notice whose raising send threw, then ended, is ended", () => {
+    const sent: PathValue[][] = [];
+    let fail = true;
+    const notifier = new Notifier((values) => {
+      if (fail) {
+        throw new Error("bus down");
+      }
+      sent.push(values);
+    });
+    expect(() => notifier.update(notices([key(1), ALERT]), warnings)).toThrow("bus down");
+    fail = false;
+    notifier.update(notices(), warnings);
+    notifier.update(notices(), warnings);
+    expect(sent.map((s) => s.map((v) => [v.path, v.value?.state]))).toEqual([
+      [[`${NOTIFICATION_ROOT}.${key(1)}`, "normal"]]
+    ]);
+  });
+
+  test("a clear that threw keeps its paths: the next update ends what is no longer raised", () => {
+    const sent: PathValue[][] = [];
+    let fail = false;
+    const notifier = new Notifier((values) => {
+      if (fail) {
+        throw new Error("bus down");
+      }
+      sent.push(values);
+    });
+    notifier.update(notices([key(1), ALERT], [key(2), WARN]), warnings);
+    fail = true;
+    expect(() => notifier.clear()).toThrow("bus down");
+    fail = false;
+    // The server still holds both: the one still raised is not sent again.
+    notifier.update(notices([key(2), WARN]), warnings);
+    expect(
+      sent
+        .slice(1)
+        .flat()
+        .map((v) => [v.path, v.value?.state])
+    ).toEqual([[`${NOTIFICATION_ROOT}.${key(1)}`, "normal"]]);
+    notifier.clear();
+    expect(sent.at(-1)?.map((v) => v.value)).toEqual([null, null]);
   });
 });

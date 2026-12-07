@@ -10,6 +10,7 @@ import { ResourceAnnouncer } from "./publish/resource-changes";
 import { warningResourceProviders } from "./publish/resource-provider";
 import { warningResources } from "./publish/resources";
 import { vesselPosition } from "./publish/vessel";
+import { Notifier, type PathValue } from "./publish/notifications";
 import { startWatch, type Watch } from "./publish/watch";
 import { startPolling } from "./sources/poller";
 import { ADAPTERS } from "./sources/registry";
@@ -28,6 +29,9 @@ interface Held {
   /** What clients were told of the resources. Kept across stop and start, so that a
    *  withdrawal that failed at stop is sent at the next start. */
   readonly announcer: ResourceAnnouncer;
+  /** What notifications were sent. Kept across stop and start, so that a removal that
+   *  failed at stop is sent at the next start. */
+  readonly notifier: Notifier;
 }
 
 interface Runtime {
@@ -71,7 +75,12 @@ function openStore(app: ServerAPI): Held {
       "v2" as SKVersion
     )
   );
-  return { store, problems, shown, announcer };
+  const notifier = new Notifier((values) => sendNotifications(app, values));
+  return { store, problems, shown, announcer, notifier };
+}
+
+function sendNotifications(app: ServerAPI, values: PathValue[]): void {
+  app.handleMessage(PLUGIN_ID, { updates: [{ values }] } as unknown as Partial<Delta>);
 }
 
 /**
@@ -105,28 +114,35 @@ function registerResources(
  */
 function startNotifications(app: ServerAPI, config: unknown, held: Held): Watch {
   const { store, problems } = held;
-  return startWatch({
-    warnings: (nowMs) => store.warnings(nowMs),
-    read: (p) => app.getSelfPath(p),
-    course: typeof app.getCourse === "function" ? () => app.getCourse() : undefined,
-    send: (values) =>
-      app.handleMessage(PLUGIN_ID, { updates: [{ values }] } as unknown as Partial<Delta>),
-    problem: (text) => {
-      const before = problems.get("notifications");
-      if (text === before) {
-        return;
-      }
-      if (text === undefined) {
-        problems.delete("notifications");
-      } else {
-        problems.set("notifications", text);
-      }
-      held.shown.refresh?.();
+  const resources = (app as Partial<ServerAPI>).resourcesApi;
+  return startWatch(
+    {
+      warnings: (nowMs) => store.warnings(nowMs),
+      read: (p) => app.getSelfPath(p),
+      course: typeof app.getCourse === "function" ? () => app.getCourse() : undefined,
+      route:
+        typeof resources?.getResource === "function"
+          ? (id) => resources.getResource("routes", id)
+          : undefined,
+      send: (values) => sendNotifications(app, values),
+      problem: (text) => {
+        const before = problems.get("notifications");
+        if (text === before) {
+          return;
+        }
+        if (text === undefined) {
+          problems.delete("notifications");
+        } else {
+          problems.set("notifications", text);
+        }
+        held.shown.refresh?.();
+      },
+      onError: (e) => app.error(`notifications: ${describe(e)}`),
+      now: Date.now,
+      settings: readNotificationSettings(config)
     },
-    onError: (e) => app.error(`notifications: ${describe(e)}`),
-    now: Date.now,
-    settings: readNotificationSettings(config)
-  });
+    held.notifier
+  );
 }
 
 /**

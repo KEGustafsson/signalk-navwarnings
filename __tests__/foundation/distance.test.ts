@@ -168,3 +168,48 @@ describe("pathDistanceM", () => {
     expect(pathDistanceM([], SQUARE)).toBe(Infinity);
   });
 });
+
+describe("pathDistanceM across the antimeridian", () => {
+  const crossing: WarningShape = {
+    type: "LineString",
+    coordinates: [
+      [179.9, 0],
+      [-179.9, 0]
+    ]
+  };
+
+  it("finds a shape that crosses 180° with `within` set", () => {
+    expect(pathDistanceM([[179.99, 0]], crossing)).toBe(0);
+    expect(pathDistanceM([[179.99, 0]], crossing, 2037.2)).toBe(0);
+    expect(pathDistanceM([[-179.95, 0.01]], crossing, 2000)).toBeCloseTo(
+      haversineM([-179.95, 0.01], [-179.95, 0]),
+      -1
+    );
+  });
+
+  it("keeps an edge across 180° short: a path near 0° is half a world away", () => {
+    expect(pathDistanceM([[0, 0]], crossing)).toBeGreaterThan(19_000_000);
+    expect(pathDistanceM([[0.05, 0]], crossing, 5000)).toBe(Infinity);
+  });
+
+  it("finds the boat inside an area that crosses 180°", () => {
+    const area: WarningShape = {
+      type: "Polygon",
+      coordinates: [
+        [
+          [179.5, -0.5],
+          [-179.5, -0.5],
+          [-179.5, 0.5],
+          [179.5, 0.5],
+          [179.5, -0.5]
+        ]
+      ]
+    };
+    const inside = [
+      [179.9, 0],
+      [-179.9, 0.1]
+    ].map((p) => pathDistanceM([p as unknown as Position], area, 1852));
+    expect(inside).toEqual([0, 0]);
+    expect(pathDistanceM([[0, 0]], area)).toBeGreaterThan(19_000_000);
+  });
+});

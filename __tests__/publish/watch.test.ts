@@ -3,7 +3,13 @@ import type { Position } from "../../src/foundation/geometry";
 import type { NavWarning } from "../../src/foundation/model";
 import { toIso } from "../../src/foundation/time";
 import { NOTIFICATION_ROOT, type PathValue } from "../../src/publish/notifications";
-import { readVessel, routeWaypoints, VESSEL_MAX_AGE_MS } from "../../src/publish/vessel";
+import { Notifier } from "../../src/publish/notifications";
+import {
+  activeRoute,
+  readVessel,
+  routeResourceWaypoints,
+  VESSEL_MAX_AGE_MS
+} from "../../src/publish/vessel";
 import {
   EVALUATE_EVERY_MS,
   ROUTE_EVERY_MS,
@@ -37,6 +43,7 @@ function host(overrides: Partial<WatchHost> = {}) {
     warnings: () => warnings,
     read: (p) => self.get(p),
     course: async () => ({ activeRoute: null }),
+    route: undefined,
     send: (values) => sent.push(...values),
     problem: (text) => problems.push(text),
     onError: (e) => errors.push(e),
@@ -80,11 +87,11 @@ describe("readVessel and routeWaypoints", () => {
     ).toEqual({ position: BUOY, sogMs: 3 });
   });
 
-  test("the route is its waypoints, none, or why it cannot be used", () => {
-    expect(routeWaypoints({ activeRoute: null })).toBeUndefined();
-    expect(routeWaypoints(undefined)).toBeUndefined();
+  test("the active route is its waypoints, its route resource, none, or why it cannot be used", () => {
+    expect(activeRoute({ activeRoute: null })).toBeUndefined();
+    expect(activeRoute(undefined)).toBeUndefined();
     expect(
-      routeWaypoints({
+      activeRoute({
         activeRoute: {
           waypoints: [
             [20, 60],
@@ -92,16 +99,56 @@ describe("readVessel and routeWaypoints", () => {
           ]
         }
       })
-    ).toEqual([
-      [20, 60],
-      [21, 60]
-    ]);
-    expect(routeWaypoints({ activeRoute: { href: "/x" } })).toBe(
+    ).toEqual({
+      waypoints: [
+        [20, 60],
+        [21, 60]
+      ]
+    });
+    // As signalk-server 2.38 gives it after a route is activated: no waypoints.
+    expect(
+      activeRoute({
+        activeRoute: {
+          href: "/resources/routes/ac3a3b2d-07e8-4f25-92bc-98e7c92f7f1a",
+          name: "Home",
+          reverse: false,
+          pointIndex: 0,
+          pointTotal: 3
+        }
+      })
+    ).toEqual({ routeId: "ac3a3b2d-07e8-4f25-92bc-98e7c92f7f1a" });
+    expect(activeRoute({ activeRoute: { href: "/x" } })).toBe(
+      "the active route gives neither waypoints nor a route resource"
+    );
+    expect(activeRoute({ activeRoute: { waypoints: [] } })).toBe(
       "the active route gives no waypoints"
     );
-    expect(routeWaypoints({ activeRoute: { waypoints: [[20, 600]] } })).toBe(
+    expect(activeRoute({ activeRoute: { waypoints: [[20, 600]] } })).toBe(
       "the active route has a waypoint that is not a position"
     );
+  });
+
+  test("a route resource's waypoints are its LineString", () => {
+    const line = {
+      feature: {
+        type: "Feature",
+        geometry: {
+          type: "LineString",
+          coordinates: [
+            [20, 60],
+            [21, 61]
+          ]
+        }
+      }
+    };
+    expect(routeResourceWaypoints(line)).toEqual([
+      [20, 60],
+      [21, 61]
+    ]);
+    expect(
+      routeResourceWaypoints({ feature: { geometry: { type: "Point", coordinates: [20, 60] } } })
+    ).toBe("the active route's resource has no line");
+    expect(routeResourceWaypoints(undefined)).toBe("the active route's resource has no line");
   });
 });
 
@@ -179,6 +226,68 @@ describe("startWatch", () => {
     watch.stop();
   });
 
+  test("reads the route resource when the Course API gives only its href", async () => {
+    const far = destination(BUOY, Math.PI, 20 * NM);
+    const asked: string[] = [];
+    const t = host({
+      course: async () => ({
+        activeRoute: {
+          href: "/resources/routes/r1",
+          name: "r",
+          reverse: false,
+          pointIndex: 0,
+          pointTotal: 2
+        }
+      }),
+      route: async (id) => {
+        asked.push(id);
+        return {
+          feature: {
+            type: "Feature",
+            geometry: { type: "LineString", coordinates: [far, destination(BUOY, 0, 5 * NM)] }
+          }
+        };
+      }
+    });
+    t.self.set("navigation.position", position(far));
+    const watch = startWatch(t.h);
+    await jest.advanceTimersByTimeAsync(0);
+    expect(asked).toEqual(["r1"]);
+    expect(t.states()).toEqual(["warn"]);
+    expect(t.problems.at(-1)).toBeUndefined();
+    watch.stop();
+  });
+
+  test("a route resource that cannot be read or has no Resources API is named in the status", async () => {
+    const course = async () => ({ activeRoute: { href: "/resources/routes/r1" } });
+    const none = host({ course });
+    const a = startWatch(none.h);
+    await jest.advanceTimersByTimeAsync(0);
+    expect(none.problems.at(-1)).toBe(
+      "the active route is not checked: the active route gives no waypoints and the server has no Resources API"
+    );
+    a.stop();
+    const failing = host({ course, route: () => Promise.reject(new Error("no such route")) });
+    const b = startWatch(failing.h);
+    await jest.advanceTimersByTimeAsync(0);
+    expect(failing.problems.at(-1)).toBe("the active route could not be read: no such route");
+    expect(failing.states()).toEqual(["alert"]);
+    b.stop();
+  });
+
+  test("a notifier passed in outlives the watch: a later watch ends what an earlier one raised", async () => {
+    const t = host();
+    const notifier = new Notifier((values) => t.h.send(values));
+    startWatch(t.h, notifier).evaluate();
+    // The first watch is dropped without a stop; the boat moves away.
+    t.self.set("navigation.position", position(destination(BUOY, Math.PI, 5 * NM)));
+    const second = startWatch(t.h, notifier);
+    expect(t.states()).toEqual(["alert", "normal"]);
+    second.stop();
+    expect(t.states()).toEqual(["alert", "normal", null]);
+    jest.clearAllTimers();
+  });
+
   test("a server without the Course API is named in the status; the boat is still checked", async () => {
     const t = host({ course: undefined });
     const watch = startWatch(t.h);
@@ -196,7 +305,7 @@ describe("startWatch", () => {
     answer = async () => ({ activeRoute: { href: "/r" } });
     await jest.advanceTimersByTimeAsync(ROUTE_EVERY_MS);
     expect(t.problems.at(-1)).toBe(
-      "the active route is not checked: the active route gives no waypoints"
+      "the active route is not checked: the active route gives neither waypoints nor a route resource"
     );
     answer = async () => ({ activeRoute: null });
     await jest.advanceTimersByTimeAsync(ROUTE_EVERY_MS);
