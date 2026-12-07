@@ -95,11 +95,10 @@ export function startWatch(
       host.problem(problems.length > 0 ? problems.join("; ") : undefined);
       if (typeof vessel === "string") {
         // Only whether a warning is still in force can be judged; what was raised,
-        // also before a restart, stays until the boat's position is known again.
+        // also before a restart, stays until the boat's position is known again. A
+        // warning that has lost its shape is still in force and keeps its notice too.
         const inForce = new Set(
-          warnings
-            .filter((w) => w.state.status === "inForce" && w.geometry.length > 0)
-            .map((w) => w.key)
+          warnings.filter((w) => w.state.status === "inForce").map((w) => w.key)
         );
         notifier.endExcept(inForce, warnings);
       } else {

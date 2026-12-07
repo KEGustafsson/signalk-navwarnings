@@ -304,6 +304,19 @@ describe("startWatch", () => {
     second.stop();
   });
 
+  test("without a position, a notice stays when its warning in force loses its shape", async () => {
+    const t = host();
+    const watch = startWatch(t.h);
+    t.self.delete("navigation.position");
+    t.setWarnings(IN_FORCE.map((w) => ({ ...w, geometry: [] })));
+    await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS * 3);
+    expect(t.states()).toEqual(["alert"]);
+    t.setWarnings(WITHDRAWN);
+    await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
+    expect(t.states()).toEqual(["alert", "normal"]);
+    watch.stop();
+  });
+
   test("a server without the Course API is named in the status; the boat is still checked", async () => {
     const t = host({ course: undefined });
     const watch = startWatch(t.h);
