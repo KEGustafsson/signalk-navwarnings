@@ -105,8 +105,11 @@ function same(a: NotificationValue, b: NotificationValue): boolean {
 export class Notifier {
   /** What the server was last sent for each key, when the send returned. */
   private readonly sent = new Map<WarningKey, NotificationValue>();
-  /** Keys whose raising send threw: it may have reached the server, so their end is sent too. */
-  private readonly unsure = new Set<WarningKey>();
+  /**
+   * What a raising send that threw tried to set, by key: it may have reached the
+   * server, so its end is sent too, with its data when the warning is gone.
+   */
+  private readonly unsure = new Map<WarningKey, NotificationValue>();
   /** Every key this instance may have set, for `clear`. */
   private readonly touched = new Set<WarningKey>();
 
@@ -137,19 +140,21 @@ export class Notifier {
         changed.set(key, value);
       }
     }
-    for (const key of new Set([...this.sent.keys(), ...this.unsure])) {
+    for (const key of new Set([...this.sent.keys(), ...this.unsure.keys()])) {
+      const tried = this.unsure.get(key);
       const before = this.sent.get(key);
-      if (!notices.has(key) && (this.unsure.has(key) || before?.state !== "normal")) {
-        changed.set(key, ended(key, byKey.get(key), before));
+      if (!notices.has(key) && (tried !== undefined || before?.state !== "normal")) {
+        changed.set(key, ended(key, byKey.get(key), tried ?? before));
       }
     }
     if (changed.size === 0) {
       return;
     }
-    const raising = [...changed].filter(([, v]) => v.state !== "normal").map(([key]) => key);
-    for (const key of raising) {
-      this.touched.add(key);
-      this.unsure.add(key);
+    for (const [key, value] of changed) {
+      if (value.state !== "normal") {
+        this.touched.add(key);
+        this.unsure.set(key, value);
+      }
     }
     this.send([...changed].map(([key, value]) => ({ path: `${NOTIFICATION_ROOT}.${key}`, value })));
     for (const [key, value] of changed) {
