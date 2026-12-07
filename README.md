@@ -42,6 +42,14 @@ Each one keeps the stretch of text it was read from, and the warning says so bes
 check it against the text. A warning whose position cannot be read is listed as unlocated with
 the reason, never placed at a guessed point.
 
+A warning in force near the boat raises a Signal K notification at
+`notifications.navigation.navWarnings.<key>`: `alert`, with sound, when the boat is inside it or
+within the alert distance (1 NM by default); `warn` when the boat's course over the look-ahead
+time (30 min by default) or its active route passes within that distance. A notification ends
+as `normal` when the boat is clear of it or the warning ends. Without a current vessel position
+no notification is raised or cleared, and the plugin status says so. An unlocated warning raises
+no notification. No notification does not mean clear water.
+
 The warnings and the sources are served under `/plugins/signalk-navwarnings`:
 
 - `/v1/warnings`: the warnings in force, with each source's coverage. `bbox=west,south,east,north`

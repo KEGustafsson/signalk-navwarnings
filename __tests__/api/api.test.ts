@@ -1,6 +1,6 @@
 import { parseQuery, selectWarnings } from "../../src/api/query";
 import { registerRoutes, type RouterLike } from "../../src/api/routes";
-import { readSettings, settingsSchema } from "../../src/api/settings";
+import { readNotificationSettings, readSettings, settingsSchema } from "../../src/api/settings";
 import { statusLine } from "../../src/api/status";
 import { NO_SOURCES, NOT_A_SUBSTITUTE } from "../../src/foundation/ids";
 import type { SourceCoverage, WarningsAnswer } from "../../src/foundation/model";
@@ -16,6 +16,30 @@ const adapters: SourceAdapter[] = ["a", "b"].map((id) => ({
   descriptor: source(id),
   read: async () => complete(id, T0, [])
 }));
+
+describe("notification settings", () => {
+  test("in metres and seconds, with the defaults for what is missing or out of range", () => {
+    const read = (notifications: unknown) => readNotificationSettings({ notifications });
+    expect(readNotificationSettings(undefined)).toEqual({ alertDistanceM: 1852, lookAheadS: 1800 });
+    expect(read({ alertDistanceNm: 0.5, lookAheadMinutes: 0 })).toEqual({
+      alertDistanceM: 926,
+      lookAheadS: 0
+    });
+    expect(read({ alertDistanceNm: 0, lookAheadMinutes: -1 })).toEqual({
+      alertDistanceM: 1852,
+      lookAheadS: 1800
+    });
+    expect(read({ alertDistanceNm: "2", lookAheadMinutes: Number.NaN })).toEqual({
+      alertDistanceM: 1852,
+      lookAheadS: 1800
+    });
+  });
+
+  test("the schema has the notification section before the sources", () => {
+    const schema = settingsSchema([]) as { properties: Record<string, unknown> };
+    expect(Object.keys(schema.properties)).toEqual(["notifications", "sources"]);
+  });
+});
 
 describe("settings", () => {
   test("a source is read only when its enabled is true; every source stays listed", () => {

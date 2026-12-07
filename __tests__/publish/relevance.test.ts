@@ -1,0 +1,168 @@
+import { destination } from "../../src/foundation/distance";
+import type { Position, WarningShape } from "../../src/foundation/geometry";
+import type { WarningKey } from "../../src/foundation/key";
+import type { NavWarning, WarningObservation } from "../../src/foundation/model";
+import { toIso } from "../../src/foundation/time";
+import {
+  KEEP_FACTOR,
+  lookAhead,
+  MIN_LOOK_AHEAD_SOG,
+  relevance,
+  type NoticeState,
+  type RelevanceSettings,
+  type Vessel
+} from "../../src/publish/relevance";
+import { answerAt, complete, key, observation, T0 } from "../helpers/make";
+
+/** Plan §7.2: which warnings raise a notice for the boat, and which state. */
+
+const NM = 1852;
+const BUOY: Position = [20, 60];
+const SETTINGS: RelevanceSettings = { alertDistanceM: NM, lookAheadS: 30 * 60 };
+const NORTH = 0;
+const SOUTH = Math.PI;
+
+function located(n: number, shape: WarningShape, extra: Partial<WarningObservation> = {}) {
+  return observation(key(n), { geometry: [{ provenance: "source", shape }], ...extra });
+}
+
+function inForce(...observations: WarningObservation[]): readonly NavWarning[] {
+  return answerAt(T0, [complete("a", T0, observations)]).warnings;
+}
+
+const POINT: WarningShape = { type: "Point", coordinates: BUOY };
+const one = inForce(located(1, POINT));
+
+/** The boat `nm` nautical miles south of the buoy. */
+function south(nm: number, extra: Partial<Vessel> = {}): Vessel {
+  return { position: destination(BUOY, SOUTH, nm * NM), ...extra };
+}
+
+function stateOf(
+  warnings: readonly NavWarning[],
+  vessel: Vessel,
+  route?: Position[],
+  previous?: Map<WarningKey, NoticeState>
+) {
+  return relevance(warnings, vessel, route, SETTINGS, previous).get(key(1));
+}
+
+describe("relevance", () => {
+  test("alert within the alert distance", () => {
+    expect(stateOf(one, south(0.5))).toEqual({ state: "alert", reason: "near the boat" });
+    expect(stateOf(one, south(1.05))).toBeUndefined();
+  });
+
+  test("alert inside an area, said as inside", () => {
+    const area: WarningShape = {
+      type: "Polygon",
+      coordinates: [
+        [
+          [19.9, 59.9],
+          [20.1, 59.9],
+          [20.1, 60.1],
+          [19.9, 60.1],
+          [19.9, 59.9]
+        ]
+      ]
+    };
+    expect(stateOf(inForce(located(1, area)), { position: BUOY })).toEqual({
+      state: "alert",
+      reason: "the boat is inside it"
+    });
+  });
+
+  test("a raised alert is kept out to KEEP_FACTOR times the alert distance", () => {
+    const previous = new Map([[key(1), "alert" as const]]);
+    const edge = (KEEP_FACTOR + 1) / 2;
+    expect(stateOf(one, south(edge), undefined, previous)?.state).toBe("alert");
+    expect(stateOf(one, south(edge))).toBeUndefined();
+    expect(stateOf(one, south(KEEP_FACTOR + 0.05), undefined, previous)).toBeUndefined();
+  });
+
+  test("warn when the look-ahead along COG at SOG reaches it", () => {
+    // 5 m/s for 30 min is 9 000 m, about 4.9 NM.
+    const heading = { cogRad: NORTH, sogMs: 5 };
+    expect(stateOf(one, south(5, heading))).toEqual({
+      state: "warn",
+      reason: "ahead on the boat's course within 30 min"
+    });
+    expect(stateOf(one, south(7, heading))).toBeUndefined();
+    expect(stateOf(one, south(5, { cogRad: SOUTH, sogMs: 5 }))).toBeUndefined();
+  });
+
+  test("no look-ahead without COG and SOG, below the least speed, or with no look-ahead time", () => {
+    const at = south(3);
+    expect(lookAhead({ ...at, cogRad: NORTH }, 1800)).toBeUndefined();
+    expect(lookAhead({ ...at, sogMs: 5 }, 1800)).toBeUndefined();
+    expect(
+      lookAhead({ ...at, cogRad: NORTH, sogMs: MIN_LOOK_AHEAD_SOG / 2 }, 1800)
+    ).toBeUndefined();
+    expect(lookAhead({ ...at, cogRad: NORTH, sogMs: 5 }, 0)).toBeUndefined();
+    expect(lookAhead({ ...at, cogRad: Number.NaN, sogMs: 5 }, 1800)).toBeUndefined();
+  });
+
+  test("a warn is kept out to KEEP_FACTOR times the corridor once raised", () => {
+    const beside: Vessel = {
+      position: destination(destination(BUOY, Math.PI / 2, 1.05 * NM), SOUTH, 2 * NM),
+      cogRad: NORTH,
+      sogMs: 5
+    };
+    expect(stateOf(one, beside)).toBeUndefined();
+    expect(stateOf(one, beside, undefined, new Map([[key(1), "warn" as const]]))?.state).toBe(
+      "warn"
+    );
+  });
+
+  test("warn when the active route passes it", () => {
+    const route: Position[] = [
+      destination(BUOY, SOUTH, 30 * NM),
+      destination(BUOY, NORTH, 30 * NM)
+    ];
+    expect(stateOf(one, south(20), route)).toEqual({
+      state: "warn",
+      reason: "on the active route"
+    });
+    expect(stateOf(one, south(20), [])).toBeUndefined();
+    const aside = route.map((p) => destination(p, Math.PI / 2, 2 * NM));
+    expect(stateOf(one, south(20), aside)).toBeUndefined();
+  });
+
+  test("near beats ahead, ahead beats route", () => {
+    const route: Position[] = [BUOY, [21, 60]];
+    expect(stateOf(one, south(0.5, { cogRad: NORTH, sogMs: 5 }), route)?.state).toBe("alert");
+    expect(stateOf(one, south(3, { cogRad: NORTH, sogMs: 5 }), route)?.reason).toBe(
+      "ahead on the boat's course within 30 min"
+    );
+  });
+
+  test("cancelled, expired and unlocated warnings raise nothing, even with the boat on them", () => {
+    const withdrawn = answerAt(T0 + 60_000, [
+      complete("a", T0, [located(1, POINT)]),
+      complete("a", T0 + 60_000, [])
+    ]).warnings;
+    expect(withdrawn[0]?.state.status).toBe("cancelled");
+    const expired = inForce(located(1, POINT, { validUntil: toIso(T0 - 60_000) }));
+    expect(expired[0]?.state.status).toBe("expired");
+    const unlocated = inForce(
+      observation(key(1), { geometry: [], unlocatedReason: "no position in the text" })
+    );
+    const onIt: Vessel = { position: BUOY, cogRad: NORTH, sogMs: 5 };
+    const route: Position[] = [BUOY, [21, 60]];
+    const raised = [withdrawn, expired, unlocated].map(
+      (ws) => relevance(ws, onIt, route, SETTINGS).size
+    );
+    expect(raised).toEqual([0, 0, 0]);
+  });
+
+  test("each warning is judged on its own", () => {
+    const far: WarningShape = { type: "Point", coordinates: [25, 60] };
+    const notices = relevance(
+      inForce(located(1, POINT), located(2, far)),
+      south(0.2),
+      undefined,
+      SETTINGS
+    );
+    expect([...notices.keys()]).toEqual([key(1)]);
+  });
+});

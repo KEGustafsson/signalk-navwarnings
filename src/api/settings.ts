@@ -1,4 +1,5 @@
 import { MINUTE_MS } from "../foundation/time";
+import type { RelevanceSettings } from "../publish/relevance";
 import type { SourceAdapter } from "../sources/adapter";
 import type { SourceSetting } from "../store/coverage";
 
@@ -45,7 +46,32 @@ export function readSettings(
   });
 }
 
-/** The JSON schema of the settings form: one section per known source. */
+const NM = 1852;
+export const DEFAULT_ALERT_NM = 1;
+export const DEFAULT_LOOK_AHEAD_MIN = 30;
+const MAX_ALERT_NM = 20;
+const MAX_LOOK_AHEAD_MIN = 240;
+
+function within(value: unknown, min: number, max: number): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= min && value <= max;
+}
+
+/**
+ * The notification settings (plan §7.2), in SI units. A value that is missing
+ * or out of range takes its default.
+ */
+export function readNotificationSettings(config: unknown): RelevanceSettings {
+  const saved = isObject(config) && isObject(config.notifications) ? config.notifications : {};
+  const alertNm = within(saved.alertDistanceNm, 0.1, MAX_ALERT_NM)
+    ? saved.alertDistanceNm
+    : DEFAULT_ALERT_NM;
+  const lookAheadMin = within(saved.lookAheadMinutes, 0, MAX_LOOK_AHEAD_MIN)
+    ? saved.lookAheadMinutes
+    : DEFAULT_LOOK_AHEAD_MIN;
+  return { alertDistanceM: alertNm * NM, lookAheadS: lookAheadMin * 60 };
+}
+
+/** The JSON schema of the settings form: the notifications, then one section per known source. */
 export function settingsSchema(adapters: readonly SourceAdapter[]): object {
   const sources: Record<string, object> = {};
   for (const { descriptor: d } of adapters) {
@@ -68,6 +94,29 @@ export function settingsSchema(adapters: readonly SourceAdapter[]): object {
   return {
     type: "object",
     properties: {
+      notifications: {
+        type: "object",
+        title: "Notifications",
+        description:
+          "An alert when the boat is inside a warning or within the alert distance of it; a " +
+          "warning when the boat's course or its active route comes within that distance.",
+        properties: {
+          alertDistanceNm: {
+            type: "number",
+            title: "Alert distance (NM)",
+            default: DEFAULT_ALERT_NM,
+            minimum: 0.1,
+            maximum: MAX_ALERT_NM
+          },
+          lookAheadMinutes: {
+            type: "number",
+            title: "Look ahead along the course (minutes, 0 for none)",
+            default: DEFAULT_LOOK_AHEAD_MIN,
+            minimum: 0,
+            maximum: MAX_LOOK_AHEAD_MIN
+          }
+        }
+      },
       sources: { type: "object", title: "Warning sources", properties: sources }
     }
   };

@@ -429,10 +429,39 @@ One notification per relevant warning at `notifications.navigation.navWarnings.<
 | the active route's corridor crosses it, or the look-ahead along COG at SOG reaches it within the look-ahead time | `warn`             |
 | neither, or the warning is cancelled or expired                                                                  | `normal` (cleared) |
 
-The alert distance (default 1 NM) and look-ahead time (default 30 min) are settings. The route is
-read from the Course API's `navigation.course.activeRoute`. Relevance is evaluated at most once a
-second, on position updates, and on every store change. A notification carries the key and the
-first line of the text, and is acknowledged through Signal K's notification API.
+The alert distance (default 1 NM, 0.1 to 20 NM) and look-ahead time (default 30 min, 0 to
+240 min) are settings (`notifications.alertDistanceNm`, `notifications.lookAheadMinutes`). The
+rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
+
+- Only warnings in force with a shape are judged. A cancelled, expired or withdrawn warning raises
+  nothing, and one that had a notification ends it. An unlocated warning raises nothing (§13).
+- `alert` when the boat's position is inside the shape or within the alert distance of it.
+- `warn` when the look-ahead or the active route comes within the alert distance of it. The
+  look-ahead is the line from the boat along COG for the look-ahead time at SOG. There is none
+  below 0.25 m/s, without COG or SOG, or with a look-ahead time of 0. The route is every leg of the
+  active route's waypoints, as the Course API's `activeRoute.waypoints` gives them.
+- `alert` wins over `warn`; of the two reasons for `warn`, the look-ahead is named first.
+- Hysteresis: a raised notice is kept while the distance that raised it stays within 1.1 times
+  the alert distance, so a boat on the edge does not raise and clear it at each fix.
+- Distances are measured in a flat projection centred on each stretch of at most 2 km of the
+  path (`src/foundation/distance.ts`). Within 30 km, up to 70° of latitude, they agree with the
+  great-circle distance to 0.5 % (a property test); longitude is taken across the antimeridian;
+  near the poles the projection does not hold.
+- A position, COG or SOG older than 2 min is not used. Without a current position nothing is
+  raised or cleared, except the notices of warnings no longer in force, and the status says
+  `notifications not updated: no vessel position` (or that the position is old).
+- The route is read every 10 s. A server without the Course API, a route without waypoints, and
+  a route that could not be read are each named in the status; the boat and its look-ahead are
+  still checked.
+
+Relevance is evaluated every second and on every store change. Only a change is sent: a new
+notice, a changed state or message, or a notice that ended, sent once as `normal` with whether
+the warning ended or the boat is clear of it. A send that the server refuses is sent again at the
+next evaluation. The message names why (`near the boat`, `the boat is inside it`, `ahead on the
+boat's course within 30 min`, `on the active route`), the identifier and the first line of the
+text; `data` holds the key, authority and identifier. It carries no distance, so it does not
+change, and sound again, at each fix. An `alert` has the methods `visual` and `sound`; a `warn`
+has `visual`. At stop each path the plugin set is set to `null`.
 
 ### 7.3 Status and REST
 
@@ -557,7 +586,11 @@ Raspberry Pi 4 is the reference, as for `signalk-underkeel`.
 | W7  | BarentsWatch, NGA, Portugal, USCG and PING adapters; S-124 reader on the Canadian trial, then Traficom and DEMA when published | per source, as W1                                                                                                               |
 | W8  | Freeboard-SK panel over the Plotter Extensions bus: list, filter, unlocated warnings, sources                                  | live Freeboard-SK trial                                                                                                         |
 
-Status on 2026-12-07: W3 has the Niord adapter. On the Niord list and the Sjöfartsverket NAVTEX page
+Status on 2026-12-07: W4 has the notifications of §7.2. A track past `DANISH NAV WARN` 473/26
+from the Niord list recorded on 2026-12-07 raises `warn`, `alert`, `normal` and `warn` again in
+order, and the warning's withdrawal from a complete read clears it
+(`__tests__/publish/track.test.ts`). The track is synthetic, written in the test; no recorded
+boat track passes a recorded warning yet. W3 has the Niord adapter. On the Niord list and the Sjöfartsverket NAVTEX page
 recorded on 2026-12-07 and 2026-12-06, `DANISH NAV WARN` 469/26 and 473/26 are each one warning with
 two reports, located by Niord's geometry (`__tests__/sources/niord.test.ts`). W2 has the text parser
 and the Sjöfartsverket NAVTEX and VHF adapters. On the pages recorded that day each warning is
@@ -600,3 +633,6 @@ Freeboard-SK 3.5.0 bundle as read from the published packages.
   own, or whether a resource type of its own works better. Not tried in a running Freeboard-SK
   yet (§12).
 - Whether an unlocated warning filed under the NAVTEX area the boat is in raises a notification.
+  W4 raises none for an unlocated warning (§7.2).
+- Whether a track recorded on board past a warning in force should replace the synthetic track of
+  the W4 exit test.

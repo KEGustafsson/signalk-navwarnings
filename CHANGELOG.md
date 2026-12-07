@@ -30,4 +30,8 @@ All notable changes to signalk-navwarnings are documented here.
   geometry Niord gives. A Danish warning in Niord and on the Sjöfartsverket page is one warning
   with two reports. Firing exercises are not read.
 - The text parser reads a latitude and longitude parted by a dash (`55° 57.4'N - 010° 59.5'E`).
+- Notifications at `notifications.navigation.navWarnings.<key>` for warnings in force near the
+  boat (`alert`), ahead on its course or on its active route (`warn`), with hysteresis, ended as
+  `normal` and removed at stop. Alert distance and look-ahead time are settings. Without a
+  current vessel position, or without the Course API, the plugin status says what is not checked.
 - `scripts/live-read.js`: reads every source once from the network and prints what it got.

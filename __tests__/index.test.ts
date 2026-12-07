@@ -40,7 +40,10 @@ function fakeApp(dataDir = "") {
     setPluginError: (s: string) => errors.push(s),
     error: (s: string) => logged.push(s),
     getDataDirPath: () => dataDir,
-    getSelfPath: (): unknown => undefined,
+    // A boat far from every recorded warning, so no notification is raised unless a test moves it.
+    getSelfPath: (p: string): unknown =>
+      p === "navigation.position" ? { value: { latitude: 45, longitude: -30 } } : undefined,
+    getCourse: async (): Promise<unknown> => ({ activeRoute: null }),
     registerResourceProvider: (provider: Provider) => providers.push(provider),
     handleMessage: (
       id: string,
@@ -115,6 +118,24 @@ describe("plugin lifecycle", () => {
       expect(get("/v1/sources").status).toBe(503);
     } finally {
       // Stops the minute clock also when an assertion above fails.
+      plugin.stop();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  test("invariant 2: without a vessel position the status says notifications are not updated", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "navwarnings-plugin-"));
+    const f = fakeApp(dir);
+    f.app.getSelfPath = () => undefined;
+    const plugin = navWarnings(f.app as never);
+    try {
+      plugin.start({}, () => undefined);
+      expect(f.statuses.at(-1)).toBe(
+        `${NO_SOURCES}; Traficom OFF (not enabled): 0 in force, last complete read never` +
+          `${OTHERS_OFF}; notifications not updated: no vessel position`
+      );
+      plugin.stop();
+      expect(jest.getTimerCount()).toBe(0);
+    } finally {
       plugin.stop();
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -362,7 +383,8 @@ describe("plugin with Traficom enabled", () => {
   test("plan §7.1: the warnings in force are read-only notes and regions, announced as they come", async () => {
     globalThis.fetch = traficomFetch();
     const f = fakeApp(dir);
-    f.app.getSelfPath = () => ({ value: { latitude: 60.1, longitude: 24.9 } });
+    f.app.getSelfPath = (p: string) =>
+      p === "navigation.position" ? { value: { latitude: 60.1, longitude: 24.9 } } : undefined;
     const plugin = navWarnings(f.app as never);
     const get = routesOf(plugin);
     plugin.start(config, () => undefined);
@@ -441,6 +463,28 @@ describe("plugin with Traficom enabled", () => {
     plugin.start({}, () => undefined);
     expect(f.statuses.at(-1)).not.toContain("not on the chart");
     plugin.stop();
+  });
+
+  test("plan §7.2: a boat at a warning raises a notification on the plugin's own path, cleared at stop", async () => {
+    globalThis.fetch = traficomFetch();
+    const f = fakeApp(dir);
+    // RACON RANKIN KIVIKARI, warning 1643 in the recorded Traficom read.
+    f.app.getSelfPath = (p: string): unknown =>
+      p === "navigation.position"
+        ? { value: { latitude: 60.353543, longitude: 26.953379 } }
+        : undefined;
+    const plugin = navWarnings(f.app as never);
+    plugin.start(config, () => undefined);
+    await settle();
+    const notifications = () =>
+      f.deltas.flatMap((d) => d.values).filter((v) => v.path.startsWith("notifications."));
+    const raised = notifications();
+    expect(raised).toHaveLength(1);
+    expect(raised[0]?.path).toMatch(/^notifications\.navigation\.navWarnings\./);
+    expect(raised[0]?.value).toMatchObject({ state: "alert", method: ["visual", "sound"] });
+    expect(f.statuses.at(-1)).toBe(`Traficom: 11 in force, read 2026-12-06 10:05Z${OTHERS_OFF}`);
+    plugin.stop();
+    expect(notifications().slice(1)).toEqual([{ path: raised[0]?.path, value: null }]);
   });
 
   test("a delta the server refuses is logged and does not stop the plugin or its stop", async () => {
