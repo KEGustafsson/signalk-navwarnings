@@ -468,7 +468,8 @@ reporting source with its attribution (invariant 6). The message carries no dist
 not change, and sound again, at each fix. An `alert` has the methods `visual` and `sound`; a
 `warn` has `visual`. At stop each path the plugin set is set to `null`. The plugin keeps what it
 sent across a stop and start, so when the server refuses that removal, the next start ends what
-is no longer raised and the next stop removes the paths again.
+is no longer raised (without a vessel position, only what is no longer in force) and the next stop
+removes the paths again.
 
 ### 7.3 Status and REST
 
