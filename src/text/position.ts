@@ -41,8 +41,9 @@ const LONGITUDE = new RegExp(
   String.raw`${START}(?:(\d{2,3})${SEPARATOR}|(\d{3}))${MINUTES}([EW])(?![A-Za-z])`,
   "g"
 );
-/** What may stand between the latitude and the longitude of one position. */
-const BETWEEN = /^[ \t\r\n,;/]{0,8}$/;
+/** What may stand between the latitude and the longitude of one position:
+ *  `55-31.1N 012-44.7E`, `55-31.1N,012-44.7E`, Niord's `55° 57.4'N - 010° 59.5'E`. */
+const BETWEEN = /^[ \t\r\n,;/-]{0,8}$/;
 
 interface Coordinate {
   readonly start: number;

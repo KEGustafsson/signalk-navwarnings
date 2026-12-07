@@ -1,4 +1,5 @@
 import type { SourceAdapter } from "./adapter";
+import { niord } from "./niord";
 import { sjofartsverketNavtex, sjofartsverketVhf } from "./sjofartsverket";
 import { traficom } from "./traficom";
 
@@ -9,6 +10,7 @@ import { traficom } from "./traficom";
  */
 export const ADAPTERS: readonly SourceAdapter[] = [
   traficom,
+  niord,
   sjofartsverketNavtex,
   sjofartsverketVhf
 ];

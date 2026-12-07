@@ -4,7 +4,20 @@ const NAMED: Readonly<Record<string, string>> = {
   gt: ">",
   quot: '"',
   apos: "'",
-  nbsp: String.fromCharCode(0xa0)
+  nbsp: String.fromCharCode(0xa0),
+  deg: String.fromCharCode(0xb0),
+  ndash: String.fromCharCode(0x2013),
+  mdash: String.fromCharCode(0x2014),
+  aelig: String.fromCharCode(0xe6),
+  AElig: String.fromCharCode(0xc6),
+  oslash: String.fromCharCode(0xf8),
+  Oslash: String.fromCharCode(0xd8),
+  aring: String.fromCharCode(0xe5),
+  Aring: String.fromCharCode(0xc5),
+  auml: String.fromCharCode(0xe4),
+  Auml: String.fromCharCode(0xc4),
+  ouml: String.fromCharCode(0xf6),
+  Ouml: String.fromCharCode(0xd6)
 };
 
 function codePoint(value: number): string {
@@ -18,7 +31,7 @@ function codePoint(value: number): string {
 
 /** Text with the character references a page uses replaced by their characters. */
 export function decodeHtml(text: string): string {
-  return text.replace(/&(#[xX][0-9a-fA-F]{1,6}|#\d{1,7}|[a-z]{2,4});/g, (whole, ref: string) => {
+  return text.replace(/&(#[xX][0-9a-fA-F]{1,6}|#\d{1,7}|[a-zA-Z]{2,6});/g, (whole, ref: string) => {
     if (ref.startsWith("#x") || ref.startsWith("#X")) {
       return codePoint(parseInt(ref.slice(2), 16));
     }
@@ -27,6 +40,30 @@ export function decodeHtml(text: string): string {
     }
     return NAMED[ref] ?? whole;
   });
+}
+
+/** Tags that end a line of text. */
+const LINE_END = /<\/(?:p|li|tr|div|table|ul|ol|h[1-6])\s*>|<br\s*\/?>/gi;
+
+/**
+ * The text of an HTML fragment as a reader sees it: white space collapsed as
+ * HTML collapses it, a line break for each paragraph, list item, table row and
+ * `<br>`, `- ` before a list item, a space between table cells, the other tags
+ * dropped and character references decoded. Nothing is evaluated.
+ */
+export function htmlText(html: string): string {
+  const flat = html
+    .replace(/\s+/g, " ")
+    .replace(LINE_END, "\n")
+    .replace(/<li(?:\s[^>]*)?>/gi, "- ")
+    .replace(/<\/td\s*>/gi, " ")
+    .replace(/<[^>]*>/g, "");
+  return decodeHtml(flat)
+    .split("\n")
+    .map((line) => line.replace(/[ \t]+/g, " ").trim())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 /** One element's inner markup, found by plain search: no pattern scans the page twice. */

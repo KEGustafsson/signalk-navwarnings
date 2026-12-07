@@ -1,11 +1,3 @@
-import {
-  isWellFormedShape,
-  shapePositions,
-  withinBBox,
-  type Position,
-  type WarningGeometry,
-  type WarningShape
-} from "../foundation/geometry";
 import { warningKey } from "../foundation/key";
 import type {
   ReadFailure,
@@ -17,6 +9,7 @@ import type {
 import { MINUTE_MS, normaliseIso, toIso } from "../foundation/time";
 import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
 import { fetchText } from "./bounded-fetch";
+import { geojsonShapes, isObject, sourceGeometry, type Json, type Located } from "./geojson";
 
 /**
  * Traficom's open WFS (plan §2.1): the Finnish warnings in force, as three
@@ -48,12 +41,6 @@ export function traficomLayerUrl(layer: string): string {
     `${BASE}?service=WFS&version=2.0.0&request=GetFeature&typeNames=avoin:${layer}` +
     `&outputFormat=application/json&srsName=EPSG:4326&count=${MAX_FEATURES}`
   );
-}
-
-type Json = Record<string, unknown>;
-
-function isObject(value: unknown): value is Json {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 interface LayerRead {
@@ -129,64 +116,15 @@ function textOf(p: Json): Record<string, string> {
   return text;
 }
 
-function position(value: unknown): Position {
-  const pair = Array.isArray(value) ? (value as unknown[]) : [];
-  return [pair[0] as number, pair[1] as number];
-}
-
-/** The feature's geometry as single shapes; `undefined` when it is not a GeoJSON geometry
- *  this adapter knows. Coordinates are checked afterwards, by `locate`. */
-function shapesOf(geometry: Json): WarningShape[] | undefined {
-  const c = geometry.coordinates;
-  if (!Array.isArray(c)) {
-    return undefined;
-  }
-  const list = c as unknown[];
-  const line = (v: unknown): Position[] => (Array.isArray(v) ? v.map(position) : []);
-  const polygon = (v: unknown): Position[][] => (Array.isArray(v) ? v.map(line) : []);
-  switch (geometry.type) {
-    case "Point":
-      return [{ type: "Point", coordinates: position(c) }];
-    case "MultiPoint":
-      return list.map((v) => ({ type: "Point", coordinates: position(v) }));
-    case "LineString":
-      return [{ type: "LineString", coordinates: line(c) }];
-    case "MultiLineString":
-      return list.map((v) => ({ type: "LineString", coordinates: line(v) }));
-    case "Polygon":
-      return [{ type: "Polygon", coordinates: polygon(c) }];
-    case "MultiPolygon":
-      return list.map((v) => ({ type: "Polygon", coordinates: polygon(v) }));
-    default:
-      return undefined;
-  }
-}
-
-type Located = Pick<WarningObservation, "geometry" | "unlocatedReason">;
-
 /**
  * The feature's geometry, or the reason it is not used. Geometry outside the
- * service area is refused whole: with the two axes swapped by the server every
- * Finnish position lands outside it (invariant 4).
+ * service area is refused whole (invariant 4).
  */
 function locate(geometry: unknown): Located {
   if (geometry === null || geometry === undefined) {
     return { geometry: [], unlocatedReason: "the source gave no geometry" };
   }
-  const shapes = isObject(geometry) ? shapesOf(geometry) : undefined;
-  if (shapes === undefined || shapes.length === 0 || !shapes.every(isWellFormedShape)) {
-    return { geometry: [], unlocatedReason: "the source's geometry could not be read" };
-  }
-  const inside = shapes.every((s) =>
-    shapePositions(s).every((p) => withinBBox(p, TRAFICOM.serviceArea))
-  );
-  if (!inside) {
-    return {
-      geometry: [],
-      unlocatedReason: "the source's geometry lies outside its service area and was not used"
-    };
-  }
-  return { geometry: shapes.map((shape): WarningGeometry => ({ provenance: "source", shape })) };
+  return sourceGeometry(geojsonShapes(geometry), TRAFICOM.serviceArea);
 }
 
 function linkOf(layer: string, featureId: unknown): string {
