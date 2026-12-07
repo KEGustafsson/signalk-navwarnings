@@ -226,6 +226,29 @@ describe("Notifier: a send that may have reached the server", () => {
     ]);
   });
 
+  test("a notice raised again after it ended, whose send threw, is ended again", () => {
+    const sent: PathValue[][] = [];
+    let fail = false;
+    const notifier = new Notifier((values) => {
+      if (fail) {
+        throw new Error("bus down");
+      }
+      sent.push(values);
+    });
+    notifier.update(notices([key(1), ALERT]), warnings);
+    notifier.update(notices(), warnings);
+    fail = true;
+    expect(() => notifier.update(notices([key(1), ALERT]), warnings)).toThrow("bus down");
+    fail = false;
+    notifier.update(notices(), warnings);
+    notifier.update(notices(), warnings);
+    expect(sent.map((s) => s.map((v) => v.value?.state))).toEqual([
+      ["alert"],
+      ["normal"],
+      ["normal"]
+    ]);
+  });
+
   test("a clear that threw keeps its paths: the next update ends what is no longer raised", () => {
     const sent: PathValue[][] = [];
     let fail = false;
