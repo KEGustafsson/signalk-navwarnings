@@ -226,6 +226,31 @@ describe("Notifier: a send that may have reached the server", () => {
     ]);
   });
 
+  test("a notice whose raising send threw, ended with its warning gone, keeps the data it tried", () => {
+    const sent: PathValue[][] = [];
+    let fail = true;
+    const notifier = new Notifier((values) => {
+      if (fail) {
+        throw new Error("bus down");
+      }
+      sent.push(values);
+    });
+    expect(() => notifier.update(notices([key(1), ALERT]), warnings)).toThrow("bus down");
+    fail = false;
+    notifier.update(notices(), []);
+    expect(sent.flat().map((v) => [v.value?.state, v.value?.data])).toEqual([
+      [
+        "normal",
+        {
+          key: key(1),
+          authority: "TEST NAV WARN",
+          identifier: `TEST NAV WARN ${key(1)}`,
+          sources: [{ sourceId: "a", attribution: "a authority" }]
+        }
+      ]
+    ]);
+  });
+
   test("a notice raised again after it ended, whose send threw, is ended again", () => {
     const sent: PathValue[][] = [];
     let fail = false;
