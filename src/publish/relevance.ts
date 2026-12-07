@@ -1,0 +1,108 @@
+import { destination, pathDistanceM } from "../foundation/distance";
+import type { Position } from "../foundation/geometry";
+import type { WarningKey } from "../foundation/key";
+import type { NavWarning } from "../foundation/model";
+
+/** `alert`: the boat is in it or near it. `warn`: its look-ahead or its active route reaches it. */
+export type NoticeState = "alert" | "warn";
+
+export interface Vessel {
+  readonly position: Position;
+  /** Course over ground, true, radians. */
+  readonly cogRad?: number;
+  /** Speed over ground, m/s. */
+  readonly sogMs?: number;
+}
+
+export interface RelevanceSettings {
+  /** Within this of a warning the boat is near it; also the half-width of the look-ahead and route corridors. */
+  readonly alertDistanceM: number;
+  /** How far ahead along COG at SOG to look; 0 looks nowhere ahead. */
+  readonly lookAheadS: number;
+}
+
+export interface Notice {
+  readonly state: NoticeState;
+  /** What raised it, for the notification's message. */
+  readonly reason: string;
+}
+
+/**
+ * A raised notice is kept while the boat is within this multiple of the alert
+ * distance, so a boat on the edge does not raise and clear it at every update.
+ */
+export const KEEP_FACTOR = 1.1;
+/** Below this speed, m/s, there is no look-ahead: COG means little when the boat is hardly moving. */
+export const MIN_LOOK_AHEAD_SOG = 0.25;
+
+/** The look-ahead path: from the boat along COG for the look-ahead time at SOG. */
+export function lookAhead(vessel: Vessel, lookAheadS: number): Position[] | undefined {
+  const { cogRad, sogMs } = vessel;
+  if (
+    cogRad === undefined ||
+    sogMs === undefined ||
+    !Number.isFinite(cogRad) ||
+    !Number.isFinite(sogMs) ||
+    sogMs < MIN_LOOK_AHEAD_SOG ||
+    lookAheadS <= 0
+  ) {
+    return undefined;
+  }
+  return [vessel.position, destination(vessel.position, cogRad, sogMs * lookAheadS)];
+}
+
+function nearest(paths: readonly Position[][], warning: NavWarning, within: number): number {
+  let best = Infinity;
+  for (const g of warning.geometry) {
+    for (const path of paths) {
+      best = Math.min(best, pathDistanceM(path, g.shape, within));
+    }
+  }
+  return best;
+}
+
+/**
+ * The notice each warning in force raises for the boat (plan §7.2). Warnings
+ * that are cancelled, expired, withdrawn or unlocated raise none. `previous`
+ * holds what was raised before: a raised notice is kept with the wider
+ * `KEEP_FACTOR` margin. `route` is the active route's waypoints, if any.
+ */
+export function relevance(
+  warnings: readonly NavWarning[],
+  vessel: Vessel,
+  route: readonly Position[] | undefined,
+  settings: RelevanceSettings,
+  previous: ReadonlyMap<WarningKey, NoticeState> = new Map()
+): Map<WarningKey, Notice> {
+  const raise = settings.alertDistanceM;
+  const keep = raise * KEEP_FACTOR;
+  const ahead = lookAhead(vessel, settings.lookAheadS);
+  const out = new Map<WarningKey, Notice>();
+  for (const w of warnings) {
+    if (w.state.status !== "inForce" || w.geometry.length === 0) {
+      continue;
+    }
+    const before = previous.get(w.key);
+    const here = nearest([[vessel.position]], w, keep);
+    if (here <= raise || (before === "alert" && here <= keep)) {
+      out.set(w.key, {
+        state: "alert",
+        // No distance in it: a message that changed with every fix would be sent again each time.
+        reason: here === 0 ? "the boat is inside it" : "near the boat"
+      });
+      continue;
+    }
+    const limit = before === undefined ? raise : keep;
+    if (ahead !== undefined && nearest([ahead], w, keep) <= limit) {
+      out.set(w.key, {
+        state: "warn",
+        reason: `ahead on the boat's course within ${Math.round(settings.lookAheadS / 60)} min`
+      });
+      continue;
+    }
+    if (route !== undefined && route.length > 0 && nearest([[...route]], w, keep) <= limit) {
+      out.set(w.key, { state: "warn", reason: "on the active route" });
+    }
+  }
+  return out;
+}

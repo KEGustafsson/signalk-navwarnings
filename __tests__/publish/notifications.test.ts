@@ -1,0 +1,167 @@
+import type { WarningKey } from "../../src/foundation/key";
+import { NOTIFICATION_ROOT, Notifier, type PathValue } from "../../src/publish/notifications";
+import type { Notice } from "../../src/publish/relevance";
+import { answerAt, complete, key, observation, T0 } from "../helpers/make";
+
+/** Plan §7.2: notification deltas, sent only on a change, on the plugin's own path. */
+
+const warnings = answerAt(T0, [
+  complete("a", T0, [
+    observation(key(1), { text: { en: "\n  BUOY UNLIT.\nMORE TEXT" } }),
+    observation(key(2))
+  ])
+]).warnings;
+
+const ALERT: Notice = { state: "alert", reason: "near the boat" };
+const WARN: Notice = { state: "warn", reason: "on the active route" };
+
+function recording() {
+  const sent: PathValue[][] = [];
+  const notifier = new Notifier((values) => sent.push(values));
+  return { sent, notifier };
+}
+
+const notices = (...entries: [WarningKey, Notice][]) => new Map(entries);
+
+describe("Notifier", () => {
+  test("an alert sounds and names the warning, its authority and why", () => {
+    const { sent, notifier } = recording();
+    notifier.update(notices([key(1), ALERT]), warnings);
+    expect(sent).toEqual([
+      [
+        {
+          path: `${NOTIFICATION_ROOT}.${key(1)}`,
+          value: {
+            state: "alert",
+            method: ["visual", "sound"],
+            message: `Navigational warning near the boat. TEST NAV WARN ${key(1)}: BUOY UNLIT.`,
+            data: { key: key(1), authority: "TEST NAV WARN", identifier: `TEST NAV WARN ${key(1)}` }
+          }
+        }
+      ]
+    ]);
+  });
+
+  test("a warn is shown without sound", () => {
+    const { sent, notifier } = recording();
+    notifier.update(notices([key(2), WARN]), warnings);
+    expect(sent[0]?.[0]?.value).toMatchObject({ state: "warn", method: ["visual"] });
+  });
+
+  test("only a change is sent", () => {
+    const { sent, notifier } = recording();
+    notifier.update(notices([key(1), ALERT]), warnings);
+    notifier.update(notices([key(1), ALERT]), warnings);
+    expect(sent).toHaveLength(1);
+    notifier.update(notices([key(1), { ...ALERT, reason: "the boat is inside it" }]), warnings);
+    notifier.update(notices([key(1), WARN]), warnings);
+    expect(sent.map((s) => s.map((v) => v.value?.state))).toEqual([["alert"], ["alert"], ["warn"]]);
+  });
+
+  test("a notice that ends is sent once as normal, and states() forgets it", () => {
+    const { sent, notifier } = recording();
+    notifier.update(notices([key(1), ALERT], [key(2), WARN]), warnings);
+    expect(notifier.states()).toEqual(
+      new Map([
+        [key(1), "alert"],
+        [key(2), "warn"]
+      ])
+    );
+    notifier.update(notices([key(2), WARN]), warnings);
+    notifier.update(notices([key(2), WARN]), warnings);
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toEqual([
+      {
+        path: `${NOTIFICATION_ROOT}.${key(1)}`,
+        value: {
+          state: "normal",
+          method: [],
+          message: `Navigational warning no longer near the boat or its route. TEST NAV WARN ${key(1)}: BUOY UNLIT.`
+        }
+      }
+    ]);
+    expect(notifier.states()).toEqual(new Map([[key(2), "warn"]]));
+  });
+
+  test("a warning that ended says so; one gone from the store still ends with its key", () => {
+    const { sent, notifier } = recording();
+    notifier.update(notices([key(1), ALERT], [key(2), WARN]), warnings);
+    const withdrawn = answerAt(T0 + 60_000, [
+      complete("a", T0, [
+        observation(key(1), { text: { en: "BUOY UNLIT." } }),
+        observation(key(2))
+      ]),
+      complete("a", T0 + 60_000, [observation(key(2))])
+    ]).warnings;
+    notifier.update(notices([key(2), WARN]), withdrawn);
+    notifier.update(notices(), []);
+    expect(sent.slice(1).map((s) => s[0]?.value?.message)).toEqual([
+      `Navigational warning no longer in force. TEST NAV WARN ${key(1)}: BUOY UNLIT.`,
+      `Navigational warning no longer in force. ${key(2)}`
+    ]);
+  });
+
+  test("clear removes every path it set, once", () => {
+    const { sent, notifier } = recording();
+    notifier.update(notices([key(1), ALERT], [key(2), WARN]), warnings);
+    notifier.update(notices([key(2), WARN]), warnings);
+    notifier.clear();
+    notifier.clear();
+    expect(sent.at(-1)).toEqual([
+      { path: `${NOTIFICATION_ROOT}.${key(1)}`, value: null },
+      { path: `${NOTIFICATION_ROOT}.${key(2)}`, value: null }
+    ]);
+    expect(sent).toHaveLength(3);
+    expect(notifier.states().size).toBe(0);
+  });
+
+  test("clear with nothing set sends nothing", () => {
+    const { sent, notifier } = recording();
+    notifier.clear();
+    expect(sent).toEqual([]);
+  });
+
+  test("invariant 8: every path is under notifications.navigation.navWarnings", () => {
+    const { sent, notifier } = recording();
+    notifier.update(notices([key(1), ALERT], [key(2), WARN]), warnings);
+    notifier.update(notices(), warnings);
+    notifier.clear();
+    const paths = sent.flat().map((v) => v.path);
+    expect(paths.filter((p) => !p.startsWith(`${NOTIFICATION_ROOT}.`))).toEqual([]);
+    expect(NOTIFICATION_ROOT).toBe("notifications.navigation.navWarnings");
+    expect(paths).toHaveLength(6);
+  });
+});
+
+describe("Notifier when sending fails", () => {
+  test("a change that could not be sent is sent again at the next update", () => {
+    const sent: PathValue[][] = [];
+    let fail = true;
+    const notifier = new Notifier((values) => {
+      if (fail) {
+        throw new Error("bus down");
+      }
+      sent.push(values);
+    });
+    expect(() => notifier.update(notices([key(1), ALERT]), warnings)).toThrow("bus down");
+    expect(notifier.states().size).toBe(0);
+    fail = false;
+    notifier.update(notices([key(1), ALERT]), warnings);
+    expect(sent.map((s) => s.map((v) => v.value?.state))).toEqual([["alert"]]);
+  });
+
+  test("a path whose send threw is still removed by clear", () => {
+    const sent: PathValue[][] = [];
+    let fail = true;
+    const notifier = new Notifier((values) => {
+      if (fail) {
+        throw new Error("bus down");
+      }
+      sent.push(values);
+    });
+    expect(() => notifier.update(notices([key(1), ALERT]), warnings)).toThrow("bus down");
+    fail = false;
+    notifier.clear();
+    expect(sent).toEqual([[{ path: `${NOTIFICATION_ROOT}.${key(1)}`, value: null }]]);
+  });
+});

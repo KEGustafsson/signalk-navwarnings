@@ -1,0 +1,123 @@
+import type { Position } from "../foundation/geometry";
+import type { WarningKey } from "../foundation/key";
+import type { NavWarning } from "../foundation/model";
+import { Notifier, type PathValue } from "./notifications";
+import { relevance, type Notice, type RelevanceSettings } from "./relevance";
+import { readVessel, routeWaypoints } from "./vessel";
+
+export const EVALUATE_EVERY_MS = 1000;
+export const ROUTE_EVERY_MS = 10_000;
+
+export interface WatchHost {
+  /** The merged warnings at `nowMs`. */
+  warnings(nowMs: number): readonly NavWarning[];
+  /** What the server holds at a path of the vessel, as `getSelfPath` gives it. */
+  read(path: string): unknown;
+  /** The Course API's answer; `undefined` when the server has no Course API. */
+  readonly course: (() => Promise<unknown>) | undefined;
+  send(values: PathValue[]): void;
+  /** What keeps notifications from being whole, for the plugin status; `undefined` when nothing. */
+  problem(text: string | undefined): void;
+  onError(error: unknown): void;
+  now(): number;
+  readonly settings: RelevanceSettings;
+}
+
+export interface Watch {
+  /** Evaluates now: on a store change, and every second. */
+  evaluate(): void;
+  stop(): void;
+}
+
+function describe(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Raises and clears the warning notifications (plan §7.2). Without a current
+ * vessel position nothing is raised or cleared except the notices of warnings
+ * that are no longer in force, and the status says why. A route that cannot
+ * be read is named in the status, and the other checks go on.
+ */
+export function startWatch(host: WatchHost): Watch {
+  const notifier = new Notifier((values) => host.send(values));
+  let notices = new Map<WarningKey, Notice>();
+  let route: { waypoints: Position[] | undefined; problem: string | undefined } = {
+    waypoints: undefined,
+    problem:
+      host.course === undefined
+        ? "the active route is not checked: the server has no Course API"
+        : undefined
+  };
+  let stopped = false;
+
+  const evaluate = (): void => {
+    try {
+      const nowMs = host.now();
+      const warnings = host.warnings(nowMs);
+      const vessel = readVessel((p) => host.read(p), nowMs);
+      const problems: string[] = [];
+      if (typeof vessel === "string") {
+        const inForce = new Set(
+          warnings
+            .filter((w) => w.state.status === "inForce" && w.geometry.length > 0)
+            .map((w) => w.key)
+        );
+        notices = new Map([...notices].filter(([key]) => inForce.has(key)));
+        problems.push(`notifications not updated: ${vessel}`);
+      } else {
+        notices = relevance(warnings, vessel, route.waypoints, host.settings, notifier.states());
+      }
+      if (route.problem !== undefined) {
+        problems.push(route.problem);
+      }
+      host.problem(problems.length > 0 ? problems.join("; ") : undefined);
+      notifier.update(notices, warnings);
+    } catch (e) {
+      host.onError(e);
+    }
+  };
+
+  const readRoute = async (): Promise<void> => {
+    if (host.course === undefined) {
+      return;
+    }
+    let next: typeof route;
+    try {
+      const found = routeWaypoints(await host.course());
+      next =
+        typeof found === "string"
+          ? { waypoints: undefined, problem: `the active route is not checked: ${found}` }
+          : { waypoints: found, problem: undefined };
+    } catch (e) {
+      next = {
+        waypoints: undefined,
+        problem: `the active route could not be read: ${describe(e)}`
+      };
+    }
+    if (!stopped) {
+      route = next;
+      evaluate();
+    }
+  };
+
+  const everySecond = setInterval(evaluate, EVALUATE_EVERY_MS);
+  const routeTimer = setInterval(() => void readRoute(), ROUTE_EVERY_MS);
+  void readRoute();
+  evaluate();
+
+  return {
+    evaluate,
+    stop: () => {
+      stopped = true;
+      clearInterval(everySecond);
+      clearInterval(routeTimer);
+      host.problem(undefined);
+      try {
+        notifier.clear();
+      } catch (e) {
+        host.onError(e);
+      }
+    }
+  };
+}

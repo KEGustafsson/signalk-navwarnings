@@ -1,7 +1,7 @@
 import path from "path";
 import type { Delta, Plugin, ServerAPI, SKVersion } from "@signalk/server-api";
 import { registerRoutes, type RouterLike } from "./api/routes";
-import { readSettings, settingsSchema } from "./api/settings";
+import { readNotificationSettings, readSettings, settingsSchema } from "./api/settings";
 import { statusLine } from "./api/status";
 import { NOT_A_SUBSTITUTE, PLUGIN_ID } from "./foundation/ids";
 import type { WarningsAnswer } from "./foundation/model";
@@ -10,6 +10,7 @@ import { ResourceAnnouncer } from "./publish/resource-changes";
 import { warningResourceProviders } from "./publish/resource-provider";
 import { warningResources } from "./publish/resources";
 import { vesselPosition } from "./publish/vessel";
+import { startWatch, type Watch } from "./publish/watch";
 import { startPolling } from "./sources/poller";
 import { ADAPTERS } from "./sources/registry";
 import { coverage } from "./store/coverage";
@@ -99,6 +100,36 @@ function registerResources(
 }
 
 /**
+ * Raises and clears the warning notifications (plan §7.2). What keeps them
+ * from being whole, such as no vessel position, is in the status.
+ */
+function startNotifications(app: ServerAPI, config: unknown, held: Held): Watch {
+  const { store, problems } = held;
+  return startWatch({
+    warnings: (nowMs) => store.warnings(nowMs),
+    read: (p) => app.getSelfPath(p),
+    course: typeof app.getCourse === "function" ? () => app.getCourse() : undefined,
+    send: (values) =>
+      app.handleMessage(PLUGIN_ID, { updates: [{ values }] } as unknown as Partial<Delta>),
+    problem: (text) => {
+      const before = problems.get("notifications");
+      if (text === before) {
+        return;
+      }
+      if (text === undefined) {
+        problems.delete("notifications");
+      } else {
+        problems.set("notifications", text);
+      }
+      held.shown.refresh?.();
+    },
+    onError: (e) => app.error(`notifications: ${describe(e)}`),
+    now: Date.now,
+    settings: readNotificationSettings(config)
+  });
+}
+
+/**
  * Starts one poller per enabled source and keeps the status current. With no
  * source enabled it still answers, with what the store holds and every source
  * listed as off (invariant 2).
@@ -133,9 +164,11 @@ function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
       app.error(`resources: ${describe(e)}`);
     }
   };
+  const watch = startNotifications(app, config, held);
   const changed = (): void => {
     showStatus();
     announce();
+    watch.evaluate();
   };
 
   const unsubscribe = store.onChange(changed);
@@ -166,6 +199,7 @@ function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
       clearInterval(ticker);
       unsubscribe();
       held.shown.refresh = undefined;
+      watch.stop();
       try {
         announcer.clear();
       } catch (e) {
