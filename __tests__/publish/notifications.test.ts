@@ -274,6 +274,53 @@ describe("Notifier: a send that may have reached the server", () => {
     ]);
   });
 
+  test("a normal whose send threw is sent the notice again when it is raised again", () => {
+    const sent: PathValue[][] = [];
+    let fail = false;
+    const notifier = new Notifier((values) => {
+      sent.push(values);
+      // Delivered, then the send throws.
+      if (fail) {
+        throw new Error("bus down");
+      }
+    });
+    notifier.update(notices([key(1), ALERT]), warnings);
+    fail = true;
+    expect(() => notifier.update(notices(), warnings)).toThrow("bus down");
+    fail = false;
+    notifier.update(notices([key(1), ALERT]), warnings);
+    notifier.update(notices([key(1), ALERT]), warnings);
+    expect(sent.map((s) => s.map((v) => v.value?.state))).toEqual([
+      ["alert"],
+      ["normal"],
+      ["alert"]
+    ]);
+  });
+
+  test("a change of sources whose send threw is sent again when the sources change back", () => {
+    const sent: PathValue[][] = [];
+    let fail = false;
+    const notifier = new Notifier((values) => {
+      sent.push(values);
+      if (fail) {
+        throw new Error("bus down");
+      }
+    });
+    const text = { en: "\n  BUOY UNLIT.\nMORE TEXT" };
+    const fromB = answerAt(T0, [complete("b", T0, [observation(key(1), { text })])]).warnings;
+    notifier.update(notices([key(1), ALERT]), warnings);
+    fail = true;
+    expect(() => notifier.update(notices([key(1), ALERT]), fromB)).toThrow("bus down");
+    fail = false;
+    notifier.update(notices([key(1), ALERT]), warnings);
+    notifier.update(notices([key(1), ALERT]), warnings);
+    expect(sent.map((s) => s[0]?.value?.data?.sources.map((x) => x.sourceId))).toEqual([
+      ["a"],
+      ["b"],
+      ["a"]
+    ]);
+  });
+
   test("a clear that threw keeps its paths: the next update ends what is no longer raised", () => {
     const sent: PathValue[][] = [];
     let fail = false;
