@@ -106,8 +106,9 @@ export class Notifier {
   /** What the server was last sent for each key, when the send returned. */
   private readonly sent = new Map<WarningKey, NotificationValue>();
   /**
-   * What a raising send that threw tried to set, by key: it may have reached the
-   * server, so its end is sent too, with its data when the warning is gone.
+   * What a send that threw tried to set, by key. It may have reached the server
+   * or not, so the key is sent again until a send returns: its current notice,
+   * or its end, with the data tried when the warning is gone.
    */
   private readonly unsure = new Map<WarningKey, NotificationValue>();
   /** Every key this instance may have set, for `clear`. */
@@ -136,7 +137,7 @@ export class Notifier {
     for (const [key, notice] of notices) {
       const value = raised(key, byKey.get(key), notice);
       const before = this.sent.get(key);
-      if (before === undefined || !same(before, value)) {
+      if (before === undefined || this.unsure.has(key) || !same(before, value)) {
         changed.set(key, value);
       }
     }
@@ -177,8 +178,8 @@ export class Notifier {
     for (const [key, value] of changed) {
       if (value.state !== "normal") {
         this.touched.add(key);
-        this.unsure.set(key, value);
       }
+      this.unsure.set(key, value);
     }
     this.send([...changed].map(([key, value]) => ({ path: `${NOTIFICATION_ROOT}.${key}`, value })));
     for (const [key, value] of changed) {
