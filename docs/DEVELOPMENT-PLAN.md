@@ -232,14 +232,14 @@ the span of text it read, so every coordinate can be shown beside its source.
   repeat the first corner. Of an area word and a line word before one list, the nearer counts.
   A radius in the position's sentence, `WITHIN n NM OF`, `RADIUS OF n NM`, `WITHIN n CABLES`,
   `n CABLES AROUND`, `n NM RADIUS`, makes one position a circle of 36 sides, stored as a polygon; a
-  radius over 50 NM is not used. The parser looks for it in the 60 characters after the position,
-  then in the 120 before it, so a radius farther away in a long sentence is not read and the
-  position stays a point. A sentence ends at a full stop that is not a decimal point (one
-  between two digits), not at a line break. A number is read whole, so `1000.5 NM AROUND` is not
-  a radius of 5 NM. A radius that a position took is not taken again by the next one, and a
-  radius that names a centre (`RADIUS OF 2 NM FROM CENTRE PSN`) belongs to the position after it
-  in the same sentence. `CENTERED` without a radius and `A SAFETY DISTANCE OF n NM` stay points.
-  Any other list of positions is a set of points.
+  radius over 50 NM is not used. The parser looks for it only near the position, after it first,
+  so a radius farther away in a long sentence is not read and the position stays a point. A
+  sentence ends at a full stop that is not a decimal point (one between two digits), not at a
+  line break. A number is read whole, so `1000.5 NM AROUND` is not a radius of 5 NM. A radius
+  that a position took is not taken again by the next one, and a radius followed straight away by
+  a centre (`RADIUS OF 2 NM FROM CENTRE PSN`, `2 NM RADIUS CENTRED ON`) belongs to the position
+  after it in the same sentence. `CENTERED` without a radius and `A SAFETY DISTANCE OF n NM` stay
+  points. Any other list of positions is a set of points.
 - **Cancellations.** `CANCEL NAV WARN nnn/yy`, also with an authority (`CANCEL LITHUANIAN NAV
 WARN 074(T)/26`) and with several numbers; a warning never cancels itself. A date-time group after
   `CANCEL THIS MSG`, `CANCEL THIS MESSAGE`, `CANCEL MESSAGE`, `CANCEL ... ON` or `CANCEL` sets
