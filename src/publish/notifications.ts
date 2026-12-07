@@ -148,10 +148,16 @@ export class Notifier {
   /**
    * Ends every notice whose key is not in `keep` and leaves the others as they
    * are: for when the boat's position is not known, so nothing can be judged
-   * but whether a warning is still in force.
+   * but whether a warning is still in force. A kept notice whose last send is
+   * uncertain is sent again as it was tried.
    */
   endExcept(keep: ReadonlySet<WarningKey>, warnings: readonly NavWarning[]): void {
     const changed = new Map<WarningKey, NotificationValue>();
+    for (const [key, tried] of this.unsure) {
+      if (keep.has(key) && tried.state !== "normal") {
+        changed.set(key, tried);
+      }
+    }
     this.ends(changed, (key) => keep.has(key), new Map(warnings.map((w) => [w.key, w])));
     this.commit(changed);
   }

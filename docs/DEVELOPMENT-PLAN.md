@@ -455,9 +455,10 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
   raised or cleared, except the notices of warnings no longer in force (a warning in force that
   has lost its shape keeps its notice), and the status says
   `notifications not updated: no vessel position` (or that the position is old).
-- The route is read every 10 s; a read that a later one has overtaken is dropped. A server without the Course API, a route without waypoints, and
-  a route that could not be read are each named in the status; the boat and its look-ahead are
-  still checked.
+- The route is read every 10 s, one read at a time. A read with no answer within 30 s is given
+  up and a new one started; the answer of a read given up is dropped. A server without the
+  Course API, a route without waypoints, a route that could not be read and a read given up are
+  each named in the status; the boat and its look-ahead are still checked.
 
 Relevance is evaluated every second and on every store change. Only a change is sent: a new
 notice, a changed state, message or set of reporting sources, or a notice that ended, sent once
@@ -469,9 +470,9 @@ reporting source with its attribution (invariant 6). The message carries no dist
 not change, and sound again, at each fix. An `alert` has the methods `visual` and `sound`; a
 `warn` has `visual`. At stop each path the plugin set is set to `null`. The plugin keeps what it
 sent across a stop and start, so when the server refuses that removal, the next start ends what
-is no longer raised (without a vessel position, only what is no longer in force), sends again
-what is still raised, since the removal may have reached the server, and the next stop removes
-the paths again.
+is no longer raised and sends again what is still raised, since the removal may have reached the
+server. Without a vessel position it ends only what is no longer in force and sends again, as
+last sent, each notice still in force. The next stop removes the paths again.
 
 ### 7.3 Status and REST
 

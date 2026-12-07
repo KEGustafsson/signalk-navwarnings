@@ -13,6 +13,7 @@ import {
 import {
   EVALUATE_EVERY_MS,
   ROUTE_EVERY_MS,
+  ROUTE_TIMEOUT_MS,
   startWatch,
   type WatchHost
 } from "../../src/publish/watch";
@@ -343,18 +344,24 @@ describe("startWatch", () => {
     watch.stop();
   });
 
-  test("a route read overtaken by a later one is dropped when it ends", async () => {
+  test("one route read at a time; one with no answer is given up, named, and its late answer dropped", async () => {
     const reads: ((v: unknown) => void)[] = [];
     const t = host({ course: () => new Promise((resolve) => reads.push(resolve)) });
     const watch = startWatch(t.h);
-    await jest.advanceTimersByTimeAsync(ROUTE_EVERY_MS);
+    await jest.advanceTimersByTimeAsync(ROUTE_TIMEOUT_MS - 1);
+    expect(reads).toHaveLength(1);
+    expect(t.problems.at(-1)).toBeUndefined();
+    await jest.advanceTimersByTimeAsync(1);
     expect(reads).toHaveLength(2);
+    expect(t.problems.at(-1)).toBe("the active route could not be read: no answer within 30 s");
     reads[1]?.({ activeRoute: null });
     await jest.advanceTimersByTimeAsync(0);
     expect(t.problems.at(-1)).toBeUndefined();
     reads[0]?.({ activeRoute: { href: "/r" } });
     await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
     expect(t.problems.at(-1)).toBeUndefined();
+    await jest.advanceTimersByTimeAsync(ROUTE_EVERY_MS);
+    expect(reads).toHaveLength(3);
     watch.stop();
   });
 

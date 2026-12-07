@@ -387,4 +387,26 @@ describe("Notifier.endExcept", () => {
     ).toEqual([[`${NOTIFICATION_ROOT}.${key(2)}`, "normal"]]);
     expect(notifier.states()).toEqual(new Map([[key(1), "alert"]]));
   });
+
+  test("a kept notice whose removal was delivered before its send threw is sent again", () => {
+    const sent: PathValue[][] = [];
+    let fail = false;
+    const notifier = new Notifier((values) => {
+      sent.push(values);
+      if (fail) {
+        throw new Error("bus down");
+      }
+    });
+    notifier.update(notices([key(1), ALERT]), warnings);
+    fail = true;
+    expect(() => notifier.clear()).toThrow("bus down");
+    fail = false;
+    notifier.endExcept(new Set([key(1)]), warnings);
+    notifier.endExcept(new Set([key(1)]), warnings);
+    expect(sent.map((s) => s.map((v) => v.value?.state ?? null))).toEqual([
+      ["alert"],
+      [null],
+      ["alert"]
+    ]);
+  });
 });
