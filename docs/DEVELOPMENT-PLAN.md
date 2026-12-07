@@ -452,9 +452,11 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
   test checks one case: from a position to a point within 30 km, up to 70° of latitude, it
   agrees with the great-circle distance to 0.5 %.
 - A position, COG or SOG older than 2 min is not used. Without a current position nothing is
-  raised or cleared, except the notices of warnings no longer in force (a warning in force that
-  has lost its shape keeps its notice), and the status says
-  `notifications not updated: no vessel position` (or that the position is old).
+  raised or cleared, and the status says `notifications not updated: no vessel position` (or
+  that the position is old). Two exceptions: the notices of warnings no longer in force end (a
+  warning in force that has lost its shape keeps its notice), and a notice of a warning in force
+  whose last send was not confirmed is sent again as it was tried. That notice was judged with a
+  position and may already be shown, so sending it again keeps it from going missing.
 - The route is read every 10 s, one read at a time. A read with no answer within 30 s is given
   up and a new one started; the answer of a read given up is dropped. A server without the
   Course API, a route without waypoints, a route that could not be read and a read given up are

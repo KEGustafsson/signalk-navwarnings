@@ -100,7 +100,8 @@ function routeReader(host: WatchHost, install: (route: RouteState) => void): () 
 /**
  * Raises and clears the warning notifications (plan §7.2). Without a current
  * vessel position nothing is raised or cleared except the notices of warnings
- * that are no longer in force, and the status says why. A route that cannot
+ * that are no longer in force, which end, and a notice whose last send was not
+ * confirmed, which is sent again as it was tried; the status says why. A route that cannot
  * be read is named in the status, and the other checks go on.
  */
 export function startWatch(
