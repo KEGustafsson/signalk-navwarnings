@@ -5,6 +5,12 @@ import navWarnings = require("../src/index");
 import { NO_SOURCES, NOT_A_SUBSTITUTE, PLUGIN_ID } from "../src/foundation/ids";
 import { traficomFetch } from "./helpers/make";
 
+/**
+ * A save started before `stop()` may still create its temporary file while the
+ * directory is removed (seen on macOS as ENOTEMPTY), so the removal is retried.
+ */
+const REMOVE_DIR = { recursive: true, force: true, maxRetries: 10, retryDelay: 20 } as const;
+
 /** The status of the two Sjöfartsverket sources, which these tests leave off (invariant 2). */
 const OTHERS_OFF =
   "; Niord (Denmark) OFF (not enabled): 0 in force, last complete read never" +
@@ -119,7 +125,7 @@ describe("plugin lifecycle", () => {
     } finally {
       // Stops the minute clock also when an assertion above fails.
       plugin.stop();
-      fs.rmSync(dir, { recursive: true, force: true });
+      fs.rmSync(dir, REMOVE_DIR);
     }
   });
   test("invariant 2: without a vessel position the status says notifications are not updated", () => {
@@ -140,7 +146,7 @@ describe("plugin lifecycle", () => {
     } finally {
       plugin.stop();
       jest.useRealTimers();
-      fs.rmSync(dir, { recursive: true, force: true });
+      fs.rmSync(dir, REMOVE_DIR);
     }
   });
 });
@@ -158,7 +164,7 @@ describe("plugin with Traficom enabled", () => {
   afterEach(() => {
     jest.useRealTimers();
     globalThis.fetch = realFetch;
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, REMOVE_DIR);
   });
 
   interface StoredFile {
