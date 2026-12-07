@@ -112,12 +112,15 @@ export function startWatch(
     }
   };
 
+  // A read that a later one has overtaken is dropped, so a slow read cannot put back an older route.
+  let lastRead = 0;
   const readRoute = async (): Promise<void> => {
     if (host.course === undefined) {
       return;
     }
+    const read = ++lastRead;
     const next = await routeState(host);
-    if (!stopped) {
+    if (!stopped && read === lastRead) {
       route = next;
       evaluate();
     }
