@@ -48,8 +48,8 @@ within the alert distance (1 NM by default); `warn` when the boat's course over 
 time (30 min by default) or its active route passes within that distance. A notification ends
 as `normal` when the boat is clear of it or the warning ends. Without a current vessel position
 no notification is raised or cleared, except that one for a warning no longer in force still
-ends and one whose last send was not confirmed is sent again as it was, and the plugin status
-says so. An unlocated warning raises
+ends and an `alert` or `warn` whose last send was not confirmed is sent again as it was, and the
+plugin status says so. An unlocated warning raises
 no notification. No notification does not mean clear water.
 
 The warnings and the sources are served under `/plugins/signalk-navwarnings`:

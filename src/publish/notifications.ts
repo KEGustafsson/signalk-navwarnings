@@ -148,8 +148,9 @@ export class Notifier {
   /**
    * Ends every notice whose key is not in `keep` and leaves the others as they
    * are: for when the boat's position is not known, so nothing can be judged
-   * but whether a warning is still in force. A kept notice whose last send is
-   * uncertain is sent again as it was tried.
+   * but whether a warning is still in force. A kept `alert` or `warn` whose
+   * last send is uncertain is sent again as it was tried; a kept `normal` is
+   * not, since that would clear a notice without a position.
    */
   endExcept(keep: ReadonlySet<WarningKey>, warnings: readonly NavWarning[]): void {
     const changed = new Map<WarningKey, NotificationValue>();
