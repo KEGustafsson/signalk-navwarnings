@@ -5,11 +5,19 @@ import type { Notice, NoticeState } from "./relevance";
 /** Invariant 8: the plugin's own path, never `notifications.grounding` or another plugin's. */
 export const NOTIFICATION_ROOT = "notifications.navigation.navWarnings";
 
+/** Who issued the warning and which sources report it (invariant 6). */
+export interface NotificationData {
+  readonly key: string;
+  readonly authority: string;
+  readonly identifier: string;
+  readonly sources: readonly { readonly sourceId: string; readonly attribution: string }[];
+}
+
 export interface NotificationValue {
   readonly state: NoticeState | "normal";
   readonly method: readonly ("visual" | "sound")[];
   readonly message: string;
-  readonly data?: { readonly key: string; readonly authority: string; readonly identifier: string };
+  readonly data?: NotificationData;
 }
 
 export interface PathValue {
@@ -35,6 +43,15 @@ function title(warning: NavWarning | undefined, key: WarningKey): string {
   return line === "" ? warning.identifier : `${warning.identifier}: ${line}`;
 }
 
+function dataOf(key: WarningKey, warning: NavWarning): NotificationData {
+  return {
+    key,
+    authority: warning.authority,
+    identifier: warning.identifier,
+    sources: warning.reports.map((r) => ({ sourceId: r.sourceId, attribution: r.attribution }))
+  };
+}
+
 function raised(
   key: WarningKey,
   warning: NavWarning | undefined,
@@ -45,25 +62,38 @@ function raised(
     // An alert sounds; a warning ahead is shown.
     method: notice.state === "alert" ? ["visual", "sound"] : ["visual"],
     message: `Navigational warning ${notice.reason}. ${title(warning, key)}`,
-    ...(warning === undefined
-      ? {}
-      : {
-          data: { key, authority: warning.authority, identifier: warning.identifier }
-        })
+    ...(warning === undefined ? {} : { data: dataOf(key, warning) })
   };
 }
 
-/** The `normal` that ends a notice, saying whether the warning ended or the boat is clear of it. */
-function ended(key: WarningKey, warning: NavWarning | undefined): NotificationValue {
+/**
+ * The `normal` that ends a notice, saying whether the warning ended or the boat
+ * is clear of it. Without the warning, it keeps the data last sent for the key.
+ */
+function ended(
+  key: WarningKey,
+  warning: NavWarning | undefined,
+  before: NotificationValue | undefined
+): NotificationValue {
   const why =
     warning?.state.status === "inForce"
       ? "no longer near the boat or its route"
       : "no longer in force";
+  const data = warning === undefined ? before?.data : dataOf(key, warning);
   return {
     state: "normal",
     method: [],
-    message: `Navigational warning ${why}. ${title(warning, key)}`
+    message: `Navigational warning ${why}. ${title(warning, key)}`,
+    ...(data === undefined ? {} : { data })
   };
+}
+
+function same(a: NotificationValue, b: NotificationValue): boolean {
+  return (
+    a.state === b.state &&
+    a.message === b.message &&
+    JSON.stringify(a.data?.sources) === JSON.stringify(b.data?.sources)
+  );
 }
 
 /**
@@ -73,7 +103,11 @@ function ended(key: WarningKey, warning: NavWarning | undefined): NotificationVa
  * `clear`, which the plugin calls when it stops.
  */
 export class Notifier {
+  /** What the server was last sent for each key, when the send returned. */
   private readonly sent = new Map<WarningKey, NotificationValue>();
+  /** Keys whose raising send threw: it may have reached the server, so their end is sent too. */
+  private readonly unsure = new Set<WarningKey>();
+  /** Every key this instance may have set, for `clear`. */
   private readonly touched = new Set<WarningKey>();
 
   constructor(private readonly send: (values: PathValue[]) => void) {}
@@ -99,35 +133,36 @@ export class Notifier {
     for (const [key, notice] of notices) {
       const value = raised(key, byKey.get(key), notice);
       const before = this.sent.get(key);
-      if (
-        before === undefined ||
-        before.state !== value.state ||
-        before.message !== value.message
-      ) {
+      if (before === undefined || !same(before, value)) {
         changed.set(key, value);
       }
     }
-    for (const [key, before] of this.sent) {
-      if (!notices.has(key) && before.state !== "normal") {
-        changed.set(key, ended(key, byKey.get(key)));
+    for (const key of new Set([...this.sent.keys(), ...this.unsure])) {
+      const before = this.sent.get(key);
+      if (!notices.has(key) && before?.state !== "normal") {
+        changed.set(key, ended(key, byKey.get(key), before));
       }
     }
     if (changed.size === 0) {
       return;
     }
-    // Recorded as touched first: a send that throws may still have reached the server.
-    for (const [key, value] of changed) {
-      if (value.state !== "normal") {
-        this.touched.add(key);
-      }
+    const raising = [...changed].filter(([, v]) => v.state !== "normal").map(([key]) => key);
+    for (const key of raising) {
+      this.touched.add(key);
+      this.unsure.add(key);
     }
     this.send([...changed].map(([key, value]) => ({ path: `${NOTIFICATION_ROOT}.${key}`, value })));
     for (const [key, value] of changed) {
       this.sent.set(key, value);
+      this.unsure.delete(key);
     }
   }
 
-  /** Removes every notification this instance set. Kept for a retry when sending throws. */
+  /**
+   * Removes every notification this instance set. When the send throws, the
+   * paths are kept and sent again at the next `clear`, or ended by the next
+   * `update`; the plugin keeps the notifier across a restart for that.
+   */
   clear(): void {
     if (this.touched.size === 0) {
       return;
@@ -139,5 +174,6 @@ export class Notifier {
     this.send(values);
     this.touched.clear();
     this.sent.clear();
+    this.unsure.clear();
   }
 }

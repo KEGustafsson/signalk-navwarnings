@@ -68,6 +68,7 @@ test("a track past NW-473-26 raises and clears warn and alert in order, and a ca
     warnings: (at) => projectAll(state, at),
     read: (p) => self.get(p),
     course: undefined,
+    route: undefined,
     send: (values) => sent.push(...values),
     problem: () => undefined,
     onError: (e) => {

@@ -1,10 +1,4 @@
-import {
-  EARTH_RADIUS_M,
-  shapePositions,
-  type BBox,
-  type Position,
-  type WarningShape
-} from "./geometry";
+import { EARTH_RADIUS_M, type BBox, type Position, type WarningShape } from "./geometry";
 
 /**
  * Distances between a path (the vessel's position, its look-ahead, a route) and
@@ -22,16 +16,44 @@ const PIECE_M = 2000;
 
 type XY = readonly [x: number, y: number];
 
-/** The flat projection around `centre`: metres east and north of it. */
+/**
+ * The flat projection around `centre`: metres east and north of it. Longitude
+ * is taken as given, so a caller passes longitudes already moved next to the
+ * centre.
+ */
 function projector(centre: Position): (p: Position) => XY {
   const [lon0, lat0] = centre;
   const k = EARTH_RADIUS_M * RAD;
   const cos = Math.cos(lat0 * RAD);
-  return ([lon, lat]) => {
-    let dLon = lon - lon0;
-    dLon -= 360 * Math.round(dLon / 360);
-    return [dLon * k * cos, (lat - lat0) * k];
-  };
+  return ([lon, lat]) => [(lon - lon0) * k * cos, (lat - lat0) * k];
+}
+
+/** `lon` moved by whole turns to within 180° of `near`. */
+function nextTo(lon: number, near: number): number {
+  return lon - 360 * Math.round((lon - near) / 360);
+}
+
+/**
+ * `line` with each longitude moved next to the one before it, so an edge that
+ * crosses 180° stays short, then the whole line moved by whole turns so its
+ * middle is next to `centreLon`.
+ */
+function unwrapped(line: readonly Position[], centreLon: number): Position[] {
+  const out: Position[] = [];
+  let prev: number | undefined;
+  for (const [lon, lat] of line) {
+    const l = prev === undefined ? lon : nextTo(lon, prev);
+    out.push([l, lat]);
+    prev = l;
+  }
+  let west = Infinity;
+  let east = -Infinity;
+  for (const [lon] of out) {
+    west = Math.min(west, lon);
+    east = Math.max(east, lon);
+  }
+  const shift = nextTo((west + east) / 2, centreLon) - (west + east) / 2;
+  return shift === 0 ? out : out.map(([lon, lat]) => [lon + shift, lat]);
 }
 
 /** Great-circle distance, metres. */
@@ -127,12 +149,11 @@ function edges(shape: WarningShape): readonly (readonly Position[])[] {
 
 /** Distance from the segment `a`–`b` (projected around its middle) to the shape. */
 function pieceDistance(a: Position, b: Position, shape: WarningShape): number {
-  let dLon = b[0] - a[0];
-  dLon -= 360 * Math.round(dLon / 360);
-  const project = projector([a[0] + dLon / 2, (a[1] + b[1]) / 2]);
-  const pa = project(a);
-  const pb = project(b);
-  const lines = edges(shape).map((line) => line.map(project));
+  const centreLon = a[0] + (nextTo(b[0], a[0]) - a[0]) / 2;
+  const project = projector([centreLon, (a[1] + b[1]) / 2]);
+  const pa = project([nextTo(a[0], centreLon), a[1]]);
+  const pb = project([nextTo(b[0], centreLon), b[1]]);
+  const lines = edges(shape).map((line) => unwrapped(line, centreLon).map(project));
   if (shape.type === "Polygon" && (insideRings(pa, lines) || insideRings(pb, lines))) {
     return 0;
   }
@@ -203,14 +224,22 @@ function boxesMeet(a: BBox, b: BBox): boolean {
   return false;
 }
 
+/**
+ * A box around the shape. Each line or ring is unwrapped as in `unwrapped`,
+ * next to the shape's first position, so the box of a shape that crosses 180°
+ * reaches past it, which `boxesMeet` compares by whole turns.
+ */
 function shapeBox(shape: WarningShape): BBox {
-  const ps = shapePositions(shape);
+  const lines = edges(shape);
+  const near = lines[0]?.[0]?.[0] ?? 0;
   let [west, south, east, north] = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const [lon, lat] of ps) {
-    west = Math.min(west, lon);
-    east = Math.max(east, lon);
-    south = Math.min(south, lat);
-    north = Math.max(north, lat);
+  for (const line of lines) {
+    for (const [lon, lat] of unwrapped(line, near)) {
+      west = Math.min(west, lon);
+      east = Math.max(east, lon);
+      south = Math.min(south, lat);
+      north = Math.max(north, lat);
+    }
   }
   return [west, south, east, north];
 }

@@ -67,26 +67,69 @@ export function readVessel(read: (path: string) => unknown, nowMs: number): Vess
   };
 }
 
+function positions(value: unknown, what: string): Position[] | string {
+  if (!Array.isArray(value) || value.length === 0) {
+    return `${what} gives no waypoints`;
+  }
+  const out: Position[] = [];
+  for (const p of value as unknown[]) {
+    if (!isPosition(p)) {
+      return `${what} has a waypoint that is not a position`;
+    }
+    out.push([p[0], p[1]]);
+  }
+  return out;
+}
+
+/** What the Course API says of the active route. */
+export type ActiveRoute =
+  /** No route is active. */
+  | undefined
+  /** The waypoints, when the Course API gives them. */
+  | { readonly waypoints: Position[] }
+  /** The id of the route resource to read them from. */
+  | { readonly routeId: string }
+  /** Why the route cannot be used. */
+  | string;
+
+/** The id in a route resource link such as `/resources/routes/<id>`. */
+function routeIdOf(href: unknown): string | undefined {
+  if (typeof href !== "string") {
+    return undefined;
+  }
+  const id = /\/resources\/routes\/([^/?#]+)$/.exec(href)?.[1];
+  return id === undefined ? undefined : decodeURIComponent(id);
+}
+
 /**
- * The active route's waypoints from the Course API's answer, `undefined` when
- * there is no active route, or why the route cannot be used.
+ * The active route from the Course API's answer. Signal K 2.38 gives the
+ * route's `href` and, not always, its `waypoints`; without them the route
+ * resource is read.
  */
-export function routeWaypoints(course: unknown): Position[] | undefined | string {
+export function activeRoute(course: unknown): ActiveRoute {
   const active =
     node(course) === undefined ? undefined : (course as { activeRoute?: unknown }).activeRoute;
   if (active === null || active === undefined) {
     return undefined;
   }
-  const waypoints = (active as { waypoints?: unknown }).waypoints;
-  if (!Array.isArray(waypoints) || waypoints.length === 0) {
-    return "the active route gives no waypoints";
+  const { waypoints, href } = active as { waypoints?: unknown; href?: unknown };
+  if (waypoints !== undefined) {
+    const found = positions(waypoints, "the active route");
+    return typeof found === "string" ? found : { waypoints: found };
   }
-  const out: Position[] = [];
-  for (const p of waypoints as unknown[]) {
-    if (!isPosition(p)) {
-      return "the active route has a waypoint that is not a position";
-    }
-    out.push([p[0], p[1]]);
+  const routeId = routeIdOf(href);
+  return routeId === undefined
+    ? "the active route gives neither waypoints nor a route resource"
+    : { routeId };
+}
+
+/** The waypoints of a Signal K route resource: its feature's LineString. */
+export function routeResourceWaypoints(resource: unknown): Position[] | string {
+  const geometry = (node(resource) as { feature?: { geometry?: unknown } } | undefined)?.feature
+    ?.geometry;
+  const { type, coordinates } = (node(geometry) ?? {}) as { type?: unknown; coordinates?: unknown };
+  if (type !== "LineString") {
+    return "the active route's resource has no line";
   }
-  return out;
+  return positions(coordinates, "the active route's resource");
 }

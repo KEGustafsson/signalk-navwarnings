@@ -127,8 +127,10 @@ describe("plugin lifecycle", () => {
     const f = fakeApp(dir);
     f.app.getSelfPath = () => undefined;
     const plugin = navWarnings(f.app as never);
+    jest.useFakeTimers();
     try {
       plugin.start({}, () => undefined);
+      expect(jest.getTimerCount()).toBeGreaterThan(0);
       expect(f.statuses.at(-1)).toBe(
         `${NO_SOURCES}; Traficom OFF (not enabled): 0 in force, last complete read never` +
           `${OTHERS_OFF}; notifications not updated: no vessel position`
@@ -137,6 +139,7 @@ describe("plugin lifecycle", () => {
       expect(jest.getTimerCount()).toBe(0);
     } finally {
       plugin.stop();
+      jest.useRealTimers();
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -485,6 +488,91 @@ describe("plugin with Traficom enabled", () => {
     expect(f.statuses.at(-1)).toBe(`Traficom: 11 in force, read 2026-12-06 10:05Z${OTHERS_OFF}`);
     plugin.stop();
     expect(notifications().slice(1)).toEqual([{ path: raised[0]?.path, value: null }]);
+  });
+
+  test("plan §7.2: an active route given only by its href is read from the resources API", async () => {
+    globalThis.fetch = traficomFetch();
+    const f = fakeApp(dir);
+    const asked: unknown[] = [];
+    // As signalk-server 2.38 gives it: the route's href, no waypoints.
+    const app = Object.assign(f.app, {
+      getCourse: async (): Promise<unknown> => ({
+        activeRoute: {
+          href: "/resources/routes/r1",
+          name: "r",
+          reverse: false,
+          pointIndex: 0,
+          pointTotal: 2
+        }
+      }),
+      resourcesApi: {
+        getResource: async (type: string, id: string): Promise<object> => {
+          asked.push([type, id]);
+          // Through warning 1643, RACON RANKIN KIVIKARI, from well clear of it.
+          return {
+            feature: {
+              type: "Feature",
+              geometry: {
+                type: "LineString",
+                coordinates: [
+                  [26.953379, 60.0],
+                  [26.953379, 60.6]
+                ]
+              }
+            }
+          };
+        }
+      }
+    });
+    const plugin = navWarnings(app as never);
+    plugin.start(config, () => undefined);
+    await settle();
+    await jest.advanceTimersByTimeAsync(0);
+    const raised = f.deltas
+      .flatMap((d) => d.values)
+      .filter((v) => v.path.startsWith("notifications."))
+      .map((v) => (v.value as { state: string; message: string }).message);
+    expect(asked).toContainEqual(["routes", "r1"]);
+    expect(
+      raised.filter((m) => m.startsWith("Navigational warning on the active route."))
+    ).not.toEqual([]);
+    plugin.stop();
+  });
+
+  test("a notification removal that failed at stop is sent at the next start or stop", async () => {
+    globalThis.fetch = traficomFetch();
+    const f = fakeApp(dir);
+    f.app.getSelfPath = (p: string): unknown =>
+      p === "navigation.position"
+        ? { value: { latitude: 60.353543, longitude: 26.953379 } }
+        : undefined;
+    const accept = f.app.handleMessage;
+    const plugin = navWarnings(f.app as never);
+    plugin.start(config, () => undefined);
+    await settle();
+    const notifications = () =>
+      f.deltas.flatMap((d) => d.values).filter((v) => v.path.startsWith("notifications."));
+    const path = notifications()[0]?.path;
+    expect(path).toMatch(/^notifications\.navigation\.navWarnings\./);
+    f.app.handleMessage = (): never => {
+      throw new Error("no delta");
+    };
+    plugin.stop();
+    expect(f.logged.filter((l) => l.startsWith("notifications:"))).toEqual([
+      "notifications: no delta"
+    ]);
+
+    // The server still holds the alert. The boat has moved away by the next start: it is ended.
+    f.app.handleMessage = accept;
+    f.app.getSelfPath = (p: string): unknown =>
+      p === "navigation.position" ? { value: { latitude: 45, longitude: -30 } } : undefined;
+    plugin.start(config, () => undefined);
+    await settle();
+    expect(notifications().slice(1)).toEqual([
+      { path, value: expect.objectContaining({ state: "normal" }) }
+    ]);
+    plugin.stop();
+    expect(notifications().slice(2)).toEqual([{ path, value: null }]);
   });
 
   test("a delta the server refuses is logged and does not stop the plugin or its stop", async () => {
