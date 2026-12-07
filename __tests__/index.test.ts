@@ -594,16 +594,18 @@ describe("plugin with Traficom enabled", () => {
     };
     plugin.stop();
 
-    // The server still holds the alert, and the warning is still in force.
+    // Whether the removal reached the server is not known, and the warning is
+    // still in force: the alert is sent again once, as last sent.
     f.app.handleMessage = accept;
     f.app.getSelfPath = () => undefined;
     plugin.start(config, () => undefined);
     await settle();
     await jest.advanceTimersByTimeAsync(3000);
-    expect(notifications()).toHaveLength(1);
+    expect(notifications()).toHaveLength(2);
+    expect(notifications()[1]).toEqual(notifications()[0]);
     expect(f.statuses.at(-1)).toContain("notifications not updated: no vessel position");
     plugin.stop();
-    expect(notifications().slice(1)).toEqual([{ path: notifications()[0]?.path, value: null }]);
+    expect(notifications().slice(2)).toEqual([{ path: notifications()[0]?.path, value: null }]);
   });
 
   test("a delta the server refuses is logged and does not stop the plugin or its stop", async () => {

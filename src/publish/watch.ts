@@ -6,6 +6,8 @@ import { activeRoute, readVessel, routeResourceWaypoints } from "./vessel";
 
 export const EVALUATE_EVERY_MS = 1000;
 export const ROUTE_EVERY_MS = 10_000;
+/** A route read with no answer by then is given up and named in the status. */
+export const ROUTE_TIMEOUT_MS = 30_000;
 
 export interface WatchHost {
   /** The merged warnings at `nowMs`. */
@@ -64,6 +66,38 @@ async function routeState(host: WatchHost): Promise<RouteState> {
 }
 
 /**
+ * Reads the route, one read at a time. A read with no answer within
+ * ROUTE_TIMEOUT_MS is given up, named in the status, and a new one started;
+ * the answer of a read given up is dropped, so it cannot put back an older route.
+ */
+function routeReader(host: WatchHost, install: (route: RouteState) => void): () => Promise<void> {
+  let lastRead = 0;
+  let pending: { ticks: number } | undefined;
+  return async () => {
+    if (host.course === undefined) {
+      return;
+    }
+    if (pending !== undefined) {
+      pending.ticks += 1;
+      if (pending.ticks * ROUTE_EVERY_MS < ROUTE_TIMEOUT_MS) {
+        return;
+      }
+      install({
+        waypoints: undefined,
+        problem: `the active route could not be read: no answer within ${ROUTE_TIMEOUT_MS / 1000} s`
+      });
+    }
+    const read = ++lastRead;
+    pending = { ticks: 0 };
+    const next = await routeState(host);
+    if (read === lastRead) {
+      pending = undefined;
+      install(next);
+    }
+  };
+}
+
+/**
  * Raises and clears the warning notifications (plan §7.2). Without a current
  * vessel position nothing is raised or cleared except the notices of warnings
  * that are no longer in force, and the status says why. A route that cannot
@@ -112,19 +146,12 @@ export function startWatch(
     }
   };
 
-  // A read that a later one has overtaken is dropped, so a slow read cannot put back an older route.
-  let lastRead = 0;
-  const readRoute = async (): Promise<void> => {
-    if (host.course === undefined) {
-      return;
-    }
-    const read = ++lastRead;
-    const next = await routeState(host);
-    if (!stopped && read === lastRead) {
+  const readRoute = routeReader(host, (next) => {
+    if (!stopped) {
       route = next;
       evaluate();
     }
-  };
+  });
 
   const everySecond = setInterval(evaluate, EVALUATE_EVERY_MS);
   const routeTimer = setInterval(() => void readRoute(), ROUTE_EVERY_MS);
