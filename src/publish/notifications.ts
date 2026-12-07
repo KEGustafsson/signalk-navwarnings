@@ -139,7 +139,7 @@ export class Notifier {
     }
     for (const key of new Set([...this.sent.keys(), ...this.unsure])) {
       const before = this.sent.get(key);
-      if (!notices.has(key) && before?.state !== "normal") {
+      if (!notices.has(key) && (this.unsure.has(key) || before?.state !== "normal")) {
         changed.set(key, ended(key, byKey.get(key), before));
       }
     }
