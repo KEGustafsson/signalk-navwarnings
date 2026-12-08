@@ -118,6 +118,17 @@ describe("warnings service v1: area", () => {
     expect(meetsArea(rectangle(170, 9, 171, 11) as never, line)).toBe(false);
   });
 
+  test("an area 180° of longitude wide or more is matched by its box, never narrowed to a meridian", () => {
+    const world = rectangle(-180, -80, 180, 80);
+    expect(meetsArea(world as never, point([20, 60]))).toBe(true);
+    const answer = answerAt(T0, [complete("a", T0, [observation(key(1), at(point([20, 60])))])]);
+    const { api } = serviceOver(() => answer);
+    expect(api.query(world, DAY.from, DAY.to).warnings.map((w) => w.key)).toEqual([key(1)]);
+    // Wide but not whole: a box test lists what its box meets, more than the area may hold.
+    expect(meetsArea(rectangle(-100, 0, 100, 10) as never, point([0, 5]))).toBe(true);
+    expect(meetsArea(rectangle(-100, 0, 100, 10) as never, point([0, 20]))).toBe(false);
+  });
+
   test("property: a point is listed exactly when it is inside the rectangle", () => {
     const misplaced: string[] = [];
     fc.assert(
@@ -238,6 +249,18 @@ describe("warnings service v1: invariants 2, 3 and 6", () => {
   });
 });
 
+/** A closed ring whose second position is a hole in the array, not `undefined`. */
+function holed(): unknown[] {
+  const ring: unknown[] = [
+    [0, 0],
+    [1, 0],
+    [1, 1],
+    [0, 0]
+  ];
+  delete ring[1];
+  return ring;
+}
+
 describe("warnings service v1: input", () => {
   const { api } = serviceOver(() => answerAt(T0, []));
   const open = {
@@ -256,7 +279,9 @@ describe("warnings service v1: input", () => {
     ["an open ring", open],
     ["a position out of range", rectangle(0, 0, 1, 95)],
     ["no rings", { type: "Polygon", coordinates: [] }],
-    ["null", null]
+    ["null", null],
+    ["a sparse list of rings", { type: "Polygon", coordinates: new Array(1) }],
+    ["a ring with a missing position", { type: "Polygon", coordinates: [holed()] }]
   ])("an area that is %s is a TypeError", (_name, area) => {
     expect(() => api.query(area as never, DAY.from, DAY.to)).toThrow(TypeError);
   });
@@ -310,6 +335,29 @@ describe("warnings service v1: changes and stop", () => {
     changed();
     expect([heard, late, storeListeners.size]).toEqual([1, 0, 0]);
     expect(() => api.query(NEAR, DAY.from, DAY.to)).toThrow(STOPPED_ERROR);
+  });
+
+  test("a listener that stops the service during a change: the rest hear only the final call", () => {
+    const { service, api, changed } = serviceOver(() => answerAt(T0, []));
+    let heard = 0;
+    api.onChange(() => service.stop());
+    api.onChange(() => {
+      heard += 1;
+    });
+    changed();
+    expect(heard).toBe(1);
+  });
+
+  test("a listener removed during a change is not called for it", () => {
+    const { api, changed } = serviceOver(() => answerAt(T0, []));
+    let heard = 0;
+    let offB = (): void => undefined;
+    api.onChange(() => offB());
+    offB = api.onChange(() => {
+      heard += 1;
+    });
+    changed();
+    expect(heard).toBe(0);
   });
 
   test("registration publishes the service under its symbol and removes only its own", () => {

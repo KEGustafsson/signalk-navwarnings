@@ -520,7 +520,10 @@ interface NavWarningsApiV1 {
 answer never says an area is clear (invariant 3).
 
 - **Area.** A shape meets the area when the area's rings touch it or one of its positions lies
-  in the area, holes excluded. Longitudes are compared across the antimeridian. A warning with no
+  in the area, holes excluded. Each edge is taken the short way round, across the antimeridian
+  where that is shorter. An area 180° of longitude wide or more has no short way; it is matched
+  by its box, which lists every warning whose box meets it, more than the area holds but never
+  fewer. A warning with no
   shape, or with an `unlocatedReason`, is listed when the service area of a source that reports
   it meets the box of `area`; a source not in the coverage counts as serving everywhere
   (invariant 4).
