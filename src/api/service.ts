@@ -63,18 +63,28 @@ export interface WarningsService {
 
 export const STOPPED_ERROR = "signalk-navwarnings has stopped; no warnings were checked";
 
-/** Reads the area, or throws `TypeError` naming what is wrong. */
+const BAD_AREA = "area must be a GeoJSON Polygon of closed rings of [lon, lat] in degrees";
+
+/**
+ * Reads the area into a copy, or throws `TypeError`. Each array is copied with
+ * `Array.from`, so an index missing from a sparse array reads as `undefined`
+ * and is refused, where `every` would skip it.
+ */
 function readArea(area: unknown): WarningShape & { type: "Polygon" } {
   const candidate = area as Partial<ServicePolygon> | null;
-  const rings = candidate?.coordinates;
-  const shape = { type: "Polygon", coordinates: rings } as WarningShape & { type: "Polygon" };
-  if (
-    candidate?.type !== "Polygon" ||
-    !Array.isArray(rings) ||
-    !rings.every((ring) => Array.isArray(ring) && ring.every(isPosition)) ||
-    !isWellFormedShape(shape)
-  ) {
-    throw new TypeError("area must be a GeoJSON Polygon of closed rings of [lon, lat] in degrees");
+  const rings: unknown = candidate?.coordinates;
+  if (candidate?.type !== "Polygon" || !Array.isArray(rings)) {
+    throw new TypeError(BAD_AREA);
+  }
+  const copied = Array.from(rings as unknown[], (ring) =>
+    Array.isArray(ring) ? Array.from(ring as unknown[]) : undefined
+  );
+  if (!copied.every((ring) => ring !== undefined && ring.every(isPosition))) {
+    throw new TypeError(BAD_AREA);
+  }
+  const shape = { type: "Polygon", coordinates: copied as Position[][] } as const;
+  if (!isWellFormedShape(shape)) {
+    throw new TypeError(BAD_AREA);
   }
   return shape;
 }
@@ -103,8 +113,18 @@ function inForceDuring(warning: NavWarning, from: number, to: number): boolean {
  * shape, which covers a crossing and an area inside the shape, or they do not,
  * and then the shape is wholly inside the area or wholly outside it, which any
  * one of its positions tells.
+ *
+ * The distances take each edge the short way round, across the antimeridian
+ * where that is shorter. An area 180° of longitude wide or more has no short
+ * way, so it is matched by its box, which lists every shape whose box meets it:
+ * more warnings than meet the area, never fewer.
  */
 export function meetsArea(area: WarningShape & { type: "Polygon" }, shape: WarningShape): boolean {
+  const box = bboxOf([area]) as BBox;
+  if (box[2] - box[0] >= 180) {
+    const shapeBox = bboxOf([shape]);
+    return shapeBox !== undefined && bboxesMeet(box, shapeBox);
+  }
   if (area.coordinates.some((ring) => pathDistanceM(ring, shape, 0) === 0)) {
     return true;
   }
@@ -153,8 +173,13 @@ export function selectForArea(
 export function warningsService(host: ServiceHost): WarningsService {
   const listeners = new Set<() => void>();
   let stopped = false;
-  const call = (): void => {
+  /** Calls each listener still subscribed. A store change stops calling them once the service
+   *  stops, even from inside a listener, since the final call has then reached them all. */
+  const call = (final: boolean): void => {
     for (const listener of [...listeners]) {
+      if ((stopped && !final) || !listeners.has(listener)) {
+        continue;
+      }
       try {
         listener();
       } catch (error) {
@@ -162,7 +187,7 @@ export function warningsService(host: ServiceHost): WarningsService {
       }
     }
   };
-  const unsubscribe = host.onStoreChange(call);
+  const unsubscribe = host.onStoreChange(() => call(false));
   const api: NavWarningsApiV1 = {
     version: 1,
     query(area, from, to) {
@@ -191,7 +216,7 @@ export function warningsService(host: ServiceHost): WarningsService {
       }
       stopped = true;
       unsubscribe();
-      call();
+      call(true);
       listeners.clear();
     }
   };
