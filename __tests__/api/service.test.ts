@@ -129,6 +129,26 @@ describe("warnings service v1: area", () => {
     expect(meetsArea(rectangle(-100, 0, 100, 10) as never, point([0, 20]))).toBe(false);
   });
 
+  test("a narrow area across the antimeridian, whose longitudes span 358°, still meets what is in it", () => {
+    const across: ServicePolygon = {
+      type: "Polygon",
+      coordinates: [
+        [
+          [179, 9],
+          [-179, 9],
+          [-179, 11],
+          [179, 11],
+          [179, 9]
+        ]
+      ]
+    };
+    const inside = [point([179.5, 10]), point([-179.5, 10]), point([180, 10])];
+    expect(inside.map((p) => meetsArea(across as never, p))).toEqual([true, true, true]);
+    // Read both ways, it also meets what lies between its longitudes in degrees: never fewer.
+    expect(meetsArea(across as never, point([170, 10]))).toBe(true);
+    expect(meetsArea(across as never, point([179.5, 20]))).toBe(false);
+  });
+
   test("property: a point is listed exactly when it is inside the rectangle", () => {
     const misplaced: string[] = [];
     fc.assert(

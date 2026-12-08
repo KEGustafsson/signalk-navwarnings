@@ -115,15 +115,19 @@ function inForceDuring(warning: NavWarning, from: number, to: number): boolean {
  * one of its positions tells.
  *
  * The distances take each edge the short way round, across the antimeridian
- * where that is shorter. An area 180° of longitude wide or more has no short
- * way, so it is matched by its box, which lists every shape whose box meets it:
- * more warnings than meet the area, never fewer.
+ * where that is shorter. An area whose longitudes span 180° or more can also
+ * be meant straight across in degrees, as a ring from -180° to 180° is, and the
+ * short way collapses such a ring to one meridian. It is read both ways: it
+ * meets a shape that its box meets or that the short way meets. That lists
+ * more warnings than either reading alone, never fewer.
  */
 export function meetsArea(area: WarningShape & { type: "Polygon" }, shape: WarningShape): boolean {
   const box = bboxOf([area]) as BBox;
   if (box[2] - box[0] >= 180) {
     const shapeBox = bboxOf([shape]);
-    return shapeBox !== undefined && bboxesMeet(box, shapeBox);
+    if (shapeBox !== undefined && bboxesMeet(box, shapeBox)) {
+      return true;
+    }
   }
   if (area.coordinates.some((ring) => pathDistanceM(ring, shape, 0) === 0)) {
     return true;
