@@ -379,13 +379,15 @@ of its that states no end time would stay in force for good.
   the REST answers or the warnings service.
 - **The store keeps them.** Nothing leaves the store because a source is switched off
   (invariant 1), and `warnings.json` still holds every report. When the source is switched on
-  again its reports count again at once. The source's state follows its last complete read as
-  for any source: `current` when that read is within its stale time, as after a short time off,
-  and `stale` when it is older. It is read at once when the plugin starts.
+  again its reports count again at once. The source's state follows its last read as for any
+  source: `failing` when its last attempt failed, even when its last complete read is recent;
+  otherwise `current` when its last complete read is within its stale time, as after a short time
+  off, and `stale` when it is older. It is read at once when the plugin starts.
 - **Never silent.** The coverage and the plugin status name the source as `off` with the number
   of warnings it holds that are not shown as in force (`held`): in force by the reports in the
   store, still listed by this source, and not in force by the reports of the sources that are
-  read, whether none of them reports the warning or those that did have withdrawn it. Their
+  read: none of them reports the warning, those that did have withdrawn it, or their reports
+  give an end time that has passed while this source's report gives a later one or none. Their
   absence then does not read as no warnings (invariant 2).
 - **A cancellation stays.** A warning that was cancelled by a warning from a source since
   switched off stays cancelled: the cancellation was read from the authority's text.
