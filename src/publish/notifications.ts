@@ -48,11 +48,15 @@ function dataOf(key: WarningKey, warning: NavWarning): NotificationData {
     key,
     authority: warning.authority,
     identifier: warning.identifier,
-    sources: warning.reports.map((r) => ({ sourceId: r.sourceId, attribution: r.attribution }))
+    // By source id: the order of the reports changes when a source stops listing the
+    // warning, and that alone is no reason to send, and sound, an alert again.
+    sources: warning.reports
+      .map((r) => ({ sourceId: r.sourceId, attribution: r.attribution }))
+      .sort((a, b) => (a.sourceId < b.sourceId ? -1 : a.sourceId > b.sourceId ? 1 : 0))
   };
 }
 
-function raised(
+function raise(
   key: WarningKey,
   warning: NavWarning | undefined,
   notice: Notice
@@ -113,15 +117,18 @@ export class Notifier {
   private readonly unsure = new Map<WarningKey, NotificationValue>();
   /** Every key this instance may have set, for `clear`. */
   private readonly touched = new Set<WarningKey>();
+  /** The notice each key was last raised for. */
+  private notices: ReadonlyMap<WarningKey, Notice> = new Map();
 
   constructor(private readonly send: (values: PathValue[]) => void) {}
 
-  /** The state each warning was last raised with: the `previous` of the next evaluation. */
-  states(): Map<WarningKey, NoticeState> {
-    const out = new Map<WarningKey, NoticeState>();
+  /** The notice each warning was last raised with: the `previous` of the next evaluation. */
+  raised(): Map<WarningKey, Notice> {
+    const out = new Map<WarningKey, Notice>();
     for (const [key, value] of this.sent) {
       if (value.state !== "normal") {
-        out.set(key, value.state);
+        const notice = this.notices.get(key);
+        out.set(key, notice?.state === value.state ? notice : { state: value.state, reason: "" });
       }
     }
     return out;
@@ -135,13 +142,15 @@ export class Notifier {
     const byKey = new Map(warnings.map((w) => [w.key, w]));
     const changed = new Map<WarningKey, NotificationValue>();
     for (const [key, notice] of notices) {
-      const value = raised(key, byKey.get(key), notice);
+      const value = raise(key, byKey.get(key), notice);
       const before = this.sent.get(key);
       if (before === undefined || this.unsure.has(key) || !same(before, value)) {
         changed.set(key, value);
       }
     }
     this.ends(changed, (key) => notices.has(key), byKey);
+    // Before the send: a send that throws is tried again as this notice.
+    this.notices = new Map(notices);
     this.commit(changed);
   }
 
@@ -220,5 +229,6 @@ export class Notifier {
     this.touched.clear();
     this.sent.clear();
     this.unsure.clear();
+    this.notices = new Map();
   }
 }

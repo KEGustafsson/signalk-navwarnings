@@ -35,10 +35,16 @@ export function deriveState(record: WarningRecord, nowMs: number): WarningState 
   return { status: "inForce" };
 }
 
-/** The latest end time any report states: where sources differ, the warning is kept longer. */
+/**
+ * The latest end time the reports state: where sources differ, the warning is
+ * kept longer. A report that states none leaves it open, so the end time one
+ * source gave cannot expire a warning that another still lists without one
+ * (plan §6.3). Reports a source still lists count; when none does, all do.
+ */
 function validUntil(reports: readonly WarningReport[]): IsoTime | undefined {
   const live = reports.filter((r) => r.withdrawnAt === undefined);
-  return latest((live.length > 0 ? live : reports).map((r) => r.observation.validUntil));
+  const times = (live.length > 0 ? live : reports).map((r) => r.observation.validUntil);
+  return times.includes(undefined) ? undefined : latest(times);
 }
 
 function latest(times: readonly (IsoTime | undefined)[]): IsoTime | undefined {
