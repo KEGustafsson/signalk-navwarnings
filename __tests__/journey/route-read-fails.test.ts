@@ -68,6 +68,18 @@ test("a route read that fails once does not clear the warn of a warning on the a
     "warn: Navigational warning on the active route. TEST NAV WARN TESTNAVWARN-1-2026: TEXT OF TESTNAVWARN-1-2026"
   ]);
 
+  // A read that gives a waypoint that is not a position: the route last read is still checked.
+  active = { activeRoute: { waypoints: [far, [999, 0]] } };
+  await jest.advanceTimersByTimeAsync(ROUTE_EVERY_MS);
+  expect(problems.at(-1)).toBe(
+    "the active route read cannot be used: the active route has a waypoint that is not a position; " +
+      "the route last read is checked"
+  );
+  expect(notices().map((v) => v?.state)).toEqual(["warn"]);
+  active = route;
+  await jest.advanceTimersByTimeAsync(ROUTE_EVERY_MS);
+  expect(problems.at(-1)).toBeUndefined();
+
   // A read with no answer is given up: the route last read is still checked.
   silent = true;
   await jest.advanceTimersByTimeAsync(ROUTE_TIMEOUT_MS + ROUTE_EVERY_MS);

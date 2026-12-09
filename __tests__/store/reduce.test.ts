@@ -375,6 +375,22 @@ describe("an incomplete read takes no shape away (plan §6.1, invariant 1)", () 
     expect(report(after)?.withdrawnAt).toBeUndefined();
   });
 
+  test("a cancellation the part names is kept, also for a warning that arrives later", () => {
+    const first = applyRead(emptyState(), complete("a", T0, [whole]), A);
+    const part = observation(K1, { text: { en: "PART" }, geometry: [at(20)], cancels: [K2] });
+    const after = applyRead(first, incompleteRead("a", T0 + HOUR_MS, [part]), A);
+    expect([...held(after), report(after)?.observation.cancels]).toEqual(["WHOLE", 2, [K2]]);
+    const arrived = applyRead(after, complete("b", T0 + 2 * HOUR_MS, [observation(K2)]), B);
+    expect(arrived.warnings.get(K2)?.cancelled).toEqual({ by: K1, at: toIso(T0 + HOUR_MS) });
+  });
+
+  test("the part's end time is taken with the stored text and shapes", () => {
+    const end = toIso(T0 + 5 * HOUR_MS);
+    const part = observation(K1, { text: { en: "PART" }, geometry: [at(20)], validUntil: end });
+    const after = applyRead(stored, incompleteRead("a", T0 + HOUR_MS, [part]), A);
+    expect([...held(after), report(after)?.observation.validUntil]).toEqual(["WHOLE", 2, end]);
+  });
+
   test("a cancellation the part names still applies", () => {
     const part = observation(K1, { text: { en: "PART" }, geometry: [], cancels: [K2] });
     const after = applyRead(stored, incompleteRead("a", T0 + HOUR_MS, [part]), A);

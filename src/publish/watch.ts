@@ -40,14 +40,19 @@ interface RouteState {
   readonly waypoints: Position[] | undefined;
   /** Why the route is not checked, for the status. */
   readonly problem: string | undefined;
-  /** The read failed or was given up: it says nothing about the route. */
-  readonly failed?: true;
+  /**
+   * The read failed, was given up, or gave a route that cannot be used: it says
+   * nothing usable about the route. What went wrong, for the status when the
+   * route last read is kept.
+   */
+  readonly failed?: string;
 }
 
 /**
- * The route after a read. A read that failed keeps the waypoints last read,
- * so one failed read does not end a `warn` as if the boat were clear of the
- * warning; the status names the failure and says which route is checked.
+ * The route after a read. A read that failed, or that gave a route that
+ * cannot be used, keeps the waypoints last read, so it does not end a `warn`
+ * as if the boat were clear of the warning; the status names the failure and
+ * says which route is checked. A read that gives no active route ends them.
  */
 function afterRead(before: RouteState, next: RouteState): RouteState {
   if (next.failed === undefined || before.waypoints === undefined) {
@@ -55,8 +60,8 @@ function afterRead(before: RouteState, next: RouteState): RouteState {
   }
   return {
     waypoints: before.waypoints,
-    problem: `${next.problem}; the route last read is checked`,
-    failed: true
+    problem: `${next.failed}; the route last read is checked`,
+    failed: next.failed
   };
 }
 
@@ -76,14 +81,15 @@ async function routeState(host: WatchHost): Promise<RouteState> {
   try {
     const found = await waypoints(host);
     return typeof found === "string"
-      ? { waypoints: undefined, problem: `the active route is not checked: ${found}` }
+      ? {
+          waypoints: undefined,
+          problem: `the active route is not checked: ${found}`,
+          failed: `the active route read cannot be used: ${found}`
+        }
       : { waypoints: found, problem: undefined };
   } catch (e) {
-    return {
-      waypoints: undefined,
-      problem: `the active route could not be read: ${describe(e)}`,
-      failed: true
-    };
+    const problem = `the active route could not be read: ${describe(e)}`;
+    return { waypoints: undefined, problem, failed: problem };
   }
 }
 
@@ -104,11 +110,8 @@ function routeReader(host: WatchHost, install: (route: RouteState) => void): () 
       if (pending.ticks * ROUTE_EVERY_MS < ROUTE_TIMEOUT_MS) {
         return;
       }
-      install({
-        waypoints: undefined,
-        problem: `the active route could not be read: no answer within ${ROUTE_TIMEOUT_MS / 1000} s`,
-        failed: true
-      });
+      const problem = `the active route could not be read: no answer within ${ROUTE_TIMEOUT_MS / 1000} s`;
+      install({ waypoints: undefined, problem, failed: problem });
     }
     const read = ++lastRead;
     pending = { ticks: 0 };
