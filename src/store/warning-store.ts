@@ -1,6 +1,7 @@
 import type { NavWarning, SourceDescriptor, SourceRead } from "../foundation/model";
 import { parseIso } from "../foundation/time";
 import { projectAll } from "./project";
+import { readState, type IsRead } from "./read-sources";
 import { applyRead, prune } from "./reduce";
 import { emptyState, type StoreState } from "./state";
 
@@ -42,9 +43,12 @@ export class WarningStore {
     this.notify();
   }
 
-  /** Every warning in the store with its state at `nowMs`, in key order. */
-  warnings(nowMs: number): NavWarning[] {
-    return projectAll(this.state, nowMs);
+  /**
+   * The warnings with their state at `nowMs`, in key order: every warning in the
+   * store, or with `isRead` only what the sources that are read report (plan §6.5).
+   */
+  warnings(nowMs: number, isRead?: IsRead): NavWarning[] {
+    return projectAll(isRead === undefined ? this.state : readState(this.state, isRead), nowMs);
   }
 
   snapshot(): StoreState {

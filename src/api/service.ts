@@ -47,7 +47,7 @@ export interface NavWarningsApiV1 {
 }
 
 export interface ServiceHost {
-  /** Every warning in the store with the coverage. */
+  /** Every warning shown, those of the sources that are read, with the coverage. */
   answer(): WarningsAnswer;
   /** Subscribes to store changes; returns the function that unsubscribes. */
   onStoreChange(listener: () => void): () => void;

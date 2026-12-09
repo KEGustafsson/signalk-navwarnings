@@ -110,10 +110,11 @@ function cover(overrides: Partial<SourceCoverage>): SourceCoverage {
 
 describe("plugin status (invariant 2)", () => {
   test("no source enabled", () => {
-    expect(statusLine([cover({ state: "off", reason: "not enabled" })], [])).toEqual({
+    const off = cover({ state: "off", reason: "not enabled", located: 0, unlocated: 0, held: 11 });
+    expect(statusLine([off], [])).toEqual({
       message:
         `${NO_SOURCES}; ` +
-        "A OFF (not enabled): 11 in force (2 unlocated), last complete read 2026-12-06 10:00Z",
+        "A OFF (not enabled): 11 held, not shown, last complete read 2026-12-06 10:00Z",
       failing: false
     });
     expect(statusLine([], [])).toEqual({ message: NO_SOURCES, failing: false });
@@ -138,7 +139,14 @@ describe("plugin status (invariant 2)", () => {
           located: 0,
           unlocated: 0
         }),
-        cover({ name: "C", state: "off", reason: "not enabled" }),
+        cover({
+          name: "C",
+          state: "off",
+          reason: "not enabled",
+          located: 0,
+          unlocated: 0,
+          held: 0
+        }),
         cover({ name: "D", state: "stale", reason: undefined })
       ],
       ["stored warnings not used: damaged"]
@@ -147,7 +155,7 @@ describe("plugin status (invariant 2)", () => {
       message:
         "A FAILING (HTTP 503 from x): 9 in force, last complete read 2026-12-06 10:00Z; " +
         "B STALE (not read yet): 0 in force, last complete read never; " +
-        "C OFF (not enabled): 11 in force (2 unlocated), last complete read 2026-12-06 10:00Z; " +
+        "C OFF (not enabled): none held, last complete read 2026-12-06 10:00Z; " +
         "D STALE (no reason given): 11 in force (2 unlocated), last complete read 2026-12-06 10:00Z; " +
         "stored warnings not used: damaged",
       failing: true
@@ -322,7 +330,7 @@ describe("REST routes (plan §7.3)", () => {
     const none = mount(true).call("/v1/warnings/:key", { params: { key: "NOPE-1-2026" } });
     expect(none).toEqual({
       status: 404,
-      body: { error: "no such warning in the store", coverage: answer.coverage }
+      body: { error: "no such warning from a source that is read", coverage: answer.coverage }
     });
   });
 

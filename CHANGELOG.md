@@ -38,3 +38,10 @@ All notable changes to signalk-navwarnings are documented here.
   `globalThis[Symbol.for("signalk-navwarnings.warnings")]` while the plugin runs: `query(area,
 from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 - `scripts/live-read.js`: reads every source once from the network and prints what it got.
+
+### Fixed
+
+- Warnings of a source that was switched off stayed shown with no way to end, since no read of
+  that source is made. They are now kept in the store and not shown, the source's coverage and
+  the plugin status say how many are held (`held`, "N held, not shown"), and they show again
+  when the source is switched on (plan §6.5).

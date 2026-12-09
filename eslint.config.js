@@ -35,7 +35,7 @@ const layerBoundaries = LAYERS.map((layer, i) => ({
 
 module.exports = [
   {
-    ignores: ["public/vendor/**", "coverage/**", "lib/**", "fixtures/**"]
+    ignores: ["public/vendor/**", "coverage/**", "lib/**", "fixtures/**", ".claude/worktrees/**"]
   },
   js.configs.recommended,
   {

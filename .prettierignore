@@ -15,3 +15,6 @@ fixtures/
 
 # Logs
 *.log
+
+# Work trees of local review agents
+.claude/worktrees/
