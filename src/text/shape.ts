@@ -230,8 +230,10 @@ export function readShapes(
       only !== undefined && run.positions.length === 1
         ? [single(text, only, from, to)]
         : listShapes(text, run, from);
-    shapes.push(...read);
-    taken = Math.max(taken, ...read.map((s) => s.end));
+    for (const s of read) {
+      shapes.push(s);
+      taken = Math.max(taken, s.end);
+    }
   });
   return shapes;
 }

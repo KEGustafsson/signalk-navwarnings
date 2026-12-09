@@ -1,4 +1,4 @@
-import { pathDistanceM } from "../foundation/distance";
+import { boxesOfShapesMeet, pathDistanceM } from "../foundation/distance";
 import {
   bboxesMeet,
   bboxOf,
@@ -33,7 +33,8 @@ export interface NavWarningsApiV1 {
    * known in full, that a source serving water that meets `area` reports; with
    * the coverage of every source and the notice. It never says an area is clear:
    * no warning listed is not clear water (invariant 3). Throws `TypeError` on an
-   * area or time it cannot read, and `Error` once the plugin has stopped.
+   * area or time it cannot read, and `Error` once the plugin has stopped. The
+   * answer is the caller's own copy.
    */
   query(area: ServicePolygon, from: Date, to: Date): WarningsAnswer;
   /**
@@ -108,6 +109,19 @@ function inForceDuring(warning: NavWarning, from: number, to: number): boolean {
   return (start === undefined || start <= to) && (end === undefined || end > from);
 }
 
+const areaBoxes = new WeakMap<WarningShape, BBox>();
+
+/** The area's box, made once per area: one query tests the same area against every warning. */
+function areaBox(area: WarningShape & { type: "Polygon" }): BBox {
+  const known = areaBoxes.get(area);
+  if (known !== undefined) {
+    return known;
+  }
+  const box = bboxOf([area]) as BBox;
+  areaBoxes.set(area, box);
+  return box;
+}
+
 /**
  * Whether `shape` touches or lies in `area`. Either the area's rings meet the
  * shape, which covers a crossing and an area inside the shape, or they do not,
@@ -119,17 +133,26 @@ function inForceDuring(warning: NavWarning, from: number, to: number): boolean {
  * be meant straight across in degrees, as a ring from -180° to 180° is, and the
  * short way collapses such a ring to one meridian. It is read both ways: it
  * meets a shape that its box meets or that the short way meets. That lists
- * more warnings than either reading alone, never fewer.
+ * more warnings than either reading alone, never fewer. Otherwise a shape
+ * whose box the area's box does not meet is apart from it, as both tests
+ * would find.
  */
 export function meetsArea(area: WarningShape & { type: "Polygon" }, shape: WarningShape): boolean {
-  const box = bboxOf([area]) as BBox;
+  const box = areaBox(area);
   if (box[2] - box[0] >= 180) {
     const shapeBox = bboxOf([shape]);
     if (shapeBox !== undefined && bboxesMeet(box, shapeBox)) {
       return true;
     }
   }
-  if (area.coordinates.some((ring) => pathDistanceM(ring, shape, 0) === 0)) {
+  if (!boxesOfShapesMeet(area, shape)) {
+    return false;
+  }
+  // A point meets the area when it is in it or on a ring: the second test alone tells.
+  if (
+    shape.type !== "Point" &&
+    area.coordinates.some((ring) => pathDistanceM(ring, shape, 0) === 0)
+  ) {
     return true;
   }
   const first =
@@ -154,7 +177,7 @@ export function selectForArea(
   from: number,
   to: number
 ): NavWarning[] {
-  const box = bboxOf([area]) as BBox;
+  const box = areaBox(area);
   const served = new Map(answer.coverage.map((c) => [c.sourceId, c.serviceArea]));
   const servesArea = (warning: NavWarning): boolean =>
     warning.reports.some((r) => {
@@ -201,7 +224,8 @@ export function warningsService(host: ServiceHost): WarningsService {
       const shape = readArea(area);
       const [a, b] = readWindow(from, to);
       const answer = host.answer();
-      return { ...answer, warnings: selectForArea(answer, shape, a, b) };
+      // A copy: what the caller does to its answer never reaches the store or the adapters.
+      return structuredClone({ ...answer, warnings: selectForArea(answer, shape, a, b) });
     },
     onChange(listener) {
       if (!stopped) {

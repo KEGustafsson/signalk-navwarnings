@@ -69,6 +69,11 @@ function nearest(paths: readonly Position[][], warning: NavWarning, within: numb
   return best;
 }
 
+/** The route as one array for every warning, so its pieces are cut once (see `pathDistanceM`). */
+function pathOf(route: readonly Position[] | undefined): Position[] | undefined {
+  return route === undefined || route.length === 0 ? undefined : [...route];
+}
+
 /** The alert for a boat `here` metres from the warning, given the notice raised before. */
 function alert(here: number, was: Notice | undefined): Notice {
   const wasInside = was?.state === "alert" && was.reason === INSIDE;
@@ -93,6 +98,7 @@ export function relevance(
   const raise = settings.alertDistanceM;
   const keep = raise * KEEP_FACTOR;
   const ahead = lookAhead(vessel, settings.lookAheadS);
+  const routePath = pathOf(route);
   const out = new Map<WarningKey, Notice>();
   for (const w of warnings) {
     if (w.state.status !== "inForce" || w.geometry.length === 0) {
@@ -113,7 +119,7 @@ export function relevance(
       });
       continue;
     }
-    if (route !== undefined && route.length > 0 && nearest([[...route]], w, keep) <= limit) {
+    if (routePath !== undefined && nearest([routePath], w, keep) <= limit) {
       out.set(w.key, { state: "warn", reason: "on the active route" });
     }
   }

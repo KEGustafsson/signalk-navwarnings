@@ -13,6 +13,7 @@ import {
   type WarningDetails,
   type WarningResource
 } from "../../src/publish/resources";
+import { MAX_TEXT, WARNING_TEXT_BUDGET } from "../../src/publish/resource-text";
 import { answerAt, complete, incompleteRead, key, observation, T0 } from "../helpers/make";
 
 /** Plan §7.1: warnings in force as read-only `notes` and `regions`. */
@@ -209,6 +210,51 @@ describe("a line", () => {
     );
     // Each note holds the text and its own position, not the line.
     expect(Math.max(...notes.map((r) => JSON.stringify(r.value).length))).toBeLessThan(3_000);
+  });
+
+  test("a warning of many points gets 25 notes, the first and the last among them", () => {
+    const points = Array.from({ length: 2000 }, (_, i) => ({
+      provenance: "source" as const,
+      shape: { type: "Point" as const, coordinates: [20 + i / 2000, 60] as Position }
+    }));
+    const notes = warningResources(oneWarning({ geometry: [...points, ...given(SQUARE)] }));
+    const kept = notes.filter((r) => r.type === "notes");
+    expect([kept.length, kept[0]?.id, kept.at(-1)?.id, notes.at(-1)?.id]).toEqual([
+      MAX_LINE_NOTES,
+      `${key(1)}-1`,
+      `${key(1)}-2000`,
+      `${key(1)}-2001`
+    ]);
+    expect([noteOf(kept[1]).properties.navWarning.points, noteOf(kept[1]).description]).toEqual([
+      2000,
+      expect.stringContaining(
+        `The warning gives 2000 points. Notes mark 25 of them, the first and the last among them. ` +
+          `Every point is at /plugins/${PLUGIN_ID}/v1/warnings/${key(1)}.`
+      )
+    ]);
+    expect(regionOf(notes.at(-1)).feature.properties.navWarning.points).toBeUndefined();
+  });
+
+  test("the text each resource carries is cut so one warning's resources stay bounded", () => {
+    const long = "WRECK ".repeat(20_000);
+    const squares = Array.from(
+      { length: 200 },
+      () => given(SQUARE)[0] as ReturnType<typeof given>[number]
+    );
+    const one = warningResources(
+      oneWarning({ geometry: given(SQUARE), text: { en: long, sv: "KORT" } })
+    );
+    const many = warningResources(oneWarning({ geometry: squares, text: { en: long } }));
+    const d = regionOf(one[0]).feature.properties.navWarning;
+    expect([d.text.en?.length, d.text.sv, d.textCut]).toEqual([MAX_TEXT + 3, "KORT", true]);
+    expect(regionOf(one[0]).description).toContain(
+      `The text is cut short here. The whole text is at /plugins/${PLUGIN_ID}/v1/warnings/${key(1)}.`
+    );
+    expect(regionOf(many[0]).feature.properties.navWarning.text.en?.length).toBe(
+      WARNING_TEXT_BUDGET / 200 + 3
+    );
+    const short = warningResources(oneWarning({ geometry: given(SQUARE) }));
+    expect(regionOf(short[0]).feature.properties.navWarning.textCut).toBeUndefined();
   });
 
   test("the positions a line's notes stand at are distinct, in order, and include both ends", () => {

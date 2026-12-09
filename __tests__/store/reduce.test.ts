@@ -1,7 +1,13 @@
 import { selectWarnings } from "../../src/api/query";
 import { HOUR_MS, toIso } from "../../src/foundation/time";
 import { projectAll } from "../../src/store/project";
-import { applyRead, prune, RETENTION_MS } from "../../src/store/reduce";
+import {
+  applyRead,
+  prune,
+  RETENTION_MS,
+  SOURCE_BUDGET,
+  STORE_BUDGET
+} from "../../src/store/reduce";
 import { emptyState, type StoreState } from "../../src/store/state";
 import { complete, incompleteRead, key, observation, source, T0 } from "../helpers/make";
 
@@ -508,5 +514,55 @@ describe("merge across sources (plan §6.2)", () => {
       text: { en: `TEXT OF ${K1}` },
       state: { status: "inForce" }
     });
+  });
+});
+
+describe("store budgets (plan §10)", () => {
+  const A = source("a");
+  const many = (from: number, count: number) =>
+    Array.from({ length: count }, (_, i) => observation(key(from + i)));
+
+  test("over STORE_BUDGET, ended warnings go oldest first and no warning in force goes", () => {
+    let state = applyRead(emptyState(), complete("a", T0, many(1, 3000)), A);
+    state = applyRead(state, complete("a", T0 + 1, many(3001, 3000)), A);
+    state = applyRead(state, complete("a", T0 + 2, many(6001, 3000)), A);
+    const pruned = prune(state, T0 + 3);
+    const inForce = projectAll(pruned, T0 + 3).filter((w) => w.state.status === "inForce");
+    const keptOf = (from: number) =>
+      many(from, 3000).filter((o) => pruned.warnings.has(o.key)).length;
+    expect([pruned.warnings.size, inForce.length, keptOf(1), keptOf(3001), keptOf(6001)]).toEqual([
+      STORE_BUDGET,
+      3000,
+      0,
+      2000,
+      3000
+    ]);
+  });
+
+  test("warnings in force are kept past STORE_BUDGET", () => {
+    const a = applyRead(emptyState(), complete("a", T0, many(1, 3000)), A);
+    const both = applyRead(a, complete("b", T0, many(3001, 3000)), source("b"));
+    expect(prune(both, T0 + 1)).toBe(both);
+  });
+
+  test("an incomplete read adds no new warnings once its source has SOURCE_BUDGET listed, and says so", () => {
+    let state = applyRead(emptyState(), incompleteRead("a", T0, many(1, SOURCE_BUDGET - 1)), A);
+    const updated = observation(key(1), { text: { en: "CHANGED" } });
+    state = applyRead(state, incompleteRead("a", T0 + 1, [updated, ...many(SOURCE_BUDGET, 3)]), A);
+    const health = state.sources.get("a");
+    expect([
+      state.warnings.size,
+      state.warnings.get(key(1))?.reports.get("a")?.observation.text.en,
+      health?.lastFailure?.failure.detail
+    ]).toEqual([
+      SOURCE_BUDGET,
+      "CHANGED",
+      `HTTP 503 from test; 2 new warnings not stored, the source has ${SOURCE_BUDGET} listed`
+    ]);
+  });
+
+  test("a complete read is stored whole: it withdraws what it does not list", () => {
+    const state = applyRead(emptyState(), complete("a", T0, many(1, SOURCE_BUDGET + 10)), A);
+    expect(state.warnings.size).toBe(SOURCE_BUDGET + 10);
   });
 });

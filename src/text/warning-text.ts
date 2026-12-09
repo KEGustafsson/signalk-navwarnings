@@ -6,7 +6,7 @@ import {
   type WarningGeometry
 } from "../foundation/geometry";
 import type { WarningKey } from "../foundation/key";
-import { toIso, type IsoTime } from "../foundation/time";
+import { latestMs, toIso, type IsoTime } from "../foundation/time";
 import { dateTimeGroupMs } from "./dtg";
 import { readCancelledWarnings, readCancelTimes, type NavWarnIdentifier } from "./identifier";
 import { plainText } from "./plain";
@@ -81,5 +81,6 @@ export function readTextEnd(written: string, id: NavWarnIdentifier, issuedMs: nu
     .map((group) => dateTimeGroupMs(group, issuedMs, "after"))
     .filter((ms): ms is number => ms !== undefined);
   const cancels = readCancelledWarnings(text, id);
-  return ends.length === 0 ? { cancels } : { cancels, validUntil: toIso(Math.max(...ends)) };
+  const end = latestMs(ends);
+  return end === undefined ? { cancels } : { cancels, validUntil: toIso(end) };
 }

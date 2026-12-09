@@ -13,6 +13,12 @@ import type { Cancellation, SourceHealth, StoreState, WarningRecord } from "./st
 /** Cancelled, expired and withdrawn warnings stay this long (plan §6.3). */
 export const RETENTION_MS = 24 * HOUR_MS;
 
+/** The records the store keeps (plan §10). Past it, `prune` drops ended warnings, oldest first. */
+export const STORE_BUDGET = 5000;
+
+/** The warnings one source may have listed in the store before an incomplete read adds no new ones. */
+export const SOURCE_BUDGET = 4000;
+
 type Warnings = Map<WarningKey, WarningRecord>;
 
 /**
@@ -31,22 +37,59 @@ export function applyRead(
   }
   const warnings: Warnings = new Map(state.warnings);
   const arrived = new Set<WarningKey>();
-  for (const observation of read.warnings) {
+  const stored = storable(state, read);
+  for (const observation of stored.warnings) {
     if (!warnings.has(observation.key)) {
       arrived.add(observation.key);
     }
     upsertReport(warnings, observation, read, source);
   }
   cancelArrivals(warnings, arrived);
-  for (const observation of [...read.warnings].sort(byKey)) {
+  for (const observation of [...stored.warnings].sort(byKey)) {
     applyCancellations(warnings, observation, read);
   }
-  if (read.outcome === "complete") {
-    withdrawAbsent(warnings, read);
+  if (stored.outcome === "complete") {
+    withdrawAbsent(warnings, stored);
   }
   const sources = new Map(state.sources);
-  sources.set(source.id, nextHealth(state.sources.get(source.id), read));
+  sources.set(source.id, nextHealth(state.sources.get(source.id), stored));
   return { warnings, sources };
+}
+
+/**
+ * The read as the store takes it. A complete read withdraws what it does not
+ * list, so the source's warnings stay within what it lists. An incomplete read
+ * withdraws nothing, so a source that never reads whole could add warnings
+ * without end: once it has `SOURCE_BUDGET` listed, such a read adds no new
+ * warnings and says so in its failure. Warnings the store holds are updated.
+ */
+function storable(state: StoreState, read: SourceRead): SourceRead {
+  if (read.outcome === "complete") {
+    return read;
+  }
+  let listed = 0;
+  for (const record of state.warnings.values()) {
+    const report = record.reports.get(read.sourceId);
+    listed += report !== undefined && report.withdrawnAt === undefined ? 1 : 0;
+  }
+  let room = SOURCE_BUDGET - listed;
+  const warnings: WarningObservation[] = [];
+  let left = 0;
+  for (const observation of read.warnings) {
+    if (state.warnings.get(observation.key)?.reports.has(read.sourceId) === true) {
+      warnings.push(observation);
+    } else if (room > 0) {
+      warnings.push(observation);
+      room -= 1;
+    } else {
+      left += 1;
+    }
+  }
+  if (left === 0) {
+    return read;
+  }
+  const detail = `${read.failure.detail}; ${left} new warnings not stored, the source has ${SOURCE_BUDGET} listed`;
+  return { ...read, warnings, failure: { ...read.failure, detail } };
 }
 
 /**
@@ -200,30 +243,47 @@ function nextHealth(previous: SourceHealth | undefined, read: SourceRead): Sourc
 }
 
 /**
- * Drops warnings that ended at least `RETENTION_MS` ago and that no source
- * still lists. Returns the same object when nothing is dropped.
+ * Drops warnings that no source still lists and that ended at least
+ * `RETENTION_MS` ago, or earlier ones while the store is over `STORE_BUDGET`
+ * (see `endedAt`). Returns the same object when nothing is dropped.
  */
 export function prune(state: StoreState, nowMs: number): StoreState {
-  let warnings: Warnings | undefined;
+  const ended: [key: WarningKey, endedMs: number][] = [];
   for (const [key, record] of state.warnings) {
-    if (endedLongAgo(record, nowMs)) {
-      warnings ??= new Map(state.warnings);
-      warnings.delete(key);
+    const endedMs = endedAt(record, nowMs);
+    if (endedMs !== undefined) {
+      ended.push([key, endedMs]);
     }
+  }
+  ended.sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  let over = state.warnings.size - STORE_BUDGET;
+  let warnings: Warnings | undefined;
+  for (const [key, endedMs] of ended) {
+    if (nowMs - endedMs < RETENTION_MS && over <= 0) {
+      break;
+    }
+    warnings ??= new Map(state.warnings);
+    warnings.delete(key);
+    over -= 1;
   }
   return warnings === undefined ? state : { warnings, sources: state.sources };
 }
 
-function endedLongAgo(record: WarningRecord, nowMs: number): boolean {
+/**
+ * When the warning ended, if it has and no source still lists it. Such a
+ * warning is dropped `RETENTION_MS` after it ended, or before that, oldest
+ * first, while the store holds more than `STORE_BUDGET` warnings. A warning in
+ * force or still listed is never dropped (invariant 1).
+ */
+function endedAt(record: WarningRecord, nowMs: number): number | undefined {
   const state = deriveState(record, nowMs);
   if (state.status === "inForce") {
-    return false;
+    return undefined;
   }
   for (const report of record.reports.values()) {
     if (report.withdrawnAt === undefined) {
-      return false;
+      return undefined;
     }
   }
-  const endedMs = parseIso(state.at);
-  return endedMs !== undefined && nowMs - endedMs >= RETENTION_MS;
+  return parseIso(state.at);
 }

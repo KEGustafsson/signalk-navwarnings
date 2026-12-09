@@ -65,9 +65,9 @@ export function htmlText(html: string): string {
   const flat = html
     .replace(/\s+/g, " ")
     .replace(LINE_END, "\n")
-    .replace(/<li(?:\s[^>]*)?>/gi, "- ")
+    .replace(/<li(?:\s[^<>]*)?>/gi, "- ")
     .replace(/<\/td\s*>/gi, " ")
-    .replace(/<[^>]*>/g, "");
+    .replace(/<[^<>]*>/g, "");
   return decodeHtml(flat)
     .split("\n")
     .map((line) => line.replace(/[ \t\u00a0]+/g, " ").trim())
