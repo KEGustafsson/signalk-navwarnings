@@ -53,21 +53,34 @@ export function applyRead(
  * What the report holds after this read (plan §6.1). An incomplete read can
  * show a warning in part: a Traficom read in which one layer failed has only
  * the shapes of the layers that answered. So from an incomplete read, a report
- * the source still lists is not replaced by one with fewer shapes; it stays
- * whole, text and shapes together, until a read gives no fewer or a complete
- * read replaces it.
+ * the source still lists keeps its text and shapes, which go together, while a
+ * read gives fewer shapes; the rest is as this read gives it, and the
+ * cancellations are those of both, so one the part names is kept and applies
+ * also to a warning read later. A read with no fewer shapes, or a complete
+ * read, replaces the report.
  */
 function seenWhole(
   previous: WarningReport | undefined,
   seen: WarningObservation,
   read: SourceRead
 ): WarningObservation {
-  return read.outcome === "incomplete" &&
-    previous !== undefined &&
-    previous.withdrawnAt === undefined &&
-    previous.observation.geometry.length > seen.geometry.length
-    ? previous.observation
-    : seen;
+  if (
+    read.outcome !== "incomplete" ||
+    previous === undefined ||
+    previous.withdrawnAt !== undefined ||
+    previous.observation.geometry.length <= seen.geometry.length
+  ) {
+    return seen;
+  }
+  const kept = previous.observation;
+  const { unlocatedReason: _, ...rest } = seen;
+  return {
+    ...rest,
+    text: kept.text,
+    geometry: kept.geometry,
+    ...(kept.unlocatedReason === undefined ? {} : { unlocatedReason: kept.unlocatedReason }),
+    cancels: [...new Set([...kept.cancels, ...seen.cancels])]
+  };
 }
 
 function upsertReport(
