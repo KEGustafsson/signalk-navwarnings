@@ -309,8 +309,80 @@ describe("applyRead", () => {
     expect(projectAll(state, T0 + 2 * HOUR_MS)[0]?.state).toEqual({ status: "expired", at: later });
   });
 
+  test("plan §6.3: a source that lists a warning with no end time leaves it open", () => {
+    const until = toIso(T0 + HOUR_MS);
+    let state = applyRead(
+      emptyState(),
+      complete("a", T0, [observation(K1, { validUntil: until })]),
+      A
+    );
+    state = applyRead(state, complete("b", T0, [observation(K1)]), B);
+    const at = T0 + 2 * HOUR_MS;
+    const shown = (s: StoreState) => {
+      const w = projectAll(s, at)[0];
+      return [w?.state.status, w?.validUntil];
+    };
+    expect(shown(state)).toEqual(["inForce", undefined]);
+    // Once b no longer lists it, the end time a stated counts again.
+    expect(shown(applyRead(state, complete("b", at, []), B))).toEqual(["expired", until]);
+    // A report that was withdrawn and stated none does not hold it open either way round.
+    expect(shown(applyRead(state, complete("a", at, []), A))).toEqual(["inForce", undefined]);
+  });
+
   test("a read applied under another source's descriptor is refused", () => {
     expect(() => applyRead(emptyState(), complete("a", T0, []), B)).toThrow("applied as b");
+  });
+});
+
+describe("an incomplete read takes no shape away (plan §6.1, invariant 1)", () => {
+  const at = (lon: number) =>
+    ({ provenance: "source", shape: { type: "Point", coordinates: [lon, 60] } }) as const;
+  const whole = observation(K1, { text: { en: "WHOLE" }, geometry: [at(20), at(21)] });
+  const stored = applyRead(emptyState(), complete("a", T0, [whole, observation(K2)]), A);
+  const report = (state: StoreState) => state.warnings.get(K1)?.reports.get("a");
+  const held = (state: StoreState) => [
+    report(state)?.observation.text.en,
+    report(state)?.observation.geometry.length
+  ];
+
+  test("a report with fewer shapes from an incomplete read does not replace the stored one", () => {
+    const part = observation(K1, { text: { en: "PART" }, geometry: [at(20)] });
+    const after = applyRead(stored, incompleteRead("a", T0 + HOUR_MS, [part]), A);
+    expect(held(after)).toEqual(["WHOLE", 2]);
+    expect(report(after)).toMatchObject({ firstSeen: toIso(T0), lastSeen: toIso(T0 + HOUR_MS) });
+    const none = observation(K1, { text: { en: "NONE" }, geometry: [] });
+    expect(held(applyRead(stored, incompleteRead("a", T0 + HOUR_MS, [none]), A))).toEqual([
+      "WHOLE",
+      2
+    ]);
+  });
+
+  test("one with as many shapes replaces it, and so does any report of a complete read", () => {
+    const moved = observation(K1, { text: { en: "MOVED" }, geometry: [at(22), at(23)] });
+    expect(held(applyRead(stored, incompleteRead("a", T0 + HOUR_MS, [moved]), A))).toEqual([
+      "MOVED",
+      2
+    ]);
+    const fewer = observation(K1, { text: { en: "FEWER" }, geometry: [at(20)] });
+    expect(held(applyRead(stored, complete("a", T0 + HOUR_MS, [fewer]), A))).toEqual(["FEWER", 1]);
+  });
+
+  test("a report the source had withdrawn is replaced by what is seen", () => {
+    const withdrawn = applyRead(stored, complete("a", T0 + HOUR_MS, []), A);
+    const part = observation(K1, { text: { en: "PART" }, geometry: [at(20)] });
+    const after = applyRead(withdrawn, incompleteRead("a", T0 + 2 * HOUR_MS, [part]), A);
+    expect(held(after)).toEqual(["PART", 1]);
+    expect(report(after)?.withdrawnAt).toBeUndefined();
+  });
+
+  test("a cancellation the part names still applies", () => {
+    const part = observation(K1, { text: { en: "PART" }, geometry: [], cancels: [K2] });
+    const after = applyRead(stored, incompleteRead("a", T0 + HOUR_MS, [part]), A);
+    expect(held(after)).toEqual(["WHOLE", 2]);
+    expect(projectAll(after, T0 + HOUR_MS).map((w) => w.state.status)).toEqual([
+      "inForce",
+      "cancelled"
+    ]);
   });
 });
 

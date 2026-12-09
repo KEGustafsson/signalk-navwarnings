@@ -4,11 +4,13 @@ import type { WarningKey } from "../../src/foundation/key";
 import type { NavWarning, WarningObservation } from "../../src/foundation/model";
 import { toIso } from "../../src/foundation/time";
 import {
+  INSIDE,
+  INSIDE_KEEP_M,
   KEEP_FACTOR,
   lookAhead,
   MIN_LOOK_AHEAD_SOG,
   relevance,
-  type NoticeState,
+  type Notice,
   type RelevanceSettings,
   type Vessel
 } from "../../src/publish/relevance";
@@ -42,7 +44,7 @@ function stateOf(
   warnings: readonly NavWarning[],
   vessel: Vessel,
   route?: Position[],
-  previous?: Map<WarningKey, NoticeState>
+  previous?: Map<WarningKey, Notice>
 ) {
   return relevance(warnings, vessel, route, SETTINGS, previous).get(key(1));
 }
@@ -72,8 +74,42 @@ describe("relevance", () => {
     });
   });
 
+  test("an alert that said the boat is inside says so until the boat is INSIDE_KEEP_M from the area", () => {
+    const area: WarningShape = {
+      type: "Polygon",
+      coordinates: [
+        [
+          [19.9, 59.9],
+          [20.1, 59.9],
+          [20.1, 60.1],
+          [19.9, 60.1],
+          [19.9, 59.9]
+        ]
+      ]
+    };
+    const warnings = inForce(located(1, area));
+    /** The boat `m` metres west of the area's western edge. */
+    const west = (m: number): Vessel => ({ position: destination([19.9, 60], 1.5 * Math.PI, m) });
+    const was = (reason: string) => new Map([[key(1), { state: "alert" as const, reason }]]);
+    const reasonAt = (m: number, previous?: Map<WarningKey, Notice>) =>
+      stateOf(warnings, west(m), undefined, previous)?.reason;
+    expect(reasonAt(INSIDE_KEEP_M / 2)).toBe("near the boat");
+    expect(reasonAt(INSIDE_KEEP_M / 2, was("near the boat"))).toBe("near the boat");
+    expect(reasonAt(INSIDE_KEEP_M / 2, was(INSIDE))).toBe(INSIDE);
+    expect(reasonAt(INSIDE_KEEP_M * 1.5, was(INSIDE))).toBe("near the boat");
+    // A warn that becomes an alert was not inside.
+    expect(
+      stateOf(
+        warnings,
+        west(INSIDE_KEEP_M / 2),
+        undefined,
+        new Map([[key(1), { state: "warn", reason: INSIDE }]])
+      )?.reason
+    ).toBe("near the boat");
+  });
+
   test("a raised alert is kept out to KEEP_FACTOR times the alert distance", () => {
-    const previous = new Map([[key(1), "alert" as const]]);
+    const previous = new Map([[key(1), { state: "alert" as const, reason: "near the boat" }]]);
     const edge = (KEEP_FACTOR + 1) / 2;
     expect(stateOf(one, south(edge), undefined, previous)?.state).toBe("alert");
     expect(stateOf(one, south(edge))).toBeUndefined();
@@ -109,9 +145,14 @@ describe("relevance", () => {
       sogMs: 5
     };
     expect(stateOf(one, beside)).toBeUndefined();
-    expect(stateOf(one, beside, undefined, new Map([[key(1), "warn" as const]]))?.state).toBe(
-      "warn"
-    );
+    expect(
+      stateOf(
+        one,
+        beside,
+        undefined,
+        new Map([[key(1), { state: "warn" as const, reason: "on the active route" }]])
+      )?.state
+    ).toBe("warn");
   });
 
   test("warn when the active route passes it", () => {

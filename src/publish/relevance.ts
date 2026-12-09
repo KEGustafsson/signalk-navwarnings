@@ -32,6 +32,14 @@ export interface Notice {
  * distance, so a boat on the edge does not raise and clear it at every update.
  */
 export const KEEP_FACTOR = 1.1;
+/** What an alert says of a boat inside an area. */
+export const INSIDE = "the boat is inside it";
+/**
+ * An alert that said the boat is inside goes on saying so while the boat is
+ * within this of the area, metres: a boat lying on the edge would otherwise
+ * change the message, and sound the alert again, at each fix that crosses it.
+ */
+export const INSIDE_KEEP_M = 100;
 /** Below this speed, m/s, there is no look-ahead: COG means little when the boat is hardly moving. */
 export const MIN_LOOK_AHEAD_SOG = 0.25;
 
@@ -61,6 +69,14 @@ function nearest(paths: readonly Position[][], warning: NavWarning, within: numb
   return best;
 }
 
+/** The alert for a boat `here` metres from the warning, given the notice raised before. */
+function alert(here: number, was: Notice | undefined): Notice {
+  const wasInside = was?.state === "alert" && was.reason === INSIDE;
+  const inside = here === 0 || (wasInside && here <= INSIDE_KEEP_M);
+  // No distance in it: a message that changed with every fix would be sent again each time.
+  return { state: "alert", reason: inside ? INSIDE : "near the boat" };
+}
+
 /**
  * The notice each warning in force raises for the boat (plan §7.2). Warnings
  * that are cancelled, expired, withdrawn or unlocated raise none. `previous`
@@ -72,7 +88,7 @@ export function relevance(
   vessel: Vessel,
   route: readonly Position[] | undefined,
   settings: RelevanceSettings,
-  previous: ReadonlyMap<WarningKey, NoticeState> = new Map()
+  previous: ReadonlyMap<WarningKey, Notice> = new Map()
 ): Map<WarningKey, Notice> {
   const raise = settings.alertDistanceM;
   const keep = raise * KEEP_FACTOR;
@@ -82,14 +98,11 @@ export function relevance(
     if (w.state.status !== "inForce" || w.geometry.length === 0) {
       continue;
     }
-    const before = previous.get(w.key);
+    const was = previous.get(w.key);
+    const before = was?.state;
     const here = nearest([[vessel.position]], w, keep);
     if (here <= raise || (before === "alert" && here <= keep)) {
-      out.set(w.key, {
-        state: "alert",
-        // No distance in it: a message that changed with every fix would be sent again each time.
-        reason: here === 0 ? "the boat is inside it" : "near the boat"
-      });
+      out.set(w.key, alert(here, was));
       continue;
     }
     const limit = before === undefined ? raise : keep;
