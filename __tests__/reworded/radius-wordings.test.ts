@@ -1,0 +1,59 @@
+import { haversineM } from "../../src/foundation/distance";
+import { sjofartsverketNavtex } from "../../src/sources/sjofartsverket";
+import { locateText } from "../../src/text/warning-text";
+import { context, fixture } from "../helpers/make";
+
+const READ_AT = Date.UTC(2026, 11, 6, 21, 36);
+const NM = 1852;
+const AREA = sjofartsverketNavtex.descriptor.serviceArea;
+const CENTRE = [20 + 53 / 60, 56 + 43 / 60] as const;
+
+/** The radius, in NM, of each circle read from `text`, and "point" for each point. */
+function radii(text: string): (number | string)[] {
+  return locateText(text, "en", AREA).geometry.map((g) =>
+    g.shape.type === "Polygon" && g.shape.coordinates[0]?.length === 37
+      ? Math.round((haversineM(CENTRE, g.shape.coordinates[0]?.[0] ?? CENTRE) / NM) * 100) / 100
+      : g.shape.type.toLowerCase()
+  );
+}
+
+describe("LATVIAN NAV WARN 029/26, its radius written other ways", () => {
+  let text = "";
+  beforeAll(async () => {
+    const answer = (async () =>
+      new Response(fixture("sjofartsverket/2026-12-06/Navtex.html"))) as typeof fetch;
+    const read = await sjofartsverketNavtex.read(context(answer, READ_AT));
+    text = read.warnings.find((w) => w.key === "LATVIANNAVWARN-29-2026")?.text.en ?? "";
+  });
+  const reworded = (to: string): string => {
+    const from = "WITH A RADIUS OF 9 NM FROM CENTER PSN 56-43.00N 020-53.00E";
+    expect(text).toContain(from);
+    return text.replace(from, to);
+  };
+
+  test("as recorded: a circle of 9 NM", () => {
+    expect(radii(text)).toEqual([9]);
+  });
+
+  test("999 m is a circle, and so is 1000 m", () => {
+    expect(radii(reworded("WITH A RADIUS OF 999 M FROM CENTER PSN 56-43.00N 020-53.00E"))).toEqual([
+      0.54
+    ]);
+    // Before the fix: ["point"].
+    expect(radii(reworded("WITH A RADIUS OF 1000 M FROM CENTER PSN 56-43.00N 020-53.00E"))).toEqual(
+      [0.54]
+    );
+  });
+
+  test("RADIUS 9 NM, without OF", () => {
+    // Before the fix: ["point"].
+    expect(radii(reworded("WITH RADIUS 9 NM FROM CENTER PSN 56-43.00N 020-53.00E"))).toEqual([9]);
+  });
+
+  test("the position introduced by POS. with a full stop", () => {
+    // Before the fix: ["point"].
+    expect(radii(reworded("WITH A RADIUS OF 9 NM FROM CENTER POS. 56-43.00N 020-53.00E"))).toEqual([
+      9
+    ]);
+  });
+});

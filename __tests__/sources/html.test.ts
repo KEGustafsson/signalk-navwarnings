@@ -28,7 +28,7 @@ describe("page text", () => {
   });
 
   test("an unknown name stays as written; a reference to no character is U+FFFD", () => {
-    expect(decodeHtml("&copy; &#0; &#xD800; &#x110000;")).toBe("&copy; � � �");
+    expect(decodeHtml("&nosuch; &#0; &#xD800; &#x110000;")).toBe("&nosuch; � � �");
   });
 
   test("slices end at the first closing tag and stop where one is missing", () => {

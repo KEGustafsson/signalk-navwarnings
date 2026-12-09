@@ -36,7 +36,8 @@ export function readDateTimeGroups(text: string): DateTimeGroup[] {
   return [...text.matchAll(new RegExp(DTG_SOURCE, "g"))].map((m) => groupFrom(m, 1, m.index));
 }
 
-function at(group: DateTimeGroup, year: number): number | undefined {
+/** The group in `year`, or `undefined` when that is not a date in the calendar. */
+export function dateTimeGroupIn(group: DateTimeGroup, year: number): number | undefined {
   const ms = Date.UTC(year, group.month - 1, group.day, group.hour, group.minute);
   const d = new Date(ms);
   // Date.UTC rolls 31 November over to 1 December; such a group is not a time.
@@ -49,7 +50,7 @@ function at(group: DateTimeGroup, year: number): number | undefined {
 }
 
 /** A day, for an issue time a little ahead of the clock that reads it. */
-const SLACK_MS = 86_400_000;
+export const SLACK_MS = 86_400_000;
 
 /**
  * The group as milliseconds since the epoch, or `undefined` when it is not a
@@ -57,7 +58,9 @@ const SLACK_MS = 86_400_000;
  * the named side of `anchorMs`: an issue time is `before` the read, with a day
  * of slack, and an end time `after` the issue, with none, so an end time is
  * never read as one before the warning was issued. Of several such years, the
- * one nearest `anchorMs`.
+ * one nearest `anchorMs`. A year written after an end time that puts it before
+ * the issue is a mistyped year or a number that is not a year (`091500 UTC DEC
+ * 09 DEC`), and the group is read as if it had none.
  */
 export function dateTimeGroupMs(
   group: DateTimeGroup,
@@ -65,11 +68,14 @@ export function dateTimeGroupMs(
   side: "before" | "after"
 ): number | undefined {
   if (group.year !== undefined) {
-    return at(group, group.year);
+    const written = dateTimeGroupIn(group, group.year);
+    if (side === "before" || written === undefined || written >= anchorMs) {
+      return written;
+    }
   }
   const year = new Date(anchorMs).getUTCFullYear();
   const candidates = [year - 1, year, year + 1]
-    .map((y) => at(group, y))
+    .map((y) => dateTimeGroupIn(group, y))
     .filter((ms): ms is number => ms !== undefined)
     .filter((ms) => (side === "before" ? ms <= anchorMs + SLACK_MS : ms >= anchorMs));
   if (candidates.length === 0) {

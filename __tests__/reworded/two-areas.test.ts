@@ -1,0 +1,52 @@
+import { pathDistanceM } from "../../src/foundation/distance";
+import { sjofartsverketNavtex } from "../../src/sources/sjofartsverket";
+import { locateText } from "../../src/text/warning-text";
+
+const NM = 1852;
+const AREA = sjofartsverketNavtex.descriptor.serviceArea;
+
+// The corners of KALININGRAD NAV WARN 283/26 (BR-161) and 280/26 (BR-42), as
+// recorded in fixtures/sjofartsverket/2026-12-06/Navtex.html.
+const BR161 =
+  "55-09.50N 019-45.30E 55-09.50N 020-00.00E\n55-02.00N 020-00.00E 55-02.00N 019-39.60E";
+const BR42 = "55-20.00N 020-08.00E 55-20.00N 020-25.00E\n55-07.60N 020-25.00E 55-07.60N 020-08.00E";
+const HEAD = "SOUTHEASTERN BALTIC\nSHIPS EXERCISES 302100 UTC NOV THRU 312100 UTC DEC\n";
+const TAIL = "\nCANCEL MESSAGE 312200 UTC DEC";
+
+function shapes(text: string): string[] {
+  return locateText(text, "en", AREA).geometry.map((g) =>
+    g.shape.type === "Polygon"
+      ? `Polygon of ${(g.shape.coordinates[0]?.length ?? 1) - 1}`
+      : g.shape.type
+  );
+}
+
+describe("two areas in one warning", () => {
+  test("each alone is a polygon of four corners", () => {
+    const alone = (corners: string): string[] =>
+      shapes(`${HEAD}IN AREA TEMPORARILY DANGEROUS TO SHIPPING\n${corners}${TAIL}`);
+    expect([alone(BR161), alone(BR42)]).toEqual([["Polygon of 4"], ["Polygon of 4"]]);
+  });
+
+  test("numbered 1. and 2., they stay two polygons", () => {
+    const text = `${HEAD}IN AREAS TEMPORARILY DANGEROUS TO SHIPPING\n1. ${BR161}\n2. ${BR42}${TAIL}`;
+    // Before the fix: ["Polygon of 8"], one ring through all eight corners that crosses itself.
+    expect(shapes(text)).toEqual(["Polygon of 4", "Polygon of 4"]);
+  });
+
+  test("a boat inside the first area is inside what is drawn", () => {
+    const text = `${HEAD}IN AREAS TEMPORARILY DANGEROUS TO SHIPPING\n1. ${BR161}\n2. ${BR42}${TAIL}`;
+    const boat = [19.73, 55.125] as const;
+    const nearest = Math.min(
+      ...locateText(text, "en", AREA).geometry.map((g) => pathDistanceM([boat, boat], g.shape))
+    );
+    // Before the fix: 1.9 NM, outside the default alert distance of 1 NM.
+    expect(nearest / NM).toBe(0);
+  });
+
+  test("lettered A. and B., the second is an area too", () => {
+    const text = `${HEAD}IN AREAS TEMPORARILY DANGEROUS TO SHIPPING\nA. ${BR161}\nB. ${BR42}${TAIL}`;
+    // Before the fix: ["Polygon of 4", "Point", "Point", "Point", "Point"].
+    expect(shapes(text)).toEqual(["Polygon of 4", "Polygon of 4"]);
+  });
+});

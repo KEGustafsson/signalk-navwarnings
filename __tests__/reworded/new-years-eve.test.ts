@@ -1,0 +1,71 @@
+import {
+  latestUpdateMs,
+  mapPageWarning,
+  SJOFARTSVERKET_NAVTEX
+} from "../../src/sources/sjofartsverket";
+import { fixture } from "../helpers/make";
+
+/**
+ * The year of an issue time written `DDHHMM UTC MON` is the identifier's `yy`
+ * (plan §5), whatever the clock says. Only a group on 31 December needs an
+ * anchor: a warning numbered in the new year can be issued late that day, UTC.
+ */
+
+function issued(dtg: string, identifier: string, anchorMs: number): string | undefined {
+  const mapped = mapPageWarning(
+    { dtg, identifier, text: "BUOY UNLIT 55-31.1N 012-44.7E" },
+    "THE SOUND",
+    "https://example.invalid/#display-area-1",
+    SJOFARTSVERKET_NAVTEX,
+    anchorMs
+  );
+  return typeof mapped === "string" ? mapped : mapped.issued;
+}
+
+describe("the year of an issue time", () => {
+  test.each([
+    ["the clock right", Date.UTC(2026, 11, 6)],
+    ["the clock sixteen days behind", Date.UTC(2026, 10, 20)],
+    ["the clock at 1970", 0],
+    ["the warning still listed a year later", Date.UTC(2027, 9, 13)]
+  ])("is the identifier's, with %s", (_name, anchorMs) => {
+    expect(issued("040713 UTC DEC", "POLISH NAV WARN 337/26", anchorMs)).toBe(
+      "2026-12-04T07:13:00.000Z"
+    );
+  });
+
+  test("31 December: numbered in the old year it is that year; in the new year, the year before", () => {
+    const jan1 = Date.UTC(2027, 0, 1, 6, 0);
+    expect(issued("311000 UTC DEC", "SWEDISH NAV WARN 400/26", jan1)).toBe(
+      "2026-12-31T10:00:00.000Z"
+    );
+    expect(issued("312330 UTC DEC", "ESTONIAN NAV WARN 001/27", jan1)).toBe(
+      "2026-12-31T23:30:00.000Z"
+    );
+    // Still on the page at the end of the new year: the group in its own year has passed.
+    expect(issued("311000 UTC DEC", "SWEDISH NAV WARN 400/27", Date.UTC(2028, 0, 1, 6, 0))).toBe(
+      "2027-12-31T10:00:00.000Z"
+    );
+  });
+
+  test("a group that is no date in the identifier's year, nor near the anchor, gives no issue time", () => {
+    // 29 February: not in 2026, nor in the years on either side of the anchor.
+    expect(
+      issued("290800 UTC FEB", "SWEDISH NAV WARN 050/26", Date.UTC(2026, 2, 1))
+    ).toBeUndefined();
+    // In 2028 it is a date, and the identifier's year decides.
+    expect(issued("290800 UTC FEB", "SWEDISH NAV WARN 050/28", Date.UTC(2026, 2, 1))).toBe(
+      "2028-02-29T08:00:00.000Z"
+    );
+  });
+});
+
+describe("the page's Latest Update time", () => {
+  test("is read from the recorded page, and not from one without it or with no such date", () => {
+    const page = fixture("sjofartsverket/2026-12-06/Navtex.html");
+    expect(latestUpdateMs(page)).toBe(Date.UTC(2026, 11, 6, 20, 18));
+    expect(latestUpdateMs(page.replace("Latest Update", "Updated"))).toBeUndefined();
+    expect(latestUpdateMs(page.replace("2026-12-06 20:18", "2026-02-30 20:18"))).toBeUndefined();
+    expect(latestUpdateMs(page.replace("2026-12-06 20:18", "2026-12-06 24:18"))).toBeUndefined();
+  });
+});

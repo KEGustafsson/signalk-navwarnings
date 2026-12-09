@@ -253,10 +253,22 @@ the span of text it read, so every coordinate can be shown beside its source.
   `A` (navigational warnings), `D` (search and rescue, piracy) and `L` (navigational warnings
   additional to `A`) are read; others are ignored. Not built yet: it comes with the receiver
   adapter (W6). Web text has no header: the identifier `<AUTHORITY> NAV WARN nnn/yy` and the
-  issue time `DDHHMM UTC MON` are read instead. The year of a warning comes from `yy`. A time
-  without a year takes the year that puts an issue time before the read, with a day of slack,
-  and an end time at or after the issue, with none: an end time written as an hour before the
-  issue is read as that time a year later, never as one that ends the warning at once.
+  issue time `DDHHMM UTC MON` are read instead. The year of a warning comes from `yy`, and so
+  does the year of its issue time: the plugin's clock is not asked, so a page read while the
+  clock is behind does not date a warning to the year before and end it at once. One case needs
+  an anchor, the page's own "Latest Update" time or else the clock: a warning numbered in the
+  new year can be issued late on 31 December UTC, and that group is put in the year before when
+  the identifier's year would put it more than a day after the anchor. A group that is no date
+  in the identifier's year takes the year that puts it before the anchor, with a day of slack.
+  An end time without a year takes the year that puts it at or after the issue: an end time
+  written as an hour before the issue is read as that time a year later, never as one that ends
+  the warning at once. A year written after an end time that puts it before the issue is a
+  mistyped year or a number that is not a year (`091500 UTC DEC 09 DEC`), and the end time is
+  read as if it had none.
+- **Letters and marks.** The text is read in upper case, with a no-break space as a space, an
+  en dash, em dash or minus sign as a hyphen, the ordinal sign as the degree sign and a right
+  quotation mark as the minute mark, so sentence case (Niord) and these look-alikes read as the
+  notations below. Each is one character for one, so a span still indexes the text as written.
 - **Positions.** Degrees and decimal minutes with `.` or `,` as the decimal mark: `55-31.1N
 012-44.7E`, `55-31,1N`, `5531.1N`, `55 31.1 N`, `55°31.1'N`, optional `PSN`, the latitude and
   longitude on one line or two, or parted by a comma or a dash (Niord's `55° 57.4'N - 010° 59.5'E`).
@@ -264,21 +276,31 @@ the span of text it read, so every coordinate can be shown beside its source.
   separator, latitude has two and longitude three. Latitude before longitude, as in every example
   read on 2026-12-06. A latitude without a longitude after it, a longitude without a latitude before
   it, minutes of 60 or more, and degrees over 90 or 180 are problems for that position, never a
-  guess.
-- **Shape.** Positions with only separators, `AND`, `TO`, `PSN` and list numbers between them are
-  one list; the Polish warnings glue the number to the longitude before it (`014-27.88E2.`). One
-  position is a point. Two or more after `BETWEEN`, `ALONG`, `CABLE` or `PIPELINE` are a line.
+  guess. A position written hemisphere first (`N55-57.4 E010-59.5`) is not read and is a problem
+  too, so the warning names it and does not say that its text gives no position.
+- **Shape.** Positions with only separators, `AND`, `TO`, `PSN` and list numbers or letters
+  (`2.`, `3)`, `(4)`, `B.`) between them are one list; the Polish warnings glue the number to the
+  longitude before it (`014-27.88E2.`). Numbers that each stand before one position number the
+  corners of one list. Numbers or letters before more than one position number lists of their
+  own (`1. <four corners> 2. <four corners>`), each read with the words before the first: two
+  areas are two polygons, not one ring through all their corners. A list next to a piece of text
+  that was not read as a position, with only list separators between, has lost a member: it
+  makes no polygon and no line, and its other positions are points, since a shape drawn from
+  them is not the one the text states. One position is a point. Two or more after `BETWEEN`, `ALONG`, `CABLE` or `PIPELINE` are a line.
   Three or more after `AREA`, `BOUNDED BY`, `WITHIN` are a polygon, closed if the text does not
   repeat the first corner. Of an area word and a line word before one list, the nearer counts.
-  A radius in the position's sentence, `WITHIN n NM OF`, `RADIUS OF n NM`, `WITHIN n CABLES`,
-  `n CABLES AROUND`, `n NM RADIUS`, makes one position a circle of 36 sides, stored as a polygon; a
-  radius over 50 NM is not used. The parser looks for it only near the position, after it first,
+  A radius in the position's sentence, `WITHIN n NM OF`, `RADIUS OF n NM`, `RADIUS n NM`,
+  `RADIUS: n NM`, `WITHIN n CABLES`, `n CABLES AROUND`, `n NM RADIUS`, makes one position a circle
+  of 36 sides, stored as a polygon; a radius over 50 NM is not used. The number has up to five
+  digits, with decimals, or a space before its thousands (`2 500 M`). The parser looks for it only near the position, after it first,
   so a radius farther away in a long sentence is not read and the position stays a point. A
-  sentence ends at a full stop that is not a decimal point (one between two digits), not at a
-  line break. A number is read whole, so `1000.5 NM AROUND` is not a radius of 5 NM. A radius
+  sentence ends at a full stop that is not a decimal point (one between two digits) and does not
+  end `POS.`, `PSN.` or `APPROX.`, not at a line break. A number is read whole, so `1000.5 NM AROUND` is not a radius of 5 NM. A radius
   that a position took is not taken again by the next one, and a radius followed straight away by
   a centre (`RADIUS OF 2 NM FROM CENTRE PSN`, `2 NM RADIUS CENTRED ON`) belongs to the position
-  after it in the same sentence. `CENTERED` without a radius and `A SAFETY DISTANCE OF n NM` stay
+  after it in the same sentence. So does a radius with nothing but `OF PSN`, `FROM POS.` or the
+  like between it and the next position, so in `WITHIN 9 NM OF PSN a AND WITHIN 5 NM OF PSN b`
+  each position keeps its own. `CENTERED` without a radius and `A SAFETY DISTANCE OF n NM` stay
   points. Any other list of positions is a set of points.
 - **Cancellations.** `CANCEL NAV WARN nnn/yy`, also with an authority (`CANCEL LITHUANIAN NAV
 WARN 074(T)/26`) and with several numbers; a warning never cancels itself. A date-time group after
