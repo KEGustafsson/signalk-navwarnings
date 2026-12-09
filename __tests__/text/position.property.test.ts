@@ -1,5 +1,7 @@
 import fc from "fast-check";
+import { plainText } from "../../src/text/plain";
 import { readPositions } from "../../src/text/position";
+import { locateText } from "../../src/text/warning-text";
 
 /** Plan §11: the position grammar of plan §5, written and read back. */
 
@@ -63,6 +65,15 @@ function expected(w: Written): [number, number] {
   return [lon, lat];
 }
 
+/** The characters `plainText` replaces. */
+const NOT_PLAIN = new RegExp(
+  `[a-z${[
+    0xa0, 0x2007, 0x202f, 0x2010, 0x2011, 0x2012, 0x2013, 0x2014, 0x2212, 0xba, 0x2da, 0x2019, 0x2b9
+  ]
+    .map((code) => String.fromCharCode(code))
+    .join("")}]`
+);
+
 const close = (a: number, b: number): boolean => Math.abs(a - b) <= 0.05 * MINUTE;
 
 describe("positions in every notation of plan §5", () => {
@@ -119,6 +130,61 @@ describe("positions in every notation of plan §5", () => {
       ),
       { numRuns: 400 }
     );
+  });
+
+  test("in lower case and with look-alike marks, each reads back with the span of the text as written", () => {
+    const notations = Object.values(NOTATIONS);
+    const char = (code: number): string => String.fromCharCode(code);
+    /** A hyphen, a degree sign, a minute mark and a space, each as a look-alike. */
+    const disguises: ((text: string) => string)[] = [
+      (t) => t.toLowerCase(),
+      (t) => t.replace(/-/g, char(0x2013)),
+      (t) => t.replace(/-/g, char(0x2212)),
+      (t) => t.replace(/°/g, char(0xba)),
+      (t) => t.replace(/'/g, char(0x2019)),
+      (t) => t.replace(/ /g, char(0xa0))
+    ];
+    fc.assert(
+      fc.property(
+        written,
+        fc.integer({ min: 0, max: notations.length - 1 }),
+        fc.subarray(disguises),
+        (w, n, applied) => {
+          const position = (notations[n] as Notation)(w).replace(/^PSN /, "");
+          const disguised = applied.reduce((t, f) => f(t), position);
+          const text = `Light buoy in pos. ${disguised}, unlit.`;
+          const located = locateText(text, "en", [-180, -90, 180, 90]);
+          const [lon, lat] = expected(w);
+          const [g] = located.geometry;
+          const at = g?.shape.type === "Point" ? g.shape.coordinates : undefined;
+          const span = g?.provenance === "parsed" ? g.span : undefined;
+          expect({
+            count: located.geometry.length,
+            reason: located.unlocatedReason,
+            near: at !== undefined && close(at[0], lon) && close(at[1], lat),
+            span: text.slice(span?.start, span?.end)
+          }).toEqual({ count: 1, reason: undefined, near: true, span: disguised });
+        }
+      ),
+      { numRuns: 400 }
+    );
+  });
+
+  test("plainText changes no offset: one character for each, and upper case only for a to z", () => {
+    fc.assert(
+      fc.property(fc.string({ unit: "grapheme", maxLength: 80 }), (text) => {
+        const plain = plainText(text);
+        expect({
+          length: plain.length,
+          again: plainText(plain),
+          kept: Array.from(text, (_, k) => k).every(
+            (k) => plain[k] === text[k] || NOT_PLAIN.test(text[k] ?? "")
+          )
+        }).toEqual({ length: text.length, again: plain, kept: true });
+      }),
+      { numRuns: 400 }
+    );
+    expect(plainText("Straße 55°n")).toBe("STRAßE 55°N");
   });
 
   test("minutes of 60 or more and degrees out of range are never returned", () => {

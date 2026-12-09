@@ -16,7 +16,8 @@ const DEC_6 = Date.UTC(2026, 11, 6, 21, 36);
 const BALTIC: [number, number, number, number] = [4, 53, 31, 67];
 
 function shapesOf(text: string): WarningShape[] {
-  return readShapes(text, readPositions(text).positions).map((s) => s.shape);
+  const { positions, problems } = readPositions(text);
+  return readShapes(text, positions, problems).map((s) => s.shape);
 }
 
 function id(written: string): NavWarnIdentifier {
@@ -206,12 +207,8 @@ describe("shapes", () => {
   });
 
   test("a radius before or after one position is a circle, stored as a polygon", () => {
-    const before = readShapes(
-      "IN M2 AREA WITH A RADIUS OF 9 NM FROM CENTER PSN 56-43.00N 020-53.00E\nAREA CLOSED",
-      readPositions(
-        "IN M2 AREA WITH A RADIUS OF 9 NM FROM CENTER PSN 56-43.00N 020-53.00E\nAREA CLOSED"
-      ).positions
-    );
+    const m2 = "IN M2 AREA WITH A RADIUS OF 9 NM FROM CENTER PSN 56-43.00N 020-53.00E\nAREA CLOSED";
+    const before = readShapes(m2, readPositions(m2).positions, []);
     expect(before.map((s) => [s.shape.type, s.start, s.end])).toEqual([["Polygon", 18, 69]]);
     const after = shapesOf("WRECK 55-00.0N 020-00.0E. KEEP WITHIN 5 CABLES OF IT CLEAR.");
     expect(after.map((s) => s.type)).toEqual(["Point"]);
@@ -283,7 +280,7 @@ describe("shapes", () => {
     for (const text of [
       "DANGER 1000.5 NM AROUND PSN 55-00.0N 020-00.0E.",
       "DANGER 1000,5 NM RADIUS PSN 55-00.0N 020-00.0E.",
-      "DANGER 12345 M AROUND PSN 55-00.0N 020-00.0E."
+      "DANGER 123456 M AROUND PSN 55-00.0N 020-00.0E."
     ]) {
       expect([text, shapesOf(text).map((s) => s.type)]).toEqual([text, ["Point"]]);
     }
@@ -364,5 +361,160 @@ describe("locating a warning's text (invariant 4)", () => {
       'part of the text was not read as a position: "12-31.1N 055-44.7E" lies outside the ' +
         "source's service area, and 1 more"
     );
+  });
+});
+
+describe("a list that lost a member (invariant 4)", () => {
+  const corners = ["55-20.00N 020-08.00E", "55-20.00N 020-25.00E", "55-07.60N 020-25.00E"];
+  const kinds = (text: string): string[] => shapesOf(text).map((s) => s.type);
+  const area = (list: string): string =>
+    `EXERCISE IN AREA BOUNDED BY\n${list}\nWIDE BERTH REQUESTED.`;
+
+  test("an area with every corner read is a polygon", () => {
+    expect(kinds(area([...corners, "55-07.60N 020-08.00E"].join(" ")))).toEqual(["Polygon"]);
+  });
+
+  test.each([
+    ["its last corner", [...corners, "55-07.60N 020-08.0OE"]],
+    ["its first corner, minutes of 60", ["55-60.00N 020-08.00E", ...corners]],
+    [
+      "a corner in the middle, degrees over 90",
+      [corners[0], "95-20.00N 020-25.00E", corners[1], corners[2]]
+    ],
+    ["a corner written hemisphere first", [...corners, "N55-07.60 E020-08.00"]]
+  ])("without %s it is points, not an area of the corners that were read", (_name, list) => {
+    const text = area(list.join(" "));
+    expect(kinds(text)).toEqual(["Point", "Point", "Point"]);
+    expect(locateText(text, "en", BALTIC).unlocatedReason).toMatch(
+      /^part of the text was not read as a position: /
+    );
+  });
+
+  test("a line that lost an end is not a line", () => {
+    expect(kinds("CABLE WORK BETWEEN 55-20.00N 020-08.00E AND 55-20.00N 020-25.00E")).toEqual([
+      "LineString"
+    ]);
+    expect(
+      kinds("CABLE WORK BETWEEN 55-20.00N 020-08.00E AND 55-20.00N 020-25.00E AND 55-07.60N")
+    ).toEqual(["Point", "Point"]);
+  });
+
+  test("text not read elsewhere in the warning does not undo an area", () => {
+    const text = `LIGHT IN PSN 55-60.00N 020-08.00E UNLIT. ${area([...corners, "55-07.60N 020-08.00E"].join(" "))}`;
+    expect(kinds(text)).toEqual(["Polygon"]);
+  });
+});
+
+describe("numbered and lettered lists", () => {
+  const a = "55-09.50N 019-45.30E 55-09.50N 020-00.00E\n55-02.00N 020-00.00E 55-02.00N 019-39.60E";
+  const b = "55-20.00N 020-08.00E 55-20.00N 020-25.00E\n55-07.60N 020-25.00E 55-07.60N 020-08.00E";
+  const sizes = (text: string): string[] =>
+    shapesOf(text).map((s) =>
+      s.type === "Polygon" ? `Polygon of ${(s.coordinates[0]?.length ?? 1) - 1}` : s.type
+    );
+
+  test.each([
+    ["1. and 2.", (n: number) => `${n}. `],
+    ["1) and 2)", (n: number) => `${n}) `],
+    ["(1) and (2)", (n: number) => `(${n}) `],
+    ["A. and B.", (n: number) => `${"AB"[n - 1]}. `],
+    ["A) and B)", (n: number) => `${"AB"[n - 1]}) `]
+  ])("areas marked %s are one polygon each", (_name, mark) => {
+    expect(sizes(`IN AREAS DANGEROUS TO SHIPPING\n${mark(1)}${a}\n${mark(2)}${b}`)).toEqual([
+      "Polygon of 4",
+      "Polygon of 4"
+    ]);
+  });
+
+  test("numbers before each corner number the corners of one area", () => {
+    const numbered = a
+      .split(/\s+(?=\d\d-\d\d\.\d\dN)/)
+      .map((corner, i) => `${i + 1}. ${corner}`)
+      .join("\n");
+    expect(sizes(`IN AREA BOUNDED BY\n${numbered}`)).toEqual(["Polygon of 4"]);
+  });
+
+  test("two numbered lines are two lines", () => {
+    const text =
+      "CABLE WORK BETWEEN\n1. 55-09.50N 019-45.30E 55-09.50N 020-00.00E\n" +
+      "2. 55-20.00N 020-08.00E 55-20.00N 020-25.00E";
+    expect(sizes(text)).toEqual(["LineString", "LineString"]);
+  });
+});
+
+describe("radius wordings", () => {
+  const C = "55-00.0N 020-00.0E";
+  /** The radius in metres of each circle, and the kind of every other shape. */
+  const radii = (text: string): (number | string)[] =>
+    shapesOf(text).map((s) => {
+      const first =
+        s.type === "Polygon" && s.coordinates[0]?.length === 37 ? s.coordinates[0][0] : undefined;
+      // The first ring position is due north of the centre: a minute of latitude is a mile.
+      return first === undefined ? s.type : Math.round((first[1] - 55) * 60 * 1852);
+    });
+
+  test.each([
+    [`DANGER WITHIN 1000 M OF PSN ${C}.`, 1000],
+    [`DANGER 1500 METRES RADIUS PSN ${C}.`, 1500],
+    [`DANGER 2 500 M RADIUS PSN ${C}.`, 2500],
+    [`AREA WITH RADIUS: 5 NM, PSN ${C}.`, 5 * 1852],
+    [`AREA WITH RADIUS 2 NM FROM POS. ${C}.`, 2 * 1852],
+    [`AREA WITH A RADIUS OF 2 NM FROM APPROX. ${C}.`, 2 * 1852]
+  ])("%s", (text, metres) => {
+    const [read] = radii(text);
+    // To 0.2 %: the circle is drawn on a sphere, where a minute is not quite a mile.
+    expect(
+      typeof read === "number" && Math.abs(read - metres) <= metres / 500 ? metres : read
+    ).toBe(metres);
+  });
+
+  test("each of two positions keeps the radius written for it", () => {
+    const d = "56-00.0N 020-00.0E";
+    const kinds = (text: string): string[] =>
+      shapesOf(text).map((s) => (s.type === "Polygon" ? "circle" : s.type));
+    expect(kinds(`WITHIN 9 NM OF PSN ${C} AND WITHIN 5 NM OF PSN ${d}`)).toEqual([
+      "circle",
+      "circle"
+    ]);
+    expect(kinds(`PSN ${C} 2 NM RADIUS AND PSN ${d} 3 NM RADIUS`)).toEqual(["circle", "circle"]);
+    expect(kinds(`WRECK IN PSN ${C}. DANGER 5 CABLES AROUND PSN ${d}`)).toEqual([
+      "Point",
+      "circle"
+    ]);
+    expect(kinds(`WRECK IN PSN ${C} AND DANGER 5 CABLES AROUND PSN ${d}`)).toEqual([
+      "Point",
+      "circle"
+    ]);
+  });
+});
+
+describe("an end time with a written year", () => {
+  const issued = Date.UTC(2026, 11, 4, 9, 47);
+  const end = (text: string): string | undefined =>
+    readTextEnd(text, id("LITHUANIAN NAV WARN 094/26"), issued).validUntil;
+
+  test("a year that puts it at or after the issue is used", () => {
+    expect(end("CANCEL THIS MSG 091500 UTC DEC 26.")).toBe("2026-12-09T15:00:00.000Z");
+    expect(end("CANCEL THIS MSG 091500 UTC JAN 2028.")).toBe("2028-01-09T15:00:00.000Z");
+  });
+
+  test("a year that puts it before the issue is not: the time is read as if it had none", () => {
+    expect(end("CANCEL THIS MSG 091500 UTC DEC 25.")).toBe("2026-12-09T15:00:00.000Z");
+    expect(end("CANCEL THIS MSG 091500 UTC DEC 09 DEC 0800-1400 UTC.")).toBe(
+      "2026-12-09T15:00:00.000Z"
+    );
+    expect(end("CANCEL THIS MSG 010000 UTC DEC 26.")).toBe("2027-12-01T00:00:00.000Z");
+  });
+
+  test("an issue time keeps its written year", () => {
+    const [group] = readDateTimeGroups("091500 UTC DEC 25");
+    expect(group && dateTimeGroupMs(group, issued, "before")).toBe(Date.UTC(2025, 11, 9, 15, 0));
+  });
+
+  test("lower case is read", () => {
+    expect(end("Cancel this msg 091500 utc dec.")).toBe("2026-12-09T15:00:00.000Z");
+    expect(
+      readTextEnd("Cancel nav warn 093/26.", id("LITHUANIAN NAV WARN 094/26"), issued).cancels
+    ).toEqual(["LITHUANIANNAVWARN-93-2026"]);
   });
 });

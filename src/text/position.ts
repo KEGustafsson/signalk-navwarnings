@@ -45,6 +45,14 @@ const LONGITUDE = new RegExp(
  *  `55-31.1N 012-44.7E`, `55-31.1N,012-44.7E`, Niord's `55° 57.4'N - 010° 59.5'E`. */
 const BETWEEN = /^[ \t\r\n,;/-]{0,8}$/;
 
+// A position written hemisphere first, `N55-57.4 E010-59.5`: not read, and named as a
+// problem so that the warning does not say its text gives no position.
+const HALF = String.raw`[ \t]?\d{1,3}(?:-|°[ \t]?|[ \t])\d{2}(?:[.,]\d{1,4})?['′]?`;
+const HEMISPHERE_FIRST = new RegExp(
+  String.raw`(?<![\w.])[NS]${HALF}[ \t\r\n,;/-]{0,8}[EW]${HALF}(?![\w])`,
+  "g"
+);
+
 interface Coordinate {
   readonly start: number;
   readonly end: number;
@@ -70,6 +78,21 @@ function coordinates(text: string, pattern: RegExp, maxDegrees: number): Coordin
       value = hemisphere === "S" || hemisphere === "W" ? -magnitude : magnitude;
     }
     found.push({ start, end, value });
+  }
+  return found;
+}
+
+/** Each position written hemisphere first that overlaps nothing in `read`. */
+function hemisphereFirst(
+  text: string,
+  read: readonly { readonly start: number; readonly end: number }[]
+): PositionProblem[] {
+  const found: PositionProblem[] = [];
+  for (const m of text.matchAll(HEMISPHERE_FIRST)) {
+    const [start, end] = [m.index, m.index + m[0].length];
+    if (!read.some((p) => p.start < end && start < p.end)) {
+      found.push({ start, end, reason: "a position written hemisphere first, which is not read" });
+    }
   }
   return found;
 }
@@ -118,6 +141,7 @@ export function readPositions(text: string): PositionsRead {
       problems.push({ start: lon.start, end: lon.end, reason: "a longitude with no latitude" });
     }
   }
+  problems.push(...hemisphereFirst(text, [...positions, ...problems]));
   problems.sort((a, b) => a.start - b.start);
   return { positions, problems };
 }

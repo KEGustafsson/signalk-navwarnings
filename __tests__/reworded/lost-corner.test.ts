@@ -1,0 +1,45 @@
+import { pathDistanceM } from "../../src/foundation/distance";
+import type { SourceRead } from "../../src/foundation/model";
+import { sjofartsverketNavtex } from "../../src/sources/sjofartsverket";
+import { context, fixture } from "../helpers/make";
+
+const READ_AT = Date.UTC(2026, 11, 6, 21, 36);
+const NAVTEX = fixture("sjofartsverket/2026-12-06/Navtex.html");
+const NM = 1852;
+
+async function read(page: string): Promise<SourceRead> {
+  const answer = (async () => new Response(page)) as typeof fetch;
+  return sjofartsverketNavtex.read(context(answer, READ_AT));
+}
+
+function shapesOf(r: SourceRead, key: string) {
+  return (r.warnings.find((w) => w.key === key)?.geometry ?? []).map((g) => g.shape);
+}
+
+describe("KALININGRAD NAV WARN 280/26 with one corner that cannot be read", () => {
+  // The recorded text: 55-20.00N 020-08.00E 55-20.00N 020-25.00E
+  //                    55-07.60N 020-25.00E 55-07.60N 020-08.00E
+  // Here the last longitude has the letter O for a zero.
+  const page = NAVTEX.replace(
+    "55-07.60N 020-25.00E 55-07.60N 020-08.00E",
+    "55-07.60N 020-25.00E 55-07.60N 020-08.0OE"
+  );
+  // Inside the area the text states, in its south-western half.
+  const boat = [20.2, 55.17] as const;
+
+  test("the recorded text gives the four-cornered area, and the boat is in it", async () => {
+    const [area] = shapesOf(await read(NAVTEX), "KALININGRADNAVWARN-280-2026");
+    expect(area?.type).toBe("Polygon");
+    expect(area === undefined ? NaN : pathDistanceM([boat, boat], area)).toBe(0);
+  });
+
+  test("no area is drawn from three of its four corners", async () => {
+    const r = await read(page);
+    const w = r.warnings.find((x) => x.key === "KALININGRADNAVWARN-280-2026");
+    expect(w?.unlocatedReason).toContain("55-07.60N");
+    // Before the fix: the adapter returns a Polygon of the three corners it read, a
+    // triangle that leaves the boat 4.2 NM outside.
+    const polygons = shapesOf(r, "KALININGRADNAVWARN-280-2026").filter((s) => s.type === "Polygon");
+    expect(polygons.map((s) => pathDistanceM([boat, boat], s) / NM)).toEqual([]);
+  });
+});
