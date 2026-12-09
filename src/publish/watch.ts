@@ -40,6 +40,24 @@ interface RouteState {
   readonly waypoints: Position[] | undefined;
   /** Why the route is not checked, for the status. */
   readonly problem: string | undefined;
+  /** The read failed or was given up: it says nothing about the route. */
+  readonly failed?: true;
+}
+
+/**
+ * The route after a read. A read that failed keeps the waypoints last read,
+ * so one failed read does not end a `warn` as if the boat were clear of the
+ * warning; the status names the failure and says which route is checked.
+ */
+function afterRead(before: RouteState, next: RouteState): RouteState {
+  if (next.failed === undefined || before.waypoints === undefined) {
+    return next;
+  }
+  return {
+    waypoints: before.waypoints,
+    problem: `${next.problem}; the route last read is checked`,
+    failed: true
+  };
 }
 
 /** The active route's waypoints, `undefined` for none, or why they cannot be used. */
@@ -61,7 +79,11 @@ async function routeState(host: WatchHost): Promise<RouteState> {
       ? { waypoints: undefined, problem: `the active route is not checked: ${found}` }
       : { waypoints: found, problem: undefined };
   } catch (e) {
-    return { waypoints: undefined, problem: `the active route could not be read: ${describe(e)}` };
+    return {
+      waypoints: undefined,
+      problem: `the active route could not be read: ${describe(e)}`,
+      failed: true
+    };
   }
 }
 
@@ -84,7 +106,8 @@ function routeReader(host: WatchHost, install: (route: RouteState) => void): () 
       }
       install({
         waypoints: undefined,
-        problem: `the active route could not be read: no answer within ${ROUTE_TIMEOUT_MS / 1000} s`
+        problem: `the active route could not be read: no answer within ${ROUTE_TIMEOUT_MS / 1000} s`,
+        failed: true
       });
     }
     const read = ++lastRead;
@@ -138,7 +161,7 @@ export function startWatch(
         notifier.endExcept(inForce, warnings);
       } else {
         notifier.update(
-          relevance(warnings, vessel, route.waypoints, host.settings, notifier.states()),
+          relevance(warnings, vessel, route.waypoints, host.settings, notifier.raised()),
           warnings
         );
       }
@@ -149,7 +172,7 @@ export function startWatch(
 
   const readRoute = routeReader(host, (next) => {
     if (!stopped) {
-      route = next;
+      route = afterRead(route, next);
       evaluate();
     }
   });

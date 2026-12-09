@@ -317,6 +317,12 @@ incomplete: its new warnings are added, nothing is withdrawn (invariant 1). So d
 adapter cannot map to a warning, since the warning it stood for cannot be told from an absent
 one, and so does an adapter that throws.
 
+An incomplete read takes no shape away either. It can show a warning in part: a Traficom read in
+which one layer failed has only the shapes of the layers that answered. From an incomplete read,
+a report that the source still lists is not replaced by one with fewer shapes. It stays whole,
+text and shapes together, until a read gives no fewer shapes or a complete read replaces it. A
+cancellation that the part names still applies.
+
 ### 6.2 Identity
 
 `key` is the authority, series, number and year, upper case, with spaces and leading zeros removed,
@@ -333,7 +339,9 @@ against `FINNISH NAV WARN nnn/yy`), the mapping is a table in the adapter, built
 
 A warning is `cancelled` by its authority's cancellation from any source, `expired` after
 `validUntil`, and withdrawn when every source that reported it has withdrawn it. Where sources
-state different end times the latest counts. A warning cancels only warnings of its own
+state different end times the latest counts, and a source that still lists the warning and
+states no end time leaves it open: the end time one source gave does not expire a warning that
+another lists without one. A warning cancels only warnings of its own
 authority. A cancellation applies whichever of the two warnings is read first, in one of two
 ways.
 
@@ -475,7 +483,9 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
   kept while the boat is within 1.1 times the alert distance. Once a warning has a notice of
   either state, the look-ahead and route checks also use 1.1 times the alert distance, so an
   `alert` the boat has left becomes a `warn` while its look-ahead or route is within that. A
-  `warn` becomes an `alert` only within the alert distance itself.
+  `warn` becomes an `alert` only within the alert distance itself. An `alert` that said the boat
+  is inside an area says so until the boat is 100 m from it, so a boat lying on the edge does
+  not change the message, and sound the alert again, at each fix that crosses it.
 - Distances are measured in a flat projection around each short stretch of the path
   (`src/foundation/distance.ts`), which holds near the path and not near the poles. A property
   test checks one case: from a position to a point within 30 km, up to 70° of latitude, it
@@ -492,7 +502,10 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
 - The route is read every 10 s, one read at a time. A read with no answer within 30 s is given
   up and a new one started; the answer of a read given up is dropped. A server without the
   Course API, a route without waypoints, a route that could not be read and a read given up are
-  each named in the status; the boat and its look-ahead are still checked.
+  each named in the status; the boat and its look-ahead are still checked. A read that fails or
+  is given up says nothing about the route, so the route last read is still checked and the
+  status says so; a `warn` on the route ends only when a read succeeds and the route is gone or
+  clear of the warning.
 
 Relevance is evaluated every second and on every store change. Only a change is sent: a new
 notice, a changed state, message or set of reporting sources, or a notice that ended, sent once
@@ -500,7 +513,8 @@ as `normal` with whether the warning ended or the boat is clear of it. A send th
 refuses is sent again at the next evaluation. The message names why (`near the boat`, `the boat
 is inside it`, `ahead on the boat's course within 30 min`, `on the active route`), the
 identifier and the first line of the text. `data` holds the key, authority, identifier and each
-reporting source with its attribution (invariant 6). The message carries no distance, so it does
+reporting source with its attribution, in source id order (invariant 6), so a source that stops
+listing a warning another still lists does not send the notice again. The message carries no distance, so it does
 not change, and sound again, at each fix. An `alert` has the methods `visual` and `sound`; a
 `warn` has `visual`. At stop each path the plugin set is set to `null`. The plugin keeps what it
 sent across a stop and start, so when the server refuses that removal, the next start ends what

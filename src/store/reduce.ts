@@ -18,7 +18,8 @@ type Warnings = Map<WarningKey, WarningRecord>;
 /**
  * The state after a read. Pure: the same state and read give the same result,
  * and no clock is read. Every read adds what it saw; only `withdrawAbsent`,
- * which takes a `CompleteRead`, marks anything as gone (invariant 1).
+ * which takes a `CompleteRead`, marks anything as gone (invariant 1). An
+ * incomplete read takes no shape away either (`seenWhole`).
  */
 export function applyRead(
   state: StoreState,
@@ -48,14 +49,36 @@ export function applyRead(
   return { warnings, sources };
 }
 
+/**
+ * What the report holds after this read (plan §6.1). An incomplete read can
+ * show a warning in part: a Traficom read in which one layer failed has only
+ * the shapes of the layers that answered. So from an incomplete read, a report
+ * the source still lists is not replaced by one with fewer shapes; it stays
+ * whole, text and shapes together, until a read gives no fewer or a complete
+ * read replaces it.
+ */
+function seenWhole(
+  previous: WarningReport | undefined,
+  seen: WarningObservation,
+  read: SourceRead
+): WarningObservation {
+  return read.outcome === "incomplete" &&
+    previous !== undefined &&
+    previous.withdrawnAt === undefined &&
+    previous.observation.geometry.length > seen.geometry.length
+    ? previous.observation
+    : seen;
+}
+
 function upsertReport(
   warnings: Warnings,
-  observation: WarningObservation,
+  seen: WarningObservation,
   read: SourceRead,
   source: SourceDescriptor
 ): void {
-  const record = warnings.get(observation.key);
+  const record = warnings.get(seen.key);
   const previous = record?.reports.get(source.id);
+  const observation = seenWhole(previous, seen, read);
   const cancelsSince: Record<string, IsoTime> = {};
   for (const target of observation.cancels) {
     cancelsSince[target] = previous?.cancelsSince[target] ?? read.at;

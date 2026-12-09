@@ -45,3 +45,13 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
   that source is made. They are now kept in the store and not shown, the source's coverage and
   the plugin status say how many are held (`held`, "N held, not shown"), and they show again
   when the source is switched on (plan §6.5).
+- A read in which part of a source failed replaced a stored warning with the part it saw: a
+  Traficom warning with a point and an area lost its area when the area layer failed. An
+  incomplete read no longer replaces a report with one that has fewer shapes (plan §6.1).
+- The end time one source stated expired a warning that another source still listed with no end
+  time. Such a warning now stays in force (plan §6.3).
+- One failed read of the active route ended the `warn` of every warning on it as "no longer near
+  the boat or its route". The route last read is now checked until a read succeeds, and the
+  status says so.
+- An alert sounded again at each fix of a boat lying on the edge of a warning area, and when one
+  of two sources stopped listing a warning that the other still listed.
