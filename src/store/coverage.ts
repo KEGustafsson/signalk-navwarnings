@@ -1,7 +1,7 @@
 import type { NavWarning, SourceCoverage, SourceDescriptor } from "../foundation/model";
 import { parseIso } from "../foundation/time";
 import { deriveState } from "./project";
-import type { IsRead } from "./read-sources";
+import { readRecord, type IsRead } from "./read-sources";
 import type { SourceHealth, StoreState } from "./state";
 
 export interface SourceSetting {
@@ -58,20 +58,25 @@ function counts(sourceId: string, warnings: readonly NavWarning[]): [number, num
 }
 
 /**
- * The warnings a source that is not read holds and that are not shown (plan
- * §6.5): in force by the reports in the store, still listed by this source at
- * its last read, and reported by no source that is read.
+ * The warnings a source that is not read holds and that are not shown as in
+ * force (plan §6.5): in force by the reports in the store, still listed by
+ * this source at its last read, and not in force by the reports of the sources
+ * that are read, whether none of them reports the warning or those that did
+ * have withdrawn it or state an earlier end.
  */
 function held(sourceId: string, state: StoreState, isRead: IsRead, nowMs: number): number {
   let count = 0;
   for (const record of state.warnings.values()) {
     const report = record.reports.get(sourceId);
     if (
-      report !== undefined &&
-      report.withdrawnAt === undefined &&
-      ![...record.reports.keys()].some(isRead) &&
-      deriveState(record, nowMs).status === "inForce"
+      report === undefined ||
+      report.withdrawnAt !== undefined ||
+      deriveState(record, nowMs).status !== "inForce"
     ) {
+      continue;
+    }
+    const shown = readRecord(record, isRead);
+    if (shown === undefined || deriveState(shown, nowMs).status !== "inForce") {
       count += 1;
     }
   }

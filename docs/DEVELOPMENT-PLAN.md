@@ -381,8 +381,10 @@ of its that states no end time would stay in force for good.
   (invariant 1), and `warnings.json` still holds every report. When the source is switched on
   again its reports count again at once, with the source `stale` until its next complete read.
 - **Never silent.** The coverage and the plugin status name the source as `off` with the number
-  of warnings in force that it holds and no source that is read reports (`held`), so their
-  absence does not read as no warnings (invariant 2).
+  of warnings it holds that are not shown as in force (`held`): in force by the reports in the
+  store, still listed by this source, and not in force by the reports of the sources that are
+  read, whether none of them reports the warning or those that did have withdrawn it. Their
+  absence then does not read as no warnings (invariant 2).
 - **A cancellation stays.** A warning that was cancelled by a warning from a source since
   switched off stays cancelled: the cancellation was read from the authority's text.
 

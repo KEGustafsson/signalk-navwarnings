@@ -57,6 +57,25 @@ describe("coverage (invariant 2)", () => {
       [1, 0, undefined],
       [0, 0, 2]
     ]);
+    // Once a, which is read, withdraws key 1, it is no longer shown as in force: b holds it too.
+    const withdrawn = applyRead(state, complete("a", T0 + 1, []), A);
+    expect(cover(withdrawn, T0 + 1).map((c) => [c.located, c.unlocated, c.held])).toEqual([
+      [0, 0, undefined],
+      [0, 0, 4]
+    ]);
+    // So does a warning that a's report ends earlier than b's.
+    const ends = applyRead(
+      applyRead(
+        emptyState(),
+        complete("b", T0, [observation(key(1), { validUntil: toIso(T0 + 2 * HOUR_MS) })]),
+        B
+      ),
+      complete("a", T0, [observation(key(1), { validUntil: toIso(T0 + HOUR_MS) })]),
+      A
+    );
+    expect([T0, T0 + HOUR_MS, T0 + 2 * HOUR_MS].map((at) => cover(ends, at)[1]?.held)).toEqual([
+      0, 1, 0
+    ]);
     // Switched on again, its reports count at once.
     const on = settings.map((s) => ({ ...s, enabled: true }));
     expect(cover(state, T0, on).map((c) => [c.located, c.unlocated, c.held])).toEqual([
