@@ -61,3 +61,17 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 - A send of notifications that failed made a held alert lose the reason it was raised for, so a
   boat inside an area was later told the warning was near it. A held alert keeps the reason of
   its last delivered send.
+- A Sjöfartsverket page read while the plugin's clock was behind dated warnings to the year
+  before and showed them as expired. The year of an issue time now comes from the identifier's
+  `yy`.
+- An end time with a mistyped year, or followed by a number read as a year, ended a warning
+  before it was issued.
+- An area with one corner that could not be read was drawn from the corners that were. Such a
+  list is now points, and the warning says what was not read.
+- Two numbered or lettered areas in one warning were joined into one polygon or lost their
+  second area.
+- A radius was not read as `RADIUS 9 NM`, `RADIUS: 5 NM`, with four or five digits of metres, or
+  before `POS.`; with two circles in one sentence the first took the radius of the second.
+- Text in sentence case, and positions written with an en dash, the ordinal sign or a no-break
+  space, are read. A position written hemisphere first is named as not read.
+- Niord's `&raquo;`, `&laquo;` and the other Latin-1 character references are decoded.

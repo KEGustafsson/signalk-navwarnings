@@ -6,8 +6,14 @@ import type {
   WarningObservation
 } from "../foundation/model";
 import { MINUTE_MS, toIso } from "../foundation/time";
-import { dateTimeGroupMs, readDateTimeGroups } from "../text/dtg";
-import { readIdentifier } from "../text/identifier";
+import {
+  dateTimeGroupIn,
+  dateTimeGroupMs,
+  readDateTimeGroups,
+  SLACK_MS,
+  type DateTimeGroup
+} from "../text/dtg";
+import { readIdentifier, type NavWarnIdentifier } from "../text/identifier";
 import { locateText, readTextEnd } from "../text/warning-text";
 import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
 import { fetchText } from "./bounded-fetch";
@@ -150,6 +156,9 @@ function areaBlocks(html: string): AreaBlock[] {
   });
 }
 
+const LATEST_UPDATE =
+  /Latest Update of Navigational Warnings:\s*<br\s*\/?>\s*(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/;
+
 /**
  * Why the page is not the whole list, or `undefined` when it is (plan §6.1):
  * the "Latest Update" stamp is there, and every area of the area list has its
@@ -160,11 +169,7 @@ function completeness(
   listed: ListedArea[] | string,
   blocks: readonly AreaBlock[]
 ): string | undefined {
-  if (
-    !/Latest Update of Navigational Warnings:\s*<br\s*\/?>\s*\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(
-      html
-    )
-  ) {
+  if (!LATEST_UPDATE.test(html)) {
     return "the page has no Latest Update stamp";
   }
   if (typeof listed === "string") {
@@ -189,13 +194,63 @@ function kindOf(authority: string): WarningKind {
   return authority === "BALTIC SEA NAV WARN" ? "subarea" : "coastal";
 }
 
-/** One warning of the page as an observation, or the reason it cannot be one. */
+/**
+ * When the warning was issued. The page writes `DDHHMM UTC MON` with no year,
+ * and the identifier's `yy` is the year (plan §5): the plugin's clock is not
+ * asked, so a read made while the clock is behind does not date a warning to
+ * the year before and end it at its cancel time of that year. One case needs
+ * the anchor, the page's own "Latest Update" time or else the clock: a warning
+ * numbered in the new year can be issued late on 31 December UTC, and its group
+ * in the identifier's year would lie a year ahead.
+ */
+function issueTime(
+  group: DateTimeGroup,
+  id: NavWarnIdentifier,
+  anchorMs: number
+): number | undefined {
+  if (group.year !== undefined) {
+    return dateTimeGroupMs(group, anchorMs, "before");
+  }
+  const named = dateTimeGroupIn(group, id.year);
+  if (named === undefined) {
+    return dateTimeGroupMs(group, anchorMs, "before");
+  }
+  const newYearsEve = group.month === 12 && group.day === 31;
+  return newYearsEve && named > anchorMs + SLACK_MS
+    ? (dateTimeGroupIn(group, id.year - 1) ?? named)
+    : named;
+}
+
+/** The page's "Latest Update" time, read as UTC: the page does not name its zone. */
+export function latestUpdateMs(html: string): number | undefined {
+  const m = LATEST_UPDATE.exec(html);
+  if (m === null) {
+    return undefined;
+  }
+  const [year, month, day, hour, minute] = m.slice(1).map(Number) as [
+    number,
+    number,
+    number,
+    number,
+    number
+  ];
+  const ms = Date.UTC(year, month - 1, day, hour, minute);
+  const d = new Date(ms);
+  return d.getUTCMonth() === month - 1 && d.getUTCDate() === day && hour <= 23 && minute <= 59
+    ? ms
+    : undefined;
+}
+
+/**
+ * One warning of the page as an observation, or the reason it cannot be one.
+ * `anchorMs` is the page's own time, or the clock's when the page gives none.
+ */
 export function mapPageWarning(
   warning: PageWarning,
   area: string,
   link: string,
   descriptor: SourceDescriptor,
-  nowMs: number
+  anchorMs: number
 ): WarningObservation | string {
   const id = readIdentifier(warning.identifier);
   if (id === undefined) {
@@ -205,9 +260,9 @@ export function mapPageWarning(
     return `${warning.identifier} has no text`;
   }
   const group = readDateTimeGroups(warning.dtg)[0];
-  const issuedMs = group === undefined ? undefined : dateTimeGroupMs(group, nowMs, "before");
+  const issuedMs = group === undefined ? undefined : issueTime(group, id, anchorMs);
   const location = locateText(warning.text, "en", descriptor.serviceArea);
-  const end = readTextEnd(warning.text, id, issuedMs ?? nowMs);
+  const end = readTextEnd(warning.text, id, issuedMs ?? anchorMs);
   return {
     key: id.key,
     authority: id.authority,
@@ -289,6 +344,8 @@ function adapterFor(descriptor: SourceDescriptor, label: string): SourceAdapter 
       return incomplete(descriptor.id, ctx.now(), fetched.failure);
     }
     const nowMs = ctx.now();
+    // The page's own time dates its warnings, where it gives one, not the plugin's clock.
+    const anchorMs = latestUpdateMs(fetched.body) ?? nowMs;
     const blocks = areaBlocks(fetched.body);
     const warnings: WarningObservation[] = [];
     const unmapped: string[] = [];
@@ -298,7 +355,7 @@ function adapterFor(descriptor: SourceDescriptor, label: string): SourceAdapter 
       let kept: WarningObservation | undefined;
       for (const { warning, index } of copies) {
         const link = `${page}#display-area-${index}`;
-        const mapped = mapPageWarning(warning, headings.join(", "), link, descriptor, nowMs);
+        const mapped = mapPageWarning(warning, headings.join(", "), link, descriptor, anchorMs);
         if (typeof mapped === "string") {
           unmapped.push(mapped);
         } else {

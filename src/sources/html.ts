@@ -1,23 +1,30 @@
+/** The names of the characters U+00A0 to U+00FF, in that order (HTML 4, Latin-1). */
+const LATIN_1 = (
+  "nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr " +
+  "deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest " +
+  "Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml " +
+  "ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig " +
+  "agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml " +
+  "eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml"
+).split(" ");
+
 const NAMED: Readonly<Record<string, string>> = {
   amp: "&",
   lt: "<",
   gt: ">",
   quot: '"',
   apos: "'",
-  nbsp: String.fromCharCode(0xa0),
-  deg: String.fromCharCode(0xb0),
   ndash: String.fromCharCode(0x2013),
   mdash: String.fromCharCode(0x2014),
-  aelig: String.fromCharCode(0xe6),
-  AElig: String.fromCharCode(0xc6),
-  oslash: String.fromCharCode(0xf8),
-  Oslash: String.fromCharCode(0xd8),
-  aring: String.fromCharCode(0xe5),
-  Aring: String.fromCharCode(0xc5),
-  auml: String.fromCharCode(0xe4),
-  Auml: String.fromCharCode(0xc4),
-  ouml: String.fromCharCode(0xf6),
-  Ouml: String.fromCharCode(0xd6)
+  lsquo: String.fromCharCode(0x2018),
+  rsquo: String.fromCharCode(0x2019),
+  ldquo: String.fromCharCode(0x201c),
+  rdquo: String.fromCharCode(0x201d),
+  bull: String.fromCharCode(0x2022),
+  hellip: String.fromCharCode(0x2026),
+  prime: String.fromCharCode(0x2032),
+  Prime: String.fromCharCode(0x2033),
+  ...Object.fromEntries(LATIN_1.map((name, i) => [name, String.fromCharCode(0xa0 + i)]))
 };
 
 function codePoint(value: number): string {
@@ -31,15 +38,18 @@ function codePoint(value: number): string {
 
 /** Text with the character references a page uses replaced by their characters. */
 export function decodeHtml(text: string): string {
-  return text.replace(/&(#[xX][0-9a-fA-F]{1,6}|#\d{1,7}|[a-zA-Z]{2,6});/g, (whole, ref: string) => {
-    if (ref.startsWith("#x") || ref.startsWith("#X")) {
-      return codePoint(parseInt(ref.slice(2), 16));
+  return text.replace(
+    /&(#[xX][0-9a-fA-F]{1,6}|#\d{1,7}|[a-zA-Z][a-zA-Z0-9]{1,7});/g,
+    (whole, ref: string) => {
+      if (ref.startsWith("#x") || ref.startsWith("#X")) {
+        return codePoint(parseInt(ref.slice(2), 16));
+      }
+      if (ref.startsWith("#")) {
+        return codePoint(Number(ref.slice(1)));
+      }
+      return Object.hasOwn(NAMED, ref) ? (NAMED[ref] ?? whole) : whole;
     }
-    if (ref.startsWith("#")) {
-      return codePoint(Number(ref.slice(1)));
-    }
-    return NAMED[ref] ?? whole;
-  });
+  );
 }
 
 /** Tags that end a line of text. */

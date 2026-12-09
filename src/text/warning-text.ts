@@ -9,6 +9,7 @@ import type { WarningKey } from "../foundation/key";
 import { toIso, type IsoTime } from "../foundation/time";
 import { dateTimeGroupMs } from "./dtg";
 import { readCancelledWarnings, readCancelTimes, type NavWarnIdentifier } from "./identifier";
+import { plainText } from "./plain";
 import { readPositions } from "./position";
 import { readShapes } from "./shape";
 
@@ -30,10 +31,12 @@ function quoted(text: string, start: number, end: number): string {
  * one is named in the reason, so the warning says what it does not show.
  */
 export function locateText(text: string, lang: string, serviceArea: BBox): TextLocation {
-  const { positions, problems } = readPositions(text);
+  // Read in upper case with plain separators; the offsets are those of `text`.
+  const plain = plainText(text);
+  const { positions, problems } = readPositions(plain);
   const reasons = problems.map((p) => `${quoted(text, p.start, p.end)} is ${p.reason}`);
   const geometry: WarningGeometry[] = [];
-  for (const read of readShapes(text, positions)) {
+  for (const read of readShapes(plain, positions, problems)) {
     const inside = shapePositions(read.shape).every((p) => withinBBox(p, serviceArea));
     if (!inside || !isWellFormedShape(read.shape)) {
       reasons.push(`${quoted(text, read.start, read.end)} lies outside the source's service area`);
@@ -72,7 +75,8 @@ export interface TextEnd {
  * year that puts it after `issuedMs`. Of several, the latest counts, so a
  * misread never ends a warning early.
  */
-export function readTextEnd(text: string, id: NavWarnIdentifier, issuedMs: number): TextEnd {
+export function readTextEnd(written: string, id: NavWarnIdentifier, issuedMs: number): TextEnd {
+  const text = plainText(written);
   const ends = readCancelTimes(text)
     .map((group) => dateTimeGroupMs(group, issuedMs, "after"))
     .filter((ms): ms is number => ms !== undefined);
