@@ -366,6 +366,29 @@ with each report's last-seen time. The file carries a version. A file that is da
 another version is renamed to `warnings.json.unreadable`, the store starts empty and the plugin
 status says so.
 
+### 6.5 Sources that are not read
+
+Decided on 2026-12-09, after Danish warnings stayed on the chart of a boat that had only Traficom
+switched on. A source is **read** when this version of the plugin knows it and its setting is on.
+A source that is not read gets no reads, so nothing it reported is ever withdrawn, and a warning
+of its that states no end time would stay in force for good.
+
+- **What is shown comes from the sources that are read.** The reports of a source that is not
+  read take no part in the merged warning: not in its text, geometry, end time or state. A
+  warning that only such sources report is not on the chart, raises no notification and is not in
+  the REST answers or the warnings service.
+- **The store keeps them.** Nothing leaves the store because a source is switched off
+  (invariant 1), and `warnings.json` still holds every report. When the source is switched on
+  again its reports count again at once, with the source `stale` until its next complete read.
+- **Never silent.** The coverage and the plugin status name the source as `off` with the number
+  of warnings in force that it holds and no source that is read reports (`held`), so their
+  absence does not read as no warnings (invariant 2).
+- **A cancellation stays.** A warning that was cancelled by a warning from a source since
+  switched off stays cancelled: the cancellation was read from the authority's text.
+
+The same holds for reports of a source that this version of the plugin does not know, as after a
+downgrade.
+
 ## 7. Signal K output
 
 ### 7.1 Resources
@@ -485,12 +508,12 @@ The plugin status names each source's state (`current`, `stale`, `failing`, `off
 complete read and the count of located and unlocated warnings. `failing`: the last read was
 incomplete. `stale`: no complete read within three poll intervals, or none yet. A failing source
 makes the status a plugin error. A source that is `off` is named with its reason and the count of
-warnings it reported that are still in force, also when no source is enabled. REST, under
+warnings it holds that are not shown (§6.5), also when no source is enabled. REST, under
 `/plugins/signalk-navwarnings/v1`:
 
 - `GET /warnings?bbox=&at=`: warnings in force, with per-source coverage. An unlocated warning,
   and one that states why a shape its source gave is missing, matches every `bbox`.
-- `GET /warnings/{key}`: one warning with all its reports.
+- `GET /warnings/{key}`: one warning with the reports of the sources that are read.
 - `GET /sources`: each source's state, last complete read, counts, attribution.
 
 ## 8. Use in signalk-underkeel and signalk-route-planner
@@ -646,8 +669,8 @@ Freeboard-SK 3.5.0 bundle as read from the published packages.
   1.63′ (§2.6), is marked once W2 reads positions from text.
 - Which wins when an in-force list still lists a warning that another warning's text cancels.
   The store follows §6.3: the cancellation.
-- What happens to the stored warnings of a source the user switches off. They stay in force
-  with the source shown as `off`, and are never withdrawn, because no read of it is made.
+- Whether the reports held for a source that is not read (§6.5) should leave the store after
+  some time. Today they stay until the source is read again and a complete read withdraws them.
 - Whether a chart client can draw a warning's line itself. Until one does, a line is a note at
   each of its positions (§7.1).
 - How Traficom's identifiers map to `FINNISH NAV WARN nnn/yy` on the Sjöfartsverket page.

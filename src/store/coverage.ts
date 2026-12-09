@@ -1,5 +1,7 @@
 import type { NavWarning, SourceCoverage, SourceDescriptor } from "../foundation/model";
 import { parseIso } from "../foundation/time";
+import { deriveState } from "./project";
+import type { IsRead } from "./read-sources";
 import type { SourceHealth, StoreState } from "./state";
 
 export interface SourceSetting {
@@ -7,6 +9,12 @@ export interface SourceSetting {
   readonly enabled: boolean;
   /** A source with no complete read for this long is stale, milliseconds. */
   readonly staleAfterMs: number;
+}
+
+/** The sources that are read: known to this version, which `settings` lists, and switched on. */
+export function readSources(settings: readonly SourceSetting[]): IsRead {
+  const read = new Set(settings.filter((s) => s.enabled).map((s) => s.descriptor.id));
+  return (sourceId) => read.has(sourceId);
 }
 
 type Verdict = Pick<SourceCoverage, "state" | "reason">;
@@ -50,9 +58,32 @@ function counts(sourceId: string, warnings: readonly NavWarning[]): [number, num
 }
 
 /**
+ * The warnings a source that is not read holds and that are not shown (plan
+ * §6.5): in force by the reports in the store, still listed by this source at
+ * its last read, and reported by no source that is read.
+ */
+function held(sourceId: string, state: StoreState, isRead: IsRead, nowMs: number): number {
+  let count = 0;
+  for (const record of state.warnings.values()) {
+    const report = record.reports.get(sourceId);
+    if (
+      report !== undefined &&
+      report.withdrawnAt === undefined &&
+      ![...record.reports.keys()].some(isRead) &&
+      deriveState(record, nowMs).status === "inForce"
+    ) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+/**
  * One entry per known source, enabled or not, and one per source that has
  * reports in the store but is no longer known, so that no stored warning is
- * without a coverage entry (invariant 2).
+ * without a coverage entry (invariant 2). `warnings` are the warnings shown,
+ * those of the sources that are read; a source that is not read has none of
+ * them and says how many it holds.
  */
 export function coverage(
   state: StoreState,
@@ -60,10 +91,11 @@ export function coverage(
   warnings: readonly NavWarning[],
   nowMs: number
 ): SourceCoverage[] {
+  const isRead = readSources(settings);
   const out: SourceCoverage[] = settings.map((setting) => {
     const d = setting.descriptor;
     const health = state.sources.get(d.id);
-    const [located, unlocated] = counts(d.id, warnings);
+    const [located, unlocated] = setting.enabled ? counts(d.id, warnings) : [0, 0];
     return {
       sourceId: d.id,
       name: d.name,
@@ -76,14 +108,14 @@ export function coverage(
         : { lastCompleteRead: health.lastCompleteRead }),
       located,
       unlocated,
+      ...(setting.enabled ? {} : { held: held(d.id, state, isRead, nowMs) }),
       attribution: d.attribution,
       licence: d.licence,
       licenceUrl: d.licenceUrl
     };
   });
   const known = new Set(settings.map((s) => s.descriptor.id));
-  for (const orphan of orphanSources(warnings, known)) {
-    const [located, unlocated] = counts(orphan.sourceId, warnings);
+  for (const orphan of orphanSources(state, known)) {
     out.push({
       sourceId: orphan.sourceId,
       name: orphan.sourceId,
@@ -91,8 +123,9 @@ export function coverage(
       serviceArea: [-180, -90, 180, 90],
       state: "off",
       reason: "this version of the plugin does not read this source",
-      located,
-      unlocated,
+      located: 0,
+      unlocated: 0,
+      held: held(orphan.sourceId, state, isRead, nowMs),
       attribution: orphan.attribution,
       licence: orphan.licence,
       licenceUrl: orphan.licenceUrl
@@ -101,10 +134,10 @@ export function coverage(
   return out;
 }
 
-function orphanSources(warnings: readonly NavWarning[], known: ReadonlySet<string>) {
+function orphanSources(state: StoreState, known: ReadonlySet<string>) {
   const found = new Map<string, NavWarning["reports"][number]>();
-  for (const warning of warnings) {
-    for (const report of warning.reports) {
+  for (const record of state.warnings.values()) {
+    for (const report of record.reports.values()) {
       if (!known.has(report.sourceId) && !found.has(report.sourceId)) {
         found.set(report.sourceId, report);
       }

@@ -15,7 +15,8 @@ import { Notifier, type PathValue } from "./publish/notifications";
 import { startWatch, type Watch } from "./publish/watch";
 import { startPolling } from "./sources/poller";
 import { ADAPTERS } from "./sources/registry";
-import { coverage } from "./store/coverage";
+import { coverage, readSources } from "./store/coverage";
+import type { IsRead } from "./store/read-sources";
 import { StateFile } from "./store/persistence";
 import { WarningStore } from "./store/warning-store";
 
@@ -113,12 +114,12 @@ function registerResources(
  * Raises and clears the warning notifications (plan §7.2). What keeps them
  * from being whole, such as no vessel position, is in the status.
  */
-function startNotifications(app: ServerAPI, config: unknown, held: Held): Watch {
+function startNotifications(app: ServerAPI, config: unknown, held: Held, isRead: IsRead): Watch {
   const { store, problems } = held;
   const resources = (app as Partial<ServerAPI>).resourcesApi;
   return startWatch(
     {
-      warnings: (nowMs) => store.warnings(nowMs),
+      warnings: (nowMs) => store.warnings(nowMs, isRead),
       read: (p) => app.getSelfPath(p),
       course: typeof app.getCourse === "function" ? () => app.getCourse() : undefined,
       route:
@@ -176,10 +177,12 @@ function startService(
 function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
   const { store, problems } = held;
   const sources = readSettings(config, ADAPTERS);
+  // What is shown comes from the sources that are read (plan §6.5); the store keeps the rest.
+  const isRead = readSources(sources);
 
   const answer = (): WarningsAnswer => {
     const nowMs = Date.now();
-    const warnings = store.warnings(nowMs);
+    const warnings = store.warnings(nowMs, isRead);
     return {
       warnings,
       coverage: coverage(store.snapshot(), sources, warnings, nowMs),
@@ -203,7 +206,7 @@ function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
       app.error(`resources: ${describe(e)}`);
     }
   };
-  const watch = startNotifications(app, config, held);
+  const watch = startNotifications(app, config, held, isRead);
   const changed = (): void => {
     showStatus();
     announce();

@@ -14,9 +14,9 @@ const REMOVE_DIR = { recursive: true, force: true, maxRetries: 10, retryDelay: 2
 
 /** The status of the two Sjöfartsverket sources, which these tests leave off (invariant 2). */
 const OTHERS_OFF =
-  "; Niord (Denmark) OFF (not enabled): 0 in force, last complete read never" +
-  "; Sjöfartsverket NAVTEX OFF (not enabled): 0 in force, last complete read never" +
-  "; Sjöfartsverket VHF OFF (not enabled): 0 in force, last complete read never";
+  "; Niord (Denmark) OFF (not enabled): none held, last complete read never" +
+  "; Sjöfartsverket NAVTEX OFF (not enabled): none held, last complete read never" +
+  "; Sjöfartsverket VHF OFF (not enabled): none held, last complete read never";
 
 /** Plugin lifecycle: identity, settings schema, status, polling, storage and stop. */
 
@@ -107,7 +107,7 @@ describe("plugin lifecycle", () => {
       expect(get("/v1/sources").status).toBe(503);
       plugin.start({}, () => undefined);
       expect(f.statuses).toEqual([
-        `${NO_SOURCES}; Traficom OFF (not enabled): 0 in force, last complete read never${OTHERS_OFF}`
+        `${NO_SOURCES}; Traficom OFF (not enabled): none held, last complete read never${OTHERS_OFF}`
       ]);
       expect(get("/v1/sources")).toMatchObject({
         status: 200,
@@ -139,7 +139,7 @@ describe("plugin lifecycle", () => {
       plugin.start({}, () => undefined);
       expect(jest.getTimerCount()).toBeGreaterThan(0);
       expect(f.statuses.at(-1)).toBe(
-        `${NO_SOURCES}; Traficom OFF (not enabled): 0 in force, last complete read never` +
+        `${NO_SOURCES}; Traficom OFF (not enabled): none held, last complete read never` +
           `${OTHERS_OFF}; notifications not updated: no vessel position`
       );
       plugin.stop();
@@ -544,6 +544,90 @@ describe("plugin with Traficom enabled", () => {
     expect(f.statuses.at(-1)).toBe(`Traficom: 11 in force, read 2026-12-06 10:05Z${OTHERS_OFF}`);
     plugin.stop();
     expect(notifications().slice(1)).toEqual([{ path: raised[0]?.path, value: null }]);
+  });
+
+  test("plan §6.5: a source switched off is held and not shown, and shows again when switched on", async () => {
+    globalThis.fetch = traficomFetch();
+    const f = fakeApp(dir);
+    // RACON RANKIN KIVIKARI, warning 1643 in the recorded Traficom read.
+    f.app.getSelfPath = (p: string): unknown =>
+      p === "navigation.position"
+        ? { value: { latitude: 60.353543, longitude: 26.953379 } }
+        : undefined;
+    const plugin = navWarnings(f.app as never);
+    const get = routesOf(plugin);
+    const service = () =>
+      (globalThis as { [WARNINGS_SERVICE]?: NavWarningsApiV1 })[WARNINGS_SERVICE]?.query(
+        // Finnish waters, where the recorded Traficom warnings lie.
+        {
+          type: "Polygon",
+          coordinates: [
+            [
+              [19, 59],
+              [31, 59],
+              [31, 66],
+              [19, 66],
+              [19, 59]
+            ]
+          ]
+        },
+        new Date(),
+        new Date(Date.now() + 86_400_000)
+      );
+    const resources = async (): Promise<string[]> => {
+      const [notes, regions] = f.providers.slice(-2);
+      return Object.keys({
+        ...(await notes?.methods.listResources({})),
+        ...(await regions?.methods.listResources({}))
+      });
+    };
+    const alerts = () =>
+      f.deltas
+        .flatMap((d) => d.values)
+        .filter((v) => v.path.startsWith("notifications."))
+        .map((v) => (v.value as { state?: string } | null)?.state ?? null);
+    const stale =
+      "Traficom STALE (no complete read since 2026-12-06T10:05:00.000Z): 11 in force, " +
+      `last complete read 2026-12-06 10:05Z${OTHERS_OFF}`;
+
+    plugin.start(config, () => undefined);
+    await settle();
+    expect((get("/v1/warnings").body as { warnings: unknown[] }).warnings).toHaveLength(11);
+    expect(service()?.warnings).toHaveLength(11);
+    const shownBefore = await resources();
+    expect(shownBefore.length).toBeGreaterThan(0);
+    expect(alerts()).toEqual(["alert"]);
+    plugin.stop();
+    expect(alerts()).toEqual(["alert", null]);
+
+    // The same store, a day later, with Traficom switched off: no read of it will be made.
+    jest.setSystemTime(Date.UTC(2026, 11, 7, 10, 5, 0));
+    globalThis.fetch = (() => Promise.reject(new TypeError("fetch failed"))) as typeof fetch;
+    plugin.start({ sources: { traficom: { enabled: false } } }, () => undefined);
+    await jest.advanceTimersByTimeAsync(5 * 60_000);
+    const off =
+      `${NO_SOURCES}; Traficom OFF (not enabled): 11 held, not shown, ` +
+      `last complete read 2026-12-06 10:05Z${OTHERS_OFF}`;
+    expect(f.statuses.at(-1)).toBe(off);
+    const heldNow = { sourceId: "traficom", state: "off", located: 0, unlocated: 0, held: 11 };
+    const rest = get("/v1/warnings").body as { warnings: unknown[]; coverage: object[] };
+    expect([rest.warnings, rest.coverage[0]]).toMatchObject([[], heldNow]);
+    const answered = service();
+    expect([answered?.warnings, answered?.coverage[0]]).toMatchObject([[], heldNow]);
+    await expect(resources()).resolves.toEqual([]);
+    expect(alerts()).toEqual(["alert", null]);
+    plugin.stop();
+    // Invariant 1: the store still holds every warning.
+    expect(storedFile()?.warnings).toHaveLength(11);
+
+    // Switched on again without the network: the stored warnings show at once, not current.
+    plugin.start(config, () => undefined);
+    expect(f.statuses.at(-1)).toBe(stale);
+    expect((get("/v1/warnings").body as { warnings: unknown[] }).warnings).toHaveLength(11);
+    await settle();
+    await expect(resources()).resolves.toEqual(shownBefore);
+    expect(alerts()).toEqual(["alert", null, "alert"]);
+    plugin.stop();
   });
 
   test("plan §7.2: an active route given only by its href is read from the resources API", async () => {

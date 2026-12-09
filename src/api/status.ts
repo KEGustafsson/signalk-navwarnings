@@ -11,9 +11,17 @@ function stamp(iso: string | undefined): string {
   return iso === undefined ? "never" : `${iso.slice(0, 10)} ${iso.slice(11, 16)}Z`;
 }
 
+/** What a source that is not read holds: kept in the store, not shown (plan §6.5). */
+function heldPart(held: number): string {
+  return held === 0 ? "none held" : `${held} held, not shown`;
+}
+
 function sourcePart(c: SourceCoverage): string {
   const count =
-    `${c.located + c.unlocated} in force` + (c.unlocated > 0 ? ` (${c.unlocated} unlocated)` : "");
+    c.state === "off"
+      ? heldPart(c.held ?? 0)
+      : `${c.located + c.unlocated} in force` +
+        (c.unlocated > 0 ? ` (${c.unlocated} unlocated)` : "");
   if (c.state === "current") {
     return `${c.name}: ${count}, read ${stamp(c.lastCompleteRead)}`;
   }
@@ -26,8 +34,8 @@ function sourcePart(c: SourceCoverage): string {
 /**
  * The plugin status (plan §7.3): every source by name with its state, count
  * and last complete read, so a failing, stale or switched-off source is in the
- * line (invariant 2). A switched-off source keeps its count: the warnings it
- * reported stay in the store and are still served.
+ * line (invariant 2). A switched-off source says how many warnings it holds:
+ * they stay in the store and are not shown (plan §6.5).
  */
 export function statusLine(
   coverage: readonly SourceCoverage[],

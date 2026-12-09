@@ -31,6 +31,12 @@ list the sources the installed version reads. Warnings are kept across restarts 
 data directory. The plugin status names every source with its state and the time of its last
 complete read.
 
+A source that is switched off is no longer read, so nothing would end the warnings it reported.
+They stop being shown: they are not on the chart, in the lists or in a notification, unless
+another source that is read reports them too. The plugin keeps them, and the status says how
+many it holds (`Niord (Denmark) OFF (not enabled): 12 held, not shown`). They show again when
+the source is switched on, and its next complete read brings them up to date.
+
 Warnings in force with a position are on the chart of any client that shows Signal K `notes` and
 `regions`, such as Freeboard-SK: an area is a region, a point is a note, and a line is a note at
 each of its positions. They are read-only and carry the warning's text, its sources and their
@@ -56,8 +62,9 @@ The warnings and the sources are served under `/plugins/signalk-navwarnings`:
 
 - `/v1/warnings`: the warnings in force, with each source's coverage. `bbox=west,south,east,north`
   and `at=<ISO 8601 time>` narrow the list.
-- `/v1/warnings/{key}`: one warning with every source's report of it.
-- `/v1/sources`: each source's state, last complete read, counts and attribution.
+- `/v1/warnings/{key}`: one warning with the report of each source that is read.
+- `/v1/sources`: each source's state, last complete read, counts and attribution, and for a
+  source that is switched off the count of warnings held and not shown (`held`).
 
 Other plugins in the same server read the warnings in-process through the warnings service v1,
 published at `globalThis[Symbol.for("signalk-navwarnings.warnings")]` while the plugin runs. Its

@@ -15,7 +15,7 @@ export interface RouterLike extends Routes {
 }
 
 export interface RoutesHost {
-  /** Every warning in the store with the coverage, or `undefined` while the plugin is stopped. */
+  /** Every warning shown with the coverage, or `undefined` while the plugin is stopped. */
   answer(): WarningsAnswer | undefined;
 }
 
@@ -54,7 +54,10 @@ export function registerRoutes(router: RouterLike, host: RoutesHost): void {
     withAnswer((answer, req, res) => {
       const warning = answer.warnings.find((w) => w.key === req.params.key);
       if (warning === undefined) {
-        res.status(404).json({ error: "no such warning in the store", coverage: answer.coverage });
+        res.status(404).json({
+          error: "no such warning from a source that is read",
+          coverage: answer.coverage
+        });
         return;
       }
       res.json({ warning, coverage: answer.coverage, notice: answer.notice });
