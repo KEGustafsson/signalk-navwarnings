@@ -15,7 +15,7 @@ import {
 } from "../text/dtg";
 import { readIdentifier, type NavWarnIdentifier } from "../text/identifier";
 import { locateText, readTextEnd } from "../text/warning-text";
-import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
+import { incomplete, mapOne, shown, type ReadContext, type SourceAdapter } from "./adapter";
 import { fetchText } from "./bounded-fetch";
 import { decodeHtml, elements, slices, type Slice } from "./html";
 
@@ -112,7 +112,7 @@ function without(html: string, taken: readonly Slice[]): string {
 }
 
 function quote(html: string): string {
-  const text = words(html.replace(/<[^>]*>/g, " "));
+  const text = words(html.replace(/<[^<>]*>/g, " "));
   return `"${text.length > 60 ? `${text.slice(0, 60)}...` : text}"`;
 }
 
@@ -355,7 +355,9 @@ function adapterFor(descriptor: SourceDescriptor, label: string): SourceAdapter 
       let kept: WarningObservation | undefined;
       for (const { warning, index } of copies) {
         const link = `${page}#display-area-${index}`;
-        const mapped = mapPageWarning(warning, headings.join(", "), link, descriptor, anchorMs);
+        const mapped = mapOne(() =>
+          mapPageWarning(warning, headings.join(", "), link, descriptor, anchorMs)
+        );
         if (typeof mapped === "string") {
           unmapped.push(mapped);
         } else {

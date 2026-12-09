@@ -39,8 +39,9 @@ the source is switched on, and its next complete read brings them up to date.
 
 Warnings in force with a position are on the chart of any client that shows Signal K `notes` and
 `regions`, such as Freeboard-SK: an area is a region, a point is a note, and a line is a note at
-each of its positions. They are read-only and carry the warning's text, its sources and their
-state. A warning without a position is not on the chart; it is in the list below. An empty chart
+each of its positions, up to 25 for a line and 25 for the points of one warning. They are
+read-only and carry the warning's text, its sources and their state; a very long text is cut,
+with the path of the whole warning. A warning without a position is not on the chart; it is in the list below. An empty chart
 does not mean that the sources were read: the plugin status says whether they were.
 
 Positions in a text warning, such as those on the Sjöfartsverket pages, are read by the plugin.

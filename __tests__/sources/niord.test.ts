@@ -358,7 +358,7 @@ describe("Niord message mapping", () => {
       "message 7c74eb1b-2cca-42e3-9e17-20160c6b3229 is NM PUBLISHED, not a published warning",
       "message 7c74eb1b-2cca-42e3-9e17-20160c6b3229 has no identifier",
       "message 7c74eb1b-2cca-42e3-9e17-20160c6b3229 has no identifier",
-      "message 7c74eb1b-2cca-42e3-9e17-20160c6b3229 is in the series undefined, which is not read",
+      "message 7c74eb1b-2cca-42e3-9e17-20160c6b3229 is in the series (undefined), which is not read",
       "NW-473-26 has no text"
     ]);
   });

@@ -6,10 +6,10 @@ import type {
   WarningKind,
   WarningObservation
 } from "../foundation/model";
-import { MINUTE_MS, normaliseIso, parseIso, toIso } from "../foundation/time";
+import { latestMs, MINUTE_MS, normaliseIso, parseIso, toIso } from "../foundation/time";
 import type { NavWarnIdentifier } from "../text/identifier";
 import { locateText, readTextEnd } from "../text/warning-text";
-import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
+import { incomplete, mapOne, shown, type ReadContext, type SourceAdapter } from "./adapter";
 import { fetchText } from "./bounded-fetch";
 import { geojsonShapes, isObject, sourceGeometry, type Json, type Located } from "./geojson";
 import { htmlText } from "./html";
@@ -203,16 +203,16 @@ interface Identity {
 /** The message's identity, `null` for a series that is not read, or the reason it has none. */
 function identify(message: Json): Identity | null | string {
   const seriesId = isObject(message.messageSeries) ? message.messageSeries.seriesId : undefined;
-  const name = `message ${String(message.id)}`;
+  const name = `message ${shown(message.id)}`;
   if (typeof seriesId === "string" && SKIPPED.has(seriesId)) {
     return null;
   }
   const series = typeof seriesId === "string" ? SERIES.get(seriesId) : undefined;
   if (series === undefined) {
-    return `${name} is in the series ${String(seriesId)}, which is not read`;
+    return `${name} is in the series ${shown(seriesId)}, which is not read`;
   }
   if (message.mainType !== "NW" || message.status !== "PUBLISHED") {
-    return `${name} is ${String(message.mainType)} ${String(message.status)}, not a published warning`;
+    return `${name} is ${shown(message.mainType)} ${shown(message.status)}, not a published warning`;
   }
   const shortId = words(message.shortId);
   const m = shortId === undefined ? null : series.shortId.exec(shortId);
@@ -240,10 +240,11 @@ function endOf(message: Json, text: string, id: NavWarnIdentifier, nowMs: number
   const ends = [end.validUntil, normaliseIso(message.publishDateTo)]
     .map(parseIso)
     .filter((ms): ms is number => ms !== undefined);
+  const latest = latestMs(ends);
   return {
     cancels: end.cancels,
     ...(issued === undefined ? {} : { issued }),
-    ...(ends.length === 0 ? {} : { validUntil: toIso(ends.reduce((a, b) => Math.max(a, b))) })
+    ...(latest === undefined ? {} : { validUntil: toIso(latest) })
   };
 }
 
@@ -277,7 +278,7 @@ export function mapMessage(message: unknown, nowMs: number): WarningObservation 
     text,
     ...endOf(message, main, identity.id, nowMs),
     geometry: location.geometry,
-    link: `${BASE}/message/${encodeURIComponent(String(message.id))}?lang=en`,
+    link: `${BASE}/message/${encodeURIComponent(shown(message.id))}?lang=en`,
     ...Object.fromEntries(Object.entries(optional).filter(([, v]) => v !== undefined))
   };
 }
@@ -294,7 +295,7 @@ function readList(
   const warnings: WarningObservation[] = [];
   const unmapped: string[] = [];
   for (const message of messages) {
-    const mapped = mapMessage(message, nowMs);
+    const mapped = mapOne(() => mapMessage(message, nowMs));
     if (typeof mapped === "string") {
       unmapped.push(mapped);
     } else if (mapped !== null) {

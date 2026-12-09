@@ -213,3 +213,63 @@ describe("pathDistanceM across the antimeridian", () => {
     expect(pathDistanceM([[0, 0]], area)).toBeGreaterThan(19_000_000);
   });
 });
+
+describe("plan §10: a path enters a polygon by its first position or across an edge", () => {
+  type P = [number, number];
+  /** Even-odd rule in degrees: the reference, apart from the code under test. */
+  const inside = (p: P, ring: readonly P[]): boolean => {
+    let odd = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+      const [a, b] = [ring[i] as P, ring[j] as P];
+      if (
+        a[1] > p[1] !== b[1] > p[1] &&
+        p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]
+      ) {
+        odd = !odd;
+      }
+    }
+    return odd;
+  };
+  const side = (o: P, a: P, b: P): number =>
+    Math.sign((a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]));
+  const cross = (a: P, b: P, c: P, d: P): boolean =>
+    side(c, d, a) * side(c, d, b) < 0 && side(a, b, c) * side(a, b, d) < 0;
+  /** A star-shaped ring around 20E 60N, at most about 60 km across. */
+  const ring = fc
+    .array(fc.double({ min: 0.05, max: 0.5, noNaN: true }), { minLength: 3, maxLength: 40 })
+    .map((radii): P[] => {
+      const out = radii.map((r, i): P => {
+        const a = (2 * Math.PI * i) / radii.length;
+        return [20 + r * Math.cos(a), 60 + (r / 2) * Math.sin(a)];
+      });
+      return [...out, out[0] as P];
+    });
+  const path = fc.array(
+    fc.tuple(
+      fc.double({ min: 19.3, max: 20.7, noNaN: true }),
+      fc.double({ min: 59.6, max: 60.4, noNaN: true })
+    ),
+    { minLength: 1, maxLength: 6 }
+  );
+
+  test("the distance is 0 exactly when a position is inside or a stretch crosses an edge", () => {
+    const wrong: string[] = [];
+    fc.assert(
+      fc.property(ring, path, (r, ps) => {
+        const shape: WarningShape = { type: "Polygon", coordinates: [r] };
+        const expected =
+          ps.some((p) => inside(p, r)) ||
+          ps.some(
+            (p, i) => i > 0 && r.some((q, j) => j > 0 && cross(ps[i - 1] as P, p, r[j - 1] as P, q))
+          );
+        for (const within of [Infinity, 1852, 0]) {
+          if ((pathDistanceM(ps, shape, within) === 0) !== expected) {
+            wrong.push(JSON.stringify({ r, ps, within, expected }));
+          }
+        }
+      }),
+      { numRuns: 500 }
+    );
+    expect(wrong.slice(0, 3)).toEqual([]);
+  });
+});
