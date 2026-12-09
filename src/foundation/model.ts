@@ -172,9 +172,9 @@ export interface SourceCoverage {
   /** Those it gives no shape for. */
   readonly unlocated: number;
   /**
-   * For a source that is not read (`off`): the warnings in force that it reported, that no
-   * source that is read reports, and that the store keeps but does not show, since no read of
-   * it will ever withdraw them (plan §6.5).
+   * For a source that is not read (`off`): the warnings in force by the reports in the store
+   * that it still lists and that are not shown as in force, since no read of it will ever
+   * withdraw them (plan §6.5).
    */
   readonly held?: number;
   readonly attribution: string;
