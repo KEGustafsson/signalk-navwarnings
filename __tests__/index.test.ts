@@ -12,6 +12,27 @@ import { traficomFetch } from "./helpers/make";
  */
 const REMOVE_DIR = { recursive: true, force: true, maxRetries: 10, retryDelay: 20 } as const;
 
+/**
+ * Removes `dir` once the plugin's saves into it have landed. A save started
+ * before `stop` still writes `warnings.json.tmp` and renames it after the test
+ * ends, and removing the directory meanwhile fails with ENOTEMPTY on macOS.
+ */
+async function removeWhenWritten(dir: string): Promise<void> {
+  const deadline = Date.now() + 5000;
+  for (;;) {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      const busy = (error as NodeJS.ErrnoException).code === "ENOTEMPTY";
+      if (!busy || Date.now() > deadline) {
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  }
+}
+
 /** The status of the two Sjöfartsverket sources, which these tests leave off (invariant 2). */
 const OTHERS_OFF =
   "; Niord (Denmark) OFF (not enabled): none held, last complete read never" +
@@ -162,10 +183,10 @@ describe("plugin with Traficom enabled", () => {
     jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate", "hrtime"] });
     jest.setSystemTime(Date.UTC(2026, 11, 6, 10, 5, 0));
   });
-  afterEach(() => {
+  afterEach(async () => {
     jest.useRealTimers();
     globalThis.fetch = realFetch;
-    fs.rmSync(dir, REMOVE_DIR);
+    await removeWhenWritten(dir);
   });
 
   interface StoredFile {
