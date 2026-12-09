@@ -640,19 +640,34 @@ Raspberry Pi 4 is the reference, as for `signalk-underkeel`.
   doubles, up to 2 h.
 - **Response size.** A read over 5 MB is cut off and counts as incomplete.
 - **Memory.** The Sjöfartsverket page listed about 30 warnings for the Baltic on 2026-12-06. The
-  store is sized for 5 000 warnings under 20 MB.
+  store is sized for 5 000 warnings under 20 MB. Past 5 000, pruning drops warnings that have
+  ended and that no source lists, oldest first; a warning in force or still listed is never
+  dropped. An incomplete read withdraws nothing, so once its source has 4 000 warnings listed it
+  adds no new ones and its failure says how many it left out.
+- **One read.** A read brings at most 2 000 warnings; past that it is cut and counts as
+  incomplete. A warning brings at most 500 shapes and 10 000 positions; past that it is shown
+  unlocated, with its text and area (invariant 4). An item an adapter cannot map is one unmapped
+  item, not a failed read. Redirects are refused.
 - **Relevance.** Under 5 ms per evaluation for 5 000 warnings, with an R-tree over their bounding
-  boxes.
+  boxes. Each stretch of a path measures only the edges whose box meets its own, grown by the
+  largest distance that decides a notice, and only the path's first position is tested for lying
+  inside a polygon: the path enters one only across an edge. One shape of 20 000 positions and a
+  route of 620 km took 34 ms on the development container on 2026-12-09; a query of 5 000
+  warnings, 41 ms.
 - **Resources.** Made on each request, and compared with what was last announced on each store
   change and once a minute; the announcer keeps a digest per resource, not the resource. With
   5 000 warnings of 1 200 characters each, on the development container on 2026-12-06: 30 ms to
   make the resources and 75 ms to make and compare them. A line of 10 000 positions gives 25 notes,
-  89 kB in all. Not measured on a Pi 4.
+  89 kB in all, and the points of one warning get at most 25 notes in all. Each resource carries
+  at most 20 000 characters of each language of the text, and fewer when the warning has many
+  resources, down to 2 000, so a warning's resources carry about 400 000 characters; the cut
+  text ends with the REST path of the whole warning. Not measured on a Pi 4.
 
 - **Text.** Reading positions, shapes and cancellations takes time in proportion to the text: on
   the development container on 2026-12-06, 2 MB of latitudes with no longitude, or 100 000
   positions in one list, took under 250 ms. The Sjöfartsverket page is cut into areas and
-  paragraphs by plain search, not by patterns over the whole page.
+  paragraphs by plain search, not by patterns over the whole page. A tag is `<` to the next `>`
+  with no `<` between, so a run of `<` is read in time in proportion to its length.
 
 ## 11. Testing
 

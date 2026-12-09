@@ -36,7 +36,7 @@ export async function fetchText(
   const onStop = (): void => controller.abort();
   ctx.signal.addEventListener("abort", onStop, { once: true });
   try {
-    const response = await ctx.fetch(url, { signal: controller.signal, redirect: "follow" });
+    const response = await ctx.fetch(url, { signal: controller.signal, redirect: "error" });
     if (response.status !== 200) {
       await response.body?.cancel().catch(() => undefined);
       return failed("httpStatus", `HTTP ${response.status} from ${label}`);

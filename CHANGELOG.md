@@ -75,3 +75,22 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 - Text in sentence case, and positions written with an en dash, the ordinal sign or a no-break
   space, are read. A position written hemisphere first is named as not read.
 - Niord's `&raquo;`, `&laquo;` and the other Latin-1 character references are decoded.
+- Text that a source wrote as a long run of `<` took time in the square of its length to read:
+  80 kB took 3 s. Tags are now found in time in proportion to the text.
+- One item a source gave that an adapter could not map (an identifier that is an object or a
+  lone surrogate, or a text of 150 000 cancel times) failed the whole read. It is now one
+  unmapped item and the other warnings of the read stand.
+- A source could fill the store: one listing 2 000 new warnings at every read held 192 000 after
+  a day. The store now drops ended warnings, oldest first, beyond 5 000, and an incomplete read
+  adds no new warnings once its source has 4 000 listed (plan §10).
+- A warning of many points or a long text made resources of many megabytes: 2 000 points gave
+  2 000 notes of 77 MB. A warning's points now get at most 25 notes, and the text each resource
+  carries is cut, with the path of the whole warning (plan §10).
+- One read may bring at most 2 000 warnings, and one warning at most 500 shapes or 10 000
+  positions; a warning past that is shown unlocated, with its text (plan §10).
+- Relevance and the warnings service measured every edge of a shape from every stretch of the
+  path: one shape of 20 000 positions and a route took 3 s per evaluation, and a query of 5 000
+  warnings 2.6 s. They now measure only the edges near each stretch.
+- A plugin that changed the answer of the warnings service in place changed the warnings the
+  store held and the sources' service areas. Each answer is now the caller's own copy.
+- A source that redirected was followed to wherever it pointed. Redirects are now refused.

@@ -60,3 +60,12 @@ export function normaliseIso(value: unknown): IsoTime | undefined {
   const ms = parseIso(value);
   return ms === undefined ? undefined : toIso(ms);
 }
+
+/** The latest of `times`, by a loop: a spread of a long list overflows the call stack. */
+export function latestMs(times: readonly number[]): number | undefined {
+  let latest: number | undefined;
+  for (const t of times) {
+    latest = latest === undefined || t > latest ? t : latest;
+  }
+  return latest;
+}

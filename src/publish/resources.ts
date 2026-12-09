@@ -17,6 +17,7 @@ import type {
   WarningsAnswer
 } from "../foundation/model";
 import type { IsoTime } from "../foundation/time";
+import { asHtml, asPlainText, cutText, textLimit, texts, type Paragraphs } from "./resource-text";
 
 /** The Signal K resource types the warnings are published as (plan §7.1). */
 export type WarningResourceType = "notes" | "regions";
@@ -68,7 +69,7 @@ export interface WarningDetails {
   readonly kind: WarningKind;
   readonly hazard?: string;
   readonly hazardDetail?: string;
-  /** Verbatim, by language. */
+  /** Verbatim, by language; with `textCut`, the start of it. */
   readonly text: Readonly<Record<string, string>>;
   readonly issued?: IsoTime;
   readonly validFrom?: IsoTime;
@@ -82,6 +83,10 @@ export interface WarningDetails {
   readonly positions: number;
   /** On a note for a line: the number of the position it stands at. */
   readonly marks?: number;
+  /** On a point's note, when the warning gives more points than get notes: how many it gives. */
+  readonly points?: number;
+  /** The text is cut short here; the whole text is at `restPath` (plan §10). */
+  readonly textCut?: true;
   /** The plugin's REST path of the whole warning, with every shape and report. */
   readonly restPath: string;
   readonly origin: ShapeOrigin;
@@ -131,39 +136,6 @@ export interface WarningResource {
   readonly value: NoteValue | RegionValue;
 }
 
-const ESCAPES: Readonly<Record<string, string>> = {
-  "&": "&amp;",
-  "<": "&lt;",
-  ">": "&gt;",
-  '"': "&quot;",
-  "'": "&#39;"
-};
-
-function escapeHtml(text: string): string {
-  return text.replace(/[&<>"']/g, (c) => ESCAPES[c] ?? c);
-}
-
-/** Paragraphs of lines. */
-type Paragraphs = readonly (readonly string[])[];
-
-function asPlainText(paragraphs: Paragraphs): string {
-  return paragraphs.map((lines) => lines.join("\n")).join("\n\n");
-}
-
-function asHtml(paragraphs: Paragraphs): string {
-  return paragraphs.map((lines) => `<p>${lines.map(escapeHtml).join("<br>")}</p>`).join("");
-}
-
-/** English first, then the other languages in order. */
-function texts(text: Readonly<Record<string, string>>): string[] {
-  const langs = Object.keys(text).sort();
-  const ordered = langs.includes("en") ? ["en", ...langs.filter((l) => l !== "en")] : langs;
-  return ordered.flatMap((lang) => {
-    const t = text[lang];
-    return t === undefined ? [] : [t];
-  });
-}
-
 function origin(warning: NavWarning, geometry: ReportedGeometry): ShapeOrigin {
   if (geometry.provenance === "source") {
     return { from: "source", sourceId: geometry.sourceId };
@@ -199,12 +171,22 @@ function resourceSource(
   };
 }
 
+/** How much of the warning one resource shows. */
+interface Shown {
+  /** How many points the warning gives. */
+  readonly points: number;
+  /** Characters of each language of the text. */
+  readonly limit: number;
+}
+
 function details(
   warning: NavWarning,
   geometry: ReportedGeometry,
   answer: WarningsAnswer,
-  marks: number | undefined
+  marks: number | undefined,
+  shown: Shown
 ): WarningDetails {
+  const { text, cut } = cutText(warning.text, shown.limit);
   const optional = {
     hazard: warning.hazard,
     hazardDetail: warning.hazardDetail,
@@ -214,14 +196,17 @@ function details(
     area: warning.area,
     locality: warning.locality,
     unlocatedReason: warning.unlocatedReason,
-    marks
+    marks,
+    points:
+      geometry.shape.type === "Point" && shown.points > MAX_LINE_NOTES ? shown.points : undefined,
+    textCut: cut ? true : undefined
   };
   return {
     key: warning.key,
     authority: warning.authority,
     identifier: warning.identifier,
     kind: warning.kind,
-    text: warning.text,
+    text,
     shapeType: geometry.shape.type,
     positions: shapePositions(geometry.shape).length,
     restPath: `/plugins/${PLUGIN_ID}/v1/warnings/${warning.key}`,
@@ -270,6 +255,15 @@ function lineLines(d: WarningDetails): string[] {
   ];
 }
 
+function pointLines(d: WarningDetails): string[] {
+  return d.points === undefined
+    ? []
+    : [
+        `The warning gives ${d.points} points. Notes mark ${MAX_LINE_NOTES} of them, ` +
+          `the first and the last among them. Every point is at ${d.restPath}.`
+      ];
+}
+
 function paragraphs(d: WarningDetails): Paragraphs {
   const facts = [
     `${d.authority}, ${d.identifier}.`,
@@ -278,6 +272,10 @@ function paragraphs(d: WarningDetails): Paragraphs {
     ...(d.validUntil === undefined ? [] : [`In force until ${d.validUntil}.`]),
     originLine(d),
     ...lineLines(d),
+    ...pointLines(d),
+    ...(d.textCut === true
+      ? [`The text is cut short here. The whole text is at ${d.restPath}.`]
+      : []),
     ...(d.unlocatedReason === undefined
       ? []
       : [`Part of this warning is not on the chart: ${d.unlocatedReason}.`])
@@ -361,46 +359,84 @@ export function notedPositions(count: number): number[] {
   return Array.from({ length: MAX_LINE_NOTES }, (_, i) => Math.round(i * step));
 }
 
-function shapeResources(
-  warning: NavWarning,
-  geometry: ReportedGeometry,
-  shapeNumber: number,
-  answer: WarningsAnswer
-): WarningResource[] {
-  const { shape } = geometry;
-  const bbox = bboxOf([shape]);
+/** One resource to make: a region, a point's note or the note at one position of a line. */
+interface Site {
+  readonly geometry: ReportedGeometry;
+  readonly shapeNumber: number;
+  readonly bbox: BBox;
+  /** For a line: the index of the position the note stands at. */
+  readonly index?: number;
+}
+
+function shapeSites(geometry: ReportedGeometry, shapeNumber: number): Site[] {
+  const bbox = bboxOf([geometry.shape]);
   if (bbox === undefined) {
     return [];
   }
-  const shapeId = `${warning.key}-${shapeNumber}`;
-  switch (shape.type) {
-    case "Point": {
-      const d = details(warning, geometry, answer, undefined);
-      const value = note(warning, geometry, shape.coordinates, d);
-      return [{ type: "notes", id: shapeId, shapeId, bbox, value }];
-    }
-    case "LineString":
-      return notedPositions(shape.coordinates.length).flatMap((i) => {
-        const at = shape.coordinates[i];
-        if (at === undefined) {
-          return [];
-        }
-        const d = details(warning, geometry, answer, i + 1);
-        const value = note(warning, geometry, at, d);
-        return [{ type: "notes" as const, id: `${shapeId}-${i + 1}`, shapeId, bbox, value }];
-      });
-    case "Polygon": {
-      const d = details(warning, geometry, answer, undefined);
-      const value = region(warning, shapeId, shape.coordinates, d);
-      return [{ type: "regions", id: shapeId, shapeId, bbox, value }];
-    }
+  return geometry.shape.type === "LineString"
+    ? notedPositions(geometry.shape.coordinates.length).map((index) => ({
+        geometry,
+        shapeNumber,
+        bbox,
+        index
+      }))
+    : [{ geometry, shapeNumber, bbox }];
+}
+
+/**
+ * The resources of one warning. Its points get at most `MAX_LINE_NOTES` notes
+ * among them, as a line does, spread over them in order with the first and
+ * the last among them; the description says so.
+ */
+function warningSites(warning: NavWarning): { sites: Site[]; points: number } {
+  const all = warning.geometry.flatMap((g, i) => shapeSites(g, i + 1));
+  const points = all.filter((site) => site.geometry.shape.type === "Point");
+  if (points.length <= MAX_LINE_NOTES) {
+    return { sites: all, points: points.length };
   }
+  const kept = new Set(notedPositions(points.length).map((i) => points[i]));
+  return {
+    sites: all.filter((site) => site.geometry.shape.type !== "Point" || kept.has(site)),
+    points: points.length
+  };
+}
+
+function siteResource(
+  warning: NavWarning,
+  site: Site,
+  answer: WarningsAnswer,
+  shown: Shown
+): WarningResource | undefined {
+  const { geometry, bbox, index } = site;
+  const { shape } = geometry;
+  const shapeId = `${warning.key}-${site.shapeNumber}`;
+  if (shape.type === "Polygon") {
+    const d = details(warning, geometry, answer, undefined, shown);
+    const value = region(warning, shapeId, shape.coordinates, d);
+    return { type: "regions", id: shapeId, shapeId, bbox, value };
+  }
+  const at = shape.type === "Point" ? shape.coordinates : shape.coordinates[index ?? 0];
+  if (at === undefined) {
+    return undefined;
+  }
+  const marks = shape.type === "LineString" ? (index ?? 0) + 1 : undefined;
+  const d = details(warning, geometry, answer, marks, shown);
+  const id = marks === undefined ? shapeId : `${shapeId}-${marks}`;
+  return { type: "notes", id, shapeId, bbox, value: note(warning, geometry, at, d) };
+}
+
+function resourcesOf(warning: NavWarning, answer: WarningsAnswer): WarningResource[] {
+  const { sites, points } = warningSites(warning);
+  const shown: Shown = { points, limit: textLimit(sites.length) };
+  return sites.flatMap((site) => siteResource(warning, site, answer, shown) ?? []);
 }
 
 /**
  * The resources for the warnings in force (plan §7.1): a region for each
  * polygon, a note for each point and for each position of a line, up to
- * `MAX_LINE_NOTES` positions of one line. A warning
+ * `MAX_LINE_NOTES` positions of one line and as many points of one warning.
+ * The text each one carries is cut to `textLimit`, saying where the whole
+ * text is. A warning
  * that is cancelled or expired has none, and neither has one without geometry:
  * there is no position to put it at (invariant 4). Each resource carries the
  * warning's text, authority, identifier, sources and the notice (invariants 5
@@ -410,7 +446,5 @@ function shapeResources(
 export function warningResources(answer: WarningsAnswer): WarningResource[] {
   return answer.warnings
     .filter((warning) => warning.state.status === "inForce")
-    .flatMap((warning) =>
-      warning.geometry.flatMap((geometry, i) => shapeResources(warning, geometry, i + 1, answer))
-    );
+    .flatMap((warning) => resourcesOf(warning, answer));
 }

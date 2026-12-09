@@ -128,3 +128,18 @@ describe("fetchText (fetched content is untrusted)", () => {
     ]);
   });
 });
+
+describe("fetchText follows no redirect", () => {
+  test("it asks fetch to refuse one, so a source cannot hand the read to another host", async () => {
+    let asked: RequestInit | undefined;
+    await fetchText(
+      "https://x.invalid/",
+      ctx(async (_url, init) => {
+        asked = init;
+        return new Response("");
+      }),
+      "x"
+    );
+    expect(asked?.redirect).toBe("error");
+  });
+});

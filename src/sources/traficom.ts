@@ -7,7 +7,7 @@ import type {
   WarningObservation
 } from "../foundation/model";
 import { MINUTE_MS, normaliseIso, toIso } from "../foundation/time";
-import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
+import { incomplete, mapOne, shown, type ReadContext, type SourceAdapter } from "./adapter";
 import { fetchText } from "./bounded-fetch";
 import { geojsonShapes, isObject, sourceGeometry, type Json, type Located } from "./geojson";
 
@@ -144,7 +144,7 @@ export function mapFeature(feature: unknown, layer: string): WarningObservation 
   const identifier = words(p.MESSAGESERIESIDENTIFIERINTEROPERABILITYIDENTIFIER);
   const mrn = identifier === undefined ? null : MRN.exec(identifier);
   if (identifier === undefined || mrn === null) {
-    return `feature ${String(feature.id)} has no warning identifier`;
+    return `feature ${shown(feature.id)} has no warning identifier`;
   }
   const year = Number(mrn[2]);
   const number = Number(mrn[3]);
@@ -201,7 +201,7 @@ async function read(ctx: ReadContext): Promise<SourceRead> {
     const layerRead = await readLayer(layer, ctx);
     failure ??= layerRead.failure;
     for (const feature of layerRead.features) {
-      const mapped = mapFeature(feature, layer);
+      const mapped = mapOne(() => mapFeature(feature, layer));
       if (typeof mapped === "string") {
         unmapped.push(mapped);
         continue;
