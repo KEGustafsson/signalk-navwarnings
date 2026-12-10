@@ -313,7 +313,10 @@ E01059.5` with degrees and minutes together, and parted by `-`, `°`, a tab or u
   count of characters, so a decimal part of any length is taken whole. The runs of spaces, words
   and digits are indexed once per text, so a long unbroken token with a problem every few
   characters is not scanned again for each of them. That whole piece is the unread position whose radius no other
-  position takes. Of two numbered lists, the lost member belongs to the one
+  position takes. It ends before a list number or letter (`019 49.77 2. <corners>`), so the
+  next list keeps its own shape. A number whose unit wraps to the next line (`9\nNM RADIUS`) is an
+  amount, as the radius grammar reads it, not unread text; thousands parted by a line break
+  (`2\n500 M`) are not one amount. Of two numbered lists, the lost member belongs to the one
   whose number or letter stands last before it, and the other keeps its shape. One numbered or
   lettered position alone is a list of its own: a lost member before its number or letter is not
   its member (`A. <position written hemisphere first> B. b 9 NM RADIUS` is B's circle), and one

@@ -67,6 +67,15 @@ describe("two areas in one warning", () => {
     expect(shapes(text)).toEqual(["Polygon of 4", "Point", "Point", "Point"]);
   });
 
+  test("a corner lost at the end of area 1. leaves area 2. a polygon", () => {
+    const lost = "55 31.52 019 49.77";
+    const text = (one: string, two: string): string =>
+      `${HEAD}IN AREAS TEMPORARILY DANGEROUS TO SHIPPING ${one} ${BR161} ${lost} ${two} ${BR42}${TAIL}`;
+    expect(shapes(text("A.", "B."))).toEqual(["Point", "Point", "Point", "Point", "Polygon of 4"]);
+    // Before the fix: eight points, as the unread corner took the `2.` after it as its minutes.
+    expect(shapes(text("1.", "2."))).toEqual(["Point", "Point", "Point", "Point", "Polygon of 4"]);
+  });
+
   test("numbered corners with the first repeated unnumbered close one polygon", () => {
     const [a, b, c, d] = BR161.split(/(?<=E)\s+/);
     const text = `${HEAD}IN AREA TEMPORARILY DANGEROUS TO SHIPPING\n1. ${a} 2. ${b} 3. ${c} 4. ${d} ${a}${TAIL}`;

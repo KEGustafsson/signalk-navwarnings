@@ -159,9 +159,19 @@ function sameLine(text: string, a: Token, b: Token): boolean {
 }
 
 /**
+ * Whether only spaces, maybe a line break, stand between `a` and `b`, and no
+ * punctuation ends `a`: a unit may wrap to the next line, as the radius
+ * grammar of shape.ts reads it (`9\nNM RADIUS`).
+ */
+function spacedOnly(text: string, a: Token, b: Token): boolean {
+  return a.raw.endsWith(a.core) && !/\S/.test(text.slice(a.end, b.start));
+}
+
+/**
  * Where the amount or time that starts with the number `t` ends, or -1 when
- * `t` is not one: its unit follows on the same line, maybe after three digits
- * of thousands (`2 500 M`), and a year may follow a month (`12 DEC 26`).
+ * `t` is not one: its unit follows after spaces, on the same line or the next,
+ * maybe after three digits of thousands on its line (`2 500 M`), and a year may
+ * follow a month (`12 DEC 26`).
  */
 function amountEnd(r: Reading, t: Token, to: number): number {
   let last = t;
@@ -175,7 +185,7 @@ function amountEnd(r: Reading, t: Token, to: number): number {
     last = next;
     next = wordAfter(r.text, last.end, to);
   }
-  if (next === undefined || !measures(number, next.core) || !sameLine(r.text, last, next)) {
+  if (next === undefined || !measures(number, next.core) || !spacedOnly(r.text, last, next)) {
     return -1;
   }
   const year = MONTH.test(next.core) ? wordAfter(r.text, next.end, to) : undefined;
@@ -261,8 +271,8 @@ function afterStep(r: Reading, t: Token, kept: Kept | undefined, to: number): St
  * Where the piece that starts with `first` ends: its numbers and letters, with
  * the punctuation between them. Straight after a number of the piece, on its
  * line, the next word is its minutes whatever follows (`020 17.5 M`), also
- * with a stop after it (`018 01.`) or damaged into a name (`019 Z7`); elsewhere
- * a number that is an amount ends the piece.
+ * with a stop after it (`018 01.`) or damaged into a name (`019 Z7`), unless it
+ * is a list number (`2.`); elsewhere a number that is an amount ends the piece.
  */
 function pieceEnd(r: Reading, first: Token, to: number): number {
   let end = first.end;
@@ -276,7 +286,7 @@ function pieceEnd(r: Reading, first: Token, to: number): number {
     const minutes =
       /\d[\dO]*['′°]?$/.test(last.core) &&
       sameLine(r.text, last, t) &&
-      (/^\d/.test(t.core) || (kind === "unsure" && !isUnit(t.core)));
+      ((kind !== "list" && /^\d/.test(t.core)) || (kind === "unsure" && !isUnit(t.core)));
     const goesOn =
       t.core === "" ||
       kind === "letter" ||
