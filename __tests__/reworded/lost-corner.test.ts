@@ -109,4 +109,52 @@ describe("a first corner whose longitude cannot be read", () => {
       ["Point", "Point", "Point"]
     ]);
   });
+
+  test("nor when a space stands before the hemisphere of the rest of that coordinate", () => {
+    const text =
+      "in area\n55-20.00n 020-08.0o e\n55-20.00n 020-25.00e\n55-07.60n 020-25.00e\n55-07.60n 020-08.00e";
+    // Before the fix: ["Polygon"], a triangle of the three corners read. readPositions
+    // reads a space before the hemisphere letter in a position.
+    expect(
+      locateText(text, "en", sjofartsverketNavtex.descriptor.serviceArea).geometry.map(
+        (g) => g.shape.type
+      )
+    ).toEqual(["Point", "Point", "Point"]);
+  });
+});
+
+describe("a corner written hemisphere first", () => {
+  const read = (text: string) =>
+    locateText(text, "en", sjofartsverketNavtex.descriptor.serviceArea);
+
+  test("with degrees and minutes written together is named, and no area is drawn without it", () => {
+    const r = read(
+      "in area 55-20.00n 020-08.00e 55-20.00n 020-25.00e 55-07.60n 020-25.00e n5507.60 e02008.00"
+    );
+    // Before the fix: ["Polygon"], a triangle, and no reason naming the fourth corner.
+    expect([r.geometry.map((g) => g.shape.type), r.unlocatedReason?.includes("n5507.60")]).toEqual([
+      ["Point", "Point", "Point"],
+      true
+    ]);
+  });
+
+  test("as the first of numbered corners closed by an unnumbered repeat, leaves only points", () => {
+    const corners =
+      "\n1. n55-20.00 e020-08.00\n2. 55-20.00n 020-25.00e\n3. 55-07.60n 020-25.00e" +
+      "\n4. 55-07.60n 020-08.00e\n55-20.00n 020-08.00e";
+    // Before the fix: ["Point", "Point", "LineString"]. The repeat of corner 1 was compared
+    // with corner 2, the first read, and the list split into parts none of which was broken.
+    expect(read(`along${corners}`).geometry.map((g) => g.shape.type)).toEqual([
+      "Point",
+      "Point",
+      "Point",
+      "Point"
+    ]);
+    // Read whole, the same corners are one line and one area, as before.
+    const whole = corners.replace("n55-20.00 e020-08.00", "55-20.00n 020-08.00e");
+    expect([
+      read(`along${whole}`).geometry.map((g) => g.shape.type),
+      read(`in area${whole}`).geometry.map((g) => g.shape.type)
+    ]).toEqual([["LineString"], ["Polygon"]]);
+  });
 });

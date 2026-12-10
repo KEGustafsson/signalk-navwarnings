@@ -20,7 +20,7 @@ const LEADING_REACH = 24;
  * start with a digit or with an O before one, so a word such as `ON` is not one either. Nothing here
  * is read as a coordinate: the piece only marks the member as not read.
  */
-const PIECE = String.raw`(?=O?\d)[\dO]{1,3}(?:[-°']|[ \t]{1,3})\s?[\dO]{1,2}(?:[.,][\dO]{1,4})?['′]?[A-Z]{0,2}`;
+const PIECE = String.raw`(?=O?\d)[\dO]{1,3}(?:[-°']|[ \t]{1,3})\s?[\dO]{1,2}(?:[.,][\dO]{1,4})?['′]?[ \t]?[A-Z]{0,2}`;
 const PIECE_AFTER = new RegExp(String.raw`^[\s,;/-]{0,8}${PIECE}(?![\w])`);
 const PIECE_BEFORE = new RegExp(String.raw`(?<![\w.])${PIECE}[\s,;/-]{0,8}$`);
 const PIECE_REACH = 32;
@@ -209,11 +209,14 @@ export function lists(
 /**
  * Whether each number or letter stands before one corner of one list: every
  * part is one position, but the last may also hold an unnumbered repeat of the
- * first corner, which closes the area (`1. a 2. b 3. c 4. d a`).
+ * first corner, which closes the area (`1. a 2. b 3. c 4. d a`). When a member
+ * before the first position read was lost, that member may be the first
+ * corner, and the repeat cannot be compared with it: any one position closes.
  */
 function numbersCorners(
   parts: readonly { readonly positions: readonly ReadPosition[] }[],
-  first: ReadPosition | undefined
+  first: ReadPosition | undefined,
+  firstLost: boolean
 ): boolean {
   return parts.every((part, i) => {
     const [one, two, ...more] = part.positions;
@@ -223,8 +226,8 @@ function numbersCorners(
       more.length === 0 &&
       two !== undefined &&
       first !== undefined &&
-      two.position[0] === first.position[0] &&
-      two.position[1] === first.position[1];
+      (firstLost ||
+        (two.position[0] === first.position[0] && two.position[1] === first.position[1]));
     return one !== undefined && (two === undefined || closing);
   });
 }
@@ -250,7 +253,9 @@ export function subLists(run: Run): ListPart[] {
       part.positions.push(p);
     }
   }
-  if (numbersCorners(parts, run.positions[0])) {
+  const first = run.positions[0];
+  const firstLost = first !== undefined && run.lost.some((at) => at < first.start);
+  if (numbersCorners(parts, first, firstLost)) {
     return [{ positions: run.positions, broken: run.lost.length > 0 }];
   }
   const starts = new Map(parts.map((part, i) => [part.from, i]));

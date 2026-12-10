@@ -86,8 +86,13 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 - A first corner with the letter O for the zero its longitude starts with (`O20-08.00E`) left the
   other three corners drawn as a triangle. They are points now.
   So do they when that longitude's degrees and minutes are parted by a tab or several spaces
-  (`020\t08.0OE`). A radius stated for a centre with an O for a zero in its latitude
+  (`020\t08.0OE`), or a space stands before its hemisphere (`020-08.0O E`). A radius stated for a centre with an O for a zero in its latitude
   (`O56-00.0N`) no longer goes to the centre before it.
+- A corner written hemisphere first with degrees and minutes together (`N5507.60 E02008.00`)
+  was not named as a problem, and the other three corners were drawn as a triangle. It is named,
+  and they are points.
+- Numbered corners whose first was written hemisphere first and repeated without a number at
+  the end were drawn as two points and a line. They are points.
 - When a Sjöfartsverket issue time could not be read, an end time with a written year was moved
   a year ahead of the page's time, keeping an ended warning in force. The written year is kept.
 - A text with over about 100 000 positions or unread positions failed the whole read with a
