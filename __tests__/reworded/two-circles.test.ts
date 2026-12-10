@@ -34,3 +34,16 @@ test("two circles in one sentence each keep their own radius", () => {
   // written for the second, and the second is left a point.
   expect(read(text, centres)).toEqual(["circle 9.0 NM", "circle 5.0 NM"]);
 });
+
+test("a centre written APPROX. keeps its own radius", () => {
+  const text =
+    "FIRING EXERCISE IN PROGRESS\n" +
+    "IN AREAS WITHIN 9 NM OF PSN 56-43.00N 020-53.00E AND WITHIN 5 NM FROM APPROX. 57-10.00N 020-40.00E\n" +
+    "AREA CLOSED FOR NAVIGATION DURING EXERCISE";
+  const centres: Position[] = [
+    [20 + 53 / 60, 56 + 43 / 60],
+    [20 + 40 / 60, 57 + 10 / 60]
+  ];
+  // Before the fix: ["circle 5.0 NM", "Point"].
+  expect(read(text, centres)).toEqual(["circle 9.0 NM", "circle 5.0 NM"]);
+});

@@ -1,6 +1,7 @@
 import { pathDistanceM } from "../../src/foundation/distance";
 import type { SourceRead } from "../../src/foundation/model";
 import { sjofartsverketNavtex } from "../../src/sources/sjofartsverket";
+import { locateText } from "../../src/text/warning-text";
 import { context, fixture } from "../helpers/make";
 
 const READ_AT = Date.UTC(2026, 11, 6, 21, 36);
@@ -41,5 +42,23 @@ describe("KALININGRAD NAV WARN 280/26 with one corner that cannot be read", () =
     // triangle that leaves the boat 4.2 NM outside.
     const polygons = shapesOf(r, "KALININGRADNAVWARN-280-2026").filter((s) => s.type === "Polygon");
     expect(polygons.map((s) => pathDistanceM([boat, boat], s) / NM)).toEqual([]);
+  });
+});
+
+describe("a first corner whose longitude cannot be read", () => {
+  test("no area is drawn from the other three, in any case of letters", () => {
+    // BR-42 of KALININGRAD NAV WARN 280/26, in lower case, with an O for a zero in its
+    // first longitude: the latitude is named as a problem, and the rest of that
+    // coordinate stands between it and the three corners that are read.
+    const corners =
+      "55-20.00n 020-08.0oe 55-20.00n 020-25.00e\n55-07.60n 020-25.00e 55-07.60n 020-08.00e";
+    const read = locateText(
+      `southeastern baltic\nships exercises\nin area temporarily dangerous to shipping\n${corners}`,
+      "en",
+      sjofartsverketNavtex.descriptor.serviceArea
+    );
+    expect(read.unlocatedReason).toContain("55-20.00n");
+    // Before the fix: a triangle of the three corners read.
+    expect(read.geometry.map((g) => g.shape.type)).toEqual(["Point", "Point", "Point"]);
   });
 });

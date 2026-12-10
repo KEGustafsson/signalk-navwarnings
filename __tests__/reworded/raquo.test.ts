@@ -30,7 +30,10 @@ test("a recorded message with those details keeps no markup in its text", () => 
   }
   desc.details = DETAILS;
   const mapped = mapMessage(message, READ_AT);
-  const text = mapped === null || typeof mapped === "string" ? "" : (mapped.text.en ?? "");
+  if (mapped === null || typeof mapped === "string" || mapped.text.en === undefined) {
+    throw new Error(`NW-473-26 was not mapped: ${String(mapped)}`);
+  }
   // Before the fix: the text holds "&raquo;Kong Frederik IX's Bro&laquo;".
-  expect(text).not.toMatch(/&[a-z]+;/);
+  expect(mapped.text.en).toContain("»Kong Frederik IX's Bro«");
+  expect(mapped.text.en).not.toMatch(/&[a-z]+;/);
 });

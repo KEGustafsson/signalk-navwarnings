@@ -1,4 +1,5 @@
 import { EARTH_RADIUS_M, type Position, type WarningShape } from "../foundation/geometry";
+import { lists, subLists, type Run } from "./lists";
 import type { PositionProblem, ReadPosition } from "./position";
 
 /** A shape read from text, with the stretch of text it was read from. */
@@ -6,115 +7,6 @@ export interface ReadShape {
   readonly shape: WarningShape;
   readonly start: number;
   readonly end: number;
-}
-
-/** A list number or letter: `2.`, `3)`, `(4)`, `B.`. */
-const MARKER = /\(?(?:\d{1,2}|\b[A-Z])[.)]/g;
-/** A marker just before the first position of a list, as in `1. 55-09.50N 019-45.30E`. */
-const LEADING_MARKER = /(?:^|[\s:,;])\(?(?:\d{1,2}|[A-Z])[.)]\s*$/;
-
-/**
- * What may stand between two positions of one list: separators, `AND`, `TO`,
- * `PSN`, `POSITION`, and list numbers and letters such as `2.`, `3)`, `(4)` and
- * `B.`. The Polish warnings glue the number to the longitude before it
- * (`014-27.88E2.`).
- */
-function joinsList(gap: string): boolean {
-  const rest = gap.replace(/\b(?:AND|TO|PSN|POSN?|POSITIONS?)\b/g, " ").replace(MARKER, " ");
-  return /^[\s,;:./-]*$/.test(rest);
-}
-
-/** Positions that follow one another with only list separators between them. */
-interface Run {
-  readonly positions: ReadPosition[];
-  /** The positions that have a list number or letter before them. */
-  readonly marked: Set<ReadPosition>;
-  /** A member of the list was not read as a position. */
-  broken: boolean;
-}
-
-/** `gap`, which starts at `offset`, with each problem in it blanked, and whether it held one. */
-function withoutProblems(
-  gap: string,
-  offset: number,
-  problems: readonly PositionProblem[]
-): [string, boolean] {
-  let out = gap;
-  let held = false;
-  for (const q of problems) {
-    if (q.start >= offset && q.end <= offset + gap.length) {
-      out =
-        out.slice(0, q.start - offset) + " ".repeat(q.end - q.start) + out.slice(q.end - offset);
-      held = true;
-    }
-  }
-  return [out, held];
-}
-
-/** Whether a problem stands next to the run with only list separators between. */
-function besideProblem(run: Run, problems: readonly PositionProblem[], text: string): boolean {
-  const first = run.positions[0];
-  const last = run.positions[run.positions.length - 1];
-  if (first === undefined || last === undefined) {
-    return false;
-  }
-  return problems.some(
-    (q) =>
-      (q.start >= last.end && joinsList(text.slice(last.end, q.start))) ||
-      (q.end <= first.start && joinsList(text.slice(q.end, first.start)))
-  );
-}
-
-function lists(
-  positions: readonly ReadPosition[],
-  problems: readonly PositionProblem[],
-  text: string
-): Run[] {
-  const runs: Run[] = [];
-  let run: Run | undefined;
-  for (const p of positions) {
-    const last = run?.positions[run.positions.length - 1];
-    const [gap, held] =
-      last === undefined
-        ? ["", false]
-        : withoutProblems(text.slice(last.end, p.start), last.end, problems);
-    if (run === undefined || !joinsList(gap)) {
-      run = { positions: [], marked: new Set(), broken: false };
-      runs.push(run);
-      if (LEADING_MARKER.test(text.slice(Math.max(0, p.start - 8), p.start))) {
-        run.marked.add(p);
-      }
-    } else {
-      run.broken ||= held;
-      if (gap.search(MARKER) !== -1) {
-        run.marked.add(p);
-      }
-    }
-    run.positions.push(p);
-  }
-  for (const each of runs) {
-    each.broken ||= besideProblem(each, problems, text);
-  }
-  return runs;
-}
-
-/**
- * The lists a run holds. Numbers or letters that each stand before one
- * position number the corners of one list, as the Polish warnings do. Before
- * more than one position they number lists of their own, `1. <four corners>
- * 2. <four corners>`, which are not joined into one shape.
- */
-function subLists(run: Run): ReadPosition[][] {
-  const parts: ReadPosition[][] = [];
-  for (const p of run.positions) {
-    const part = parts[parts.length - 1];
-    if (part === undefined || run.marked.has(p)) {
-      parts.push([p]);
-    } else {
-      part.push(p);
-    }
-  }
-  return run.marked.size < 2 || parts.every((part) => part.length === 1) ? [run.positions] : parts;
 }
 
 const AREA_WORDS = /\b(?:AREAS?|BOUNDED\s+BY|WITHIN)\b/g;
@@ -253,11 +145,13 @@ const SENTENCE_END = new RegExp(
 const CENTRE = /^\s*(?:(?:FROM|OF|AROUND)\s+)?(?:THE\s+)?CENT(?:ER(?:ED)?|RED?)\b/;
 /**
  * Nothing but the words that lead from a radius to the position after it:
- * `WITHIN 5 NM OF PSN`, `RADIUS OF 2 NM FROM POS.`. After `AROUND`, which the
+ * `WITHIN 5 NM OF PSN`, `RADIUS OF 2 NM FROM POS.`, `WITHIN 5 NM FROM APPROX.`.
+ * After `AROUND`, which the
  * radius itself ends with (`5 CABLES AROUND PSN`), no such word is needed.
  */
-const LEADS_ON = /^\s*(?:OF|FROM|AROUND)\s+(?:THE\s+)?(?:(?:PSN|POSN?|POSITION)\b\.?)?\s*$/;
-const POSITION_WORD = /^\s*(?:THE\s+)?(?:(?:PSN|POSN?|POSITION)\b\.?)?\s*$/;
+const POSITION_WORDS = String.raw`(?:THE\s+)?(?:(?:PSN|POSN?|POSITION|APPROX)\b\.?\s*){0,2}`;
+const LEADS_ON = new RegExp(String.raw`^\s*(?:OF|FROM|AROUND)\s+${POSITION_WORDS}$`);
+const POSITION_WORD = new RegExp(String.raw`^\s*${POSITION_WORDS}$`);
 
 /**
  * One position: a circle when a radius is stated in its own sentence, after it
@@ -314,7 +208,7 @@ function listShapes(text: string, run: Run, from: number): ReadShape[] {
   const before = text.slice(from, first.start);
   const area = lastEnd(AREA_WORDS, before);
   const line = lastEnd(LINE_WORDS, before);
-  return subLists(run).flatMap((part) => listShape(part, run.broken ? 0 : area - line));
+  return subLists(run).flatMap((part) => listShape(part.positions, part.broken ? 0 : area - line));
 }
 
 /** One list as a polygon when `kind` is positive, a line when negative, else points. */

@@ -282,11 +282,15 @@ the span of text it read, so every coordinate can be shown beside its source.
   (`2.`, `3)`, `(4)`, `B.`) between them are one list; the Polish warnings glue the number to the
   longitude before it (`014-27.88E2.`). Numbers that each stand before one position number the
   corners of one list. Numbers or letters before more than one position number lists of their
-  own (`1. <four corners> 2. <four corners>`), each read with the words before the first: two
-  areas are two polygons, not one ring through all their corners. A list next to a piece of text
-  that was not read as a position, with only list separators between, has lost a member: it
-  makes no polygon and no line, and its other positions are points, since a shape drawn from
-  them is not the one the text states. One position is a point. Two or more after `BETWEEN`, `ALONG`, `CABLE` or `PIPELINE` are a line.
+  own (`1. <four corners> 2. <four corners>`, also `1. PSN <corner>`), each read with the words
+  before the first: two areas are two polygons, not one ring through all their corners. A list
+  next to a piece of text that was not read as a position, with only list separators between,
+  has lost a member: it makes no polygon and no line, and its other positions are points, since
+  a shape drawn from them is not the one the text states. The rest of a coordinate next to that
+  piece (`020-08.0OE` after a latitude whose longitude has an O for a zero) counts as part of
+  it. Of two numbered lists, the lost member belongs to the one whose number stands before it,
+  and the other keeps its shape. Each list is checked against the nearest such piece on each
+  side only, so the cost of reading grows with the length of the text. One position is a point. Two or more after `BETWEEN`, `ALONG`, `CABLE` or `PIPELINE` are a line.
   Three or more after `AREA`, `BOUNDED BY`, `WITHIN` are a polygon, closed if the text does not
   repeat the first corner. Of an area word and a line word before one list, the nearer counts.
   A radius in the position's sentence, `WITHIN n NM OF`, `RADIUS OF n NM`, `RADIUS n NM`,
@@ -298,7 +302,7 @@ the span of text it read, so every coordinate can be shown beside its source.
   end `POS.`, `PSN.` or `APPROX.`, not at a line break. A number is read whole, so `1000.5 NM AROUND` is not a radius of 5 NM. A radius
   that a position took is not taken again by the next one, and a radius followed straight away by
   a centre (`RADIUS OF 2 NM FROM CENTRE PSN`, `2 NM RADIUS CENTRED ON`) belongs to the position
-  after it in the same sentence. So does a radius with nothing but `OF PSN`, `FROM POS.` or the
+  after it in the same sentence. So does a radius with nothing but `OF PSN`, `FROM POS.`, `FROM APPROX.` or the
   like between it and the next position, so in `WITHIN 9 NM OF PSN a AND WITHIN 5 NM OF PSN b`
   each position keeps its own. `CENTERED` without a radius and `A SAFETY DISTANCE OF n NM` stay
   points. Any other list of positions is a set of points.

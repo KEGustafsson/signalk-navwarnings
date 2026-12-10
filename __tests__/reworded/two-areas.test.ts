@@ -49,4 +49,21 @@ describe("two areas in one warning", () => {
     // Before the fix: ["Polygon of 4", "Point", "Point", "Point", "Point"].
     expect(shapes(text)).toEqual(["Polygon of 4", "Polygon of 4"]);
   });
+
+  test("a first marker with PSN or spaces after it still parts the two areas", () => {
+    const parted = (one: string, two: string): string[] =>
+      shapes(
+        `${HEAD}IN AREAS TEMPORARILY DANGEROUS TO SHIPPING\n${one}${BR161}\n${two}${BR42}${TAIL}`
+      );
+    // Before the fix: ["Polygon of 8"] for both, as only the second marker was seen.
+    expect(parted("1. PSN ", "2. PSN ")).toEqual(["Polygon of 4", "Polygon of 4"]);
+    expect(parted("1.       ", "2. ")).toEqual(["Polygon of 4", "Polygon of 4"]);
+  });
+
+  test("a corner lost from the second area leaves the first a polygon", () => {
+    const broken = BR42.replace(/020-08\.00E$/, "020-08.0OE");
+    const text = `${HEAD}IN AREAS TEMPORARILY DANGEROUS TO SHIPPING\nA. ${BR161}\nB. ${broken}${TAIL}`;
+    // Before the fix: seven points, the intact first area among them.
+    expect(shapes(text)).toEqual(["Polygon of 4", "Point", "Point", "Point"]);
+  });
 });
