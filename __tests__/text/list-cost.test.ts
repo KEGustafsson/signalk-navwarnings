@@ -41,6 +41,26 @@ test("many positions written hemisphere first are named in time linear in the te
 });
 
 /**
+ * Half positions with no space between them: one unbroken token with a problem
+ * every few characters. The words and the digits around each problem are found
+ * from runs indexed once, not by scanning the token again for each problem.
+ */
+test("many problems in one unbroken token are named in time linear in the text", () => {
+  const timed = (n: number): [number, number] => {
+    const text = "N5500,E02000;".repeat(n);
+    const started = performance.now();
+    const { positions, problems } = readPositions(text);
+    readShapes(text, positions, problems);
+    return [performance.now() - started, problems.length];
+  };
+  timed(100);
+  const [ms, count] = timed(8000);
+  expect(count).toBe(8000);
+  // Before the fix: about 6 s at 4 000 repetitions, and four times as long for each doubling.
+  expect(ms).toBeLessThan(1000);
+});
+
+/**
  * Text that gives more positions or problems than a call takes arguments: the
  * parser appends them in loops, so a long page is read, not lost to a
  * RangeError that fails the whole read.

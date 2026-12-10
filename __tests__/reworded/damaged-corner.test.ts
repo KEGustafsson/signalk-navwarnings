@@ -1,9 +1,14 @@
 import fc from "fast-check";
 import { sjofartsverketNavtex } from "../../src/sources/sjofartsverket";
+import { plainText } from "../../src/text/plain";
+import { readPositions } from "../../src/text/position";
 import { locateText } from "../../src/text/warning-text";
 
 const AREA = sjofartsverketNavtex.descriptor.serviceArea;
 const read = (text: string) => locateText(text, "en", AREA);
+/** The position a corner is read as, as text, or `""` for none. */
+const positionOf = (corner: string): string =>
+  JSON.stringify(readPositions(plainText(corner)).positions[0]?.position ?? "");
 
 /** Each shape as its kind and the number of its positions, a ring counted without its repeat. */
 function sizes(text: string): string[] {
@@ -83,6 +88,12 @@ describe("a corner damaged in a way no notation names", () => {
               : d.kind === "insert"
                 ? c.slice(0, at) + d.char + c.slice(at)
                 : c.slice(0, at) + c.slice(at + 1);
+          // A damage that makes the corner another corner of the list, such as the first
+          // repeated last, gives a list of fewer positions that is read rightly.
+          const again = positionOf(bad);
+          if (again !== '""' && corners.some((x, j) => j !== i && positionOf(x) === again)) {
+            return;
+          }
           const text = words + corners.map((x, j) => (j === i ? bad : x)).join(between);
           const whole = sizes(words + corners.join(between));
           const got = sizes(text);
@@ -120,5 +131,15 @@ describe("words with digits next to a position that are not part of one", () => 
     ];
     const seen = cases.map(([text]) => [text, sizes(text), read(text).unlocatedReason]);
     expect(seen).toEqual(cases.map(([text, want]) => [text, want, undefined]));
+  });
+
+  test("damaged into the first corner, repeated last, is a closed triangle, which the property skips", () => {
+    const d = "55-00.00N 020-01.00E";
+    const damaged = d.replace("01.00E", "00.00E");
+    const corners = ["55-00.00N 020-00.00E", "55-01.00N 020-00.00E", "55-01.00N 020-01.00E"];
+    expect([
+      sizes(`IN AREA BOUNDED BY ${[...corners, damaged].join(" ")}`),
+      positionOf(damaged) === positionOf(corners[0] ?? "")
+    ]).toEqual([["Polygon 3"], true]);
   });
 });

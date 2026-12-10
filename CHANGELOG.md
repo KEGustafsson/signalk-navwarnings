@@ -41,6 +41,11 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 
 ### Fixed
 
+- Two centres, one described in words and one lettered (`A. WITHIN 9 NM OF PSN a B. b 5 NM
+RADIUS`), were joined as numbered corners and drawn as two points; they are two circles again.
+  Half positions with no space between them took time growing with the square of the text
+  (52 s for 104 kB); the words and digits around each problem are now indexed once (plan §5).
+
 - Warnings of a source that was switched off stayed shown with no way to end, since no read of
   that source is made. They are now kept in the store and not shown, the source's coverage and
   the plugin status say how many are held (`held`, "N held, not shown"), and they show again

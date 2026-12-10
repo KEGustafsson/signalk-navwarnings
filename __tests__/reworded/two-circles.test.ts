@@ -189,3 +189,15 @@ test("a lone lettered centre keeps its circle when the position lettered before 
     kinds("IN AREA 1. N5600 E02100 2. 5500N 02000E 3. 5500N 02100E")
   ]).toEqual([["circle 9.0 NM"], ["circle 9.0 NM"], ["Point"], ["Point", "Point"]]);
 });
+
+test("a centre lettered alone after a circle described in words keeps its own circle", () => {
+  // Only B's letter stands right before its position; A's is before WITHIN, so the two
+  // positions are not numbered corners of one list. Before the fix: ["Point", "Point"].
+  const text = "A. WITHIN 9 NM OF PSN 55-00.0N 020-00.0E B. 56-00.0N 021-00.0E 5 NM RADIUS";
+  expect(
+    read(text, [
+      [20, 55],
+      [21, 56]
+    ])
+  ).toEqual(["circle 9.0 NM", "circle 5.0 NM"]);
+});
