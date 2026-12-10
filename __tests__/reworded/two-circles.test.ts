@@ -59,6 +59,9 @@ test("a radius after AND with a comma before PSN keeps to its own centre", () =>
   ];
   // Before the fix: ["circle 5.0 NM", "Point"].
   expect(read(text, centres)).toEqual(["circle 9.0 NM", "circle 5.0 NM"]);
+  const approx = text.replace(", PSN 57-10.00N", ", PSN APPROX. 57-10.00N");
+  // Before the fix: ["circle 5.0 NM", "Point"], as `PSN APPROX.` was not a position word here.
+  expect(read(approx, centres)).toEqual(["circle 9.0 NM", "circle 5.0 NM"]);
   // Without AND, a radius after a position and a comma stays with that position.
   const listed = "PSN 56-43.00N 020-53.00E, RADIUS 2 NM, PSN 57-10.00N 020-40.00E, RADIUS 3 NM";
   expect(read(listed, centres)).toEqual(["circle 2.0 NM", "circle 3.0 NM"]);

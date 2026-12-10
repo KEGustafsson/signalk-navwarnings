@@ -1,4 +1,4 @@
-import { sjofartsverketNavtex } from "../../src/sources/sjofartsverket";
+import { mapPageWarning, sjofartsverketNavtex } from "../../src/sources/sjofartsverket";
 import { projectAll } from "../../src/store/project";
 import { applyRead } from "../../src/store/reduce";
 import { emptyState } from "../../src/store/state";
@@ -48,5 +48,42 @@ describe("an end time with a written year that puts it before the issue", () => 
       "2026-12-09T15:00:00.000Z",
       "inForce"
     ]);
+  });
+});
+
+describe("an end time with a written year when the issue time cannot be read", () => {
+  // LITHUANIAN NAV WARN 094/26 as recorded, but issued "310800 UTC NOV", a day November
+  // does not have, and read on a page updated on 10 December 2026, after the end.
+  const warning = {
+    identifier: "LITHUANIAN NAV WARN 094/26",
+    dtg: "310800 UTC NOV",
+    text:
+      "SOUTH-EASTERN BALTIC\nMILITARY EXERCISES 9 DEC 0800-1400 UTC\n" +
+      "IN AREA EYD-18, CENTERED IN 55-29.6N 020-51.0E.\nCANCEL THIS MSG 091500 UTC DEC 26."
+  };
+  const map = (anchorMs: number) =>
+    mapPageWarning(warning, "SOUTH-EASTERN BALTIC", "", sjofartsverketNavtex.descriptor, anchorMs);
+
+  test("keeps the year written: the warning ended on 9 December 2026", () => {
+    const mapped = map(Date.UTC(2026, 11, 10, 6));
+    expect(typeof mapped === "string" ? mapped : [mapped.issued, mapped.validUntil]).toEqual([
+      undefined,
+      "2026-12-09T15:00:00.000Z"
+    ]);
+    // Before the fix: 2027-12-09T15:00Z, the end moved a year past the page's time.
+  });
+
+  test("an end time without a year still takes the year after the page's time", () => {
+    const yearless = { ...warning, text: warning.text.replace("DEC 26.", "DEC.") };
+    const mapped = mapPageWarning(
+      yearless,
+      "SOUTH-EASTERN BALTIC",
+      "",
+      sjofartsverketNavtex.descriptor,
+      Date.UTC(2026, 11, 6, 20)
+    );
+    expect(typeof mapped === "string" ? mapped : mapped.validUntil).toBe(
+      "2026-12-09T15:00:00.000Z"
+    );
   });
 });

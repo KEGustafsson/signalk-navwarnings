@@ -39,3 +39,18 @@ test("many positions written hemisphere first are named in time linear in the te
   // Before the fix: 1.9 s, and four times as long for each doubling of the text.
   expect(ms).toBeLessThan(500);
 });
+
+/**
+ * Text that gives more positions or problems than a call takes arguments: the
+ * parser appends them in loops, so a long page is read, not lost to a
+ * RangeError that fails the whole read.
+ */
+test("130 000 positions or problems in one text are all read", () => {
+  const read = (text: string): [number, number, number] => {
+    const { positions, problems } = readPositions(text);
+    return [positions.length, problems.length, readShapes(text, positions, problems).length];
+  };
+  // Before the fix: RangeError for both.
+  expect(read("N55-00 E020-00; ".repeat(130000))).toEqual([0, 130000, 0]);
+  expect(read("A. 55-00.0N 020-00.0E\n".repeat(130000))).toEqual([130000, 0, 130000]);
+});

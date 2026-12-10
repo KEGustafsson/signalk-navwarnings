@@ -81,5 +81,5 @@ export function dateTimeGroupMs(
   if (candidates.length === 0) {
     return undefined;
   }
-  return side === "before" ? Math.max(...candidates) : Math.min(...candidates);
+  return candidates.reduce((a, b) => (side === "before" ? Math.max(a, b) : Math.min(a, b)));
 }

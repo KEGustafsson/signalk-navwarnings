@@ -90,8 +90,10 @@ describe("the same warnings in sentence case, as Niord writes its text", () => {
     }
     const text = textOf("GERMANNAVWARN-580-2026");
     const issued = Date.UTC(2026, 9, 14, 10, 14);
-    expect(readTextEnd(text, id, issued).cancels).toEqual(["GERMANNAVWARN-516-2026"]);
+    expect(readTextEnd(text, id, issued, issued).cancels).toEqual(["GERMANNAVWARN-516-2026"]);
     // Before the fix: [].
-    expect(readTextEnd(sentenceCase(text), id, issued).cancels).toEqual(["GERMANNAVWARN-516-2026"]);
+    expect(readTextEnd(sentenceCase(text), id, issued, issued).cancels).toEqual([
+      "GERMANNAVWARN-516-2026"
+    ]);
   });
 });

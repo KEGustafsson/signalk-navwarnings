@@ -13,11 +13,13 @@ const LEADING_REACH = 24;
 
 /**
  * The rest of a coordinate that was not read, next to the half that was named
- * as a problem: `020-08.0OE` after a latitude whose longitude has an O for a
- * zero, on the same line or the next. Degrees and minutes both, so a list
- * number or a time is not one.
+ * as a problem: `020-08.0OE` or `O20-08.00E` after a latitude whose longitude
+ * has an O for a zero, on the same line or the next. Degrees and minutes both,
+ * so a list number or a time is not one, and the degrees start with a digit or
+ * with an O before one, so a word such as `ON` is not one either. Nothing here
+ * is read as a coordinate: the piece only marks the member as not read.
  */
-const PIECE = String.raw`\d{1,3}[-°' ]\s?\d{1,2}(?:[.,]\d{1,4})?['′]?[A-Z]{0,2}`;
+const PIECE = String.raw`(?=O?\d)[\dO]{1,3}[-°' ]\s?[\dO]{1,2}(?:[.,][\dO]{1,4})?['′]?[A-Z]{0,2}`;
 const PIECE_AFTER = new RegExp(String.raw`^[\s,;/-]{0,8}${PIECE}(?![\w])`);
 const PIECE_BEFORE = new RegExp(String.raw`(?<![\w.])${PIECE}[\s,;/-]{0,8}$`);
 const PIECE_REACH = 32;
@@ -122,7 +124,9 @@ function addWhenJoined(run: Run, text: string, from: number, to: number, at: num
   const gap = text.slice(from, to);
   if (joinsList(gap)) {
     run.lost.push(at);
-    run.bounds.push(...markers(gap, from));
+    for (const mark of markers(gap, from)) {
+      run.bounds.push(mark);
+    }
   }
 }
 
@@ -182,9 +186,13 @@ export function lists(
         run.marks.set(p, p.start);
       }
     } else {
-      run.lost.push(...inGap.map((s) => s.start));
+      for (const s of inGap) {
+        run.lost.push(s.start);
+      }
       const marked = markers(gap, last.end);
-      run.bounds.push(...marked);
+      for (const mark of marked) {
+        run.bounds.push(mark);
+      }
       const mark = marked.at(-1);
       if (mark !== undefined) {
         run.marks.set(p, mark);

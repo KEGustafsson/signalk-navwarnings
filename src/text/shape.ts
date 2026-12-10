@@ -134,8 +134,10 @@ export function readShapes(
       only !== undefined && run.positions.length === 1
         ? [single(text, only, from, to)]
         : listShapes(text, run, from);
-    shapes.push(...read);
-    taken = Math.max(taken, ...read.map((s) => s.end));
+    for (const s of read) {
+      shapes.push(s);
+      taken = Math.max(taken, s.end);
+    }
   });
   return shapes;
 }
@@ -161,14 +163,16 @@ const CENTRE = /^\s*(?:(?:FROM|OF|AROUND)\s+)?(?:THE\s+)?CENT(?:ER(?:ED)?|RED?)\
  * After `AROUND`, which the
  * radius itself ends with (`5 CABLES AROUND PSN`), no such word is needed.
  */
-const POSITION_WORDS = String.raw`(?:THE\s+)?(?:(?:PSN|POSN?|POSITION|APPROX)\b\.?\s*){0,2}`;
+const INTRODUCER = String.raw`(?:PSN|POSN?|POSITION|APPROX)\b\.?\s*`;
+const POSITION_WORDS = String.raw`(?:THE\s+)?(?:${INTRODUCER}){0,2}`;
 const LEADS_ON = new RegExp(String.raw`^\s*(?:OF|FROM|AROUND)\s+${POSITION_WORDS}$`);
 /**
- * A comma and a position word, `AREA WITH RADIUS: 5 NM, PSN`: the position
+ * A comma and one or two position words, `AREA WITH RADIUS: 5 NM, PSN` or
+ * `..., PSN APPROX.`: the position
  * after it is the centre when the radius starts a clause of its own, after
  * `AND`. Without `AND`, `PSN a, RADIUS 2 NM, PSN b`, it stays with the one before.
  */
-const COMMA_LEADS_ON = /^\s*,\s*(?:THE\s+)?(?:PSN|POSN?|POSITION)\b\.?\s*$/;
+const COMMA_LEADS_ON = new RegExp(String.raw`^\s*,\s*(?:THE\s+)?(?:${INTRODUCER}){1,2}$`);
 const CLAUSE = /\bAND\b/;
 const POSITION_WORD = new RegExp(String.raw`^\s*${POSITION_WORDS}$`);
 

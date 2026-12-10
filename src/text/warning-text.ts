@@ -7,7 +7,7 @@ import {
 } from "../foundation/geometry";
 import type { WarningKey } from "../foundation/key";
 import { toIso, type IsoTime } from "../foundation/time";
-import { dateTimeGroupMs } from "./dtg";
+import { dateTimeGroupIn, dateTimeGroupMs } from "./dtg";
 import { readCancelledWarnings, readCancelTimes, type NavWarnIdentifier } from "./identifier";
 import { plainText } from "./plain";
 import { readPositions } from "./position";
@@ -72,14 +72,28 @@ export interface TextEnd {
 /**
  * What the text says about ending: the warnings it cancels, and the time it
  * cancels itself at (plan §5). A cancel time without a year takes the first
- * year that puts it after `issuedMs`. Of several, the latest counts, so a
- * misread never ends a warning early.
+ * year that puts it after the issue, or after `anchorMs` when the issue time
+ * is not known. A written year is corrected against a known issue time only:
+ * against `anchorMs`, the time the source was read, it would move an end that
+ * has passed a year ahead. Of several, the latest counts, so a misread never
+ * ends a warning early.
  */
-export function readTextEnd(written: string, id: NavWarnIdentifier, issuedMs: number): TextEnd {
+export function readTextEnd(
+  written: string,
+  id: NavWarnIdentifier,
+  issuedMs: number | undefined,
+  anchorMs: number
+): TextEnd {
   const text = plainText(written);
   const ends = readCancelTimes(text)
-    .map((group) => dateTimeGroupMs(group, issuedMs, "after"))
+    .map((group) =>
+      issuedMs === undefined && group.year !== undefined
+        ? dateTimeGroupIn(group, group.year)
+        : dateTimeGroupMs(group, issuedMs ?? anchorMs, "after")
+    )
     .filter((ms): ms is number => ms !== undefined);
   const cancels = readCancelledWarnings(text, id);
-  return ends.length === 0 ? { cancels } : { cancels, validUntil: toIso(Math.max(...ends)) };
+  return ends.length === 0
+    ? { cancels }
+    : { cancels, validUntil: toIso(ends.reduce((a, b) => Math.max(a, b))) };
 }
