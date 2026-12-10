@@ -47,3 +47,33 @@ test("a centre written APPROX. keeps its own radius", () => {
   // Before the fix: ["circle 5.0 NM", "Point"].
   expect(read(text, centres)).toEqual(["circle 9.0 NM", "circle 5.0 NM"]);
 });
+
+test("a radius after AND with a comma before PSN keeps to its own centre", () => {
+  const text =
+    "FIRING EXERCISE IN PROGRESS\n" +
+    "IN AREAS WITHIN 9 NM OF PSN 56-43.00N 020-53.00E AND AREA WITH RADIUS: 5 NM, PSN 57-10.00N 020-40.00E\n" +
+    "AREA CLOSED FOR NAVIGATION DURING EXERCISE";
+  const centres: Position[] = [
+    [20 + 53 / 60, 56 + 43 / 60],
+    [20 + 40 / 60, 57 + 10 / 60]
+  ];
+  // Before the fix: ["circle 5.0 NM", "Point"].
+  expect(read(text, centres)).toEqual(["circle 9.0 NM", "circle 5.0 NM"]);
+  // Without AND, a radius after a position and a comma stays with that position.
+  const listed = "PSN 56-43.00N 020-53.00E, RADIUS 2 NM, PSN 57-10.00N 020-40.00E, RADIUS 3 NM";
+  expect(read(listed, centres)).toEqual(["circle 2.0 NM", "circle 3.0 NM"]);
+});
+
+test("the end of a number cut off by the search is not read as a radius", () => {
+  const centre: Position[] = [[20, 55]];
+  const shape = (spaces: number): string[] =>
+    read(`150000 M RADIUS${" ".repeat(spaces)}55-00.0N 020-00.0E`, centre);
+  // 150 km is over the limit for a radius, whole or cut to 50000 M at the search's start.
+  // Before the fix: ["circle 27.0 NM"] with 106 spaces.
+  expect([shape(105), shape(106)]).toEqual([["Point"], ["Point"]]);
+  // 15 km is within it: read whole, or not at all once its first digit is outside the search.
+  // Before the fix, with 107 spaces: ["circle 2.7 NM"], the 5000 M after the cut.
+  const near = (spaces: number): string[] =>
+    read(`15000 M RADIUS${" ".repeat(spaces)}55-00.0N 020-00.0E`, centre);
+  expect([near(106), near(107)]).toEqual([["circle 8.1 NM"], ["Point"]]);
+});

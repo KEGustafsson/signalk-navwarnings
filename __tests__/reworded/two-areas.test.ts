@@ -67,6 +67,13 @@ describe("two areas in one warning", () => {
     expect(shapes(text)).toEqual(["Polygon of 4", "Point", "Point", "Point"]);
   });
 
+  test("numbered corners with the first repeated unnumbered close one polygon", () => {
+    const [a, b, c, d] = BR161.split(/(?<=E)\s+/);
+    const text = `${HEAD}IN AREA TEMPORARILY DANGEROUS TO SHIPPING\n1. ${a} 2. ${b} 3. ${c} 4. ${d} ${a}${TAIL}`;
+    // Before the fix: five points, as the repeat made the last number stand before two positions.
+    expect(shapes(text)).toEqual(["Polygon of 4"]);
+  });
+
   test("an area with no corner read leaves the area beside it a polygon", () => {
     const unread = (corners: string): string =>
       corners.replace(/(\d{2}-\d{2}\.\d{2})([NS]) (\d{3}-\d{2}\.\d{2})([EW])/g, "$2$1 $4$3");

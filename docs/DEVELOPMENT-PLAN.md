@@ -281,7 +281,8 @@ the span of text it read, so every coordinate can be shown beside its source.
 - **Shape.** Positions with only separators, `AND`, `TO`, `PSN` and list numbers or letters
   (`2.`, `3)`, `(4)`, `B.`) between them are one list; the Polish warnings glue the number to the
   longitude before it (`014-27.88E2.`). Numbers that each stand before one position number the
-  corners of one list. Numbers or letters before more than one position number lists of their
+  corners of one list, also when the first corner is repeated after the last without a number
+  (`1. a 2. b 3. c 4. d a`). Numbers or letters before more than one position number lists of their
   own (`1. <four corners> 2. <four corners>`, also `1. PSN <corner>`), each read with the words
   before the first: two areas are two polygons, not one ring through all their corners. A list
   next to a piece of text that was not read as a position, with only list separators between,
@@ -302,12 +303,16 @@ first> B. <four corners>`) belongs to a list with no position read and breaks no
   digits, with decimals, or a space before its thousands (`2 500 M`). The parser looks for it only near the position, after it first,
   so a radius farther away in a long sentence is not read and the position stays a point. A
   sentence ends at a full stop that is not a decimal point (one between two digits) and does not
-  end `POS.`, `PSN.` or `APPROX.`, not at a line break. A number is read whole, so `1000.5 NM AROUND` is not a radius of 5 NM. A radius
+  end `POS.`, `PSN.` or `APPROX.`, not at a line break. A number is read whole, so `1000.5 NM AROUND` is not a radius of 5 NM, and
+  a number whose first digits lie before the stretch searched is not read (`150000 M` is not
+  `50000 M`). A radius
   that a position took is not taken again by the next one, and a radius followed straight away by
   a centre (`RADIUS OF 2 NM FROM CENTRE PSN`, `2 NM RADIUS CENTRED ON`) belongs to the position
   after it in the same sentence. So does a radius with nothing but `OF PSN`, `FROM POS.`, `FROM APPROX.` or the
   like between it and the next position, so in `WITHIN 9 NM OF PSN a AND WITHIN 5 NM OF PSN b`
-  each position keeps its own. `CENTERED` without a radius and `A SAFETY DISTANCE OF n NM` stay
+  each position keeps its own. A radius in a clause after `AND` with a comma and `PSN` before
+  the next position (`... AND AREA WITH RADIUS: 5 NM, PSN b`) is that position's too; without
+  `AND` (`PSN a, RADIUS 2 NM, PSN b`) it stays with the one before. `CENTERED` without a radius and `A SAFETY DISTANCE OF n NM` stay
   points. Any other list of positions is a set of points.
 - **Cancellations.** `CANCEL NAV WARN nnn/yy`, also with an authority (`CANCEL LITHUANIAN NAV
 WARN 074(T)/26`) and with several numbers; a warning never cancels itself. A date-time group after
