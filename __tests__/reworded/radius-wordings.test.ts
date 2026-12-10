@@ -50,6 +50,14 @@ describe("LATVIAN NAV WARN 029/26, its radius written other ways", () => {
     expect(radii(reworded("WITH RADIUS 9 NM FROM CENTER PSN 56-43.00N 020-53.00E"))).toEqual([9]);
   });
 
+  test("a radius wrapped to the next line after its amount", () => {
+    // Before the fix: ["point"], as the 9 was taken for unread text after the centre.
+    expect(radii(reworded("PSN 56-43.00N 020-53.00E 9\nNM RADIUS"))).toEqual([9]);
+    // Thousands parted by a line break are not read as one amount: `2` may be all of it
+    // or its thousands, so the centre stays a point with the text kept.
+    expect(radii(reworded("PSN 56-43.00N 020-53.00E 2\n500 M RADIUS"))).toEqual(["point"]);
+  });
+
   test("the position introduced by POS. with a full stop", () => {
     // Before the fix: ["point"].
     expect(radii(reworded("WITH A RADIUS OF 9 NM FROM CENTER POS. 56-43.00N 020-53.00E"))).toEqual([

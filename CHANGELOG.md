@@ -113,6 +113,9 @@ RADIUS`), were joined as numbered corners and drawn as two points; they are two 
   (`RADIUS: 9 NM PSN a N56-00.0 E021-00.0`), was drawn as a circle. It is a point.
 - A lettered part of one position (`A. WITHIN 9 NM OF PSN a B. <corners>`) lost its radius and
   was a point. It is a circle again.
+- A radius whose unit wrapped to the next line (`9\nNM RADIUS`) was taken for unread text and
+  the centre drawn as a point, and an unread corner before `2.` took the number as its minutes
+  and broke both numbered areas. The circle and the second area are drawn again.
 - A radius stated for a lone position drawn as a point, since its list lost a member, went to the
   position after it. It goes to no other position.
 - The rest of a coordinate not read with a long fraction (`020-08.000…0OE`) was cut off 32
