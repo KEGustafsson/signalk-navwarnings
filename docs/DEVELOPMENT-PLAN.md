@@ -275,7 +275,8 @@ the span of text it read, so every coordinate can be shown beside its source.
   en dash, em dash or minus sign as a hyphen, the ordinal sign as the degree sign and a right
   quotation mark as the minute mark, so sentence case (Niord) and these look-alikes read as the
   notations below. Each is one character for one, so a span still indexes the text as written.
-- **Positions.** Degrees and decimal minutes with `.` or `,` as the decimal mark: `55-31.1N
+- **Positions.** Degrees and decimal minutes with `.` or `,` as the decimal mark and any number
+  of decimals: `55-31.1N
 012-44.7E`, `55-31,1N`, `5531.1N`, `55 31.1 N`, `55°31.1'N`, optional `PSN`, the latitude and
   longitude on one line or two, or parted by a comma or a dash (Niord's `55° 57.4'N - 010° 59.5'E`).
   Longitude degrees are written with three digits or two (`21-26.26E`, §2.6); written without a
@@ -294,9 +295,11 @@ E01059.5` with degrees and minutes together, and parted by `-`, `°`, a tab or u
   corners of one list, also when the first corner is repeated after the last without a number
   (`1. a 2. b 3. c 4. d a`). Numbers or letters before more than one position number lists of their
   own (`1. <four corners> 2. <four corners>`, also `1. PSN <corner>`), each read with the words
-  before the first: two areas are two polygons, not one ring through all their corners. A list
+  before the first: two areas are two polygons, not one ring through all their corners. A list of
+  one position is a point or a circle as below, also when it is one lettered part of a longer list
+  (`A. WITHIN 9 NM OF PSN a B. <corners>`). A list
   next to a piece of text that was not read as a position, with only list separators between,
-  has lost a member: it makes no polygon and no line, and its other positions are points, since
+  has lost a member: it makes no polygon, no line and no circle, and its other positions are points, since
   a shape drawn from them is not the one the text states. The rest of a coordinate next to that
   piece (`020-08.0OE` or `O20-08.00E` after a latitude whose longitude has an O for a zero), on the same line or
   the next, counts as part of it, with its degrees and minutes parted as in a position read (`-`,

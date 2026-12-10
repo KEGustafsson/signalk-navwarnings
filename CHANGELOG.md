@@ -97,6 +97,12 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 - A list after a centre that is not read and has a radius lost its area word
   (`IN AREAS A. WITHIN 9 NM OF PSN N56-00.0 E021-00.0 B. <four corners>` gave four points).
   B is a polygon again.
+- Minutes with more than four decimals (`55-20.00000N`) were not read, and not named: a list
+  of four corners with one such corner was drawn as a triangle. They are read.
+- A lone position next to a position not read in its list, with a radius stated
+  (`RADIUS: 9 NM PSN a N56-00.0 E021-00.0`), was drawn as a circle. It is a point.
+- A lettered part of one position (`A. WITHIN 9 NM OF PSN a B. <corners>`) lost its radius and
+  was a point. It is a circle again.
 - Numbered corners whose first was written hemisphere first and repeated without a number at
   the end were drawn as two points and a line. They are points.
 - When a Sjöfartsverket issue time could not be read, an end time with a written year was moved

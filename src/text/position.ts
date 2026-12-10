@@ -21,7 +21,7 @@ export interface PositionsRead {
   readonly problems: readonly PositionProblem[];
 }
 
-// Degrees, then minutes with an optional decimal part written with `.` or `,`,
+// Degrees, then minutes with an optional decimal part of any length written with `.` or `,`,
 // then the hemisphere (plan §5). Degrees and minutes are separated by `-`, `°`
 // or spaces, or written together: `55-31.1N`, `55 31.1 N`, `55°31.1'N`,
 // `5531.1N`. Written together, latitude has two digits of degrees and
@@ -31,7 +31,7 @@ export interface PositionsRead {
 // decimal mark, nor after a comma that follows a digit (`54-31,5N`), but it
 // may follow a comma after a hemisphere letter (`55-31.1N,012-44.7E`).
 const START = String.raw`(?<![\w.]|\d,)`;
-const MINUTES = String.raw`(\d{2}(?:[.,]\d{1,4})?)['′]?[ \t]?`;
+const MINUTES = String.raw`(\d{2}(?:[.,]\d+)?)['′]?[ \t]?`;
 const SEPARATOR = String.raw`(?:-|°[ \t]?|[ \t]{1,3})`;
 const LATITUDE = new RegExp(
   String.raw`${START}(?:(\d{1,2})${SEPARATOR}|(\d{2}))${MINUTES}([NS])(?![A-Za-z])`,
@@ -50,7 +50,7 @@ const BETWEEN = /^[ \t\r\n,;/-]{0,8}$/;
 // that the warning does not say its text gives no position.
 const SEPARATED = String.raw`\d{1,3}${SEPARATOR}\d{2}`;
 const half = (together: number): string =>
-  String.raw`[ \t]?(?:${SEPARATED}|\d{${together}})(?:[.,]\d{1,4})?['′]?`;
+  String.raw`[ \t]?(?:${SEPARATED}|\d{${together}})(?:[.,]\d+)?['′]?`;
 const HEMISPHERE_FIRST = new RegExp(
   String.raw`(?<![\w.])[NS]${half(4)}[ \t\r\n,;/-]{0,8}[EW]${half(5)}(?![\w])`,
   "g"

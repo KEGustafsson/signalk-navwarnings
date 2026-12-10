@@ -209,3 +209,30 @@ describe("a corner written hemisphere first", () => {
     ]).toEqual([["LineString"], ["Polygon"]]);
   });
 });
+
+describe("minutes with more than four decimals", () => {
+  const read = (text: string) =>
+    locateText(text, "en", sjofartsverketNavtex.descriptor.serviceArea);
+  const rest = " 55-20.00n 020-25.00e 55-07.60n 020-25.00e 55-07.60n 020-08.00e";
+
+  test("are read as a position", () => {
+    // Before the fix: no position, and in a list of four corners a triangle of the other
+    // three with no reason, since the first corner was neither read nor named.
+    const [point] = read("psn 55-20.00000n 020-08.00000e").geometry.map((g) => g.shape);
+    const corners = read(`in area 55-20.00000n 020-08.00000e${rest}`).geometry.map((g) => g.shape);
+    expect([
+      point,
+      corners.map((c) => [c.type, c.type === "Polygon" ? c.coordinates[0]?.length : 0])
+    ]).toEqual([{ type: "Point", coordinates: [20 + 8 / 60, 55 + 20 / 60] }, [["Polygon", 5]]]);
+  });
+
+  test("in a corner written hemisphere first, name the whole corner, and no area is drawn without it", () => {
+    // Before the fix: ["Polygon"]. The match stopped before `.00000` and the corner was
+    // not taken as a member of the list.
+    const r = read(`in area n55-20.00 e020-08.00000${rest}`);
+    expect([
+      r.geometry.map((g) => g.shape.type),
+      r.unlocatedReason?.includes("n55-20.00 e020-08.00000")
+    ]).toEqual([["Point", "Point", "Point"], true]);
+  });
+});
