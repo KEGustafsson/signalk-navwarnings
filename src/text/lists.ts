@@ -23,8 +23,8 @@ const LEADING_REACH = 24;
  * the member as not read.
  */
 const TAIL = String.raw`['′]?[ \t]?[A-Z]{0,2}`;
-const APART = String.raw`[\dO]{1,3}(?:[-°']|[ \t]{1,3})\s?[\dO]{1,2}(?:[.,][\dO]{1,4})?${TAIL}`;
-const TOGETHER = String.raw`[\dO]{4,5}(?:[.,][\dO]{1,4}${TAIL}|['′]?[ \t]?[A-Z]{1,2})`;
+const APART = String.raw`[\dO]{1,3}(?:[-°']|[ \t]{1,3})\s?[\dO]{1,2}(?:[.,][\dO]+)?${TAIL}`;
+const TOGETHER = String.raw`[\dO]{4,5}(?:[.,][\dO]+${TAIL}|['′]?[ \t]?[A-Z]{1,2})`;
 const PIECE = String.raw`(?=O?\d)(?:${APART}|${TOGETHER})`;
 const PIECE_AFTER = new RegExp(String.raw`^[\s,;/-]{0,8}${PIECE}(?![\w])`);
 const PIECE_BEFORE = new RegExp(String.raw`(?<![\w.])${PIECE}[\s,;/-]{0,8}$`);

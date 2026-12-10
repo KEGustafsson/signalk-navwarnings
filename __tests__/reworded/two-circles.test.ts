@@ -144,3 +144,23 @@ test("a radius kept back for a centre that is not read leaves the next list its 
     kinds(`IN AREAS A. PSN N56-00.0 E021-00.0\n${corners}`)
   ]).toEqual([["Polygon"], ["Polygon"]]);
 });
+
+test("a lone centre with a radius, next to a position not read in its list, stays a point", () => {
+  // Before the fix: a 9 NM circle. The list lost its second member, and the position left
+  // of it was read as a circle all the same.
+  expect(
+    locateText(
+      "IN AREA RADIUS: 9 NM PSN 55-00.0N 020-00.0E N56-00.0 E021-00.0",
+      "en",
+      AREA
+    ).geometry.map((g) => g.shape.type)
+  ).toEqual(["Point"]);
+});
+
+test("a lone centre with a radius, lettered in a list with an area, keeps its circle", () => {
+  const text =
+    "A. WITHIN 9 NM OF PSN 55-00.0N 020-00.0E B. 56-00.0N 021-00.0E 56-01.0N 021-00.0E 56-01.0N 021-01.0E";
+  // Before the fix: ["Point", "Polygon"]. A and B were read as one list split by their
+  // letters, and A's part was a point whatever radius it had.
+  expect(read(text, [[20, 55]])).toEqual(["circle 9.0 NM", "Polygon"]);
+});

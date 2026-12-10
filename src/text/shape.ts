@@ -142,12 +142,7 @@ export function readShapes(
       return;
     }
     const from = Math.max(taken, listed);
-    const [only] = run.positions;
-    const read =
-      only !== undefined && run.positions.length === 1
-        ? [single(text, only, Math.max(from, reserved), to)]
-        : listShapes(text, run, from);
-    for (const s of read) {
+    for (const s of listShapes(text, run, { from, radiusFrom: Math.max(from, reserved), to })) {
       shapes.push(s);
       taken = Math.max(taken, s.end);
     }
@@ -288,21 +283,48 @@ function forward(text: string, after: string, offset: number, to: number): Radiu
   return nextOnes ? radiusIn(text, offset, radius.start) : radius;
 }
 
+/** Where a list's words are searched: area and line words from `from`, a radius from `radiusFrom` to `to`. */
+interface Bounds {
+  readonly from: number;
+  readonly radiusFrom: number;
+  readonly to: number;
+}
+
 /**
- * A list of two or more positions, read with the words between `from` and the
- * list. A list that lost a member, one that was not read as a position, makes
- * no area and no line: its other positions are points, since a shape drawn
- * from them would not be the one the text states (invariant 4).
+ * A list of positions, read with the words between `from` and the list. A list
+ * that lost a member, one that was not read as a position, makes no area, no
+ * line and no circle: its other positions are points, since a shape drawn from
+ * them would not be the one the text states (invariant 4). A part of one
+ * position that lost none is a point or a circle (`single`), its radius searched
+ * no further back than the shape before it and no further on than the next part.
  */
-function listShapes(text: string, run: Run, from: number): ReadShape[] {
+function listShapes(text: string, run: Run, bounds: Bounds): ReadShape[] {
   const first = run.positions[0];
   if (first === undefined) {
     return [];
   }
-  const before = text.slice(from, first.start);
-  const area = lastEnd(AREA_WORDS, before);
-  const line = lastEnd(LINE_WORDS, before);
-  return subLists(run).flatMap((part) => listShape(part.positions, part.broken ? 0 : area - line));
+  const before = text.slice(bounds.from, first.start);
+  const kind = lastEnd(AREA_WORDS, before) - lastEnd(LINE_WORDS, before);
+  const parts = subLists(run);
+  const shapes: ReadShape[] = [];
+  parts.forEach((part, i) => {
+    const [only] = part.positions;
+    const read =
+      only !== undefined && part.positions.length === 1 && !part.broken
+        ? [
+            single(
+              text,
+              only,
+              Math.max(bounds.radiusFrom, shapes[shapes.length - 1]?.end ?? 0),
+              parts[i + 1]?.positions[0]?.start ?? bounds.to
+            )
+          ]
+        : listShape(part.positions, part.broken ? 0 : kind);
+    for (const s of read) {
+      shapes.push(s);
+    }
+  });
+  return shapes;
 }
 
 /** One list as a polygon when `kind` is positive, a line when negative, else points. */
