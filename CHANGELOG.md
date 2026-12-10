@@ -85,6 +85,9 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
   (`PSN a RADIUS 2 NM AND WITHIN 5 NM OF PSN b` left `a` a point). It is `a`'s now.
 - A first corner with the letter O for the zero its longitude starts with (`O20-08.00E`) left the
   other three corners drawn as a triangle. They are points now.
+  So do they when that longitude's degrees and minutes are parted by a tab or several spaces
+  (`020\t08.0OE`). A radius stated for a centre with an O for a zero in its latitude
+  (`O56-00.0N`) no longer goes to the centre before it.
 - When a Sjöfartsverket issue time could not be read, an end time with a written year was moved
   a year ahead of the page's time, keeping an ended warning in force. The written year is kept.
 - A text with over about 100 000 positions or unread positions failed the whole read with a

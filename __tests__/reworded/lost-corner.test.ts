@@ -93,4 +93,20 @@ describe("a first corner whose longitude cannot be read", () => {
     // lone latitude from the list after it, as before this change.
     expect(kinds("on")).toEqual(["Polygon"]);
   });
+
+  test("nor when degrees and minutes of that longitude are parted as positions may be", () => {
+    const kinds = (longitude: string): string[] =>
+      locateText(
+        `in area\n55-20.00n ${longitude}\n55-20.00n 020-25.00e\n55-07.60n 020-25.00e\n55-07.60n 020-08.00e`,
+        "en",
+        sjofartsverketNavtex.descriptor.serviceArea
+      ).geometry.map((g) => g.shape.type);
+    // Before the fix: ["Polygon"] for a tab and for three spaces, a triangle of the three
+    // corners read. readPositions reads both separators in a position.
+    expect([kinds("020\t08.0oe"), kinds("020   08.0oe"), kinds("020° 08.0oe")]).toEqual([
+      ["Point", "Point", "Point"],
+      ["Point", "Point", "Point"],
+      ["Point", "Point", "Point"]
+    ]);
+  });
 });
