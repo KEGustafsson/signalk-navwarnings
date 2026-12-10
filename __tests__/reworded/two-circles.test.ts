@@ -80,3 +80,25 @@ test("the end of a number cut off by the search is not read as a radius", () => 
     read(`15000 M RADIUS${" ".repeat(spaces)}55-00.0N 020-00.0E`, centre);
   expect([near(106), near(107)]).toEqual([["circle 8.1 NM"], ["Point"]]);
 });
+
+test("a radius stated for a position that is not read goes to no other position", () => {
+  const centres: Position[] = [[20, 55]];
+  // The second centre is written hemisphere first, which is not read (plan §5).
+  const unread = "PSN N56-00.0 E021-00.0";
+  const read1 = "PSN 55-00.0N 020-00.0E";
+  // Before the fix: ["circle 5.0 NM"] for each. The first circle took the radius the
+  // unread centre was written with.
+  expect([
+    read(`WITHIN 9 NM OF ${read1} AND AREA WITH RADIUS: 5 NM, ${unread}`, centres),
+    read(`WITHIN 9 NM OF ${read1} AND WITHIN 5 NM OF ${unread}`, centres)
+  ]).toEqual([["circle 9.0 NM"], ["circle 9.0 NM"]]);
+  // Without AND, a radius after a position and a comma stays with that position, read
+  // or not. Before the fix: ["circle 2.0 NM"].
+  expect(read(`${unread}, RADIUS 2 NM, ${read1}`, centres)).toEqual(["Point"]);
+  // Nor does one stated before it. Before the fix: ["circle 9.0 NM"].
+  expect(read(`WITHIN 9 NM OF ${unread} AND ${read1}`, centres)).toEqual(["Point"]);
+  // The radius stated for the read centre is still its own.
+  expect(read(`WITHIN 9 NM OF ${unread} AND WITHIN 5 NM OF ${read1}`, centres)).toEqual([
+    "circle 5.0 NM"
+  ]);
+});

@@ -79,6 +79,8 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
   with `FROM APPROX.` or `AND ... RADIUS: 5 NM, PSN` before the second. The end of a number cut
   off at the start of the stretch searched is no longer read as a radius. `, PSN APPROX.` after a
   radius leads on to the next centre as `, PSN` does.
+- A radius stated for a centre that is not read, such as one written hemisphere first, went to
+  the centre before or after it. It goes to no other centre now.
 - A first corner with the letter O for the zero its longitude starts with (`O20-08.00E`) left the
   other three corners drawn as a triangle. They are points now.
 - When a Sjöfartsverket issue time could not be read, an end time with a written year was moved

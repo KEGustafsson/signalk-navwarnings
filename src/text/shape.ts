@@ -113,22 +113,32 @@ function samePosition(a: Position | undefined, b: Position | undefined): boolean
  * `ALONG`, `CABLE` or `PIPELINE` are a line. Of an area word and a line word
  * before the same list, the nearer one counts. Any other list is a set of points.
  * Each shape spans the text of its positions, and of its radius. `problems`
- * are the pieces of text `readPositions` did not read as positions.
+ * are the pieces of text `readPositions` did not read as positions: one outside
+ * a list keeps the radius a position there would have, so no other position
+ * takes it (invariant 4).
  */
 export function readShapes(
   text: string,
   positions: readonly ReadPosition[],
   problems: readonly PositionProblem[]
 ): ReadShape[] {
-  const runs = lists(positions, problems, text);
+  const order = owners(lists(positions, problems, text), problems);
   const shapes: ReadShape[] = [];
   // Where the text the previous shape took ends: a radius stated after one
   // position belongs to it, not to the next.
   let taken = 0;
-  runs.forEach((run, i) => {
-    const previous = runs[i - 1]?.positions;
-    const from = Math.max(taken, previous?.[previous.length - 1]?.end ?? 0);
-    const to = runs[i + 1]?.positions[0]?.start ?? text.length;
+  let listed = 0;
+  order.forEach((owner, i) => {
+    const to = order[i + 1]?.start ?? text.length;
+    const { run } = owner;
+    if (run === undefined) {
+      // Not read, but its radius is its own all the same. It bounds no search
+      // for an area word, so a list that lost its first corner stays an area.
+      const radius = radiusOf(text, owner, Math.max(taken, order[i - 1]?.end ?? 0), to);
+      taken = Math.max(taken, radius?.end ?? 0);
+      return;
+    }
+    const from = Math.max(taken, listed);
     const [only] = run.positions;
     const read =
       only !== undefined && run.positions.length === 1
@@ -138,8 +148,46 @@ export function readShapes(
       shapes.push(s);
       taken = Math.max(taken, s.end);
     }
+    listed = owner.end;
   });
   return shapes;
+}
+
+/** A list of positions, or a position that was not read (`run` undefined), and its text. */
+interface Owner {
+  readonly run?: Run;
+  readonly start: number;
+  readonly end: number;
+}
+
+/**
+ * The runs and, in text order between them, the problems outside every run.
+ * A problem within a run is a member it lost; `listShapes` reads those.
+ */
+function owners(runs: readonly Run[], problems: readonly PositionProblem[]): Owner[] {
+  const out: Owner[] = [];
+  let next = 0;
+  for (const run of runs) {
+    const first = run.positions[0];
+    const last = run.positions[run.positions.length - 1];
+    if (first === undefined || last === undefined) {
+      continue;
+    }
+    for (; next < problems.length && (problems[next]?.start ?? Infinity) < first.start; next += 1) {
+      const p = problems[next];
+      if (p !== undefined && p.end <= first.start) {
+        out.push({ start: p.start, end: p.end });
+      }
+    }
+    while (next < problems.length && (problems[next]?.start ?? Infinity) < last.end) {
+      next += 1;
+    }
+    out.push({ run, start: first.start, end: last.end });
+  }
+  for (const p of problems.slice(next)) {
+    out.push({ start: p.start, end: p.end });
+  }
+  return out;
 }
 
 /** `POS.`, `PSN.` and `APPROX.` are followed by the position: their stop ends no sentence. */
@@ -182,12 +230,7 @@ const POSITION_WORD = new RegExp(String.raw`^\s*${POSITION_WORDS}$`);
  * took, or another position.
  */
 function single(text: string, p: ReadPosition, from: number, to: number): ReadShape {
-  const window = text.slice(p.end, Math.min(to, p.end + 60));
-  const after = window.split(SENTENCE_END)[0] ?? "";
-  const lead = text.slice(Math.max(from, p.start - 120), p.start);
-  const sentenceStart = lastEnd(SENTENCE_END, lead);
-  const near = p.start - lead.length + Math.max(sentenceStart, 0);
-  const radius = forward(text, after, p.end, to) ?? radiusIn(text, near, p.start);
+  const radius = radiusOf(text, p, from, to);
   return radius === undefined
     ? { shape: { type: "Point", coordinates: p.position }, start: p.start, end: p.end }
     : {
@@ -195,6 +238,24 @@ function single(text: string, p: ReadPosition, from: number, to: number): ReadSh
         start: Math.min(p.start, radius.start),
         end: Math.max(p.end, radius.end)
       };
+}
+
+/** The radius of the position written from `p.start` to `p.end`, searched between `from` and `to`. */
+function radiusOf(
+  text: string,
+  p: { readonly start: number; readonly end: number },
+  from: number,
+  to: number
+): Radius | undefined {
+  const lead = text.slice(Math.max(from, p.start - 120), p.start);
+  const sentenceStart = lastEnd(SENTENCE_END, lead);
+  const near = p.start - lead.length + Math.max(sentenceStart, 0);
+  return forward(text, sentenceAfter(text, p.end, to), p.end, to) ?? radiusIn(text, near, p.start);
+}
+
+/** The text from `end` to the end of its sentence, `to` or 60 characters on, whichever is first. */
+function sentenceAfter(text: string, end: number, to: number): string {
+  return text.slice(end, Math.min(to, end + 60)).split(SENTENCE_END)[0] ?? "";
 }
 
 /**
