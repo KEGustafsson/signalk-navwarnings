@@ -1,4 +1,5 @@
 import type { Position } from "../foundation/geometry";
+import { unreadBeside } from "./residue";
 
 /** A position read from text, with the stretch of text it was read from (invariant 4). */
 export interface ReadPosition {
@@ -212,6 +213,9 @@ export function readPositions(text: string): PositionsRead {
     }
   }
   const all = absorbed(hemisphereFirst(text, positions), problems);
+  for (const p of unreadBeside(text, positions, all)) {
+    all.push(p);
+  }
   all.sort((a, b) => a.start - b.start);
   return { positions, problems: all };
 }
