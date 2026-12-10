@@ -36,12 +36,17 @@ export function readDateTimeGroups(text: string): DateTimeGroup[] {
   return [...text.matchAll(new RegExp(DTG_SOURCE, "g"))].map((m) => groupFrom(m, 1, m.index));
 }
 
-/** The group in `year`, or `undefined` when that is not a date in the calendar. */
+/**
+ * The group in `year`, or `undefined` when that is not a date in the calendar
+ * or the year is outside 0000 to 9999, which an ISO time cannot write (plan §4).
+ */
 export function dateTimeGroupIn(group: DateTimeGroup, year: number): number | undefined {
   const ms = Date.UTC(year, group.month - 1, group.day, group.hour, group.minute);
   const d = new Date(ms);
   // Date.UTC rolls 31 November over to 1 December; such a group is not a time.
-  return group.hour <= 23 &&
+  return year >= 0 &&
+    year <= 9999 &&
+    group.hour <= 23 &&
     group.minute <= 59 &&
     d.getUTCDate() === group.day &&
     d.getUTCMonth() === group.month - 1

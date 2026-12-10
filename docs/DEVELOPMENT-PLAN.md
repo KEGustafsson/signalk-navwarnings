@@ -270,7 +270,8 @@ the span of text it read, so every coordinate can be shown beside its source.
   either: `001/27` issued `312330 UTC DEC` and ending `021200 UTC JAN 27`, still listed on 31
   December 2027, reads as issued that day and ending in January 2028. Read the other way, a
   genuine `400/27` issued on 31 December 2027 with its end year mistyped would end at once; a
-  warning the page still lists stays in force instead (invariant 1).
+  warning the page still lists stays in force instead (invariant 1). A time that would fall
+  outside the years 0000 to 9999 is no time, since §4's ISO times cannot write it.
 - **Letters and marks.** The text is read in upper case, with a no-break space as a space, an
   en dash, em dash or minus sign as a hyphen, the ordinal sign as the degree sign and a right
   quotation mark as the minute mark, so sentence case (Niord) and these look-alikes read as the
@@ -316,7 +317,8 @@ E01059.5` with degrees and minutes together, and parted by `-`, `°`, a tab or u
   position takes. It ends before a list number or letter (`019 49.77 2. <corners>`), so the
   next list keeps its own shape. A number whose unit wraps to the next line (`9\nNM RADIUS`) is an
   amount, as the radius grammar reads it, not unread text; thousands parted by a line break
-  (`2\n500 M`) are not one amount. Of two numbered lists, the lost member belongs to the one
+  (`2\n500 M`) are not one amount. A radius after its centre takes the amounts of the radius
+  grammar (`05 NM RADIUS`, `1500.5 M AROUND`), which elsewhere would be no distance. Of two numbered lists, the lost member belongs to the one
   whose number or letter stands last before it, and the other keeps its shape. One numbered or
   lettered position alone is a list of its own: a lost member before its number or letter is not
   its member (`A. <position written hemisphere first> B. b 9 NM RADIUS` is B's circle), and one
@@ -336,7 +338,8 @@ first> B. <four corners>`) belongs to a list with no position read and breaks no
   its list; a fuzzing run of 150 000 lists with one corner damaged by one or two edits left no
   smaller area or line and no member lost without a reason. The
   positions written hemisphere first are found in one pass over the positions read. Each list is checked against the nearest such piece on each
-  side only, so the cost of reading grows with the length of the text. One position is a point. Two or more after `BETWEEN`, `ALONG`, `CABLE` or `PIPELINE` are a line.
+  side only, so the cost of reading grows with the length of the text. One position is a point. Two or more after `BETWEEN`, `ALONG`, `CABLE` or `PIPELINE` are a line; `CABLES`
+  after a number is a distance (`WITHIN 5 CABLES`), not a cable.
   Three or more after `AREA`, `BOUNDED BY`, `WITHIN` are a polygon, closed if the text does not
   repeat the first corner. Of an area word and a line word before one list, the nearer counts.
   A radius in the position's sentence, `WITHIN n NM OF`, `RADIUS OF n NM`, `RADIUS n NM`,

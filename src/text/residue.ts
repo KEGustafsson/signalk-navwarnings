@@ -51,6 +51,15 @@ const MEASURES: readonly (readonly [unit: RegExp, number: RegExp])[] = [
   [/^(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)$/, new RegExp(`^${DAY}(?:[-/]${DAY})?$`)]
 ];
 const MONTH = MEASURES[3]?.[0] ?? /^$/;
+/**
+ * A radius written after its centre, `05 NM RADIUS`, `1500.5 M AROUND`, takes
+ * the amounts and units of the radius grammar in shape.ts, which are more than
+ * a distance elsewhere (`05`, `1500.5`) since the word after the unit says what
+ * the number is.
+ */
+const RADIUS_NUMBER = /^\d{1,5}(?:[.,]\d{1,2})?$/;
+const RADIUS_UNIT = /^(?:NM|CABLES?|CBLS?|METRES|METERS|M)$/;
+const RADIUS_WORD = /^(?:RADIUS|AROUND)$/;
 /** A number with a unit written on to it: `9NM`, `121200Z`, `1500M`. */
 const WITH_UNIT = /^([\d.,/-]+)([A-Z]+)$/;
 /** A name of letters and a number, `D371`, `BR-42`, `NR.11126`: not a hemisphere and digits, `N5507`. */
@@ -185,11 +194,38 @@ function amountEnd(r: Reading, t: Token, to: number): number {
     last = next;
     next = wordAfter(r.text, last.end, to);
   }
-  if (next === undefined || !measures(number, next.core) || !spacedOnly(r.text, last, next)) {
+  if (next === undefined || !spacedOnly(r.text, last, next)) {
     return -1;
+  }
+  if (!measures(number, next.core)) {
+    return radiusEnd(r, number, next, to);
   }
   const year = MONTH.test(next.core) ? wordAfter(r.text, next.end, to) : undefined;
   return year !== undefined && /^(?:\d{2}|\d{4})$/.test(year.core) ? year.end : next.end;
+}
+
+/**
+ * Where the unit `unit` after `number` ends when the two are a radius written
+ * after its centre (`05 NM RADIUS`, `5 NAUTICAL MILES AROUND`), or -1.
+ */
+function radiusEnd(r: Reading, number: string, unit: Token, to: number): number {
+  if (!RADIUS_NUMBER.test(number)) {
+    return -1;
+  }
+  let last = unit;
+  if (unit.core === "NAUTICAL") {
+    const miles = wordAfter(r.text, unit.end, to);
+    if (miles === undefined || !/^MILES?$/.test(miles.core) || !spacedOnly(r.text, unit, miles)) {
+      return -1;
+    }
+    last = miles;
+  } else if (!RADIUS_UNIT.test(unit.core)) {
+    return -1;
+  }
+  const word = wordAfter(r.text, last.end, to);
+  return word !== undefined && RADIUS_WORD.test(word.core) && spacedOnly(r.text, last, word)
+    ? last.end
+    : -1;
 }
 
 /** The span without the punctuation at its edges. */
