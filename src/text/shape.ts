@@ -50,14 +50,26 @@ function unitMetres(unit: string): number {
   return unit.startsWith("C") ? NM / 10 : 1;
 }
 
-/** The last radius stated in `text`, whose offsets start at `offset`. */
-function radiusIn(text: string, offset: number): Radius | undefined {
+/** How much of the text before a search is read with it, to see where a number there starts. */
+const LOOK_BEHIND = 8;
+
+/**
+ * The last radius stated in `text` from `from` to `to`. The few characters
+ * before `from` are read too, so the end of a number cut off there is not
+ * taken for a number of its own (`50000 M` of `150000 M`).
+ */
+function radiusIn(text: string, from: number, to: number): Radius | undefined {
+  const offset = Math.max(0, from - LOOK_BEHIND);
+  const searched = text.slice(offset, to);
   let found: Radius | undefined;
   for (const pattern of RADIUS) {
-    for (const m of text.matchAll(pattern)) {
+    for (const m of searched.matchAll(pattern)) {
       const amount = Number((m[1] ?? "").replace(" ", "").replace(",", "."));
       const metres = amount * unitMetres(m[2] ?? "");
       const start = offset + m.index;
+      if (start < from) {
+        continue;
+      }
       if (metres > 0 && metres <= MAX_RADIUS_M && (found === undefined || start > found.start)) {
         found = { metres, start, end: start + m[0].length };
       }
@@ -151,6 +163,13 @@ const CENTRE = /^\s*(?:(?:FROM|OF|AROUND)\s+)?(?:THE\s+)?CENT(?:ER(?:ED)?|RED?)\
  */
 const POSITION_WORDS = String.raw`(?:THE\s+)?(?:(?:PSN|POSN?|POSITION|APPROX)\b\.?\s*){0,2}`;
 const LEADS_ON = new RegExp(String.raw`^\s*(?:OF|FROM|AROUND)\s+${POSITION_WORDS}$`);
+/**
+ * A comma and a position word, `AREA WITH RADIUS: 5 NM, PSN`: the position
+ * after it is the centre when the radius starts a clause of its own, after
+ * `AND`. Without `AND`, `PSN a, RADIUS 2 NM, PSN b`, it stays with the one before.
+ */
+const COMMA_LEADS_ON = /^\s*,\s*(?:THE\s+)?(?:PSN|POSN?|POSITION)\b\.?\s*$/;
+const CLAUSE = /\bAND\b/;
 const POSITION_WORD = new RegExp(String.raw`^\s*${POSITION_WORDS}$`);
 
 /**
@@ -164,7 +183,7 @@ function single(text: string, p: ReadPosition, from: number, to: number): ReadSh
   const lead = text.slice(Math.max(from, p.start - 120), p.start);
   const sentenceStart = lastEnd(SENTENCE_END, lead);
   const near = p.start - lead.length + Math.max(sentenceStart, 0);
-  const radius = forward(text, after, p.end, to) ?? radiusIn(text.slice(near, p.start), near);
+  const radius = forward(text, after, p.end, to) ?? radiusIn(text, near, p.start);
   return radius === undefined
     ? { shape: { type: "Point", coordinates: p.position }, start: p.start, end: p.end }
     : {
@@ -178,10 +197,11 @@ function single(text: string, p: ReadPosition, from: number, to: number): ReadSh
  * The radius stated in `after`, the text just after a position, unless it is
  * the next position's, at `to` in the same sentence: the words straight after
  * it name a centre, or nothing but `OF PSN` or the like stands between it and
- * that position (`WITHIN 9 NM OF PSN a AND WITHIN 5 NM OF PSN b`).
+ * that position (`WITHIN 9 NM OF PSN a AND WITHIN 5 NM OF PSN b`), or, in a
+ * clause after `AND`, a comma and `PSN` (`... AND AREA WITH RADIUS: 5 NM, PSN b`).
  */
 function forward(text: string, after: string, offset: number, to: number): Radius | undefined {
-  const radius = radiusIn(after, offset);
+  const radius = radiusIn(text, offset, offset + after.length);
   if (radius === undefined || to >= text.length) {
     return radius;
   }
@@ -190,7 +210,9 @@ function forward(text: string, after: string, offset: number, to: number): Radiu
     return radius;
   }
   const around = text.slice(radius.start, radius.end).endsWith("AROUND");
-  const nextOnes = CENTRE.test(rest) || LEADS_ON.test(rest) || (around && POSITION_WORD.test(rest));
+  const clause = CLAUSE.test(text.slice(offset, radius.start)) && COMMA_LEADS_ON.test(rest);
+  const nextOnes =
+    CENTRE.test(rest) || LEADS_ON.test(rest) || clause || (around && POSITION_WORD.test(rest));
   return nextOnes ? undefined : radius;
 }
 

@@ -197,6 +197,29 @@ export function lists(
 }
 
 /**
+ * Whether each number or letter stands before one corner of one list: every
+ * part is one position, but the last may also hold an unnumbered repeat of the
+ * first corner, which closes the area (`1. a 2. b 3. c 4. d a`).
+ */
+function numbersCorners(
+  parts: readonly { readonly positions: readonly ReadPosition[] }[],
+  first: ReadPosition | undefined
+): boolean {
+  return parts.every((part, i) => {
+    const [one, two, ...more] = part.positions;
+    const closing =
+      i === parts.length - 1 &&
+      i > 0 &&
+      more.length === 0 &&
+      two !== undefined &&
+      first !== undefined &&
+      two.position[0] === first.position[0] &&
+      two.position[1] === first.position[1];
+    return one !== undefined && (two === undefined || closing);
+  });
+}
+
+/**
  * The lists a run holds. Numbers or letters that each stand before one
  * position number the corners of one list, as the Polish warnings do. Before
  * more than one position they number lists of their own, `1. <four corners>
@@ -217,7 +240,7 @@ export function subLists(run: Run): ListPart[] {
       part.positions.push(p);
     }
   }
-  if (parts.every((part) => part.positions.length === 1)) {
+  if (numbersCorners(parts, run.positions[0])) {
     return [{ positions: run.positions, broken: run.lost.length > 0 }];
   }
   const starts = new Map(parts.map((part, i) => [part.from, i]));

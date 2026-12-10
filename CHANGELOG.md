@@ -77,10 +77,12 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
   list is now points, and the warning says what was not read.
 - Two numbered or lettered areas in one warning were joined into one polygon or lost their
   second area. A corner lost from one of them, or an area with no corner read, no longer turns
-  the other into points.
+  the other into points. Numbered corners whose first is repeated without a number stay one
+  polygon.
 - A radius was not read as `RADIUS 9 NM`, `RADIUS: 5 NM`, with four or five digits of metres, or
   before `POS.`; with two circles in one sentence the first took the radius of the second, also
-  with `FROM APPROX.` before the second.
+  with `FROM APPROX.` or `AND ... RADIUS: 5 NM, PSN` before the second. The end of a number cut
+  off at the start of the stretch searched is no longer read as a radius.
 - Text in sentence case, and positions written with an en dash, the ordinal sign or a no-break
   space, are read. A position written hemisphere first is named as not read.
 - Niord's `&raquo;`, `&laquo;` and the other Latin-1 character references are decoded.
