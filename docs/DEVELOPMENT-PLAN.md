@@ -314,7 +314,10 @@ first> B. <four corners>`) belongs to a list with no position read and breaks no
   like between it and the next position, so in `WITHIN 9 NM OF PSN a AND WITHIN 5 NM OF PSN b`
   each position keeps its own. A radius in a clause after `AND` with a comma and `PSN` before
   the next position (`... AND AREA WITH RADIUS: 5 NM, PSN b`, also `, PSN APPROX. b`) is that position's too; without
-  `AND` (`PSN a, RADIUS 2 NM, PSN b`) it stays with the one before. `CENTERED` without a radius and `A SAFETY DISTANCE OF n NM` stay
+  `AND` (`PSN a, RADIUS 2 NM, PSN b`) it stays with the one before. A position that is not read (written hemisphere first, or half a
+  position) keeps the radius these rules give it, before or after it, so no other position takes
+  it: `WITHIN 9 NM OF PSN a AND WITHIN 5 NM OF PSN N56-00.0 E021-00.0` leaves `a` 9 NM. It
+  bounds no search for an area word, so a list that lost its first corner is still an area. `CENTERED` without a radius and `A SAFETY DISTANCE OF n NM` stay
   points. Any other list of positions is a set of points.
 - **Cancellations.** `CANCEL NAV WARN nnn/yy`, also with an authority (`CANCEL LITHUANIAN NAV
 WARN 074(T)/26`) and with several numbers; a warning never cancels itself. A date-time group after
