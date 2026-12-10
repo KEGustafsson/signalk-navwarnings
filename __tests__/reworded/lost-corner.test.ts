@@ -226,6 +226,21 @@ describe("minutes with more than four decimals", () => {
     ]).toEqual([{ type: "Point", coordinates: [20 + 8 / 60, 55 + 20 / 60] }, [["Polygon", 5]]]);
   });
 
+  test("in the rest of a coordinate not read, however many, keep its corner a member of the list", () => {
+    const kinds = (zeros: number): string[] =>
+      read(`in area 55-20.00n 020-08.${"0".repeat(zeros)}oe${rest}`).geometry.map(
+        (g) => g.shape.type
+      );
+    // Before the fix: ["Polygon"] for 30 zeros. The look for the rest of the coordinate
+    // stopped 32 characters on, and the zeros and `OE` after it parted the corner from
+    // the list.
+    expect([kinds(2), kinds(30), kinds(200)]).toEqual([
+      ["Point", "Point", "Point"],
+      ["Point", "Point", "Point"],
+      ["Point", "Point", "Point"]
+    ]);
+  });
+
   test("in a corner written hemisphere first, name the whole corner, and no area is drawn without it", () => {
     // Before the fix: ["Polygon"]. The match stopped before `.00000` and the corner was
     // not taken as a member of the list.

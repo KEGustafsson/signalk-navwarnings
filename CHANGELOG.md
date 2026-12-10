@@ -108,6 +108,11 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
   (`RADIUS: 9 NM PSN a N56-00.0 E021-00.0`), was drawn as a circle. It is a point.
 - A lettered part of one position (`A. WITHIN 9 NM OF PSN a B. <corners>`) lost its radius and
   was a point. It is a circle again.
+- A radius stated for a lone position drawn as a point, since its list lost a member, went to the
+  position after it. It goes to no other position.
+- The rest of a coordinate not read with a long fraction (`020-08.000…0OE`) was cut off 32
+  characters on, and its tail parted the corner from its list: the other corners were drawn as
+  a triangle. The whole token is taken, and they are points.
 - Numbered corners whose first was written hemisphere first and repeated without a number at
   the end were drawn as two points and a line. They are points.
 - When a Sjöfartsverket issue time could not be read, an end time with a written year was moved

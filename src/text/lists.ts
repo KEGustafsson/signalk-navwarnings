@@ -29,6 +29,8 @@ const PIECE = String.raw`(?=O?\d)(?:${APART}|${TOGETHER})`;
 const PIECE_AFTER = new RegExp(String.raw`^[\s,;/-]{0,8}${PIECE}(?![\w])`);
 const PIECE_BEFORE = new RegExp(String.raw`(?<![\w.])${PIECE}[\s,;/-]{0,8}$`);
 const PIECE_REACH = 32;
+/** A character of a coordinate token: a digit, a letter, a decimal mark or a minute mark. */
+const TOKEN_CHAR = /[\w.,'′]/;
 
 /**
  * What may stand between two positions of one list: separators, `AND`, `TO`,
@@ -80,15 +82,60 @@ export function widened(
       next += 1;
     }
     const floor = positions[next - 1]?.end ?? 0;
-    const ceiling = Math.min(positions[next]?.start ?? text.length, q.end + PIECE_REACH);
-    const before = text.slice(Math.max(floor, q.start - PIECE_REACH), q.start).match(PIECE_BEFORE);
-    const after = text.slice(q.end, ceiling).match(PIECE_AFTER);
+    const limit = positions[next]?.start ?? text.length;
     spans.push({
-      start: q.start - (before?.[0].length ?? 0),
-      end: q.end + (after?.[0].length ?? 0)
+      start: pieceStart(text, q.start, floor),
+      end: pieceEnd(text, q.end, Math.min(limit, q.end + PIECE_REACH), limit)
     });
   }
   return spans;
+}
+
+/**
+ * Where the rest of a coordinate before a problem at `at` starts, looked for
+ * back to `floor` or `PIECE_REACH` characters. A piece cut off by that reach
+ * takes the rest of its token, so no head of it is left in the gap before.
+ */
+function pieceStart(text: string, at: number, floor: number): number {
+  const reach = Math.max(floor, at - PIECE_REACH);
+  const piece = text.slice(reach, at).match(PIECE_BEFORE);
+  if (piece === null) {
+    return at;
+  }
+  const start = at - piece[0].length;
+  return start === reach ? tokenStart(text, start, floor) : start;
+}
+
+/**
+ * Where the rest of a coordinate after a problem ending at `at` ends, looked
+ * for up to `ceiling`. A piece cut off there takes the rest of its token up to
+ * `limit`, the next position, so no tail of it is left in the gap after.
+ */
+function pieceEnd(text: string, at: number, ceiling: number, limit: number): number {
+  const piece = text.slice(at, ceiling).match(PIECE_AFTER);
+  if (piece === null) {
+    return at;
+  }
+  const end = at + piece[0].length;
+  return end === ceiling ? tokenEnd(text, end, limit) : end;
+}
+
+/** Where the token that `at` is inside or just after starts, no earlier than `floor`. */
+function tokenStart(text: string, at: number, floor: number): number {
+  let start = at;
+  while (start > floor && TOKEN_CHAR.test(text[start - 1] ?? "")) {
+    start -= 1;
+  }
+  return start;
+}
+
+/** Where the token that `at` is inside or just before ends, no later than `ceiling`. */
+function tokenEnd(text: string, at: number, ceiling: number): number {
+  let end = at;
+  while (end < ceiling && TOKEN_CHAR.test(text[end] ?? "")) {
+    end += 1;
+  }
+  return end;
 }
 
 /** The text from `from` to `to` with each span in it blanked. */

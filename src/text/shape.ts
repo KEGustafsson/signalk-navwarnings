@@ -128,9 +128,10 @@ export function readShapes(
   // position belongs to it, not to the next.
   let taken = 0;
   let listed = 0;
-  // Where the radius of the last position that was not read ends. Only a radius
-  // search starts after it: it bounds no search for an area word, so a list
-  // that lost its first corner, or follows a centre not read, stays an area.
+  // Where the radius of the last position not read, or drawn as a point because
+  // its list lost a member, ends. Only a radius search starts after it: it
+  // bounds no search for an area word, so a list that lost its first corner, or
+  // follows a centre not read, stays an area.
   let reserved = 0;
   order.forEach((owner, i) => {
     const to = order[i + 1]?.start ?? text.length;
@@ -142,10 +143,12 @@ export function readShapes(
       return;
     }
     const from = Math.max(taken, listed);
-    for (const s of listShapes(text, run, { from, radiusFrom: Math.max(from, reserved), to })) {
+    const read = listShapes(text, run, { from, radiusFrom: Math.max(from, reserved), to });
+    for (const s of read.shapes) {
       shapes.push(s);
       taken = Math.max(taken, s.end);
     }
+    reserved = Math.max(reserved, read.reach);
     listed = owner.end;
   });
   return shapes;
@@ -231,7 +234,7 @@ const POSITION_WORD = new RegExp(String.raw`^\s*${POSITION_WORDS}$`);
 function single(text: string, p: ReadPosition, from: number, to: number): ReadShape {
   const radius = radiusOf(text, p, from, to);
   return radius === undefined
-    ? { shape: { type: "Point", coordinates: p.position }, start: p.start, end: p.end }
+    ? point(p)
     : {
         shape: { type: "Polygon", coordinates: [circle(p.position, radius.metres)] },
         start: Math.min(p.start, radius.start),
@@ -290,41 +293,69 @@ interface Bounds {
   readonly to: number;
 }
 
+/** The shapes of a list, and where the text they and the radii they keep take ends. */
+interface ListRead {
+  readonly shapes: readonly ReadShape[];
+  readonly reach: number;
+}
+
 /**
  * A list of positions, read with the words between `from` and the list. A list
  * that lost a member, one that was not read as a position, makes no area, no
  * line and no circle: its other positions are points, since a shape drawn from
  * them would not be the one the text states (invariant 4). A part of one
- * position that lost none is a point or a circle (`single`), its radius searched
- * no further back than the shape before it and no further on than the next part.
+ * position is read by `lone`, its radius searched no further back than the
+ * shape or radius before it and no further on than the next part.
  */
-function listShapes(text: string, run: Run, bounds: Bounds): ReadShape[] {
+function listShapes(text: string, run: Run, bounds: Bounds): ListRead {
   const first = run.positions[0];
   if (first === undefined) {
-    return [];
+    return { shapes: [], reach: 0 };
   }
   const before = text.slice(bounds.from, first.start);
   const kind = lastEnd(AREA_WORDS, before) - lastEnd(LINE_WORDS, before);
   const parts = subLists(run);
   const shapes: ReadShape[] = [];
+  let reach = 0;
   parts.forEach((part, i) => {
     const [only] = part.positions;
-    const read =
-      only !== undefined && part.positions.length === 1 && !part.broken
-        ? [
-            single(
-              text,
-              only,
-              Math.max(bounds.radiusFrom, shapes[shapes.length - 1]?.end ?? 0),
-              parts[i + 1]?.positions[0]?.start ?? bounds.to
-            )
-          ]
-        : listShape(part.positions, part.broken ? 0 : kind);
-    for (const s of read) {
+    const read: ListRead =
+      only !== undefined && part.positions.length === 1
+        ? lone(text, only, part.broken, {
+            from: Math.max(bounds.radiusFrom, reach),
+            to: parts[i + 1]?.positions[0]?.start ?? bounds.to
+          })
+        : { shapes: listShape(part.positions, part.broken ? 0 : kind), reach: 0 };
+    for (const s of read.shapes) {
       shapes.push(s);
+      reach = Math.max(reach, s.end);
     }
+    reach = Math.max(reach, read.reach);
   });
-  return shapes;
+  return { shapes, reach };
+}
+
+/**
+ * One position on its own, as `single` reads it. When its list lost a member it
+ * is a point, but the radius stated for it is still its own, so the position
+ * after it does not take it.
+ */
+function lone(
+  text: string,
+  p: ReadPosition,
+  broken: boolean,
+  { from, to }: { readonly from: number; readonly to: number }
+): ListRead {
+  if (!broken) {
+    const shape = single(text, p, from, to);
+    return { shapes: [shape], reach: shape.end };
+  }
+  return { shapes: [point(p)], reach: radiusOf(text, p, from, to)?.end ?? p.end };
+}
+
+/** A position as a point, spanning its own text. */
+function point(p: ReadPosition): ReadShape {
+  return { shape: { type: "Point", coordinates: p.position }, start: p.start, end: p.end };
 }
 
 /** One list as a polygon when `kind` is positive, a line when negative, else points. */
@@ -343,9 +374,5 @@ function listShape(part: readonly ReadPosition[], kind: number): ReadShape[] {
   if (kind < 0 && part.length >= 2) {
     return [{ shape: { type: "LineString", coordinates }, start: first.start, end: last.end }];
   }
-  return part.map((p) => ({
-    shape: { type: "Point", coordinates: p.position },
-    start: p.start,
-    end: p.end
-  }));
+  return part.map(point);
 }
