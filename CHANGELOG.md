@@ -112,7 +112,14 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
   position after it. It goes to no other position.
 - The rest of a coordinate not read with a long fraction (`020-08.000…0OE`) was cut off 32
   characters on, and its tail parted the corner from its list: the other corners were drawn as
-  a triangle. The whole token is taken, and they are points.
+  a triangle. The look is bounded by words, not characters, so the whole piece is taken, also
+  before the half that was read (`55-07.000…0ON 020-08.00E`) and with a space before its
+  hemisphere (`020-08.000…0O E`), and they are points.
+- A corner written hemisphere first with an O for a zero in its decimal part
+  (`N55-20.00 E020-08.0O`) was named only up to the decimal mark, and the other three corners
+  were drawn as a triangle. The whole word is named, and they are points.
+- A lone lettered centre with its radius, after a lettered position that is not read
+  (`A. N5600 E02100 B. 5500N 02000E 9 NM RADIUS`), was drawn as a point. It is B's circle again.
 - Numbered corners whose first was written hemisphere first and repeated without a number at
   the end were drawn as two points and a line. They are points.
 - When a Sjöfartsverket issue time could not be read, an end time with a written year was moved

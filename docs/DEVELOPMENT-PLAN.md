@@ -286,7 +286,9 @@ the span of text it read, so every coordinate can be shown beside its source.
   guess. A position written hemisphere first (`N55-57.4 E010-59.5`, also `N5557.4
 E01059.5` with degrees and minutes together, and parted by `-`, `°`, a tab or up to three
   spaces as in a position read) is not read and is a problem
-  too, so the warning names it and does not say that its text gives no position. A half position
+  too, so the warning names it and does not say that its text gives no position. Its decimal
+  part may hold an O for a zero, and it is named to the end of its word (`E020-08.0O`), so no
+  tail of it is left beside the list. A half position
   read wholly within it, such as `55-07.60 E` in `N 55-07.60 E 020-08.00`, is part of it, not a
   problem of its own.
 - **Shape.** Positions with only separators, `AND`, `TO`, `PSN` and list numbers or letters
@@ -304,10 +306,14 @@ E01059.5` with degrees and minutes together, and parted by `-`, `°`, a tab or u
   piece (`020-08.0OE` or `O20-08.00E` after a latitude whose longitude has an O for a zero), on the same line or
   the next, counts as part of it, with its degrees and minutes parted as in a position read (`-`,
   `°`, a tab or up to three spaces) and maybe a space before its hemisphere, or written together
-  (`02008.0OE`) when a decimal part or a letter follows, so a bare four-digit time is not one. A piece cut off
-  by the 32 characters looked through takes the rest of its token, however long. That whole piece is the unread position whose radius no other
+  (`02008.0OE`) when a decimal part or a letter follows, so a bare four-digit time is not one. The look for it
+  is bounded by eight words on each side and stops at more than nine spaces in a row, not by a
+  count of characters, so a decimal part of any length is taken whole. That whole piece is the unread position whose radius no other
   position takes. Of two numbered lists, the lost member belongs to the one
-  whose number or letter stands last before it, and the other keeps its shape. A lost member
+  whose number or letter stands last before it, and the other keeps its shape. One numbered or
+  lettered position alone is a list of its own: a lost member before its number or letter is not
+  its member (`A. <position written hemisphere first> B. b 9 NM RADIUS` is B's circle), and one
+  after it is. A lost member
   after a number or letter that starts no list read (`A. <four corners written hemisphere
 first> B. <four corners>`) belongs to a list with no position read and breaks no other. Numbered corners that
   lost a member before the first one read, and end with an unnumbered position, are one list: the

@@ -49,12 +49,22 @@ const BETWEEN = /^[ \t\r\n,;/-]{0,8}$/;
 // minutes written together, `N5557.4 E01059.5`: not read, and named as a problem so
 // that the warning does not say its text gives no position.
 const SEPARATED = String.raw`\d{1,3}${SEPARATOR}\d{2}`;
+// The decimal part may hold an O for a zero, and the match takes the rest of its
+// word, so no tail of a corner that is not read is left outside it: `E020-08.0O`.
 const half = (together: number): string =>
-  String.raw`[ \t]?(?:${SEPARATED}|\d{${together}})(?:[.,]\d+)?['′]?`;
+  String.raw`[ \t]?(?:${SEPARATED}|\d{${together}})(?:[.,][\dO]+)?['′]?`;
 const HEMISPHERE_FIRST = new RegExp(
-  String.raw`(?<![\w.])[NS]${half(4)}[ \t\r\n,;/-]{0,8}[EW]${half(5)}(?![\w])`,
+  String.raw`(?<![\w.])[NS]${half(4)}[ \t\r\n,;/-]{0,8}[EW]${half(5)}`,
   "g"
 );
+/** The rest of a word after a match: letters, digits and minute marks, with a `.` between. */
+const WORD_REST = /(?:\.?[\w'′])*/y;
+
+/** Where the word that `at` is inside or just after ends. */
+function wordEnd(text: string, at: number): number {
+  WORD_REST.lastIndex = at;
+  return at + (WORD_REST.exec(text)?.[0].length ?? 0);
+}
 
 interface Coordinate {
   readonly start: number;
@@ -95,8 +105,13 @@ function hemisphereFirst(text: string, read: readonly ReadPosition[]): PositionP
   const spans = [...read].sort((a, b) => a.start - b.start);
   let next = 0;
   let furthest = -1;
+  let last = 0;
   for (const m of text.matchAll(HEMISPHERE_FIRST)) {
-    const [start, end] = [m.index, m.index + m[0].length];
+    const [start, end] = [m.index, wordEnd(text, m.index + m[0].length)];
+    if (start < last) {
+      continue;
+    }
+    last = end;
     for (; next < spans.length && (spans[next]?.start ?? Infinity) < end; next += 1) {
       furthest = Math.max(furthest, spans[next]?.end ?? -1);
     }
