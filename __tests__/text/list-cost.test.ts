@@ -21,3 +21,21 @@ test("many lists between many problems are read in time linear in the text", () 
   // Before the fix: over ten seconds at 400 repetitions.
   expect(ms).toBeLessThan(1000);
 });
+
+/**
+ * Positions written hemisphere first among positions that are read: each is
+ * checked against the positions read in one ordered pass, not against all.
+ */
+test("many positions written hemisphere first are named in time linear in the text", () => {
+  const timed = (n: number): [number, number] => {
+    const text = "55-00.0N 020-00.0E; N55-01.0 E020-01.0; ".repeat(n);
+    const started = performance.now();
+    const { problems } = readPositions(text);
+    return [performance.now() - started, problems.length];
+  };
+  timed(100);
+  const [ms, count] = timed(16000);
+  expect(count).toBe(16000);
+  // Before the fix: 1.9 s, and four times as long for each doubling of the text.
+  expect(ms).toBeLessThan(500);
+});

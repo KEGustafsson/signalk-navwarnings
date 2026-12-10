@@ -14,11 +14,12 @@ const LEADING_REACH = 24;
 /**
  * The rest of a coordinate that was not read, next to the half that was named
  * as a problem: `020-08.0OE` after a latitude whose longitude has an O for a
- * zero. Degrees and minutes both, so a list number or a time is not one.
+ * zero, on the same line or the next. Degrees and minutes both, so a list
+ * number or a time is not one.
  */
 const PIECE = String.raw`\d{1,3}[-°' ]\s?\d{1,2}(?:[.,]\d{1,4})?['′]?[A-Z]{0,2}`;
-const PIECE_AFTER = new RegExp(String.raw`^[ \t,;/-]{0,8}${PIECE}(?![\w])`);
-const PIECE_BEFORE = new RegExp(String.raw`(?<![\w.])${PIECE}[ \t,;/-]{0,8}$`);
+const PIECE_AFTER = new RegExp(String.raw`^[\s,;/-]{0,8}${PIECE}(?![\w])`);
+const PIECE_BEFORE = new RegExp(String.raw`(?<![\w.])${PIECE}[\s,;/-]{0,8}$`);
 const PIECE_REACH = 32;
 
 /**
@@ -39,6 +40,8 @@ export interface Run {
   readonly marks: Map<ReadPosition, number>;
   /** Where each member of the list that was not read as a position stands. */
   readonly lost: number[];
+  /** Where each list number or letter between and beside its positions stands. */
+  readonly bounds: number[];
 }
 
 /** One list of a run, and whether one of its members was not read as a position. */
@@ -91,13 +94,9 @@ function blanked(text: string, from: number, to: number, spans: readonly Span[])
   return out + text.slice(at, to);
 }
 
-/** Where the last list marker in `gap` stands, or -1. */
-function lastMarker(gap: string): number {
-  let at = -1;
-  for (const m of gap.matchAll(MARKER)) {
-    at = m.index;
-  }
-  return at;
+/** Where each list marker in `gap` stands, counted from `from`. */
+function markers(gap: string, from: number): number[] {
+  return [...gap.matchAll(MARKER)].map((m) => from + m.index);
 }
 
 /** The index of the first span that starts at or after `at`, by binary search. */
@@ -115,6 +114,19 @@ function firstFrom(spans: readonly Span[], at: number): number {
 }
 
 /**
+ * Counts the problem at `at` as a lost member of `run` when only list
+ * separators stand from `from` to `to`, and keeps the list numbers and
+ * letters there as bounds of the run's lists.
+ */
+function addWhenJoined(run: Run, text: string, from: number, to: number, at: number): void {
+  const gap = text.slice(from, to);
+  if (joinsList(gap)) {
+    run.lost.push(at);
+    run.bounds.push(...markers(gap, from));
+  }
+}
+
+/**
  * Adds to each run the problem just before and just after it, when only list
  * separators stand between. Only the nearest on each side, and only within the
  * text up to the next run, is looked at, so each stretch of text is read once.
@@ -129,20 +141,12 @@ function addNeighbours(runs: readonly Run[], spans: readonly Span[], text: strin
     const floor = runs[i - 1]?.positions.at(-1)?.end ?? 0;
     const ceiling = runs[i + 1]?.positions[0]?.start ?? text.length;
     const before = spans[firstFrom(spans, first.start) - 1];
-    if (
-      before !== undefined &&
-      before.start >= floor &&
-      joinsList(text.slice(before.end, first.start))
-    ) {
-      run.lost.unshift(before.start);
+    if (before !== undefined && before.start >= floor) {
+      addWhenJoined(run, text, before.end, first.start, before.start);
     }
     const after = spans[firstFrom(spans, last.end)];
-    if (
-      after !== undefined &&
-      after.end <= ceiling &&
-      joinsList(text.slice(last.end, after.start))
-    ) {
-      run.lost.push(after.start);
+    if (after !== undefined && after.end <= ceiling) {
+      addWhenJoined(run, text, last.end, after.start, after.start);
     }
   });
 }
@@ -172,16 +176,18 @@ export function lists(
       last === undefined ? [] : spans.slice(from, next).filter((s) => s.start >= last.end);
     const gap = last === undefined ? "" : blanked(text, last.end, p.start, inGap);
     if (run === undefined || last === undefined || !joinsList(gap)) {
-      run = { positions: [], marks: new Map(), lost: [] };
+      run = { positions: [], marks: new Map(), lost: [], bounds: [] };
       runs.push(run);
       if (LEADING_MARKER.test(text.slice(Math.max(0, p.start - LEADING_REACH), p.start))) {
         run.marks.set(p, p.start);
       }
     } else {
       run.lost.push(...inGap.map((s) => s.start));
-      const mark = lastMarker(gap);
-      if (mark !== -1) {
-        run.marks.set(p, last.end + mark);
+      const marked = markers(gap, last.end);
+      run.bounds.push(...marked);
+      const mark = marked.at(-1);
+      if (mark !== undefined) {
+        run.marks.set(p, mark);
       }
     }
     run.positions.push(p);
@@ -195,8 +201,10 @@ export function lists(
  * position number the corners of one list, as the Polish warnings do. Before
  * more than one position they number lists of their own, `1. <four corners>
  * 2. <four corners>`, which are not joined into one shape. A member that was
- * not read belongs to the list whose marker stands before it, and breaks only
- * that list.
+ * not read belongs to the list whose number or letter stands last before it,
+ * and breaks only that list. One after a number or letter that starts no list
+ * read here, `A. <four corners written hemisphere first> B. <four corners>`,
+ * belongs to a list with no position read, and breaks none of these.
  */
 export function subLists(run: Run): ListPart[] {
   const parts: { positions: ReadPosition[]; from: number }[] = [];
@@ -204,21 +212,28 @@ export function subLists(run: Run): ListPart[] {
     const part = parts[parts.length - 1];
     const mark = run.marks.get(p);
     if (part === undefined || mark !== undefined) {
-      parts.push({ positions: [p], from: part === undefined ? -Infinity : (mark ?? -Infinity) });
+      parts.push({ positions: [p], from: mark ?? -Infinity });
     } else {
       part.positions.push(p);
     }
   }
-  const whole = parts.every((part) => part.positions.length === 1);
-  const grouped = whole ? [{ positions: run.positions, from: -Infinity }] : parts;
-  const lost = [...run.lost].sort((a, b) => a - b);
-  let next = 0;
-  return grouped.map((part, i) => {
-    const until = grouped[i + 1]?.from ?? Infinity;
-    let broken = false;
-    for (; next < lost.length && (lost[next] ?? Infinity) < until; next += 1) {
-      broken = true;
+  if (parts.every((part) => part.positions.length === 1)) {
+    return [{ positions: run.positions, broken: run.lost.length > 0 }];
+  }
+  const starts = new Map(parts.map((part, i) => [part.from, i]));
+  const owners = [...new Set([...run.bounds, ...starts.keys()])]
+    .sort((a, b) => a - b)
+    .map((at) => ({ at, part: starts.get(at) ?? -1 }));
+  const broken = parts.map(() => false);
+  let owner = -1;
+  for (const at of [...run.lost].sort((a, b) => a - b)) {
+    while ((owners[owner + 1]?.at ?? Infinity) <= at) {
+      owner += 1;
     }
-    return { positions: part.positions, broken };
-  });
+    const part = owners[owner]?.part ?? -1;
+    if (part !== -1) {
+      broken[part] = true;
+    }
+  }
+  return parts.map((part, i) => ({ positions: part.positions, broken: broken[i] ?? false }));
 }

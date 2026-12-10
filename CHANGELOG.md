@@ -68,13 +68,16 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
   its last delivered send.
 - A Sjöfartsverket page read while the plugin's clock was behind dated warnings to the year
   before and showed them as expired. The year of an issue time now comes from the identifier's
-  `yy`.
+  `yy`, with two exceptions (plan §5): a time issued late on 31 December for the next year's
+  identifier, such as `312330 UTC DEC` for `/27`, is put in the year before; and a time that is
+  no date in that year takes the year that puts it before the page's own time.
 - An end time with a mistyped year, or followed by a number read as a year, ended a warning
   before it was issued.
 - An area with one corner that could not be read was drawn from the corners that were. Such a
   list is now points, and the warning says what was not read.
 - Two numbered or lettered areas in one warning were joined into one polygon or lost their
-  second area. A corner lost from one of them no longer turns the other into points.
+  second area. A corner lost from one of them, or an area with no corner read, no longer turns
+  the other into points.
 - A radius was not read as `RADIUS 9 NM`, `RADIUS: 5 NM`, with four or five digits of metres, or
   before `POS.`; with two circles in one sentence the first took the radius of the second, also
   with `FROM APPROX.` before the second.

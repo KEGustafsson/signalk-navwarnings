@@ -82,15 +82,26 @@ function coordinates(text: string, pattern: RegExp, maxDegrees: number): Coordin
   return found;
 }
 
-/** Each position written hemisphere first that overlaps nothing in `read`. */
+/**
+ * Each position written hemisphere first that overlaps nothing in `read`. The
+ * matches come in text order and do not overlap, so one pass over `read` in
+ * order of start, keeping the furthest end so far, answers each of them.
+ */
 function hemisphereFirst(
   text: string,
   read: readonly { readonly start: number; readonly end: number }[]
 ): PositionProblem[] {
   const found: PositionProblem[] = [];
+  const spans = [...read].sort((a, b) => a.start - b.start);
+  let next = 0;
+  let furthest = -1;
   for (const m of text.matchAll(HEMISPHERE_FIRST)) {
     const [start, end] = [m.index, m.index + m[0].length];
-    if (!read.some((p) => p.start < end && start < p.end)) {
+    for (; next < spans.length && (spans[next]?.start ?? Infinity) < end; next += 1) {
+      furthest = Math.max(furthest, spans[next]?.end ?? -1);
+    }
+    // A span that starts before this match ends overlaps it when it ends after it starts.
+    if (furthest <= start) {
       found.push({ start, end, reason: "a position written hemisphere first, which is not read" });
     }
   }
