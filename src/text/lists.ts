@@ -27,7 +27,15 @@ const APART = String.raw`[\dO]{1,3}(?:[-°']|[ \t]{1,3})\s?[\dO]{1,2}(?:[.,][\dO
 const TOGETHER = String.raw`[\dO]{4,5}(?:[.,][\dO]+${TAIL}|['′]?[ \t]?[A-Z]{1,2})`;
 const PIECE = String.raw`(?=O?\d)(?:${APART}|${TOGETHER})`;
 const PIECE_AFTER = new RegExp(String.raw`^[\s,;/-]{0,8}${PIECE}(?![\w])`);
-const PIECE_BEFORE = new RegExp(String.raw`(?<![\w.])${PIECE}[\s,;/-]{0,8}$`);
+/** A piece and its separators up to the end of the text, looked for from `lastIndex`. */
+const PIECE_TO_END = new RegExp(String.raw`${PIECE}[\s,;/-]{0,8}$`, "g");
+/**
+ * Room for a piece and its separators before a problem, apart from its decimal
+ * part: degrees, separators, minutes, point, letters and separators, at most 22
+ * characters. A longer decimal part is found by its run of digits.
+ */
+const PIECE_ROOM = 40;
+const BEFORE_FRACTION = 16;
 /**
  * How many words a piece and the separators beside it may span: degrees, minutes,
  * hemisphere and separators, as `55 07.60 N , -`. The look for a piece is bounded by
@@ -80,6 +88,10 @@ export function widened(
   text: string
 ): Span[] {
   const spans: Span[] = [];
+  if (problems.length === 0) {
+    return spans;
+  }
+  const runs = new Runs(text);
   let next = 0;
   for (const q of [...problems].sort((a, b) => a.start - b.start)) {
     while ((positions[next]?.end ?? Infinity) <= q.start) {
@@ -88,17 +100,35 @@ export function widened(
     const floor = positions[next - 1]?.end ?? 0;
     const limit = positions[next]?.start ?? text.length;
     spans.push({
-      start: pieceStart(text, q.start, wordsBefore(text, q.start, floor)),
-      end: pieceEnd(text, q.end, wordsAfter(text, q.end, limit))
+      start: pieceStart(text, q.start, runs.before(q.start, floor), runs),
+      end: pieceEnd(text, q.end, runs.after(q.end, limit))
     });
   }
   return spans;
 }
 
-/** Where the rest of a coordinate before a problem at `at` starts, looked for back to `reach`. */
-function pieceStart(text: string, at: number, reach: number): number {
-  const piece = text.slice(reach, at).match(PIECE_BEFORE);
-  return piece === null ? at : at - piece[0].length;
+/**
+ * Where the rest of a coordinate before a problem at `at` starts, looked for back
+ * to `reach`: the first start that is `reach` or follows no letter, digit or
+ * point. Only the few characters a piece can span are looked at, so a long
+ * unbroken token with a problem every few characters costs no more than its length.
+ */
+function pieceStart(text: string, at: number, reach: number, runs: Runs): number {
+  const head = text.slice(0, at);
+  const room = at - PIECE_ROOM;
+  let from = Math.max(reach, Math.min(room, runs.digitsFrom(room)) - BEFORE_FRACTION);
+  while (from <= at) {
+    PIECE_TO_END.lastIndex = from;
+    const piece = PIECE_TO_END.exec(head);
+    if (piece === null) {
+      return at;
+    }
+    if (piece.index === reach || !/[\w.]/.test(head[piece.index - 1] ?? "")) {
+      return piece.index;
+    }
+    from = piece.index + 1;
+  }
+  return at;
 }
 
 /** Where the rest of a coordinate after a problem ending at `at` ends, looked for up to `reach`. */
@@ -114,40 +144,98 @@ const isSpace = (c: string | undefined): boolean => c !== undefined && /\s/.test
  */
 const PIECE_SPACES = 9;
 
-/** Where the `PIECE_WORDS` words before `at` start, no earlier than `floor`. */
-function wordsBefore(text: string, at: number, floor: number): number {
-  let i = at;
-  for (let n = 0; n < PIECE_WORDS && i > floor; n += 1) {
-    const end = i;
-    while (i > floor && isSpace(text[i - 1])) {
-      i -= 1;
-      if (end - i > PIECE_SPACES) {
-        return end;
-      }
-    }
-    while (i > floor && !isSpace(text[i - 1])) {
-      i -= 1;
-    }
+/**
+ * For each `i` from 0 to the length, where the run that holds `text[i - 1]`
+ * starts: a run of characters alike by `kind`, or with `both` false, a run of
+ * characters of the kind only, any other character being a run of its own.
+ */
+function runStarts(
+  text: string,
+  kind: (c: string | undefined) => boolean,
+  both: boolean
+): Int32Array {
+  const starts = new Int32Array(text.length + 1);
+  for (let i = 1; i <= text.length; i += 1) {
+    const [a, b] = [kind(text[i - 2]), kind(text[i - 1])];
+    const same = i > 1 && a === b && (both || b);
+    starts[i] = same ? (starts[i - 1] ?? 0) : i - 1;
   }
-  return i;
+  return starts;
 }
 
-/** Where the `PIECE_WORDS` words after `at` end, no later than `ceiling`. */
-function wordsAfter(text: string, at: number, ceiling: number): number {
-  let i = at;
-  for (let n = 0; n < PIECE_WORDS && i < ceiling; n += 1) {
-    const start = i;
-    while (i < ceiling && isSpace(text[i])) {
-      i += 1;
-      if (i - start > PIECE_SPACES) {
-        return start;
+/** For each `i` from 0 to the length, where the run alike by `kind` that holds `text[i]` ends. */
+function runEnds(text: string, kind: (c: string | undefined) => boolean): Int32Array {
+  const n = text.length;
+  const ends = new Int32Array(n + 1);
+  ends[n] = n;
+  for (let i = n - 1; i >= 0; i -= 1) {
+    const same = i < n - 1 && kind(text[i]) === kind(text[i + 1]);
+    ends[i] = same ? (ends[i + 1] ?? n) : i + 1;
+  }
+  return ends;
+}
+
+/**
+ * The runs of white space and of other characters in a text, found once, so a
+ * walk over words takes one step per run: a long unbroken token, with a problem
+ * every few characters, is not scanned again for each of them.
+ */
+class Runs {
+  /** For each `i`, where the run that holds `text[i - 1]` starts. */
+  private readonly starts: Int32Array;
+  /** For each `i`, where the run that holds `text[i]` ends. */
+  private readonly ends: Int32Array;
+  /** For each `i`, where the run of digits and letters O that holds `text[i]` starts, or `i`. */
+  private readonly digits: Int32Array;
+
+  constructor(private readonly text: string) {
+    const space = (c: string | undefined): boolean => isSpace(c);
+    const digit = (c: string | undefined): boolean => c !== undefined && /[\dO]/.test(c);
+    this.starts = runStarts(text, space, true);
+    this.ends = runEnds(text, space);
+    this.digits = runStarts(text, digit, false).subarray(1);
+  }
+
+  /** Where the run of digits that holds `text[at]` starts, or `at`. */
+  digitsFrom(at: number): number {
+    return at < 0 ? at : (this.digits[at] ?? at);
+  }
+
+  /** Where the `PIECE_WORDS` words before `at` start, no earlier than `floor`. */
+  before(at: number, floor: number): number {
+    let i = at;
+    for (let n = 0; n < PIECE_WORDS && i > floor; n += 1) {
+      const end = i;
+      if (isSpace(this.text[i - 1])) {
+        i = Math.max(floor, this.starts[i] ?? floor);
+        if (end - i > PIECE_SPACES) {
+          return end;
+        }
+      }
+      if (i > floor && !isSpace(this.text[i - 1])) {
+        i = Math.max(floor, this.starts[i] ?? floor);
       }
     }
-    while (i < ceiling && !isSpace(text[i])) {
-      i += 1;
-    }
+    return i;
   }
-  return i;
+
+  /** Where the `PIECE_WORDS` words after `at` end, no later than `ceiling`. */
+  after(at: number, ceiling: number): number {
+    let i = at;
+    for (let n = 0; n < PIECE_WORDS && i < ceiling; n += 1) {
+      const start = i;
+      if (isSpace(this.text[i])) {
+        i = Math.min(ceiling, this.ends[i] ?? ceiling);
+        if (i - start > PIECE_SPACES) {
+          return start;
+        }
+      }
+      if (i < ceiling && !isSpace(this.text[i])) {
+        i = Math.min(ceiling, this.ends[i] ?? ceiling);
+      }
+    }
+    return i;
+  }
 }
 
 /** The text from `from` to `to` with each span in it blanked. */
@@ -320,7 +408,10 @@ export function subLists(run: Run): ListPart[] {
   }
   const first = run.positions[0];
   const firstLost = first !== undefined && run.lost.some((at) => at < first.start);
-  if (parts.length > 1 && numbersCorners(parts, first, firstLost)) {
+  // Two or more parts must start at a number or letter of their own: `A. WITHIN 9 NM OF PSN
+  // a B. b 5 NM RADIUS` has one, before `b`, and its two centres keep their circles.
+  const marked = parts.filter((part) => part.from !== -Infinity).length;
+  if (marked > 1 && numbersCorners(parts, first, firstLost)) {
     return [{ positions: run.positions, broken: run.lost.length > 0 }];
   }
   const starts = new Map(parts.map((part, i) => [part.from, i]));

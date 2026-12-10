@@ -294,8 +294,10 @@ E01059.5` with degrees and minutes together, and parted by `-`, `°`, a tab or u
 - **Shape.** Positions with only separators, `AND`, `TO`, `PSN` and list numbers or letters
   (`2.`, `3)`, `(4)`, `B.`) between them are one list; the Polish warnings glue the number to the
   longitude before it (`014-27.88E2.`). Numbers that each stand before one position number the
-  corners of one list, also when the first corner is repeated after the last without a number
-  (`1. a 2. b 3. c 4. d a`). Numbers or letters before more than one position number lists of their
+  corners of one list when two or more of them do, also when the first corner has none
+  (`PSN: a 2. b 3. c 4. d`) or is repeated after the last without one (`1. a 2. b 3. c 4. d a`).
+  One alone numbers only its own position: in `A. WITHIN 9 NM OF PSN a B. b 5 NM RADIUS` only `b`
+  has its letter right before it, and `a` and `b` are two circles. Numbers or letters before more than one position number lists of their
   own (`1. <four corners> 2. <four corners>`, also `1. PSN <corner>`), each read with the words
   before the first: two areas are two polygons, not one ring through all their corners. A list of
   one position is a point or a circle as below, also when it is one lettered part of a longer list
@@ -308,7 +310,9 @@ E01059.5` with degrees and minutes together, and parted by `-`, `°`, a tab or u
   `°`, a tab or up to three spaces) and maybe a space before its hemisphere, or written together
   (`02008.0OE`) when a decimal part or a letter follows, so a bare four-digit time is not one. The look for it
   is bounded by eight words on each side and stops at more than nine spaces in a row, not by a
-  count of characters, so a decimal part of any length is taken whole. That whole piece is the unread position whose radius no other
+  count of characters, so a decimal part of any length is taken whole. The runs of spaces, words
+  and digits are indexed once per text, so a long unbroken token with a problem every few
+  characters is not scanned again for each of them. That whole piece is the unread position whose radius no other
   position takes. Of two numbered lists, the lost member belongs to the one
   whose number or letter stands last before it, and the other keeps its shape. One numbered or
   lettered position alone is a list of its own: a lost member before its number or letter is not
@@ -708,7 +712,8 @@ Raspberry Pi 4 is the reference, as for `signalk-underkeel`.
   length of is spread into a call's arguments, which throws past about 100 000 elements and
   would lose the whole read; ESLint's `no-restricted-syntax` rejects such a spread in `src/`.
   On 2026-12-10, 130 000 positions or 130 000 positions written hemisphere first in one text
-  took under 0.5 s.
+  took under 0.5 s, and 104 kB of half positions with no space between them (`N5500,E02000;`
+  8 000 times) 160 ms, where it took 52 s before the look for pieces was indexed.
 
 ## 11. Testing
 
