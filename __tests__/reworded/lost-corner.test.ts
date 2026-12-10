@@ -121,6 +121,22 @@ describe("a first corner whose longitude cannot be read", () => {
       )
     ).toEqual(["Point", "Point", "Point"]);
   });
+
+  test("nor when degrees and minutes of that longitude are written together", () => {
+    const kinds = (longitude: string): string[] =>
+      locateText(
+        `in area 55-20.00n ${longitude} 55-20.00n 020-25.00e 55-07.60n 020-25.00e 55-07.60n 020-08.00e`,
+        "en",
+        sjofartsverketNavtex.descriptor.serviceArea
+      ).geometry.map((g) => g.shape.type);
+    // Before the fix: ["Polygon"] for each, a triangle of the three corners read.
+    // readPositions reads a longitude written together, `02008.00E`.
+    expect([kinds("02008.0oe"), kinds("o2008.00e"), kinds("02008.0o e")]).toEqual([
+      ["Point", "Point", "Point"],
+      ["Point", "Point", "Point"],
+      ["Point", "Point", "Point"]
+    ]);
+  });
 });
 
 describe("a corner written hemisphere first", () => {
@@ -135,6 +151,29 @@ describe("a corner written hemisphere first", () => {
     expect([r.geometry.map((g) => g.shape.type), r.unlocatedReason?.includes("n5507.60")]).toEqual([
       ["Point", "Point", "Point"],
       true
+    ]);
+  });
+
+  test("with degrees and minutes parted as positions may be is named, and no area is drawn without it", () => {
+    const corners = "in area 55-20.00n 020-08.00e 55-20.00n 020-25.00e 55-07.60n 020-25.00e ";
+    // Before the fix: ["Polygon"] and no reason for three spaces and for tabs. Only one
+    // space was taken between degrees and minutes, where readPositions takes up to three.
+    // The reason quotes the text with each run of spaces and tabs as one space.
+    const seen = [
+      "n55   07.60 e020   08.00",
+      "n55\t\t07.60 e020\t\t08.00",
+      "n55 07.60 e020 08.00"
+    ].map((corner) => {
+      const r = read(corners + corner);
+      return [
+        r.geometry.map((g) => g.shape.type),
+        r.unlocatedReason?.includes(corner.replace(/\s+/g, " "))
+      ];
+    });
+    expect(seen).toEqual([
+      [["Point", "Point", "Point"], true],
+      [["Point", "Point", "Point"], true],
+      [["Point", "Point", "Point"], true]
     ]);
   });
 

@@ -283,7 +283,8 @@ the span of text it read, so every coordinate can be shown beside its source.
   read on 2026-12-06. A latitude without a longitude after it, a longitude without a latitude before
   it, minutes of 60 or more, and degrees over 90 or 180 are problems for that position, never a
   guess. A position written hemisphere first (`N55-57.4 E010-59.5`, also `N5557.4
-E01059.5` with degrees and minutes together) is not read and is a problem
+E01059.5` with degrees and minutes together, and parted by `-`, `°`, a tab or up to three
+  spaces as in a position read) is not read and is a problem
   too, so the warning names it and does not say that its text gives no position.
 - **Shape.** Positions with only separators, `AND`, `TO`, `PSN` and list numbers or letters
   (`2.`, `3)`, `(4)`, `B.`) between them are one list; the Polish warnings glue the number to the
@@ -297,7 +298,8 @@ E01059.5` with degrees and minutes together) is not read and is a problem
   a shape drawn from them is not the one the text states. The rest of a coordinate next to that
   piece (`020-08.0OE` or `O20-08.00E` after a latitude whose longitude has an O for a zero), on the same line or
   the next, counts as part of it, with its degrees and minutes parted as in a position read (`-`,
-  `°`, a tab or up to three spaces) and maybe a space before its hemisphere. That whole piece is the unread position whose radius no other
+  `°`, a tab or up to three spaces) and maybe a space before its hemisphere, or written together
+  (`02008.0OE`) when a decimal part or a letter follows, so a bare four-digit time is not one. That whole piece is the unread position whose radius no other
   position takes. Of two numbered lists, the lost member belongs to the one
   whose number or letter stands last before it, and the other keeps its shape. A lost member
   after a number or letter that starts no list read (`A. <four corners written hemisphere

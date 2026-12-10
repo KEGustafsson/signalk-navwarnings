@@ -48,7 +48,7 @@ const BETWEEN = /^[ \t\r\n,;/-]{0,8}$/;
 // A position written hemisphere first, `N55-57.4 E010-59.5`, also with degrees and
 // minutes written together, `N5557.4 E01059.5`: not read, and named as a problem so
 // that the warning does not say its text gives no position.
-const SEPARATED = String.raw`\d{1,3}(?:-|°[ \t]?|[ \t])\d{2}`;
+const SEPARATED = String.raw`\d{1,3}${SEPARATOR}\d{2}`;
 const half = (together: number): string =>
   String.raw`[ \t]?(?:${SEPARATED}|\d{${together}})(?:[.,]\d{1,4})?['′]?`;
 const HEMISPHERE_FIRST = new RegExp(
