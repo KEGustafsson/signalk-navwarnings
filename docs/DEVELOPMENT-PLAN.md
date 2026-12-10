@@ -299,12 +299,13 @@ E01059.5` with degrees and minutes together, and parted by `-`, `°`, a tab or u
   one position is a point or a circle as below, also when it is one lettered part of a longer list
   (`A. WITHIN 9 NM OF PSN a B. <corners>`). A list
   next to a piece of text that was not read as a position, with only list separators between,
-  has lost a member: it makes no polygon, no line and no circle, and its other positions are points, since
+  has lost a member: it makes no polygon, no line and no circle, and its other positions are points (a lone one keeps the radius stated for it, so the next position does not take it), since
   a shape drawn from them is not the one the text states. The rest of a coordinate next to that
   piece (`020-08.0OE` or `O20-08.00E` after a latitude whose longitude has an O for a zero), on the same line or
   the next, counts as part of it, with its degrees and minutes parted as in a position read (`-`,
   `°`, a tab or up to three spaces) and maybe a space before its hemisphere, or written together
-  (`02008.0OE`) when a decimal part or a letter follows, so a bare four-digit time is not one. That whole piece is the unread position whose radius no other
+  (`02008.0OE`) when a decimal part or a letter follows, so a bare four-digit time is not one. A piece cut off
+  by the 32 characters looked through takes the rest of its token, however long. That whole piece is the unread position whose radius no other
   position takes. Of two numbered lists, the lost member belongs to the one
   whose number or letter stands last before it, and the other keeps its shape. A lost member
   after a number or letter that starts no list read (`A. <four corners written hemisphere

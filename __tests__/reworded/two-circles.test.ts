@@ -164,3 +164,14 @@ test("a lone centre with a radius, lettered in a list with an area, keeps its ci
   // letters, and A's part was a point whatever radius it had.
   expect(read(text, [[20, 55]])).toEqual(["circle 9.0 NM", "Polygon"]);
 });
+
+test("a radius stated for a lone centre drawn as a point is still its own", () => {
+  // Before the fix: ["Point", "circle 9.0 NM"]. The first centre's list lost a member, so it
+  // is a point, and its radius went to the centre after it.
+  expect(
+    read("N5600 E02100 5500N 02000E 9 NM RADIUS 5700N 02200E", [
+      [20, 55],
+      [22, 57]
+    ])
+  ).toEqual(["Point", "Point"]);
+});
