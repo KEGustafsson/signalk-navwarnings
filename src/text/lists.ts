@@ -28,9 +28,13 @@ const TOGETHER = String.raw`[\dO]{4,5}(?:[.,][\dO]+${TAIL}|['′]?[ \t]?[A-Z]{1,
 const PIECE = String.raw`(?=O?\d)(?:${APART}|${TOGETHER})`;
 const PIECE_AFTER = new RegExp(String.raw`^[\s,;/-]{0,8}${PIECE}(?![\w])`);
 const PIECE_BEFORE = new RegExp(String.raw`(?<![\w.])${PIECE}[\s,;/-]{0,8}$`);
-const PIECE_REACH = 32;
-/** A character of a coordinate token: a digit, a letter, a decimal mark or a minute mark. */
-const TOKEN_CHAR = /[\w.,'′]/;
+/**
+ * How many words a piece and the separators beside it may span: degrees, minutes,
+ * hemisphere and separators, as `55 07.60 N , -`. The look for a piece is bounded by
+ * words, not characters, so a decimal part of any length is taken whole, and each
+ * stretch of text is looked at for no more than the few problems next to it.
+ */
+const PIECE_WORDS = 8;
 
 /**
  * What may stand between two positions of one list: separators, `AND`, `TO`,
@@ -84,58 +88,66 @@ export function widened(
     const floor = positions[next - 1]?.end ?? 0;
     const limit = positions[next]?.start ?? text.length;
     spans.push({
-      start: pieceStart(text, q.start, floor),
-      end: pieceEnd(text, q.end, Math.min(limit, q.end + PIECE_REACH), limit)
+      start: pieceStart(text, q.start, wordsBefore(text, q.start, floor)),
+      end: pieceEnd(text, q.end, wordsAfter(text, q.end, limit))
     });
   }
   return spans;
 }
 
-/**
- * Where the rest of a coordinate before a problem at `at` starts, looked for
- * back to `floor` or `PIECE_REACH` characters. A piece cut off by that reach
- * takes the rest of its token, so no head of it is left in the gap before.
- */
-function pieceStart(text: string, at: number, floor: number): number {
-  const reach = Math.max(floor, at - PIECE_REACH);
+/** Where the rest of a coordinate before a problem at `at` starts, looked for back to `reach`. */
+function pieceStart(text: string, at: number, reach: number): number {
   const piece = text.slice(reach, at).match(PIECE_BEFORE);
-  if (piece === null) {
-    return at;
-  }
-  const start = at - piece[0].length;
-  return start === reach ? tokenStart(text, start, floor) : start;
+  return piece === null ? at : at - piece[0].length;
 }
 
+/** Where the rest of a coordinate after a problem ending at `at` ends, looked for up to `reach`. */
+function pieceEnd(text: string, at: number, reach: number): number {
+  const piece = text.slice(at, reach).match(PIECE_AFTER);
+  return piece === null ? at : at + piece[0].length;
+}
+
+const isSpace = (c: string | undefined): boolean => c !== undefined && /\s/.test(c);
 /**
- * Where the rest of a coordinate after a problem ending at `at` ends, looked
- * for up to `ceiling`. A piece cut off there takes the rest of its token up to
- * `limit`, the next position, so no tail of it is left in the gap after.
+ * The most spaces a piece and its separators hold in a row: one after the minutes and eight
+ * separators. The look for a piece stops at a longer run, which no piece crosses.
  */
-function pieceEnd(text: string, at: number, ceiling: number, limit: number): number {
-  const piece = text.slice(at, ceiling).match(PIECE_AFTER);
-  if (piece === null) {
-    return at;
+const PIECE_SPACES = 9;
+
+/** Where the `PIECE_WORDS` words before `at` start, no earlier than `floor`. */
+function wordsBefore(text: string, at: number, floor: number): number {
+  let i = at;
+  for (let n = 0; n < PIECE_WORDS && i > floor; n += 1) {
+    const end = i;
+    while (i > floor && isSpace(text[i - 1])) {
+      i -= 1;
+      if (end - i > PIECE_SPACES) {
+        return end;
+      }
+    }
+    while (i > floor && !isSpace(text[i - 1])) {
+      i -= 1;
+    }
   }
-  const end = at + piece[0].length;
-  return end === ceiling ? tokenEnd(text, end, limit) : end;
+  return i;
 }
 
-/** Where the token that `at` is inside or just after starts, no earlier than `floor`. */
-function tokenStart(text: string, at: number, floor: number): number {
-  let start = at;
-  while (start > floor && TOKEN_CHAR.test(text[start - 1] ?? "")) {
-    start -= 1;
+/** Where the `PIECE_WORDS` words after `at` end, no later than `ceiling`. */
+function wordsAfter(text: string, at: number, ceiling: number): number {
+  let i = at;
+  for (let n = 0; n < PIECE_WORDS && i < ceiling; n += 1) {
+    const start = i;
+    while (i < ceiling && isSpace(text[i])) {
+      i += 1;
+      if (i - start > PIECE_SPACES) {
+        return start;
+      }
+    }
+    while (i < ceiling && !isSpace(text[i])) {
+      i += 1;
+    }
   }
-  return start;
-}
-
-/** Where the token that `at` is inside or just before ends, no later than `ceiling`. */
-function tokenEnd(text: string, at: number, ceiling: number): number {
-  let end = at;
-  while (end < ceiling && TOKEN_CHAR.test(text[end] ?? "")) {
-    end += 1;
-  }
-  return end;
+  return i;
 }
 
 /** The text from `from` to `to` with each span in it blanked. */
@@ -286,7 +298,8 @@ function numbersCorners(
 
 /**
  * The lists a run holds. Numbers or letters that each stand before one
- * position number the corners of one list, as the Polish warnings do. Before
+ * position number the corners of one list, as the Polish warnings do, when
+ * there are two or more of them: one alone numbers only itself. Before
  * more than one position they number lists of their own, `1. <four corners>
  * 2. <four corners>`, which are not joined into one shape. A member that was
  * not read belongs to the list whose number or letter stands last before it,
@@ -307,7 +320,7 @@ export function subLists(run: Run): ListPart[] {
   }
   const first = run.positions[0];
   const firstLost = first !== undefined && run.lost.some((at) => at < first.start);
-  if (numbersCorners(parts, first, firstLost)) {
+  if (parts.length > 1 && numbersCorners(parts, first, firstLost)) {
     return [{ positions: run.positions, broken: run.lost.length > 0 }];
   }
   const starts = new Map(parts.map((part, i) => [part.from, i]));

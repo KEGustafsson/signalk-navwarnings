@@ -189,6 +189,24 @@ describe("a corner written hemisphere first", () => {
     ]).toEqual([["Point", "Point", "Point"], true]);
   });
 
+  test("with a decimal part that is not digits is named to the end of its word, and no area is drawn without it", () => {
+    const rest = " 55-20.00n 020-25.00e 55-07.60n 020-25.00e 55-07.60n 020-08.00e";
+    // Before the fix: ["Polygon"], a triangle, for each. The first was named only up to
+    // `e020-08`, and `.0o` after it parted the corner from the list; so was the second, up
+    // to `.0`; the third, with the O in its latitude, was not named at all.
+    const seen = ["n55-20.00 e020-08.0o", "n55-20.00 e020-08.0x", "n55-20.0o e020-08.00"].map(
+      (corner) => {
+        const r = read(`in area ${corner}${rest}`);
+        return [r.geometry.map((g) => g.shape.type), r.unlocatedReason?.includes(`"${corner}"`)];
+      }
+    );
+    expect(seen).toEqual([
+      [["Point", "Point", "Point"], true],
+      [["Point", "Point", "Point"], true],
+      [["Point", "Point", "Point"], true]
+    ]);
+  });
+
   test("as the first of numbered corners closed by an unnumbered repeat, leaves only points", () => {
     const corners =
       "\n1. n55-20.00 e020-08.00\n2. 55-20.00n 020-25.00e\n3. 55-07.60n 020-25.00e" +
@@ -235,6 +253,35 @@ describe("minutes with more than four decimals", () => {
     // stopped 32 characters on, and the zeros and `OE` after it parted the corner from
     // the list.
     expect([kinds(2), kinds(30), kinds(200)]).toEqual([
+      ["Point", "Point", "Point"],
+      ["Point", "Point", "Point"],
+      ["Point", "Point", "Point"]
+    ]);
+  });
+
+  test("in a latitude not read before the longitude that is, keep its corner a member of the list", () => {
+    const kinds = (zeros: number): string[] =>
+      read(
+        `in area 55-20.00n 020-08.00e 55-20.00n 020-25.00e 55-07.60n 020-25.00e 55-07.${"0".repeat(zeros)}on 020-08.00e`
+      ).geometry.map((g) => g.shape.type);
+    // Before the fix: ["Polygon"] for 40 and 200 zeros. The 32 characters looked through
+    // before the longitude held only zeros and `ON`, no start of a coordinate, so the
+    // latitude stayed in the gap and parted the corner from the list.
+    expect([kinds(2), kinds(40), kinds(200)]).toEqual([
+      ["Point", "Point", "Point"],
+      ["Point", "Point", "Point"],
+      ["Point", "Point", "Point"]
+    ]);
+  });
+
+  test("before a space and the hemisphere of a coordinate not read, keep its corner a member of the list", () => {
+    const kinds = (zeros: number): string[] =>
+      read(`in area 55-07.60n 020-08.${"0".repeat(zeros)}o e${rest}`).geometry.map(
+        (g) => g.shape.type
+      );
+    // Before the fix: ["Polygon"] for 40 and 200 zeros. The token was taken up to its `O`,
+    // and ` E` after it parted the corner from the list.
+    expect([kinds(2), kinds(40), kinds(200)]).toEqual([
       ["Point", "Point", "Point"],
       ["Point", "Point", "Point"],
       ["Point", "Point", "Point"]

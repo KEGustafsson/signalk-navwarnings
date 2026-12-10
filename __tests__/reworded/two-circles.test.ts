@@ -175,3 +175,17 @@ test("a radius stated for a lone centre drawn as a point is still its own", () =
     ])
   ).toEqual(["Point", "Point"]);
 });
+
+test("a lone lettered centre keeps its circle when the position lettered before it is not read", () => {
+  const kinds = (text: string): string[] => read(text, [[20, 55]]);
+  // Before the fix: ["Point"] for the first. A, written hemisphere first, was counted as a
+  // lost member of B's list, though B's letter stands between them.
+  expect([
+    kinds("IN AREAS A. N5600 E02100 B. 5500N 02000E 9 NM RADIUS"),
+    kinds("IN AREAS B. 5500N 02000E 9 NM RADIUS"),
+    // A member not read after B's letter is B's, and B is a point.
+    kinds("IN AREAS B. WITHIN 9 NM OF PSN 5500N 02000E N5600 E02100"),
+    // Two numbered positions read are corners of one list, which its lost first corner breaks.
+    kinds("IN AREA 1. N5600 E02100 2. 5500N 02000E 3. 5500N 02100E")
+  ]).toEqual([["circle 9.0 NM"], ["circle 9.0 NM"], ["Point"], ["Point", "Point"]]);
+});
