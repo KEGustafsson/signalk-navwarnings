@@ -287,9 +287,12 @@ the span of text it read, so every coordinate can be shown beside its source.
   next to a piece of text that was not read as a position, with only list separators between,
   has lost a member: it makes no polygon and no line, and its other positions are points, since
   a shape drawn from them is not the one the text states. The rest of a coordinate next to that
-  piece (`020-08.0OE` after a latitude whose longitude has an O for a zero) counts as part of
-  it. Of two numbered lists, the lost member belongs to the one whose number stands before it,
-  and the other keeps its shape. Each list is checked against the nearest such piece on each
+  piece (`020-08.0OE` after a latitude whose longitude has an O for a zero), on the same line or
+  the next, counts as part of it. Of two numbered lists, the lost member belongs to the one
+  whose number or letter stands last before it, and the other keeps its shape. A lost member
+  after a number or letter that starts no list read (`A. <four corners written hemisphere
+first> B. <four corners>`) belongs to a list with no position read and breaks no other. The
+  positions written hemisphere first are found in one pass over the positions read. Each list is checked against the nearest such piece on each
   side only, so the cost of reading grows with the length of the text. One position is a point. Two or more after `BETWEEN`, `ALONG`, `CABLE` or `PIPELINE` are a line.
   Three or more after `AREA`, `BOUNDED BY`, `WITHIN` are a polygon, closed if the text does not
   repeat the first corner. Of an area word and a line word before one list, the nearer counts.

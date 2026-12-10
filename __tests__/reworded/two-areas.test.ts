@@ -66,4 +66,21 @@ describe("two areas in one warning", () => {
     // Before the fix: seven points, the intact first area among them.
     expect(shapes(text)).toEqual(["Polygon of 4", "Point", "Point", "Point"]);
   });
+
+  test("an area with no corner read leaves the area beside it a polygon", () => {
+    const unread = (corners: string): string =>
+      corners.replace(/(\d{2}-\d{2}\.\d{2})([NS]) (\d{3}-\d{2}\.\d{2})([EW])/g, "$2$1 $4$3");
+    const read = (one: string, two: string, three = ""): string[] =>
+      shapes(`${HEAD}IN AREAS TEMPORARILY DANGEROUS TO SHIPPING\n${one}${two}${three}${TAIL}`);
+    expect(unread(BR161)).toContain("N55-09.50 E019-45.30");
+    // Before the fix: four points, as the last corner of the unread A was taken for B's.
+    expect(read(`A. ${unread(BR161)}\n`, `B. ${BR42}`)).toEqual(["Polygon of 4"]);
+    expect(read(`A. ${BR161}\n`, `B. ${unread(BR42)}`)).toEqual(["Polygon of 4"]);
+    expect(read(`A. ${BR161}\n`, `B. ${unread(BR42)}\n`, `C. ${BR42}`)).toEqual([
+      "Polygon of 4",
+      "Polygon of 4"
+    ]);
+    const text = `${HEAD}IN AREAS TEMPORARILY DANGEROUS TO SHIPPING\nA. ${unread(BR161)}\nB. ${BR42}`;
+    expect(locateText(text, "en", AREA).unlocatedReason).toContain("hemisphere first");
+  });
 });

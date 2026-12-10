@@ -9,9 +9,7 @@ type Message = Record<string, unknown> & {
 };
 
 // The `details` of NW-474-26 as niord.dma.dk sent it on 2026-12-09 18:47 UTC.
-const DETAILS =
-  "The bridge\n&raquo;Kong Frederik IX's Bro&laquo;\nin pos.\n\n" +
-  "54° 45.5'N - 011° 52.0'E        \n    is closed for passage that requires opening of the bridge.";
+const DETAILS = fixture("niord/2026-12-09/NW-474-26.details.html");
 
 test("Niord's &raquo; and &laquo; are decoded like its other character references", () => {
   // Before the fix: "The bridge &raquo;Kong Frederik IX's Bro&laquo; in pos. ..."

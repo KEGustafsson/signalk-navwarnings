@@ -61,4 +61,18 @@ describe("a first corner whose longitude cannot be read", () => {
     // Before the fix: a triangle of the three corners read.
     expect(read.geometry.map((g) => g.shape.type)).toEqual(["Point", "Point", "Point"]);
   });
+
+  test("nor when the rest of that coordinate stands on a line of its own", () => {
+    const corners = (between: string): string =>
+      `in area\n55-20.00n${between}020-08.0oe\n55-20.00n 020-25.00e\n` +
+      "55-07.60n 020-25.00e\n55-07.60n 020-08.00e";
+    const shapes = (between: string): string[] =>
+      locateText(corners(between), "en", sjofartsverketNavtex.descriptor.serviceArea).geometry.map(
+        (g) => g.shape.type
+      );
+    // Before the fix: a triangle of the three corners read when a line break, not a space,
+    // stands after the latitude.
+    expect(shapes("\n")).toEqual(["Point", "Point", "Point"]);
+    expect(shapes("\r\n")).toEqual(shapes(" "));
+  });
 });
