@@ -17,10 +17,15 @@ const LEADING_REACH = 24;
  * has an O for a zero, on the same line or the next. Degrees and minutes both,
  * so a list number or a time is not one, written with the separators
  * `readPositions` reads (`-`, `°`, a tab or up to three spaces), and the degrees
- * start with a digit or with an O before one, so a word such as `ON` is not one either. Nothing here
- * is read as a coordinate: the piece only marks the member as not read.
+ * start with a digit or with an O before one, so a word such as `ON` is not one either. Degrees and
+ * minutes written together, `02008.0OE`, count when a decimal part or a letter follows them, so
+ * a bare four-digit time does not. Nothing here is read as a coordinate: the piece only marks
+ * the member as not read.
  */
-const PIECE = String.raw`(?=O?\d)[\dO]{1,3}(?:[-°']|[ \t]{1,3})\s?[\dO]{1,2}(?:[.,][\dO]{1,4})?['′]?[ \t]?[A-Z]{0,2}`;
+const TAIL = String.raw`['′]?[ \t]?[A-Z]{0,2}`;
+const APART = String.raw`[\dO]{1,3}(?:[-°']|[ \t]{1,3})\s?[\dO]{1,2}(?:[.,][\dO]{1,4})?${TAIL}`;
+const TOGETHER = String.raw`[\dO]{4,5}(?:[.,][\dO]{1,4}${TAIL}|['′]?[ \t]?[A-Z]{1,2})`;
+const PIECE = String.raw`(?=O?\d)(?:${APART}|${TOGETHER})`;
 const PIECE_AFTER = new RegExp(String.raw`^[\s,;/-]{0,8}${PIECE}(?![\w])`);
 const PIECE_BEFORE = new RegExp(String.raw`(?<![\w.])${PIECE}[\s,;/-]{0,8}$`);
 const PIECE_REACH = 32;
