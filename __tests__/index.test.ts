@@ -16,12 +16,15 @@ const REMOVE_DIR = { recursive: true, force: true, maxRetries: 10, retryDelay: 2
  * Removes `dir` once the plugin's saves into it have landed. A save started
  * before `stop` still writes `warnings.json.tmp` and renames it after the test
  * ends, and removing the directory meanwhile fails with ENOTEMPTY on macOS.
+ * `rmSync`'s own retries run synchronously, so that save cannot land while
+ * they run; this waits for it between tries.
  */
 async function removeWhenWritten(dir: string): Promise<void> {
   const deadline = Date.now() + 5000;
   for (;;) {
     try {
-      fs.rmSync(dir, { recursive: true, force: true });
+      // REMOVE_DIR keeps Node's own retries of a transient EBUSY, EMFILE, ENFILE or EPERM.
+      fs.rmSync(dir, REMOVE_DIR);
       return;
     } catch (error) {
       const busy = (error as NodeJS.ErrnoException).code === "ENOTEMPTY";
