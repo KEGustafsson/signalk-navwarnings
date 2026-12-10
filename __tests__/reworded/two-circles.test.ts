@@ -102,3 +102,26 @@ test("a radius stated for a position that is not read goes to no other position"
     "circle 5.0 NM"
   ]);
 });
+
+test("a radius of the next centre does not hide one stated before it for this centre", () => {
+  const centres: Position[] = [
+    [20, 55],
+    [21, 56]
+  ];
+  const a = "PSN 55-00.0N 020-00.0E";
+  const b = "PSN 56-00.0N 021-00.0E";
+  // Before the fix: ["Point", "circle 5.0 NM"]. The 5 NM radius was found last after the
+  // first centre and, as the second centre's, set aside, and the 2 NM before it with it.
+  expect([
+    read(`${a} RADIUS 2 NM AND WITHIN 5 NM OF ${b}`, centres),
+    read(`${a} 2 NM RADIUS, AND 5 NM AROUND ${b}`, centres)
+  ]).toEqual([
+    ["circle 2.0 NM", "circle 5.0 NM"],
+    ["circle 2.0 NM", "circle 5.0 NM"]
+  ]);
+  // One radius for each centre, each before its own, is read as before.
+  expect(read(`WITHIN 2 NM OF ${a} AND WITHIN 5 NM OF ${b}`, centres)).toEqual([
+    "circle 2.0 NM",
+    "circle 5.0 NM"
+  ]);
+});

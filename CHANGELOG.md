@@ -81,6 +81,8 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
   radius leads on to the next centre as `, PSN` does.
 - A radius stated for a centre that is not read, such as one written hemisphere first, went to
   the centre before or after it. It goes to no other centre now.
+- After a centre, a radius stated before the next centre's own radius was dropped with it
+  (`PSN a RADIUS 2 NM AND WITHIN 5 NM OF PSN b` left `a` a point). It is `a`'s now.
 - A first corner with the letter O for the zero its longitude starts with (`O20-08.00E`) left the
   other three corners drawn as a triangle. They are points now.
 - When a Sjöfartsverket issue time could not be read, an end time with a written year was moved
