@@ -264,6 +264,7 @@ function sentenceAfter(text: string, end: number, to: number): string {
  * it name a centre, or nothing but `OF PSN` or the like stands between it and
  * that position (`WITHIN 9 NM OF PSN a AND WITHIN 5 NM OF PSN b`), or, in a
  * clause after `AND`, a comma and `PSN` (`... AND AREA WITH RADIUS: 5 NM, PSN b`).
+ * Then a radius stated before that one is this position's.
  */
 function forward(text: string, after: string, offset: number, to: number): Radius | undefined {
   const radius = radiusIn(text, offset, offset + after.length);
@@ -278,7 +279,9 @@ function forward(text: string, after: string, offset: number, to: number): Radiu
   const clause = CLAUSE.test(text.slice(offset, radius.start)) && COMMA_LEADS_ON.test(rest);
   const nextOnes =
     CENTRE.test(rest) || LEADS_ON.test(rest) || clause || (around && POSITION_WORD.test(rest));
-  return nextOnes ? undefined : radius;
+  // Only the radius just before the next position is its own; one before that
+  // is still this position's (`PSN a RADIUS 2 NM AND WITHIN 5 NM OF PSN b`).
+  return nextOnes ? radiusIn(text, offset, radius.start) : radius;
 }
 
 /**

@@ -266,7 +266,11 @@ the span of text it read, so every coordinate can be shown beside its source.
   mistyped year or a number that is not a year (`091500 UTC DEC 09 DEC`), and the end time is
   read as if it had none. That correction needs a known issue time: when the issue time cannot
   be read, a written year is kept, and only an end time without a year is placed after the time
-  the source was read.
+  the source was read. A written end year does not choose the year of a 31 December issue time
+  either: `001/27` issued `312330 UTC DEC` and ending `021200 UTC JAN 27`, still listed on 31
+  December 2027, reads as issued that day and ending in January 2028. Read the other way, a
+  genuine `400/27` issued on 31 December 2027 with its end year mistyped would end at once; a
+  warning the page still lists stays in force instead (invariant 1).
 - **Letters and marks.** The text is read in upper case, with a no-break space as a space, an
   en dash, em dash or minus sign as a hyphen, the ordinal sign as the degree sign and a right
   quotation mark as the minute mark, so sentence case (Niord) and these look-alikes read as the
@@ -314,7 +318,8 @@ first> B. <four corners>`) belongs to a list with no position read and breaks no
   like between it and the next position, so in `WITHIN 9 NM OF PSN a AND WITHIN 5 NM OF PSN b`
   each position keeps its own. A radius in a clause after `AND` with a comma and `PSN` before
   the next position (`... AND AREA WITH RADIUS: 5 NM, PSN b`, also `, PSN APPROX. b`) is that position's too; without
-  `AND` (`PSN a, RADIUS 2 NM, PSN b`) it stays with the one before. A position that is not read (written hemisphere first, or half a
+  `AND` (`PSN a, RADIUS 2 NM, PSN b`) it stays with the one before. A radius stated after a position and before
+  the next position's own is the first position's (`PSN a RADIUS 2 NM AND WITHIN 5 NM OF PSN b`). A position that is not read (written hemisphere first, or half a
   position) keeps the radius these rules give it, before or after it, so no other position takes
   it: `WITHIN 9 NM OF PSN a AND WITHIN 5 NM OF PSN N56-00.0 E021-00.0` leaves `a` 9 NM. It
   bounds no search for an area word, so a list that lost its first corner is still an area. `CENTERED` without a radius and `A SAFETY DISTANCE OF n NM` stay
