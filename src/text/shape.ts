@@ -10,7 +10,8 @@ export interface ReadShape {
 }
 
 const AREA_WORDS = /\b(?:AREAS?|BOUNDED\s+BY|WITHIN)\b/g;
-const LINE_WORDS = /\b(?:BETWEEN|ALONG|CABLE|PIPELINE)S?\b/g;
+/** Words before a line. `CABLES` after a number is a distance (`WITHIN 5 CABLES`), not a cable. */
+const LINE_WORDS = /\b(?:BETWEEN|ALONG|PIPELINE)S?\b|(?<!\d\s*)\bCABLES?\b/g;
 
 /** Where the last match of `pattern` in `text` ends, or -1. */
 function lastEnd(pattern: RegExp, text: string): number {

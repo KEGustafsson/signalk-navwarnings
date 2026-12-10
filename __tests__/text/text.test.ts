@@ -460,6 +460,10 @@ describe("radius wordings", () => {
     [`DANGER WITHIN 1000 M OF PSN ${C}.`, 1000],
     [`DANGER 1500 METRES RADIUS PSN ${C}.`, 1500],
     [`DANGER 2 500 M RADIUS PSN ${C}.`, 2500],
+    // Before the fix the three after a centre were points: the amount was taken for unread text.
+    [`DANGER PSN ${C} 05 NM RADIUS.`, 5 * 1852],
+    [`DANGER PSN ${C} 1500.5 M AROUND.`, 1500.5],
+    [`DANGER PSN ${C} 05 NAUTICAL MILES RADIUS.`, 5 * 1852],
     [`AREA WITH RADIUS: 5 NM, PSN ${C}.`, 5 * 1852],
     [`AREA WITH RADIUS 2 NM FROM POS. ${C}.`, 2 * 1852],
     [`AREA WITH A RADIUS OF 2 NM FROM APPROX. ${C}.`, 2 * 1852]
@@ -489,6 +493,20 @@ describe("radius wordings", () => {
       "circle"
     ]);
   });
+
+  test("a radius in cables before a lettered area leaves the area a polygon", () => {
+    const area = "B. 56-00.0N 021-00.0E 56-01.0N 021-00.0E 56-01.0N 021-01.0E";
+    const kinds = (text: string): string[] =>
+      shapesOf(text).map((s) =>
+        s.type === "Polygon" ? `Polygon ${s.coordinates[0]?.length}` : s.type
+      );
+    // Before the fix: B was a LineString, as CABLES was read as a cable line.
+    expect(kinds(`IN AREAS A. WITHIN 5 CABLES AROUND PSN ${C}\n${area}`)).toEqual([
+      "Polygon 37",
+      "Polygon 4"
+    ]);
+    expect(kinds(`CABLE LAYING BETWEEN ${area.slice(3)}`)).toEqual(["LineString"]);
+  });
 });
 
 describe("an end time with a written year", () => {
@@ -507,6 +525,15 @@ describe("an end time with a written year", () => {
       "2026-12-09T15:00:00.000Z"
     );
     expect(end("CANCEL THIS MSG 010000 UTC DEC 26.")).toBe("2027-12-01T00:00:00.000Z");
+  });
+
+  test("a corrected year past 9999 is no end, as an ISO time cannot write it", () => {
+    const late = Date.UTC(9999, 11, 4, 9, 47);
+    const at = (text: string): string | undefined =>
+      readTextEnd(text, id("LITHUANIAN NAV WARN 094/99"), late, late).validUntil;
+    // Before the fix: "+010000-01-01T00:00:00.000Z", which parseIso refuses.
+    expect(at("CANCEL THIS MSG 010000 UTC JAN 9999.")).toBeUndefined();
+    expect(at("CANCEL THIS MSG 091500 UTC DEC 9999.")).toBe("9999-12-09T15:00:00.000Z");
   });
 
   test("an issue time keeps its written year", () => {
