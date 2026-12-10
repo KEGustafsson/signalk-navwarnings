@@ -236,14 +236,14 @@ function identify(message: Json): Identity | null | string {
 /** The later of the end the text states and the end of the message's publication. */
 function endOf(message: Json, text: string, id: NavWarnIdentifier, nowMs: number) {
   const issued = normaliseIso(message.publishDateFrom);
-  const end = readTextEnd(text, id, parseIso(issued) ?? nowMs);
+  const end = readTextEnd(text, id, parseIso(issued), nowMs);
   const ends = [end.validUntil, normaliseIso(message.publishDateTo)]
     .map(parseIso)
     .filter((ms): ms is number => ms !== undefined);
   return {
     cancels: end.cancels,
     ...(issued === undefined ? {} : { issued }),
-    ...(ends.length === 0 ? {} : { validUntil: toIso(Math.max(...ends)) })
+    ...(ends.length === 0 ? {} : { validUntil: toIso(ends.reduce((a, b) => Math.max(a, b))) })
   };
 }
 

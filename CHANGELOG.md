@@ -77,7 +77,15 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 - A radius was not read as `RADIUS 9 NM`, `RADIUS: 5 NM`, with four or five digits of metres, or
   before `POS.`; with two circles in one sentence the first took the radius of the second, also
   with `FROM APPROX.` or `AND ... RADIUS: 5 NM, PSN` before the second. The end of a number cut
-  off at the start of the stretch searched is no longer read as a radius.
+  off at the start of the stretch searched is no longer read as a radius. `, PSN APPROX.` after a
+  radius leads on to the next centre as `, PSN` does.
+- A first corner with the letter O for the zero its longitude starts with (`O20-08.00E`) left the
+  other three corners drawn as a triangle. They are points now.
+- When a Sjöfartsverket issue time could not be read, an end time with a written year was moved
+  a year ahead of the page's time, keeping an ended warning in force. The written year is kept.
+- A text with over about 100 000 positions or unread positions failed the whole read with a
+  RangeError. Such lists are appended in loops, and ESLint rejects spreading an array into a
+  call's arguments in `src/`.
 - Text in sentence case, and positions written with an en dash, the ordinal sign or a no-break
   space, are read. A position written hemisphere first is named as not read.
 - Niord's `&raquo;`, `&laquo;` and the other Latin-1 character references are decoded.

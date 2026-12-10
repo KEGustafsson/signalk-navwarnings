@@ -262,7 +262,7 @@ export function mapPageWarning(
   const group = readDateTimeGroups(warning.dtg)[0];
   const issuedMs = group === undefined ? undefined : issueTime(group, id, anchorMs);
   const location = locateText(warning.text, "en", descriptor.serviceArea);
-  const end = readTextEnd(warning.text, id, issuedMs ?? anchorMs);
+  const end = readTextEnd(warning.text, id, issuedMs, anchorMs);
   return {
     key: id.key,
     authority: id.authority,
@@ -367,7 +367,9 @@ function adapterFor(descriptor: SourceDescriptor, label: string): SourceAdapter 
       }
     }
     const marker = completeness(fetched.body, listedAreas(fetched.body), blocks);
-    unmapped.push(...blocks.flatMap((b) => b.unread));
+    for (const unread of blocks.flatMap((b) => b.unread)) {
+      unmapped.push(unread);
+    }
     const failure = failureOf(label, marker, unmapped);
     return failure === undefined
       ? { outcome: "complete", sourceId: descriptor.id, at: toIso(nowMs), warnings }

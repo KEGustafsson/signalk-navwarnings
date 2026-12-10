@@ -131,30 +131,33 @@ describe("cancellations", () => {
     ["CANCEL MESSAGE 312200 UTC DEC", "2026-12-31T22:00:00.000Z"],
     ["CANCEL 071300 UTC DEC", "2026-12-07T13:00:00.000Z"]
   ])("%s ends the warning", (text, until) => {
-    expect(readTextEnd(`EXERCISES.\n${text}`, german, Date.UTC(2026, 11, 4)).validUntil).toBe(
-      until
-    );
+    expect(
+      readTextEnd(`EXERCISES.\n${text}`, german, Date.UTC(2026, 11, 4), Date.UTC(2026, 11, 4))
+        .validUntil
+    ).toBe(until);
   });
 
   test("of several end times the latest counts; one not in the calendar is not used", () => {
     const text =
       "CANCEL THIS MSG 091100 UTC DEC\nCANCEL THIS MSG 311100 UTC NOV\nCANCEL 101200 UTC DEC";
-    expect(readTextEnd(text, german, Date.UTC(2026, 11, 4))).toEqual({
+    expect(readTextEnd(text, german, Date.UTC(2026, 11, 4), Date.UTC(2026, 11, 4))).toEqual({
       cancels: [],
       validUntil: "2026-12-10T12:00:00.000Z"
     });
     expect(readCancelTimes("CANCEL THIS MSG 311100 UTC NOV")).toHaveLength(1);
-    expect(readTextEnd("CANCEL THIS MSG 311100 UTC NOV", german, DEC_6)).toEqual({ cancels: [] });
+    expect(readTextEnd("CANCEL THIS MSG 311100 UTC NOV", german, DEC_6, DEC_6)).toEqual({
+      cancels: []
+    });
   });
 
   test("times that are not cancel times end nothing", () => {
     const text = "SHIPS EXERCISES 302100 UTC NOV THRU 312100 UTC DEC\nVALID UFN.";
-    expect(readTextEnd(text, german, DEC_6)).toEqual({ cancels: [] });
+    expect(readTextEnd(text, german, DEC_6, DEC_6)).toEqual({ cancels: [] });
   });
 
   test("a cancellation without a time sets no end: the warning stays until it is no longer listed", () => {
     for (const text of ["CANCEL THIS MESSAGE.", "CANCEL MESSAGE", "CANCEL THIS MSG ON ARRIVAL"]) {
-      expect([text, readTextEnd(text, german, DEC_6)]).toEqual([text, { cancels: [] }]);
+      expect([text, readTextEnd(text, german, DEC_6, DEC_6)]).toEqual([text, { cancels: [] }]);
     }
   });
 });
@@ -491,7 +494,7 @@ describe("radius wordings", () => {
 describe("an end time with a written year", () => {
   const issued = Date.UTC(2026, 11, 4, 9, 47);
   const end = (text: string): string | undefined =>
-    readTextEnd(text, id("LITHUANIAN NAV WARN 094/26"), issued).validUntil;
+    readTextEnd(text, id("LITHUANIAN NAV WARN 094/26"), issued, issued).validUntil;
 
   test("a year that puts it at or after the issue is used", () => {
     expect(end("CANCEL THIS MSG 091500 UTC DEC 26.")).toBe("2026-12-09T15:00:00.000Z");
@@ -514,7 +517,8 @@ describe("an end time with a written year", () => {
   test("lower case is read", () => {
     expect(end("Cancel this msg 091500 utc dec.")).toBe("2026-12-09T15:00:00.000Z");
     expect(
-      readTextEnd("Cancel nav warn 093/26.", id("LITHUANIAN NAV WARN 094/26"), issued).cancels
+      readTextEnd("Cancel nav warn 093/26.", id("LITHUANIAN NAV WARN 094/26"), issued, issued)
+        .cancels
     ).toEqual(["LITHUANIANNAVWARN-93-2026"]);
   });
 });

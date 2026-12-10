@@ -264,7 +264,9 @@ the span of text it read, so every coordinate can be shown beside its source.
   written as an hour before the issue is read as that time a year later, never as one that ends
   the warning at once. A year written after an end time that puts it before the issue is a
   mistyped year or a number that is not a year (`091500 UTC DEC 09 DEC`), and the end time is
-  read as if it had none.
+  read as if it had none. That correction needs a known issue time: when the issue time cannot
+  be read, a written year is kept, and only an end time without a year is placed after the time
+  the source was read.
 - **Letters and marks.** The text is read in upper case, with a no-break space as a space, an
   en dash, em dash or minus sign as a hyphen, the ordinal sign as the degree sign and a right
   quotation mark as the minute mark, so sentence case (Niord) and these look-alikes read as the
@@ -288,7 +290,7 @@ the span of text it read, so every coordinate can be shown beside its source.
   next to a piece of text that was not read as a position, with only list separators between,
   has lost a member: it makes no polygon and no line, and its other positions are points, since
   a shape drawn from them is not the one the text states. The rest of a coordinate next to that
-  piece (`020-08.0OE` after a latitude whose longitude has an O for a zero), on the same line or
+  piece (`020-08.0OE` or `O20-08.00E` after a latitude whose longitude has an O for a zero), on the same line or
   the next, counts as part of it. Of two numbered lists, the lost member belongs to the one
   whose number or letter stands last before it, and the other keeps its shape. A lost member
   after a number or letter that starts no list read (`A. <four corners written hemisphere
@@ -311,7 +313,7 @@ first> B. <four corners>`) belongs to a list with no position read and breaks no
   after it in the same sentence. So does a radius with nothing but `OF PSN`, `FROM POS.`, `FROM APPROX.` or the
   like between it and the next position, so in `WITHIN 9 NM OF PSN a AND WITHIN 5 NM OF PSN b`
   each position keeps its own. A radius in a clause after `AND` with a comma and `PSN` before
-  the next position (`... AND AREA WITH RADIUS: 5 NM, PSN b`) is that position's too; without
+  the next position (`... AND AREA WITH RADIUS: 5 NM, PSN b`, also `, PSN APPROX. b`) is that position's too; without
   `AND` (`PSN a, RADIUS 2 NM, PSN b`) it stays with the one before. `CENTERED` without a radius and `A SAFETY DISTANCE OF n NM` stay
   points. Any other list of positions is a set of points.
 - **Cancellations.** `CANCEL NAV WARN nnn/yy`, also with an authority (`CANCEL LITHUANIAN NAV
@@ -664,7 +666,11 @@ Raspberry Pi 4 is the reference, as for `signalk-underkeel`.
 - **Text.** Reading positions, shapes and cancellations takes time in proportion to the text: on
   the development container on 2026-12-06, 2 MB of latitudes with no longitude, or 100 000
   positions in one list, took under 250 ms. The Sjöfartsverket page is cut into areas and
-  paragraphs by plain search, not by patterns over the whole page.
+  paragraphs by plain search, not by patterns over the whole page. No array the text decides the
+  length of is spread into a call's arguments, which throws past about 100 000 elements and
+  would lose the whole read; ESLint's `no-restricted-syntax` rejects such a spread in `src/`.
+  On 2026-12-10, 130 000 positions or 130 000 positions written hemisphere first in one text
+  took under 0.5 s.
 
 ## 11. Testing
 

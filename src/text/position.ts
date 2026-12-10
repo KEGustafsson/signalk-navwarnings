@@ -152,7 +152,9 @@ export function readPositions(text: string): PositionsRead {
       problems.push({ start: lon.start, end: lon.end, reason: "a longitude with no latitude" });
     }
   }
-  problems.push(...hemisphereFirst(text, [...positions, ...problems]));
+  for (const problem of hemisphereFirst(text, [...positions, ...problems])) {
+    problems.push(problem);
+  }
   problems.sort((a, b) => a.start - b.start);
   return { positions, problems };
 }

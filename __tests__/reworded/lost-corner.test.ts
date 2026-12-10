@@ -75,4 +75,22 @@ describe("a first corner whose longitude cannot be read", () => {
     expect(shapes("\n")).toEqual(["Point", "Point", "Point"]);
     expect(shapes("\r\n")).toEqual(shapes(" "));
   });
+
+  test("nor when that longitude starts with the letter O for a zero", () => {
+    const text = (longitude: string): string =>
+      `in area\n55-20.00n ${longitude} 55-20.00n 020-25.00e\n` +
+      "55-07.60n 020-25.00e 55-07.60n 020-08.00e";
+    const kinds = (longitude: string): string[] =>
+      locateText(text(longitude), "en", sjofartsverketNavtex.descriptor.serviceArea).geometry.map(
+        (g) => g.shape.type
+      );
+    // Before the fix: ["Polygon"], a triangle of the three corners read.
+    expect([kinds("O20-08.00e"), kinds("o2O-08.0Oe")]).toEqual([
+      ["Point", "Point", "Point"],
+      ["Point", "Point", "Point"]
+    ]);
+    // A word starting with O is prose, not the rest of a coordinate: it still parts the
+    // lone latitude from the list after it, as before this change.
+    expect(kinds("on")).toEqual(["Polygon"]);
+  });
 });

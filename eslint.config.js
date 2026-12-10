@@ -116,7 +116,21 @@ module.exports = [
       "max-lines": ["warn", { max: 400, skipBlankLines: true, skipComments: true }],
       "max-lines-per-function": ["warn", { max: 80, skipBlankLines: true, skipComments: true }],
       "max-statements": ["warn", 30],
-      complexity: ["warn", 15]
+      complexity: ["warn", 15],
+      // Fetched text decides how long these arrays are. Spread into a call,
+      // past about 100 000 elements, they throw RangeError and the whole read
+      // is lost; append in a loop and fold with reduce instead.
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "CallExpression > SpreadElement",
+          message: "Do not spread an array into a call's arguments: append in a loop or use reduce."
+        },
+        {
+          selector: "NewExpression > SpreadElement",
+          message: "Do not spread an array into a call's arguments: append in a loop or use reduce."
+        }
+      ]
     }
   },
   ...layerBoundaries
