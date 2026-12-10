@@ -282,7 +282,8 @@ the span of text it read, so every coordinate can be shown beside its source.
   separator, latitude has two and longitude three. Latitude before longitude, as in every example
   read on 2026-12-06. A latitude without a longitude after it, a longitude without a latitude before
   it, minutes of 60 or more, and degrees over 90 or 180 are problems for that position, never a
-  guess. A position written hemisphere first (`N55-57.4 E010-59.5`) is not read and is a problem
+  guess. A position written hemisphere first (`N55-57.4 E010-59.5`, also `N5557.4
+E01059.5` with degrees and minutes together) is not read and is a problem
   too, so the warning names it and does not say that its text gives no position.
 - **Shape.** Positions with only separators, `AND`, `TO`, `PSN` and list numbers or letters
   (`2.`, `3)`, `(4)`, `B.`) between them are one list; the Polish warnings glue the number to the
@@ -296,11 +297,14 @@ the span of text it read, so every coordinate can be shown beside its source.
   a shape drawn from them is not the one the text states. The rest of a coordinate next to that
   piece (`020-08.0OE` or `O20-08.00E` after a latitude whose longitude has an O for a zero), on the same line or
   the next, counts as part of it, with its degrees and minutes parted as in a position read (`-`,
-  `°`, a tab or up to three spaces). That whole piece is the unread position whose radius no other
+  `°`, a tab or up to three spaces) and maybe a space before its hemisphere. That whole piece is the unread position whose radius no other
   position takes. Of two numbered lists, the lost member belongs to the one
   whose number or letter stands last before it, and the other keeps its shape. A lost member
   after a number or letter that starts no list read (`A. <four corners written hemisphere
-first> B. <four corners>`) belongs to a list with no position read and breaks no other. The
+first> B. <four corners>`) belongs to a list with no position read and breaks no other. Numbered corners that
+  lost a member before the first one read, and end with an unnumbered position, are one list: the
+  lost member may be the corner that position repeats, so the list is broken and all its corners
+  are points. The
   positions written hemisphere first are found in one pass over the positions read. Each list is checked against the nearest such piece on each
   side only, so the cost of reading grows with the length of the text. One position is a point. Two or more after `BETWEEN`, `ALONG`, `CABLE` or `PIPELINE` are a line.
   Three or more after `AREA`, `BOUNDED BY`, `WITHIN` are a polygon, closed if the text does not

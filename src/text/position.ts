@@ -45,11 +45,14 @@ const LONGITUDE = new RegExp(
  *  `55-31.1N 012-44.7E`, `55-31.1N,012-44.7E`, Niord's `55° 57.4'N - 010° 59.5'E`. */
 const BETWEEN = /^[ \t\r\n,;/-]{0,8}$/;
 
-// A position written hemisphere first, `N55-57.4 E010-59.5`: not read, and named as a
-// problem so that the warning does not say its text gives no position.
-const HALF = String.raw`[ \t]?\d{1,3}(?:-|°[ \t]?|[ \t])\d{2}(?:[.,]\d{1,4})?['′]?`;
+// A position written hemisphere first, `N55-57.4 E010-59.5`, also with degrees and
+// minutes written together, `N5557.4 E01059.5`: not read, and named as a problem so
+// that the warning does not say its text gives no position.
+const SEPARATED = String.raw`\d{1,3}(?:-|°[ \t]?|[ \t])\d{2}`;
+const half = (together: number): string =>
+  String.raw`[ \t]?(?:${SEPARATED}|\d{${together}})(?:[.,]\d{1,4})?['′]?`;
 const HEMISPHERE_FIRST = new RegExp(
-  String.raw`(?<![\w.])[NS]${HALF}[ \t\r\n,;/-]{0,8}[EW]${HALF}(?![\w])`,
+  String.raw`(?<![\w.])[NS]${half(4)}[ \t\r\n,;/-]{0,8}[EW]${half(5)}(?![\w])`,
   "g"
 );
 
