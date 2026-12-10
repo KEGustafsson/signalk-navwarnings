@@ -418,9 +418,12 @@ describe("Notifier.endExcept", () => {
     notifier.update(notices([key(1), ALERT]), warnings);
     fail = true;
     expect(() => notifier.update(new Map(), warnings)).toThrow("bus down");
+    // The end may not have been delivered: the alert is held with its reason.
+    expect(notifier.raised()).toEqual(new Map([[key(1), ALERT]]));
     fail = false;
     notifier.endExcept(new Set([key(1)]), warnings);
     expect(sent.map((s) => s.map((v) => v.value?.state))).toEqual([["alert"], ["normal"]]);
+    expect(notifier.raised()).toEqual(new Map([[key(1), ALERT]]));
     // With the position known again and the boat still clear, the end is sent.
     notifier.update(new Map(), warnings);
     expect(sent.at(-1)?.map((v) => v.value?.state)).toEqual(["normal"]);

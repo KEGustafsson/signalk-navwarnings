@@ -117,8 +117,10 @@ export class Notifier {
   private readonly unsure = new Map<WarningKey, NotificationValue>();
   /** Every key this instance may have set, for `clear`. */
   private readonly touched = new Set<WarningKey>();
-  /** The notice each key was last raised for. */
-  private notices: ReadonlyMap<WarningKey, Notice> = new Map();
+  /** The notice of each key's last send that returned, while it is raised. */
+  private readonly sentNotices = new Map<WarningKey, Notice>();
+  /** The notice each uncertain send tried, so a retry reports the same reason. */
+  private readonly unsureNotices = new Map<WarningKey, Notice>();
 
   constructor(private readonly send: (values: PathValue[]) => void) {}
 
@@ -127,7 +129,7 @@ export class Notifier {
     const out = new Map<WarningKey, Notice>();
     for (const [key, value] of this.sent) {
       if (value.state !== "normal") {
-        const notice = this.notices.get(key);
+        const notice = this.sentNotices.get(key);
         out.set(key, notice?.state === value.state ? notice : { state: value.state, reason: "" });
       }
     }
@@ -149,9 +151,7 @@ export class Notifier {
       }
     }
     this.ends(changed, (key) => notices.has(key), byKey);
-    // Before the send: a send that throws is tried again as this notice.
-    this.notices = new Map(notices);
-    this.commit(changed);
+    this.commit(changed, (key) => notices.get(key));
   }
 
   /**
@@ -169,7 +169,7 @@ export class Notifier {
       }
     }
     this.ends(changed, (key) => keep.has(key), new Map(warnings.map((w) => [w.key, w])));
-    this.commit(changed);
+    this.commit(changed, (key) => this.unsureNotices.get(key));
   }
 
   /** Adds to `changed` the `normal` of each notice that may be set and is not kept. */
@@ -187,20 +187,32 @@ export class Notifier {
     }
   }
 
-  private commit(changed: ReadonlyMap<WarningKey, NotificationValue>): void {
+  /**
+   * Sends `changed`. `noticeOf` gives the notice each raised value was made
+   * for; it becomes the key's reported notice only when the send returns, so a
+   * send that throws leaves `raised()` with the reason last delivered.
+   */
+  private commit(
+    changed: ReadonlyMap<WarningKey, NotificationValue>,
+    noticeOf: (key: WarningKey) => Notice | undefined
+  ): void {
     if (changed.size === 0) {
       return;
     }
     for (const [key, value] of changed) {
+      const notice = value.state === "normal" ? undefined : noticeOf(key);
       if (value.state !== "normal") {
         this.touched.add(key);
       }
       this.unsure.set(key, value);
+      setOrDelete(this.unsureNotices, key, notice);
     }
     this.send([...changed].map(([key, value]) => ({ path: `${NOTIFICATION_ROOT}.${key}`, value })));
     for (const [key, value] of changed) {
       this.sent.set(key, value);
+      setOrDelete(this.sentNotices, key, this.unsureNotices.get(key));
       this.unsure.delete(key);
+      this.unsureNotices.delete(key);
     }
   }
 
@@ -219,6 +231,7 @@ export class Notifier {
       const before = this.sent.get(key);
       if (before !== undefined && before.state !== "normal" && !this.unsure.has(key)) {
         this.unsure.set(key, before);
+        setOrDelete(this.unsureNotices, key, this.sentNotices.get(key));
       }
     }
     const values = [...this.touched].map((key) => ({
@@ -229,6 +242,15 @@ export class Notifier {
     this.touched.clear();
     this.sent.clear();
     this.unsure.clear();
-    this.notices = new Map();
+    this.sentNotices.clear();
+    this.unsureNotices.clear();
+  }
+}
+
+function setOrDelete<V>(map: Map<WarningKey, V>, key: WarningKey, value: V | undefined): void {
+  if (value === undefined) {
+    map.delete(key);
+  } else {
+    map.set(key, value);
   }
 }
