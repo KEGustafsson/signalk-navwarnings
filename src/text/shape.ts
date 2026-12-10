@@ -128,21 +128,24 @@ export function readShapes(
   // position belongs to it, not to the next.
   let taken = 0;
   let listed = 0;
+  // Where the radius of the last position that was not read ends. Only a radius
+  // search starts after it: it bounds no search for an area word, so a list
+  // that lost its first corner, or follows a centre not read, stays an area.
+  let reserved = 0;
   order.forEach((owner, i) => {
     const to = order[i + 1]?.start ?? text.length;
     const { run } = owner;
     if (run === undefined) {
-      // Not read, but its radius is its own all the same. It bounds no search
-      // for an area word, so a list that lost its first corner stays an area.
-      const radius = radiusOf(text, owner, Math.max(taken, order[i - 1]?.end ?? 0), to);
-      taken = Math.max(taken, radius?.end ?? 0);
+      // Not read, but its radius is its own all the same.
+      const from = Math.max(taken, reserved, order[i - 1]?.end ?? 0);
+      reserved = Math.max(reserved, radiusOf(text, owner, from, to)?.end ?? 0);
       return;
     }
     const from = Math.max(taken, listed);
     const [only] = run.positions;
     const read =
       only !== undefined && run.positions.length === 1
-        ? [single(text, only, from, to)]
+        ? [single(text, only, Math.max(from, reserved), to)]
         : listShapes(text, run, from);
     for (const s of read) {
       shapes.push(s);

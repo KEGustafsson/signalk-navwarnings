@@ -285,7 +285,9 @@ the span of text it read, so every coordinate can be shown beside its source.
   guess. A position written hemisphere first (`N55-57.4 E010-59.5`, also `N5557.4
 E01059.5` with degrees and minutes together, and parted by `-`, `°`, a tab or up to three
   spaces as in a position read) is not read and is a problem
-  too, so the warning names it and does not say that its text gives no position.
+  too, so the warning names it and does not say that its text gives no position. A half position
+  read wholly within it, such as `55-07.60 E` in `N 55-07.60 E 020-08.00`, is part of it, not a
+  problem of its own.
 - **Shape.** Positions with only separators, `AND`, `TO`, `PSN` and list numbers or letters
   (`2.`, `3)`, `(4)`, `B.`) between them are one list; the Polish warnings glue the number to the
   longitude before it (`014-27.88E2.`). Numbers that each stand before one position number the
@@ -330,7 +332,8 @@ first> B. <four corners>`) belongs to a list with no position read and breaks no
   the next position's own is the first position's (`PSN a RADIUS 2 NM AND WITHIN 5 NM OF PSN b`). A position that is not read (written hemisphere first, or half a
   position) keeps the radius these rules give it, before or after it, so no other position takes
   it: `WITHIN 9 NM OF PSN a AND WITHIN 5 NM OF PSN N56-00.0 E021-00.0` leaves `a` 9 NM. It
-  bounds no search for an area word, so a list that lost its first corner is still an area. `CENTERED` without a radius and `A SAFETY DISTANCE OF n NM` stay
+  bounds no search for an area word, so a list that lost its first corner is still an area, and
+  so is a list after it (`IN AREAS A. WITHIN 9 NM OF PSN N56-00.0 E021-00.0 B. <four corners>`). `CENTERED` without a radius and `A SAFETY DISTANCE OF n NM` stay
   points. Any other list of positions is a set of points.
 - **Cancellations.** `CANCEL NAV WARN nnn/yy`, also with an authority (`CANCEL LITHUANIAN NAV
 WARN 074(T)/26`) and with several numbers; a warning never cancels itself. A date-time group after

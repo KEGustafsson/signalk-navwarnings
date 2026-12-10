@@ -86,14 +86,11 @@ function coordinates(text: string, pattern: RegExp, maxDegrees: number): Coordin
 }
 
 /**
- * Each position written hemisphere first that overlaps nothing in `read`. The
- * matches come in text order and do not overlap, so one pass over `read` in
+ * Each position written hemisphere first that overlaps no position in `read`.
+ * The matches come in text order and do not overlap, so one pass over `read` in
  * order of start, keeping the furthest end so far, answers each of them.
  */
-function hemisphereFirst(
-  text: string,
-  read: readonly { readonly start: number; readonly end: number }[]
-): PositionProblem[] {
+function hemisphereFirst(text: string, read: readonly ReadPosition[]): PositionProblem[] {
   const found: PositionProblem[] = [];
   const spans = [...read].sort((a, b) => a.start - b.start);
   let next = 0;
@@ -109,6 +106,50 @@ function hemisphereFirst(
     }
   }
   return found;
+}
+
+/**
+ * `problems` with the positions written hemisphere first in `found` added. Each
+ * takes the problems that lie wholly within it: in `N 55-07.60 E 020-08.00`,
+ * `55-07.60 E` is part of it, not a longitude with no latitude, and the whole is
+ * named. One that a problem runs into or out of is left to that problem. Both
+ * lists in order of start, so one pass answers each.
+ */
+function absorbed(
+  found: readonly PositionProblem[],
+  problems: readonly PositionProblem[]
+): PositionProblem[] {
+  const sorted = [...problems].sort((a, b) => a.start - b.start);
+  const upTo = (from: number, limit: number): number => {
+    let k = from;
+    while ((sorted[k]?.start ?? Infinity) < limit) {
+      k += 1;
+    }
+    return k;
+  };
+  const out: PositionProblem[] = [];
+  let next = 0;
+  let reach = -1;
+  for (const f of found) {
+    const inside = upTo(next, f.start);
+    for (const p of sorted.slice(next, inside)) {
+      reach = Math.max(reach, p.end);
+      out.push(p);
+    }
+    next = upTo(inside, f.end);
+    const within = sorted.slice(inside, next);
+    const own = reach <= f.start && within.every((p) => p.end <= f.end);
+    for (const p of own ? [f] : within) {
+      out.push(p);
+    }
+    for (const p of within) {
+      reach = Math.max(reach, p.end);
+    }
+  }
+  for (const p of sorted.slice(next)) {
+    out.push(p);
+  }
+  return out;
 }
 
 /**
@@ -155,9 +196,7 @@ export function readPositions(text: string): PositionsRead {
       problems.push({ start: lon.start, end: lon.end, reason: "a longitude with no latitude" });
     }
   }
-  for (const problem of hemisphereFirst(text, [...positions, ...problems])) {
-    problems.push(problem);
-  }
-  problems.sort((a, b) => a.start - b.start);
-  return { positions, problems };
+  const all = absorbed(hemisphereFirst(text, positions), problems);
+  all.sort((a, b) => a.start - b.start);
+  return { positions, problems: all };
 }
