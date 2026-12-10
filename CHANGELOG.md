@@ -92,6 +92,11 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 - A corner written hemisphere first with degrees and minutes together (`N5507.60 E02008.00`),
   or parted by a tab or several spaces (`N55   07.60 E020   08.00`), was not named as a problem,
   and the other three corners were drawn as a triangle. It is named, and they are points.
+  So is one with a space after each hemisphere letter (`N 55-07.60 E 020-08.00`), where the
+  longitude-like `55-07.60 E` inside it hid it.
+- A list after a centre that is not read and has a radius lost its area word
+  (`IN AREAS A. WITHIN 9 NM OF PSN N56-00.0 E021-00.0 B. <four corners>` gave four points).
+  B is a polygon again.
 - Numbered corners whose first was written hemisphere first and repeated without a number at
   the end were drawn as two points and a line. They are points.
 - When a Sjöfartsverket issue time could not be read, an end time with a written year was moved

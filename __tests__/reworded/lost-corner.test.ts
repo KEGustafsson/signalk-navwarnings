@@ -177,6 +177,18 @@ describe("a corner written hemisphere first", () => {
     ]);
   });
 
+  test("with a space after each hemisphere letter is named whole, and no area is drawn without it", () => {
+    const r = read(
+      "in area 55-20.00n 020-08.00e 55-20.00n 020-25.00e 55-07.60n 020-25.00e n 55-07.60 e 020-08.00"
+    );
+    // Before the fix: ["Polygon"], a triangle. `55-07.60 E` inside the corner was named as a
+    // longitude with no latitude, which hid the corner, and the `N` before it was left over.
+    expect([
+      r.geometry.map((g) => g.shape.type),
+      r.unlocatedReason?.includes("n 55-07.60 e 020-08.00")
+    ]).toEqual([["Point", "Point", "Point"], true]);
+  });
+
   test("as the first of numbered corners closed by an unnumbered repeat, leaves only points", () => {
     const corners =
       "\n1. n55-20.00 e020-08.00\n2. 55-20.00n 020-25.00e\n3. 55-07.60n 020-25.00e" +

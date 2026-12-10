@@ -131,3 +131,16 @@ test("a radius of the next centre does not hide one stated before it for this ce
     "circle 5.0 NM"
   ]);
 });
+
+test("a radius kept back for a centre that is not read leaves the next list its area word", () => {
+  const corners =
+    "B. 55-20.00N 020-08.00E 55-20.00N 020-25.00E\n55-07.60N 020-25.00E 55-07.60N 020-08.00E";
+  const kinds = (text: string): string[] =>
+    locateText(text, "en", AREA).geometry.map((g) => g.shape.type);
+  // Before the fix: four points. The radius of A, which is not read, moved the start of the
+  // search for B's area word past AREAS and WITHIN.
+  expect([
+    kinds(`IN AREAS A. WITHIN 9 NM OF PSN N56-00.0 E021-00.0\n${corners}`),
+    kinds(`IN AREAS A. PSN N56-00.0 E021-00.0\n${corners}`)
+  ]).toEqual([["Polygon"], ["Polygon"]]);
+});
