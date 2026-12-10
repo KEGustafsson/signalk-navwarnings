@@ -89,9 +89,10 @@ describe("a first corner whose longitude cannot be read", () => {
       ["Point", "Point", "Point"],
       ["Point", "Point", "Point"]
     ]);
-    // A word starting with O is prose, not the rest of a coordinate: it still parts the
-    // lone latitude from the list after it, as before this change.
-    expect(kinds("on")).toEqual(["Polygon"]);
+    // A word of prose parts the lone latitude from the list after it. Two letters that may
+    // be hemispheres or an O for a zero, alone between the latitude and the list, do not:
+    // what they are is not known, so the list makes no area.
+    expect([kinds("over"), kinds("on")]).toEqual([["Polygon"], ["Point", "Point", "Point"]]);
   });
 
   test("nor when degrees and minutes of that longitude are parted as positions may be", () => {

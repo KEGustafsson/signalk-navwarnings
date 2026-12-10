@@ -120,6 +120,11 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
   were drawn as a triangle. The whole word is named, and they are points.
 - A lone lettered centre with its radius, after a lettered position that is not read
   (`A. N5600 E02100 B. 5500N 02000E 9 NM RADIUS`), was drawn as a point. It is B's circle again.
+- A corner damaged in a way no notation names (a wrong hemisphere letter, a letter for a digit,
+  a slash, colon or tab inside it, hemisphere letters left out) was left out of its list, and
+  the other corners were drawn as a smaller area or line with no word of it. Text with digits
+  next to a position that is not an amount, a count or a name is now named as not read, and
+  breaks its list.
 - Numbered corners whose first was written hemisphere first and repeated without a number at
   the end were drawn as two points and a line. They are points.
 - When a Sjöfartsverket issue time could not be read, an end time with a written year was moved

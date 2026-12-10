@@ -1,0 +1,124 @@
+import fc from "fast-check";
+import { sjofartsverketNavtex } from "../../src/sources/sjofartsverket";
+import { locateText } from "../../src/text/warning-text";
+
+const AREA = sjofartsverketNavtex.descriptor.serviceArea;
+const read = (text: string) => locateText(text, "en", AREA);
+
+/** Each shape as its kind and the number of its positions, a ring counted without its repeat. */
+function sizes(text: string): string[] {
+  return read(text).geometry.map((g) => {
+    const s = g.shape;
+    if (s.type === "Polygon") {
+      return `Polygon ${(s.coordinates[0]?.length ?? 1) - 1}`;
+    }
+    return s.type === "LineString" ? `LineString ${s.coordinates.length}` : s.type;
+  });
+}
+
+describe("a corner damaged in a way no notation names", () => {
+  const rest = "\n57-49.1N 018-09.7E\n57-41.5N 017-28.8E\n58-56.5N 019-01.5E";
+  // Each a corner of a four-cornered area as a fuzzing run of 150 000 damaged lists found it,
+  // before this change drawn as an area of the other three corners with no word of the fourth.
+  const damaged = [
+    "S6-24.81 n - 016-24.65 e", // a lookalike letter for a digit, in lower case
+    "N55-26.04E - 016-22.56", // hemisphere letters moved to the wrong place
+    "55°55', 018°05'", // no hemisphere letters
+    "5659-48N 02021.04E", // a dash for the decimal point
+    "58/02.019N 019-03.666E", // a slash for the dash
+    "58-15\t.6N 018-05.2E", // a tab inside the minutes
+    "55 31.52  019 49.77 ", // no hemisphere letters, spaces only
+    "55 13 N 020 0G E", // a lookalike letter in the minutes
+    "57 36.9 N 020 07.5 M", // a wrong hemisphere letter
+    "57 48 N 019 Z7 E", // a lookalike letter that makes a name
+    "56. 00.548N 021-07.481E", // a stop for the dash, read as a list number before
+    "57:16-04 N 018-20.35 E", // a colon for the dash
+    "58-09.o3 N 021-32.2 xE", // letters typed into both halves
+    "55 41.52 N, 019' 20.22 M" // a mark and a wrong letter
+  ];
+
+  test("makes no area of the other corners, and the warning says what was not read", () => {
+    const seen = damaged.map((corner) => {
+      const r = read(`IN AREA BOUNDED BY\n${corner}${rest}`);
+      return [corner, r.geometry.map((g) => g.shape.type), r.unlocatedReason !== undefined];
+    });
+    expect(seen).toEqual(damaged.map((c) => [c, ["Point", "Point", "Point"], true]));
+  });
+
+  test("as one of any list, never leaves a smaller area or line, nor a member silently lost", () => {
+    const corner = fc
+      .tuple(fc.integer({ min: 55, max: 58 }), fc.integer({ min: 0, max: 5999 }))
+      .chain(([d, m]) =>
+        fc
+          .tuple(fc.integer({ min: 16, max: 21 }), fc.integer({ min: 0, max: 5999 }))
+          .map(([e, n]) => {
+            const lat = `${d}-${String(Math.floor(m / 100)).padStart(2, "0")}.${String(m % 100).padStart(2, "0")}N`;
+            const lon = `0${e}-${String(Math.floor(n / 100)).padStart(2, "0")}.${String(n % 100).padStart(2, "0")}E`;
+            return `${lat} ${lon}`;
+          })
+      );
+    // A damage: a character replaced, put in or taken out, at any place in the corner.
+    const damage = fc.record({
+      kind: fc.constantFrom("replace", "insert", "delete"),
+      at: fc.nat(),
+      char: fc.constantFrom(..."0123456789ONSEWonsewXMZBGI.,-:/' °\t".split(""))
+    });
+    const lead = fc.constantFrom("IN AREA BOUNDED BY ", "WITHIN ", "CABLE WORK ALONG ");
+    const sep = fc.constantFrom(" ", "\n", ", ", "; ", " AND ");
+    const failures: string[] = [];
+    fc.assert(
+      fc.property(
+        lead,
+        sep,
+        fc.uniqueArray(corner, { minLength: 3, maxLength: 6 }),
+        fc.nat(),
+        damage,
+        (words, between, corners, which, d) => {
+          const i = which % corners.length;
+          const c = corners[i] ?? "";
+          const at = d.at % (c.length + 1);
+          const bad =
+            d.kind === "replace"
+              ? c.slice(0, at) + d.char + c.slice(at + 1)
+              : d.kind === "insert"
+                ? c.slice(0, at) + d.char + c.slice(at)
+                : c.slice(0, at) + c.slice(at + 1);
+          const text = words + corners.map((x, j) => (j === i ? bad : x)).join(between);
+          const whole = sizes(words + corners.join(between));
+          const got = sizes(text);
+          const r = read(text);
+          const k = corners.length;
+          const shown = got.reduce((s, g) => s + Number(g.split(" ")[1] ?? 1), 0);
+          // A shape of fewer positions than the list, or a list shown short with no reason.
+          const smaller = got.some((g) => g !== "Point" && Number(g.split(" ")[1]) < k);
+          const silent = shown < k && r.unlocatedReason === undefined;
+          if (whole.length === 1 && (smaller || silent)) {
+            failures.push(`${JSON.stringify(text)} => ${JSON.stringify(got)}`);
+          }
+        }
+      ),
+      { numRuns: 3000, seed: 20261210 }
+    );
+    expect(failures).toEqual([]);
+  });
+});
+
+describe("words with digits next to a position that are not part of one", () => {
+  test("leave the position read and the list whole", () => {
+    const corners = "\n55-20.00N 020-08.00E 55-20.00N 020-25.00E 55-07.60N 020-25.00E";
+    const cases: [string, string[]][] = [
+      ["STARBOARD HAND LIGHT BUOY NO 15\n55-57.4N 010-59.5E UNLIT.", ["Point"]],
+      ["SECTOR LIGHT KUPELI NR 7321 IN POS 61-38.03N 021-20.08E RACON OUT OF ORDER", ["Point"]],
+      ["EDGEMARK OLLINMATALA NR.11126 IN POSITION 65-07.0N 025-06.9E LIGHT OUT", ["Point"]],
+      ["HJULSTABRON CH 68.\nPSN: 59-22.7N 017-02.3E", ["Point"]],
+      [`SAFE WATER LIGHT BUOY "4" 54-59.5N 011-01.3E OFF STATION`, ["Point"]],
+      [`IN AREA TEMPORARILY DANGEROUS TO SHIPPING BR-42${corners}`, ["Polygon 3"]],
+      ["CENTERED 54-39.27N 016-36.59E\n07-11 DEC 05:00-22:59 UTC\n12 DEC 0700-1500 UTC", ["Point"]],
+      ["WITHIN 2 500 M OF PSN 55-07.60N 020-08.00E", ["Polygon 36"]],
+      [`IN AREA${corners} DEPTH 15 M.`, ["Polygon 3"]],
+      [`IN AREA${corners}\n121200 UTC DEC 26.`, ["Polygon 3"]]
+    ];
+    const seen = cases.map(([text]) => [text, sizes(text), read(text).unlocatedReason]);
+    expect(seen).toEqual(cases.map(([text, want]) => [text, want, undefined]));
+  });
+});
