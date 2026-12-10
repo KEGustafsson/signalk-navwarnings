@@ -512,6 +512,18 @@ plugin's is left in the server when it stops.
   unlocated warning: there is no position to put it at. It is listed in the status, the REST API
   and, from W8, the panel. A warning with a shape that could not be used says in its description
   that part of it is not on the chart.
+- **Range.** Decision, 2026-12-10: the chart has only the warnings in force within a range of
+  the boat or of its active route, 100 NM by default and set in the plugin settings (`chart.rangeNm`,
+  0 to 2000; 0 puts every warning on it). A whole service area's warnings on the chart, and in a
+  client such as the Data Browser, hid the few that matter among hundreds far away. The range
+  narrows only the resources and their deltas: every warning is still read, kept, served by the
+  REST API and the warnings service, and checked for notifications, so invariant 1 is untouched.
+  For invariants 2 and 3, the status says how many warnings are left off and within what range
+  (`chart shows 12 of 340 warnings, those within 100 NM of the boat`), so the chart never reads
+  as the whole picture. Without a current boat position nothing is left off for want of one: every
+  warning is on the chart and the status says why. A warning on the chart stays until it is 1.1
+  times the range away, so one at the edge does not come and go; the range is checked again each
+  minute, as the boat moves. An unlocated warning and one not in force have no resource either way.
 - **List requests.** `bbox`, `position` with `distance` (a square around the position, or around
   the vessel when no position is given) and `limit` narrow the list. A shape is listed when the
   box around it meets the area asked for; with both `bbox` and `distance`, it must meet each.
@@ -701,6 +713,11 @@ Raspberry Pi 4 is the reference, as for `signalk-underkeel`.
   make the resources and 75 ms to make and compare them. A line of 10 000 positions gives 25 notes,
   89 kB in all. Not measured on a Pi 4.
 
+- **Chart range.** Checked on each store change and once a minute. For 500 polygons of 60
+  positions each, spread over the Baltic, on the development container on 2026-12-10: 2 ms from
+  the boat alone, 112 ms with an active route of 40 legs across them. A leg is measured only where
+  its box, grown by the range, meets the shape's, and the first leg within the range answers. Not
+  measured on a Pi 4.
 - **Text.** Reading positions, shapes and cancellations takes time in proportion to the text: on
   the development container on 2026-12-06, 2 MB of latitudes with no longitude, or 100 000
   positions in one list, took under 250 ms. The Sjöfartsverket page is cut into areas and

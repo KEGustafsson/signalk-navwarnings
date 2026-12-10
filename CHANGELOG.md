@@ -38,6 +38,11 @@ All notable changes to signalk-navwarnings are documented here.
   `globalThis[Symbol.for("signalk-navwarnings.warnings")]` while the plugin runs: `query(area,
 from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 - `scripts/live-read.js`: reads every source once from the network and prints what it got.
+- Chart range: only warnings in force within 100 NM of the boat or its active route are put on
+  the chart and announced to clients such as the Data Browser, set with `chart.rangeNm` (0 for
+  all). The status says how many are left off. Every warning is still read, kept, served by the
+  REST API and the warnings service, and checked for notifications. Without a boat position every
+  warning is on the chart (plan §7.1).
 
 ### Fixed
 

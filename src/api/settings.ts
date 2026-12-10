@@ -71,7 +71,21 @@ export function readNotificationSettings(config: unknown): RelevanceSettings {
   return { alertDistanceM: alertNm * NM, lookAheadS: lookAheadMin * 60 };
 }
 
-/** The JSON schema of the settings form: the notifications, then one section per known source. */
+export const DEFAULT_RANGE_NM = 100;
+const MAX_RANGE_NM = 2000;
+
+/**
+ * How far from the boat, or from its active route, a warning is put on the
+ * chart (plan §7.1), metres; 0 puts every warning on it. A value that is
+ * missing or out of range takes the default.
+ */
+export function readChartRangeM(config: unknown): number {
+  const saved = isObject(config) && isObject(config.chart) ? config.chart : {};
+  const nm = within(saved.rangeNm, 0, MAX_RANGE_NM) ? saved.rangeNm : DEFAULT_RANGE_NM;
+  return nm * NM;
+}
+
+/** The JSON schema of the settings form: the notifications, the chart, then one section per known source. */
 export function settingsSchema(adapters: readonly SourceAdapter[]): object {
   const sources: Record<string, object> = {};
   for (const { descriptor: d } of adapters) {
@@ -114,6 +128,24 @@ export function settingsSchema(adapters: readonly SourceAdapter[]): object {
             default: DEFAULT_LOOK_AHEAD_MIN,
             minimum: 0,
             maximum: MAX_LOOK_AHEAD_MIN
+          }
+        }
+      },
+      chart: {
+        type: "object",
+        title: "Chart",
+        description:
+          "Which warnings are put on the chart and announced to clients such as the Data " +
+          "Browser. Every warning is still read, kept, notified and given to other plugins. " +
+          "Without a boat position every warning is put on the chart.",
+        properties: {
+          rangeNm: {
+            type: "number",
+            title:
+              "Show warnings within this distance of the boat or its active route (NM, 0 for all)",
+            default: DEFAULT_RANGE_NM,
+            minimum: 0,
+            maximum: MAX_RANGE_NM
           }
         }
       },

@@ -43,6 +43,13 @@ each of its positions. They are read-only and carry the warning's text, its sour
 state. A warning without a position is not on the chart; it is in the list below. An empty chart
 does not mean that the sources were read: the plugin status says whether they were.
 
+Only the warnings within a range of the boat or its active route are put on the chart and sent
+to clients such as the Data Browser: 100 NM by default, set under **Chart** in the plugin
+settings (0 puts every warning on it). The plugin status says how many are left off
+(`chart shows 12 of 340 warnings, those within 100 NM of the boat`). The range does not change
+what is read, kept, served under `/plugins/signalk-navwarnings` or checked for notifications.
+Without a current boat position every warning is on the chart.
+
 Positions in a text warning, such as those on the Sjöfartsverket pages, are read by the plugin.
 Each one keeps the stretch of text it was read from, and the warning says so beside its text;
 check it against the text. A warning whose position cannot be read is listed as unlocated with

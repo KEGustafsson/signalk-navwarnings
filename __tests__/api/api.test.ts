@@ -1,6 +1,11 @@
 import { parseQuery, selectWarnings } from "../../src/api/query";
 import { registerRoutes, type RouterLike } from "../../src/api/routes";
-import { readNotificationSettings, readSettings, settingsSchema } from "../../src/api/settings";
+import {
+  readChartRangeM,
+  readNotificationSettings,
+  readSettings,
+  settingsSchema
+} from "../../src/api/settings";
 import { statusLine } from "../../src/api/status";
 import { NO_SOURCES, NOT_A_SUBSTITUTE } from "../../src/foundation/ids";
 import type { SourceCoverage, WarningsAnswer } from "../../src/foundation/model";
@@ -16,6 +21,22 @@ const adapters: SourceAdapter[] = ["a", "b"].map((id) => ({
   descriptor: source(id),
   read: async () => complete(id, T0, [])
 }));
+
+describe("chart range", () => {
+  test("in metres, 0 for every warning, with 100 NM for what is missing or out of range", () => {
+    const read = (rangeNm: unknown) => readChartRangeM({ chart: { rangeNm } });
+    expect([
+      readChartRangeM(undefined),
+      read(0),
+      read(25),
+      read(2000),
+      read(-1),
+      read(2001),
+      read("50"),
+      read(Number.NaN)
+    ]).toEqual([185_200, 0, 46_300, 3_704_000, 185_200, 185_200, 185_200, 185_200]);
+  });
+});
 
 describe("notification settings", () => {
   test("in metres and seconds, with the defaults for what is missing or out of range", () => {
@@ -35,9 +56,9 @@ describe("notification settings", () => {
     });
   });
 
-  test("the schema has the notification section before the sources", () => {
+  test("the schema has the notification and chart sections before the sources", () => {
     const schema = settingsSchema([]) as { properties: Record<string, unknown> };
-    expect(Object.keys(schema.properties)).toEqual(["notifications", "sources"]);
+    expect(Object.keys(schema.properties)).toEqual(["notifications", "chart", "sources"]);
   });
 });
 

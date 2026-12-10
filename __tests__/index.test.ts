@@ -178,7 +178,8 @@ describe("plugin lifecycle", () => {
 
 describe("plugin with Traficom enabled", () => {
   const realFetch = globalThis.fetch;
-  const config = { sources: { traficom: { enabled: true } } };
+  // The range is off here, so these tests see every warning whatever the boat's position.
+  const config = { sources: { traficom: { enabled: true } }, chart: { rangeNm: 0 } };
   let dir: string;
 
   beforeEach(() => {
@@ -505,6 +506,56 @@ describe("plugin with Traficom enabled", () => {
     // A later read that lists the same warnings announces nothing.
     await jest.advanceTimersByTimeAsync(16 * 60_000);
     expect(f.deltas).toHaveLength(1);
+    plugin.stop();
+  });
+
+  test("plan §7.1: the chart has the warnings within the range set, and the status says how many are left off", async () => {
+    globalThis.fetch = traficomFetch();
+    const f = fakeApp(dir);
+    let position: unknown = { value: { latitude: 60.1, longitude: 24.9 } };
+    f.app.getSelfPath = (p: string): unknown =>
+      p === "navigation.position" ? position : undefined;
+    const plugin = navWarnings(f.app as never);
+    const get = routesOf(plugin);
+    plugin.start({ sources: { traficom: { enabled: true } } }, () => undefined);
+    await settle();
+    const all = (get("/v1/warnings").body as { warnings: unknown[] }).warnings;
+    // Off Helsinki, the default 100 NM range keeps the nearby warnings and leaves the rest
+    // off the chart; the REST API and the service still have all of them.
+    const kept = f.statuses
+      .at(-1)
+      ?.match(/chart shows (\d+) of 11 warnings, those within 100 NM of the boat$/);
+    const near = Number(kept?.[1]);
+    expect([near > 0 && near < 11, (f.deltas[0]?.values.length ?? 0) > 0, all.length]).toEqual([
+      true,
+      true,
+      11
+    ]);
+
+    // The boat sails far off: the warnings leave the chart at the next minute, and are named gone.
+    position = { value: { latitude: 45, longitude: -30 } };
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(f.deltas.at(-1)?.values.every((v) => v.value === null)).toBe(true);
+    expect(f.statuses.at(-1)).toContain(
+      "chart shows 0 of 11 warnings, those within 100 NM of the boat"
+    );
+
+    // With no position, nothing is left off for want of one, and the status says so.
+    position = undefined;
+    await jest.advanceTimersByTimeAsync(60_000);
+    const back = f.deltas.at(-1)?.values ?? [];
+    expect([back.every((v) => v.value !== null), back.length]).toEqual([
+      true,
+      Object.keys({
+        ...(await f.providers[0]?.methods.listResources({})),
+        ...(await f.providers[1]?.methods.listResources({}))
+      }).length
+    ]);
+    expect(f.statuses.at(-1)).toMatch(/chart shows every warning, not only those within 100 NM: /);
+    plugin.stop();
+    // The note goes with the run that made it.
+    plugin.start({ chart: { rangeNm: 0 } }, () => undefined);
+    expect(f.statuses.at(-1) ?? "").not.toContain("chart shows");
     plugin.stop();
   });
 

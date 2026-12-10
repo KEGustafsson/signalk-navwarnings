@@ -29,6 +29,8 @@ export interface WatchHost {
 export interface Watch {
   /** Evaluates now: on a store change, and every second. */
   evaluate(): void;
+  /** The active route's waypoints as last read, `undefined` for none or none usable. */
+  route(): readonly Position[] | undefined;
   stop(): void;
 }
 
@@ -187,6 +189,7 @@ export function startWatch(
 
   return {
     evaluate,
+    route: () => route.waypoints,
     stop: () => {
       stopped = true;
       clearInterval(everySecond);

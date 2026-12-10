@@ -2,15 +2,22 @@ import path from "path";
 import type { Delta, Plugin, ServerAPI, SKVersion } from "@signalk/server-api";
 import { registerRoutes, type RouterLike } from "./api/routes";
 import { registerService, warningsService } from "./api/service";
-import { readNotificationSettings, readSettings, settingsSchema } from "./api/settings";
+import {
+  readChartRangeM,
+  readNotificationSettings,
+  readSettings,
+  settingsSchema
+} from "./api/settings";
 import { statusLine } from "./api/status";
 import { NOT_A_SUBSTITUTE, PLUGIN_ID } from "./foundation/ids";
+import type { Position } from "./foundation/geometry";
 import type { WarningsAnswer } from "./foundation/model";
 import { MINUTE_MS } from "./foundation/time";
 import { ResourceAnnouncer } from "./publish/resource-changes";
 import { warningResourceProviders } from "./publish/resource-provider";
 import { warningResources } from "./publish/resources";
-import { vesselPosition } from "./publish/vessel";
+import { chartView, type Around } from "./publish/range";
+import { readVessel, vesselPosition } from "./publish/vessel";
 import { Notifier, type PathValue } from "./publish/notifications";
 import { startWatch, type Watch } from "./publish/watch";
 import { startPolling } from "./sources/poller";
@@ -38,6 +45,8 @@ interface Held {
 
 interface Runtime {
   answer(): WarningsAnswer;
+  /** The warnings for the chart: those within the range set (plan §7.1). */
+  chart(): WarningsAnswer;
   stop(): void;
 }
 
@@ -170,6 +179,50 @@ function startService(
 }
 
 /**
+ * The warnings for the chart (plan §7.1): those within `rangeM` of the boat or of
+ * its active route, all of them without a range or a boat position. `announce`
+ * tells clients what changed and puts in the status how many are left off it.
+ */
+function chartPublisher(
+  app: ServerAPI,
+  held: Held,
+  answer: () => WarningsAnswer,
+  rangeM: number,
+  route: () => readonly Position[] | undefined
+): { chart(): WarningsAnswer; announce(): void } {
+  const { announcer, problems } = held;
+  // The warnings on the chart now: one at the edge of the range stays until it is well past it.
+  let onChart: ReadonlySet<string> = new Set();
+  const around = (): Around | string => {
+    const vessel = readVessel((p) => app.getSelfPath(p), Date.now());
+    if (typeof vessel === "string") {
+      return vessel;
+    }
+    const waypoints = route();
+    return waypoints === undefined
+      ? { position: vessel.position }
+      : { position: vessel.position, route: waypoints };
+  };
+  return {
+    chart: () => chartView(answer(), around(), rangeM, onChart).answer,
+    announce: () => {
+      try {
+        const view = chartView(answer(), around(), rangeM, onChart);
+        onChart = view.kept;
+        if (view.note === undefined) {
+          problems.delete("chart");
+        } else {
+          problems.set("chart", view.note);
+        }
+        announcer.update(warningResources(view.answer));
+      } catch (e) {
+        app.error(`resources: ${describe(e)}`);
+      }
+    }
+  };
+}
+
+/**
  * Starts one poller per enabled source and keeps the status current. With no
  * source enabled it still answers, with what the store holds and every source
  * listed as off (invariant 2).
@@ -199,17 +252,13 @@ function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
   };
 
   const { announcer } = held;
-  const announce = (): void => {
-    try {
-      announcer.update(warningResources(answer()));
-    } catch (e) {
-      app.error(`resources: ${describe(e)}`);
-    }
-  };
+  const { chart, announce } = chartPublisher(app, held, answer, readChartRangeM(config), () =>
+    watch.route()
+  );
   const watch = startNotifications(app, config, held, isRead);
   const changed = (): void => {
-    showStatus();
     announce();
+    showStatus();
     watch.evaluate();
   };
 
@@ -225,7 +274,8 @@ function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
         onError: (e) => app.error(`${s.descriptor.id}: ${describe(e)}`)
       })
     );
-  // A warning also leaves the chart when its end time passes, with no change to the store.
+  // A warning also leaves the chart when its end time passes, with no change to the store,
+  // and comes onto it or leaves it as the boat moves.
   const ticker = setInterval(() => {
     store.tick(Date.now());
     changed();
@@ -235,7 +285,9 @@ function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
 
   return {
     answer,
+    chart,
     stop: () => {
+      problems.delete("chart");
       stopService();
       for (const poller of pollers) {
         poller.stop();
@@ -269,7 +321,7 @@ function navWarnings(app: ServerAPI): Plugin {
         // What went wrong loading the file belongs to the start that loaded it.
         held.problems.delete("load");
       }
-      registerResources(app, held.problems, () => runtime?.answer());
+      registerResources(app, held.problems, () => runtime?.chart());
       runtime = startRuntime(app, config, held);
     },
     stop: () => {
