@@ -360,6 +360,22 @@ WARN 074(T)/26`) and with several numbers; a warning never cancels itself. A dat
   `validUntil`. Of several, the latest counts, and a time not in the calendar is not used, so a
   misread never ends a warning early. A cancellation of the warning itself without a time sets
   nothing: the warning stays in force until its source stops listing it.
+- **What is not a cancellation now.** A warning leaves only on a cancellation that names it
+  (invariant 1), so these cancel nothing and set no end: `CANCEL` after `NOT`, `MAY`, `WILL`,
+  `IF`, `TO` or a like word (`DOES NOT CANCEL NAV WARN 516/26`); a list followed by a time or a
+  condition (`CANCEL NAV WARN 516/26 ON 121200 UTC DEC`, `... WHEN WORK IS COMPLETED`); a time
+  after another warning's number (`NAV WARN 516/26 CANCEL 051300 UTC DEC`). A list ends at a
+  number that is a distance (`516/26 AND 10/26 NM OF CABLE` cancels 516 only). A warning in a
+  series of its own, such as a Danish local warning, cancels nothing by a bare number, which does
+  not say which series it means; with an authority named it cancels that authority's warning. Of
+  two times written with `OR`, the later counts.
+- **The year of an end time.** A year written after an end time that is before the year the
+  warning is numbered in is a number after the month (`091100 UTC DEC 09 DEC`, `DEC 0800-1400`),
+  and the time is read as if it had none. A year more than ten years past it sets no end. On the
+  Sjöfartsverket pages, an issue time of 1 January, from a warning numbered in the year before and
+  read within a week of that day, is in the new year, so its end times are too. Of the copies of
+  one warning on a page, the warning ends at the latest of their ends, or at none when one gives
+  none.
 - **Failure.** A warning whose positions cannot be read keeps its text and area and is unlocated
   (invariant 4) with the reason: "the text gives no position", or the first piece of text not
   read and why. A shape with a position outside the source's service area is not used and is

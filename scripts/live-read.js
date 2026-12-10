@@ -44,7 +44,11 @@ async function main() {
     }
     for (const w of read.warnings) {
       const shapes = w.geometry.map((g) => `${g.shape.type}/${g.provenance}`).join(", ");
-      console.log(`  ${w.key}  ${w.kind}  ${w.issued ?? "no issue time"}  [${shapes}]`);
+      const ends = `until ${w.validUntil ?? "not stated"}`;
+      const cancels = w.cancels.length === 0 ? "" : `  cancels ${w.cancels.join(", ")}`;
+      console.log(
+        `  ${w.key}  ${w.kind}  ${w.issued ?? "no issue time"}  ${ends}  [${shapes}]${cancels}`
+      );
     }
   }
   // Not process.exit(): that can drop output still queued on a pipe.

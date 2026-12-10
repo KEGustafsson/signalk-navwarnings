@@ -7,7 +7,7 @@ import {
 } from "../foundation/geometry";
 import type { WarningKey } from "../foundation/key";
 import { toIso, type IsoTime } from "../foundation/time";
-import { dateTimeGroupIn, dateTimeGroupMs } from "./dtg";
+import { dateTimeGroupIn, dateTimeGroupMs, type DateTimeGroup } from "./dtg";
 import { readCancelledWarnings, readCancelTimes, type NavWarnIdentifier } from "./identifier";
 import { plainText } from "./plain";
 import { readPositions } from "./position";
@@ -69,6 +69,29 @@ export interface TextEnd {
   readonly validUntil?: IsoTime;
 }
 
+/** A warning that runs this many years past the year it is numbered in is not believed. */
+const YEARS_AHEAD = 10;
+
+function withoutYear(group: DateTimeGroup): DateTimeGroup {
+  const { year: _year, ...rest } = group;
+  return rest;
+}
+
+/**
+ * The year written after an end time, `undefined` for none, or `null` when the
+ * time is no end. A year before the one the warning is numbered in is not its
+ * end's year but a number after the month (`091100 UTC DEC 09 DEC`, `DEC
+ * 0800-1400`), and the time is read as if it had none. A year more than
+ * `YEARS_AHEAD` past it is no year the warning ends in: the time sets no end,
+ * and the warning stays until it is cancelled or no longer listed.
+ */
+function writtenYear(group: DateTimeGroup, id: NavWarnIdentifier): number | undefined | null {
+  if (group.year === undefined || group.year < id.year) {
+    return undefined;
+  }
+  return group.year > id.year + YEARS_AHEAD ? null : group.year;
+}
+
 /**
  * What the text says about ending: the warnings it cancels, and the time it
  * cancels itself at (plan §5). A cancel time without a year takes the first
@@ -86,11 +109,16 @@ export function readTextEnd(
 ): TextEnd {
   const text = plainText(written);
   const ends = readCancelTimes(text)
-    .map((group) =>
-      issuedMs === undefined && group.year !== undefined
-        ? dateTimeGroupIn(group, group.year)
-        : dateTimeGroupMs(group, issuedMs ?? anchorMs, "after")
-    )
+    .map((group) => {
+      const year = writtenYear(group, id);
+      if (year === null) {
+        return undefined;
+      }
+      const read = year === undefined ? withoutYear(group) : group;
+      return issuedMs === undefined && year !== undefined
+        ? dateTimeGroupIn(read, year)
+        : dateTimeGroupMs(read, issuedMs ?? anchorMs, "after");
+    })
     .filter((ms): ms is number => ms !== undefined);
   const cancels = readCancelledWarnings(text, id);
   return ends.length === 0

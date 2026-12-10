@@ -5,7 +5,7 @@ import type {
   WarningKind,
   WarningObservation
 } from "../foundation/model";
-import { MINUTE_MS, toIso } from "../foundation/time";
+import { MINUTE_MS, toIso, type IsoTime } from "../foundation/time";
 import {
   dateTimeGroupIn,
   dateTimeGroupMs,
@@ -216,8 +216,15 @@ function issueTime(
     return dateTimeGroupMs(group, anchorMs, "before");
   }
   const newYearsEve = group.month === 12 && group.day === 31;
-  return newYearsEve && named > anchorMs + SLACK_MS
-    ? (dateTimeGroupIn(group, id.year - 1) ?? named)
+  if (newYearsEve && named > anchorMs + SLACK_MS) {
+    return dateTimeGroupIn(group, id.year - 1) ?? named;
+  }
+  // Numbered in the old year and entered just after midnight on 1 January UTC: in the
+  // identifier's year it would lie a year back, and its end times with it.
+  const next =
+    group.month === 1 && group.day === 1 ? dateTimeGroupIn(group, id.year + 1) : undefined;
+  return next !== undefined && next <= anchorMs + SLACK_MS && next > anchorMs - 7 * SLACK_MS
+    ? next
     : named;
 }
 
@@ -320,6 +327,24 @@ function byWarning(blocks: readonly AreaBlock[]): Map<string, Listed> {
   return listed;
 }
 
+/**
+ * The first copy read, ending at the latest end of the copies, or with none
+ * when one states none: a copy that ends sooner does not end the warning early.
+ */
+function lastingEnd(copies: readonly WarningObservation[]): WarningObservation | undefined {
+  const first = copies[0];
+  if (first === undefined || copies.length === 1) {
+    return first;
+  }
+  const ends = copies.map((c) => c.validUntil);
+  if (ends.some((end) => end === undefined)) {
+    const { validUntil: _end, ...open } = first;
+    return open;
+  }
+  const latest = (ends as IsoTime[]).reduce((a, b) => (Date.parse(b) > Date.parse(a) ? b : a));
+  return { ...first, validUntil: latest };
+}
+
 function failureOf(
   label: string,
   marker: string | undefined,
@@ -351,17 +376,18 @@ function adapterFor(descriptor: SourceDescriptor, label: string): SourceAdapter 
     const unmapped: string[] = [];
     for (const { copies, headings } of byWarning(blocks).values()) {
       // Every copy is read: one that cannot be makes the read incomplete, and
-      // the first that can is the warning, whichever comes first on the page.
-      let kept: WarningObservation | undefined;
+      // the first that can is the warning, with the latest end of them all.
+      const read: WarningObservation[] = [];
       for (const { warning, index } of copies) {
         const link = `${page}#display-area-${index}`;
         const mapped = mapPageWarning(warning, headings.join(", "), link, descriptor, anchorMs);
         if (typeof mapped === "string") {
           unmapped.push(mapped);
         } else {
-          kept ??= mapped;
+          read.push(mapped);
         }
       }
+      const kept = lastingEnd(read);
       if (kept !== undefined) {
         warnings.push(kept);
       }

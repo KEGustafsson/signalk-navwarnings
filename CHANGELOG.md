@@ -41,6 +41,15 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 
 ### Fixed
 
+- Texts that are not a cancellation now no longer end warnings: `DOES NOT CANCEL`, `MAY` or
+  `WILL CANCEL`, a cancellation followed by a time or a condition, a time after another
+  warning's number, and a distance in a list of numbers (`10/26 NM`). A Danish local warning no
+  longer cancels the national warning of the same number. An end time no longer takes a number
+  after the month as a year before the warning's (`DEC 09`, `DEC 0800-1400`), nor a year far
+  ahead; a Sjöfartsverket warning entered just after midnight on 1 January no longer ends a year
+  early; and of two copies of a warning on a page, the one that ends sooner no longer ends it
+  (plan §5).
+
 - Warnings of a source that was switched off stayed shown with no way to end, since no read of
   that source is made. They are now kept in the store and not shown, the source's coverage and
   the plugin status say how many are held (`held`, "N held, not shown"), and they show again
