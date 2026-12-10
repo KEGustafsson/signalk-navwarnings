@@ -1,5 +1,5 @@
 import { EARTH_RADIUS_M, type Position, type WarningShape } from "../foundation/geometry";
-import { lists, subLists, type Run } from "./lists";
+import { lists, subLists, widened, type Run, type Span } from "./lists";
 import type { PositionProblem, ReadPosition } from "./position";
 
 /** A shape read from text, with the stretch of text it was read from. */
@@ -122,7 +122,7 @@ export function readShapes(
   positions: readonly ReadPosition[],
   problems: readonly PositionProblem[]
 ): ReadShape[] {
-  const order = owners(lists(positions, problems, text), problems);
+  const order = owners(lists(positions, problems, text), widened(problems, positions, text));
   const shapes: ReadShape[] = [];
   // Where the text the previous shape took ends: a radius stated after one
   // position belongs to it, not to the next.
@@ -161,10 +161,11 @@ interface Owner {
 }
 
 /**
- * The runs and, in text order between them, the problems outside every run.
- * A problem within a run is a member it lost; `listShapes` reads those.
+ * The runs and, in text order between them, the problems outside every run,
+ * each widened to the whole coordinate it is part of (`widened`). A problem
+ * within a run is a member it lost; `listShapes` reads those.
  */
-function owners(runs: readonly Run[], problems: readonly PositionProblem[]): Owner[] {
+function owners(runs: readonly Run[], problems: readonly Span[]): Owner[] {
   const out: Owner[] = [];
   let next = 0;
   for (const run of runs) {

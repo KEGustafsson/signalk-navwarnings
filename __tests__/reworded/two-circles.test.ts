@@ -95,6 +95,12 @@ test("a radius stated for a position that is not read goes to no other position"
   // Without AND, a radius after a position and a comma stays with that position, read
   // or not. Before the fix: ["circle 2.0 NM"].
   expect(read(`${unread}, RADIUS 2 NM, ${read1}`, centres)).toEqual(["Point"]);
+  // A centre whose latitude has an O for a zero: only its longitude is named as a
+  // problem, and the rest of the coordinate is part of the centre too. Before the fix:
+  // ["circle 5.0 NM"].
+  expect(
+    read(`WITHIN 9 NM OF ${read1} AND AREA WITH RADIUS: 5 NM, PSN O56-00.0N 021-00.0E`, centres)
+  ).toEqual(["circle 9.0 NM"]);
   // Nor does one stated before it. Before the fix: ["circle 9.0 NM"].
   expect(read(`WITHIN 9 NM OF ${unread} AND ${read1}`, centres)).toEqual(["Point"]);
   // The radius stated for the read centre is still its own.

@@ -295,7 +295,9 @@ the span of text it read, so every coordinate can be shown beside its source.
   has lost a member: it makes no polygon and no line, and its other positions are points, since
   a shape drawn from them is not the one the text states. The rest of a coordinate next to that
   piece (`020-08.0OE` or `O20-08.00E` after a latitude whose longitude has an O for a zero), on the same line or
-  the next, counts as part of it. Of two numbered lists, the lost member belongs to the one
+  the next, counts as part of it, with its degrees and minutes parted as in a position read (`-`,
+  `°`, a tab or up to three spaces). That whole piece is the unread position whose radius no other
+  position takes. Of two numbered lists, the lost member belongs to the one
   whose number or letter stands last before it, and the other keeps its shape. A lost member
   after a number or letter that starts no list read (`A. <four corners written hemisphere
 first> B. <four corners>`) belongs to a list with no position read and breaks no other. The
