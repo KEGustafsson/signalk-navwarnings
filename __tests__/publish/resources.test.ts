@@ -13,7 +13,15 @@ import {
   type WarningDetails,
   type WarningResource
 } from "../../src/publish/resources";
-import { answerAt, complete, incompleteRead, key, observation, T0 } from "../helpers/make";
+import {
+  answerAt,
+  complete,
+  incompleteRead,
+  key,
+  observation,
+  T0,
+  emptyLists
+} from "../helpers/make";
 
 /** Plan §7.1: warnings in force as read-only `notes` and `regions`. */
 
@@ -274,7 +282,7 @@ describe("what is and is not published", () => {
 
     const withdrawn = answerAt(T0, [
       complete("a", T0, [observation(key(1))]),
-      complete("a", T0 + HOUR_MS, [])
+      ...emptyLists("a", T0 + HOUR_MS)
     ]);
     expect(withdrawn.warnings.map((w) => w.state.status)).toEqual(["cancelled"]);
     expect(warningResources(withdrawn)).toEqual([]);
@@ -398,7 +406,7 @@ describe("where the position and the warning come from", () => {
     const answer = answerAt(T0 + HOUR_MS, [
       complete("a", T0, [observation(key(1))]),
       complete("b", T0, [observation(key(1))]),
-      complete("a", T0 + HOUR_MS, []),
+      ...emptyLists("a", T0 + HOUR_MS),
       complete("b", T0 + HOUR_MS, [observation(key(1))])
     ]);
     expect(answer.warnings.map((w) => w.state.status)).toEqual(["inForce"]);

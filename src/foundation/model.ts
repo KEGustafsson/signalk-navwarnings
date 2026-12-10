@@ -46,6 +46,8 @@ export type ReadFailureKind =
   | "parse"
   | "completenessMarker"
   | "unmappedItems"
+  /** A complete read that lists none of the warnings the source listed before, held back once (plan §6.1). */
+  | "emptyList"
   | "stopped";
 
 export interface ReadFailure {

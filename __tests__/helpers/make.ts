@@ -15,7 +15,7 @@ import type { ReadContext } from "../../src/sources/adapter";
 import { coverage } from "../../src/store/coverage";
 import { projectAll } from "../../src/store/project";
 import { applyRead } from "../../src/store/reduce";
-import { emptyState } from "../../src/store/state";
+import { emptyState, type StoreState } from "../../src/store/state";
 
 /** 2026-12-06T10:00:00Z, the day the Traficom fixtures were recorded. */
 export const T0 = Date.UTC(2026, 11, 6, 10, 0, 0);
@@ -64,6 +64,23 @@ export function complete(
   warnings: WarningObservation[]
 ): CompleteRead {
   return { outcome: "complete", sourceId, at: toIso(atMs), warnings };
+}
+
+/**
+ * Two complete reads that list nothing: the first is held back, the second
+ * withdraws every warning the source listed (plan §6.1).
+ */
+export function emptyLists(sourceId: string, atMs: number): CompleteRead[] {
+  return [complete(sourceId, atMs, []), complete(sourceId, atMs, [])];
+}
+
+/** The state after the source's list is empty twice: its warnings are withdrawn at `atMs`. */
+export function withdrawAll(
+  state: StoreState,
+  descriptor: SourceDescriptor,
+  atMs: number
+): StoreState {
+  return emptyLists(descriptor.id, atMs).reduce((s, read) => applyRead(s, read, descriptor), state);
 }
 
 export function incompleteRead(

@@ -14,7 +14,9 @@ import { complete, incompleteRead, key, observation, source, T0 } from "../helpe
  * The reference model below is written from plan §6 alone and shares no code
  * with the store. A warning is in force unless it was cancelled, is past its
  * end time, or every source that reported it has since given a complete read
- * without it. It leaves 24 h after it ended, once no source lists it.
+ * without it; a complete read that lists nothing, from a source that lists
+ * something, counts only when the read before it from that source was one too.
+ * It leaves 24 h after it ended, once no source lists it.
  */
 
 const SOURCES = [source("a"), source("b")] as const;
@@ -97,7 +99,20 @@ class Model {
     return since;
   }
 
+  /** The sources whose last read was an empty list held back (plan §6.1). */
+  readonly heldEmpty = new Set<string>();
+
   read(sourceId: string, seen: readonly WarningObservation[], isComplete: boolean, now: number) {
+    // A complete read listing nothing, while the source lists something, is held back
+    // once; the next read decides.
+    const lists = [...this.warnings.values()].some(
+      (w) => w.sources.has(sourceId) && w.sources.get(sourceId) === undefined
+    );
+    if (isComplete && seen.length === 0 && lists && !this.heldEmpty.has(sourceId)) {
+      this.heldEmpty.add(sourceId);
+      return;
+    }
+    this.heldEmpty.delete(sourceId);
     const arrived: ModelWarning[] = [];
     for (const o of seen) {
       let w = this.warnings.get(o.key);

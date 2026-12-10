@@ -7,7 +7,15 @@ import { StateFile } from "../../src/store/persistence";
 import { projectAll } from "../../src/store/project";
 import { applyRead } from "../../src/store/reduce";
 import { emptyState, type StoreState } from "../../src/store/state";
-import { complete, incompleteRead, key, observation, source, T0 } from "../helpers/make";
+import {
+  complete,
+  incompleteRead,
+  key,
+  observation,
+  source,
+  T0,
+  withdrawAll
+} from "../helpers/make";
 
 /**
  * A save started before `stop()` may still create its temporary file while the
@@ -63,7 +71,7 @@ function sampleState(): StoreState {
     complete("b", T0 + 1, [observation(key(3), { geometry: [], unlocatedReason: "no position" })]),
     source("b")
   );
-  state = applyRead(state, complete("b", T0 + 2, []), source("b"));
+  state = withdrawAll(state, source("b"), T0 + 2);
   return applyRead(state, incompleteRead("b", T0 + 3), source("b"));
 }
 

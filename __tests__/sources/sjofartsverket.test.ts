@@ -266,6 +266,20 @@ describe("Sjöfartsverket adapters: incomplete reads (invariant 1)", () => {
       16
     ],
     [
+      "the VHF page at the NAVTEX address",
+      VHF,
+      "completenessMarker",
+      'the NAVTEX page: the page is headed "Swedish navigational warnings in force", not "NAVTEX warnings in force"',
+      0
+    ],
+    [
+      "a page without its heading",
+      NAVTEX.replace(/<h1[^>]*>NAVTEX warnings in force<\/h1>/, ""),
+      "completenessMarker",
+      'the NAVTEX page: the page has no heading "NAVTEX warnings in force"',
+      0
+    ],
+    [
       "no Latest Update stamp",
       NAVTEX.replace("Latest Update of Navigational Warnings", "Updated"),
       "completenessMarker",

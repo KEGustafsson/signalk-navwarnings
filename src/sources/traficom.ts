@@ -52,8 +52,9 @@ interface LayerRead {
  * One layer in one request, so that the answer is one state of the list: read
  * over several pages, a list that changes between two of them can lose a
  * feature while the count and the feature ids still agree. Complete only when
- * the features are as many as the server's `numberMatched`, each once
- * (plan §6.1). The features that were read are returned either way.
+ * the features are as many as the server's `numberMatched`, each once and
+ * each with an id of this layer (plan §6.1). The features that were read are
+ * returned either way, except from an answer that is not this layer's.
  */
 async function readLayer(layer: string, ctx: ReadContext): Promise<LayerRead> {
   const fetched = await fetchText(traficomLayerUrl(layer), ctx, layer);
@@ -82,6 +83,18 @@ async function readLayer(layer: string, ctx: ReadContext): Promise<LayerRead> {
     return marker(`read ${features.length} of ${matched}`);
   }
   const ids = features.map((f) => (isObject(f) ? f.id : undefined));
+  // A feature of another layer means the answer is not this layer's list: none of it is used.
+  const at = ids.findIndex((id) => typeof id !== "string" || !id.startsWith(`${layer}.`));
+  if (at >= 0) {
+    const id = JSON.stringify(ids[at]) ?? "none";
+    return {
+      features: [],
+      failure: {
+        kind: "completenessMarker",
+        detail: `${layer}: feature ${at + 1} has the id ${id}, not one of this layer`
+      }
+    };
+  }
   return new Set(ids).size === ids.length ? { features } : marker("a feature was returned twice");
 }
 

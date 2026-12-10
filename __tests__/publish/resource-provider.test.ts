@@ -14,7 +14,7 @@ import { warningResourceProviders } from "../../src/publish/resource-provider";
 import { filterResources, readResourceFilter } from "../../src/publish/resource-query";
 import { warningResources } from "../../src/publish/resources";
 import { vesselPosition } from "../../src/publish/vessel";
-import { answerAt, complete, key, observation, T0 } from "../helpers/make";
+import { answerAt, complete, key, observation, T0, emptyLists } from "../helpers/make";
 import { HOUR_MS } from "../../src/foundation/time";
 
 /** Plan §7.1: the read-only providers, their list filter and the change deltas. */
@@ -362,7 +362,7 @@ describe("the providers", () => {
       complete("a", T0, [
         observation(key(5), { geometry: [{ provenance: "source", shape: SQUARE }] })
       ]),
-      complete("a", T0 + HOUR_MS, [])
+      ...emptyLists("a", T0 + HOUR_MS)
     ]);
     expect(await live.regions.methods.listResources({})).toEqual({});
     await expect(live.regions.methods.getResource(`${key(5)}-1`)).rejects.toMatchObject({

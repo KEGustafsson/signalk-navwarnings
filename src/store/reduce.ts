@@ -18,17 +18,19 @@ type Warnings = Map<WarningKey, WarningRecord>;
 /**
  * The state after a read. Pure: the same state and read give the same result,
  * and no clock is read. Every read adds what it saw; only `withdrawAbsent`,
- * which takes a `CompleteRead`, marks anything as gone (invariant 1). An
+ * which takes a `CompleteRead`, marks anything as gone (invariant 1), and an
+ * empty one only when the read before was empty too (`heldEmpty`). An
  * incomplete read takes no shape away either (`seenWhole`).
  */
 export function applyRead(
   state: StoreState,
-  read: SourceRead,
+  given: SourceRead,
   source: SourceDescriptor
 ): StoreState {
-  if (read.sourceId !== source.id) {
-    throw new Error(`read of ${read.sourceId} applied as ${source.id}`);
+  if (given.sourceId !== source.id) {
+    throw new Error(`read of ${given.sourceId} applied as ${source.id}`);
   }
+  const read = heldEmpty(state, given);
   const warnings: Warnings = new Map(state.warnings);
   const arrived = new Set<WarningKey>();
   for (const observation of read.warnings) {
@@ -50,14 +52,59 @@ export function applyRead(
 }
 
 /**
+ * The read as the store takes it (plan §6.1). A complete read that lists no
+ * warning, from a source whose last read listed some, would withdraw them all:
+ * an empty answer from a server that is starting up or failing looks just the
+ * same. It is held back as a failed read, so the source shows as failing with
+ * the reason, and the warnings are withdrawn only when the next read is empty
+ * too (invariant 1).
+ */
+function heldEmpty(state: StoreState, read: SourceRead): SourceRead {
+  if (read.outcome !== "complete" || read.warnings.length > 0) {
+    return read;
+  }
+  const health = state.sources.get(read.sourceId);
+  const failure = health?.lastFailure;
+  if (
+    failure !== undefined &&
+    failure.at === health?.lastAttempt &&
+    failure.failure.kind === "emptyList"
+  ) {
+    return read;
+  }
+  let listed = 0;
+  for (const record of state.warnings.values()) {
+    const report = record.reports.get(read.sourceId);
+    if (report !== undefined && report.withdrawnAt === undefined) {
+      listed += 1;
+    }
+  }
+  if (listed === 0) {
+    return read;
+  }
+  return {
+    outcome: "incomplete",
+    sourceId: read.sourceId,
+    at: read.at,
+    warnings: [],
+    failure: {
+      kind: "emptyList",
+      detail: `an empty list where ${listed} warnings were listed; they are withdrawn if the next read is empty too`
+    }
+  };
+}
+
+/**
  * What the report holds after this read (plan §6.1). An incomplete read can
  * show a warning in part: a Traficom read in which one layer failed has only
  * the shapes of the layers that answered. So from an incomplete read, a report
  * the source still lists keeps its text and shapes, which go together, while a
  * read gives fewer shapes; the rest is as this read gives it, and the
  * cancellations are those of both, so one the part names is kept and applies
- * also to a warning read later. A read with no fewer shapes, or a complete
- * read, replaces the report.
+ * also to a warning read later. A read with no fewer shapes, a complete read,
+ * or one whose text differs from the report's in any language it gives,
+ * replaces the report: amended text with fewer positions is the warning now,
+ * and the old text and shapes are not shown in its place (invariants 4, 5).
  */
 function seenWhole(
   previous: WarningReport | undefined,
@@ -68,7 +115,8 @@ function seenWhole(
     read.outcome !== "incomplete" ||
     previous === undefined ||
     previous.withdrawnAt !== undefined ||
-    previous.observation.geometry.length <= seen.geometry.length
+    previous.observation.geometry.length <= seen.geometry.length ||
+    amended(previous.observation, seen)
   ) {
     return seen;
   }
@@ -81,6 +129,11 @@ function seenWhole(
     ...(kept.unlocatedReason === undefined ? {} : { unlocatedReason: kept.unlocatedReason }),
     cancels: [...new Set([...kept.cancels, ...seen.cancels])]
   };
+}
+
+/** Whether `seen` gives a text in a language that differs from what the report holds. */
+function amended(kept: WarningObservation, seen: WarningObservation): boolean {
+  return Object.entries(seen.text).some(([lang, text]) => kept.text[lang] !== text);
 }
 
 function upsertReport(

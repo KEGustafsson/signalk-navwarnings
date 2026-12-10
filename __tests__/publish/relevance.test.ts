@@ -14,7 +14,7 @@ import {
   type RelevanceSettings,
   type Vessel
 } from "../../src/publish/relevance";
-import { answerAt, complete, key, observation, T0 } from "../helpers/make";
+import { answerAt, complete, key, observation, T0, emptyLists } from "../helpers/make";
 
 /** Plan §7.2: which warnings raise a notice for the boat, and which state. */
 
@@ -216,7 +216,7 @@ describe("relevance", () => {
   test("cancelled, expired and unlocated warnings raise nothing, even with the boat on them", () => {
     const withdrawn = answerAt(T0 + 60_000, [
       complete("a", T0, [located(1, POINT)]),
-      complete("a", T0 + 60_000, [])
+      ...emptyLists("a", T0 + 60_000)
     ]).warnings;
     expect(withdrawn[0]?.state.status).toBe("cancelled");
     const expired = inForce(located(1, POINT, { validUntil: toIso(T0 - 60_000) }));

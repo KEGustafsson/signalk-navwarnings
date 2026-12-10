@@ -17,7 +17,7 @@ import {
   startWatch,
   type WatchHost
 } from "../../src/publish/watch";
-import { answerAt, complete, key, observation, T0 } from "../helpers/make";
+import { answerAt, complete, key, observation, T0, emptyLists } from "../helpers/make";
 
 /** Plan §7.2: the watch that reads the boat and the route and raises notifications. */
 
@@ -28,7 +28,7 @@ const buoy = observation(key(1), {
   geometry: [{ provenance: "source", shape: { type: "Point", coordinates: BUOY } }]
 });
 const IN_FORCE = answerAt(T0, [complete("a", T0, [buoy])]).warnings;
-const WITHDRAWN = answerAt(T0, [complete("a", T0 - 1, [buoy]), complete("a", T0, [])]).warnings;
+const WITHDRAWN = answerAt(T0, [complete("a", T0 - 1, [buoy]), ...emptyLists("a", T0)]).warnings;
 
 function position(p: Position, atMs = T0) {
   return { value: { longitude: p[0], latitude: p[1] }, timestamp: toIso(atMs) };

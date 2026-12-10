@@ -41,6 +41,12 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 
 ### Fixed
 
+- One valid but empty answer from a source (`[]`, `numberMatched` 0) no longer withdraws all its
+  warnings: the first is held back and shown as a failed read, and only a second empty list in a
+  row withdraws them. An answer that is another Sjöfartsverket page or another Traficom layer is
+  not used. An incomplete read that brings an amended text with fewer positions no longer keeps
+  the old text and positions (plan §6.1).
+
 - Warnings of a source that was switched off stayed shown with no way to end, since no read of
   that source is made. They are now kept in the store and not shown, the source's coverage and
   the plugin status say how many are held (`held`, "N held, not shown"), and they show again

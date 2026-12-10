@@ -57,6 +57,12 @@ export const SJOFARTSVERKET_PAGES = {
   [SJOFARTSVERKET_VHF.id]: `${BASE}/VHF`
 } as const;
 
+/** Each page's own heading, as on 2026-12-06: an answer without it is not that page. */
+const HEADINGS: Readonly<Record<string, string>> = {
+  [SJOFARTSVERKET_NAVTEX.id]: "NAVTEX warnings in force",
+  [SJOFARTSVERKET_VHF.id]: "Swedish navigational warnings in force"
+};
+
 /** An area as the page's area list names it, with the number of warnings it lists there. */
 interface ListedArea {
   readonly index: number;
@@ -154,6 +160,22 @@ function areaBlocks(html: string): AreaBlock[] {
     }
     return { index: index === null ? -1 : Number(index[1]), heading: name, warnings, unread };
   });
+}
+
+/**
+ * Why the answer is not the page asked for, or `undefined` when it is: another
+ * page, such as the VHF list at the NAVTEX address, would withdraw this page's
+ * warnings and file its own under this source. Nothing of such an answer is used.
+ */
+function notThePage(html: string, heading: string | undefined): string | undefined {
+  const own = elements(html, "h1")[0];
+  const read = own === undefined ? undefined : words(own.inner);
+  if (heading === undefined || read === heading) {
+    return undefined;
+  }
+  return read === undefined
+    ? `the page has no heading "${heading}"`
+    : `the page is headed "${read}", not "${heading}"`;
 }
 
 const LATEST_UPDATE =
@@ -344,6 +366,13 @@ function adapterFor(descriptor: SourceDescriptor, label: string): SourceAdapter 
       return incomplete(descriptor.id, ctx.now(), fetched.failure);
     }
     const nowMs = ctx.now();
+    const other = notThePage(fetched.body, HEADINGS[descriptor.id]);
+    if (other !== undefined) {
+      return incomplete(descriptor.id, nowMs, {
+        kind: "completenessMarker",
+        detail: `${label}: ${other}`
+      });
+    }
     // The page's own time dates its warnings, where it gives one, not the plugin's clock.
     const anchorMs = latestUpdateMs(fetched.body) ?? nowMs;
     const blocks = areaBlocks(fetched.body);

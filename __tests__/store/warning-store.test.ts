@@ -35,9 +35,12 @@ describe("WarningStore", () => {
     expect(store.warnings(T0 + HOUR_MS).map((w) => w.state.status)).toEqual(["expired"]);
     store.tick(T0 + HOUR_MS + 1);
     expect(calls).toBe(1);
+    // Two empty lists withdraw it (plan §6.1); each read is told.
     store.apply(complete("a", T0 + 2 * HOUR_MS, []), A);
-    store.tick(T0 + 2 * HOUR_MS + RETENTION_MS);
+    store.apply(complete("a", T0 + 2 * HOUR_MS, []), A);
     expect(calls).toBe(3);
+    store.tick(T0 + 2 * HOUR_MS + RETENTION_MS);
+    expect(calls).toBe(4);
     expect(store.snapshot().warnings.size).toBe(0);
   });
 

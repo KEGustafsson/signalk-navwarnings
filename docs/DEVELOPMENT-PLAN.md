@@ -380,8 +380,19 @@ A source is read one of two ways:
 - **In-force list** (Traficom WFS, Niord, Sjöfartsverket, Portugal, NGA with `status=active`): a
   complete read is the full list. A warning absent from a complete read is withdrawn by that
   source. A read is complete only when the HTTP status is 200, the body parses, and the source's
-  own completeness marker holds: `numberMatched` equals the features read for WFS, each once; for the
-  Sjöfartsverket page, its "Latest Update" stamp and every area heading are found.
+  own completeness marker holds: `numberMatched` equals the features read for WFS, each once and
+  each with an id of the layer asked for; for the Sjöfartsverket page, its own heading
+  (`NAVTEX warnings in force`, `Swedish navigational warnings in force`), its "Latest Update"
+  stamp and every area heading are found. An answer that is another layer or another page is
+  not used at all: the VHF page at the NAVTEX address would withdraw the NAVTEX warnings and
+  file its own under that source.
+- **An empty list.** Decision, 2026-12-10: a complete read that lists no warning, from a source
+  whose reports list some, is held back once as a failed read (`emptyList`), with the reason in
+  the status; the warnings are withdrawn only when the next read from that source is an empty list
+  too. A server that is starting up or failing can answer a valid empty list (`[]`, or
+  `numberMatched` 0), and one such answer would otherwise end every warning of the source at once.
+  The cost is that the last warning of a source ends one poll later. Invariant 1 is made
+  stricter, not weaker.
 - **Message stream** (NAVTEX receiver): there is no list. A warning ends by a cancellation, its
   `validUntil`, or after it has not been received for a hold time (§13), and is shown as
   "not heard since" before that.
@@ -393,9 +404,11 @@ one, and so does an adapter that throws.
 
 An incomplete read takes no shape away either. It can show a warning in part: a Traficom read in
 which one layer failed has only the shapes of the layers that answered. From an incomplete read,
-a report that the source still lists is not replaced by one with fewer shapes. It stays whole,
-text and shapes together, until a read gives no fewer shapes or a complete read replaces it. A
-cancellation that the part names still applies.
+a report that the source still lists is not replaced by one with fewer shapes and the same text
+(in every language the read gives). It stays whole, text and shapes together, until a read gives
+no fewer shapes or a complete read replaces it. A cancellation that the part names still applies.
+A read whose text differs is an amended warning and replaces the report, so the old shapes are
+never shown with the new text.
 
 ### 6.2 Identity
 

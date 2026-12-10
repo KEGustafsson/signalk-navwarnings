@@ -229,6 +229,13 @@ describe("Traficom adapter: incomplete reads (invariant 1)", () => {
       10
     ],
     [
+      "another layer's list in place of this one's",
+      (layer) => (layer.endsWith("_p") ? respond(recorded("navigational_warnings_a")) : undefined),
+      "completenessMarker",
+      'navigational_warnings_p: feature 1 has the id "navigational_warnings_a.1612", not one of this layer',
+      5
+    ],
+    [
       "a network failure",
       () => Promise.reject(new TypeError("fetch failed")),
       "network",
@@ -303,7 +310,7 @@ describe("Traficom adapter: incomplete reads (invariant 1)", () => {
       )
     );
     state = applyRead(state, emptyButIncomplete, TRAFICOM);
-    expect([...failures, emptyButIncomplete.outcome]).toEqual(Array(8).fill("incomplete"));
+    expect([...failures, emptyButIncomplete.outcome]).toEqual(Array(9).fill("incomplete"));
     expect(projectAll(state, T0 + 120_000).map((w) => w.state.status)).toEqual(
       Array(11).fill("inForce")
     );

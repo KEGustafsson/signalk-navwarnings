@@ -6,7 +6,15 @@ import { projectAll } from "../../src/store/project";
 import { readState, type IsRead } from "../../src/store/read-sources";
 import { applyRead } from "../../src/store/reduce";
 import { emptyState, type StoreState } from "../../src/store/state";
-import { complete, incompleteRead, key, observation, source, T0 } from "../helpers/make";
+import {
+  complete,
+  incompleteRead,
+  key,
+  observation,
+  source,
+  T0,
+  withdrawAll
+} from "../helpers/make";
 
 /**
  * Plan §6.5: what is shown comes from the sources that are read. The store
@@ -83,7 +91,7 @@ describe("readState (plan §6.5)", () => {
     let state = applyRead(emptyState(), complete("a", T0, [observation(k1)]), A);
     state = applyRead(state, complete("b", T0, [observation(k1)]), B);
     // B, not read, last listed the warning. A's complete read without it withdraws it.
-    state = applyRead(state, complete("a", T0 + HOUR_MS, []), A);
+    state = withdrawAll(state, A, T0 + HOUR_MS);
     expect(shown(state, only("a"), T0 + HOUR_MS)[0]?.state).toEqual({
       status: "cancelled",
       reason: "withdrawn",

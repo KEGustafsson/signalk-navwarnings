@@ -12,7 +12,15 @@ import type { Position, WarningShape } from "../../src/foundation/geometry";
 import { NOT_A_SUBSTITUTE } from "../../src/foundation/ids";
 import type { WarningObservation, WarningsAnswer } from "../../src/foundation/model";
 import { HOUR_MS, toIso } from "../../src/foundation/time";
-import { answerAt, complete, incompleteRead, key, observation, T0 } from "../helpers/make";
+import {
+  answerAt,
+  complete,
+  incompleteRead,
+  key,
+  observation,
+  T0,
+  emptyLists
+} from "../helpers/make";
 
 /** The warnings service v1 contract (plan §8.1) that signalk-underkeel and signalk-route-planner read. */
 
@@ -246,7 +254,7 @@ describe("warnings service v1: time", () => {
 describe("warnings service v1: invariants 2, 3 and 6", () => {
   test("an answer with no warnings carries every source's coverage, a failing one named", () => {
     const answer = answerAt(T0 + HOUR_MS, [
-      complete("a", T0, []),
+      ...emptyLists("a", T0),
       incompleteRead("b", T0 + HOUR_MS)
     ]);
     const { api } = serviceOver(() => answer);
