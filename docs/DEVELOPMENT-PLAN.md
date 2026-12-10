@@ -472,7 +472,9 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
 
 - Only warnings in force with a shape are judged. A cancelled, expired or withdrawn warning raises
   nothing, and one that had a notification ends it. An unlocated warning raises nothing (§13).
-- `alert` when the boat's position is inside the shape or within the alert distance of it.
+- `alert` when the boat's position is inside the shape or within the alert distance of it. Its
+  message says the boat is inside only for an area of the warning; a point or line of the same
+  warning near the boat neither makes it inside nor keeps an earlier "inside".
 - `warn` when the look-ahead or the active route comes within the alert distance of it. The
   look-ahead is the line from the boat along COG for the look-ahead time at SOG. There is none
   below 0.25 m/s, without COG or SOG, or with a look-ahead time of 0. The route is every leg of the

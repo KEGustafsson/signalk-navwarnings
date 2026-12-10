@@ -56,7 +56,8 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
   status says so. A read that gives a route that cannot be used counts as a
   failed read.
 - An alert sounded again at each fix of a boat lying on the edge of a warning area, and when one
-  of two sources stopped listing a warning that the other still listed.
+  of two sources stopped listing a warning that the other still listed. An alert that said the boat is
+  inside keeps saying so within 100 m of the area, measured to the warning's areas only.
 - A send of notifications that failed made a held alert lose the reason it was raised for, so a
   boat inside an area was later told the warning was near it. A held alert keeps the reason of
   its last delivered send.

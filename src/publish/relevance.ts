@@ -59,9 +59,17 @@ export function lookAhead(vessel: Vessel, lookAheadS: number): Position[] | unde
   return [vessel.position, destination(vessel.position, cogRad, sogMs * lookAheadS)];
 }
 
-function nearest(paths: readonly Position[][], warning: NavWarning, within: number): number {
+function nearest(
+  paths: readonly Position[][],
+  warning: NavWarning,
+  within: number,
+  areasOnly = false
+): number {
   let best = Infinity;
   for (const g of warning.geometry) {
+    if (areasOnly && g.shape.type !== "Polygon") {
+      continue;
+    }
     for (const path of paths) {
       best = Math.min(best, pathDistanceM(path, g.shape, within));
     }
@@ -69,10 +77,15 @@ function nearest(paths: readonly Position[][], warning: NavWarning, within: numb
   return best;
 }
 
-/** The alert for a boat `here` metres from the warning, given the notice raised before. */
-function alert(here: number, was: Notice | undefined): Notice {
+/**
+ * The alert for a boat at `position`, given the notice raised before. Only the
+ * warning's areas make the boat inside: a point or line of the same warning
+ * near the boat does not, nor does it keep an earlier "inside".
+ */
+function alert(position: Position, warning: NavWarning, was: Notice | undefined): Notice {
   const wasInside = was?.state === "alert" && was.reason === INSIDE;
-  const inside = here === 0 || (wasInside && here <= INSIDE_KEEP_M);
+  const area = nearest([[position]], warning, INSIDE_KEEP_M, true);
+  const inside = area === 0 || (wasInside && area <= INSIDE_KEEP_M);
   // No distance in it: a message that changed with every fix would be sent again each time.
   return { state: "alert", reason: inside ? INSIDE : "near the boat" };
 }
@@ -102,7 +115,7 @@ export function relevance(
     const before = was?.state;
     const here = nearest([[vessel.position]], w, keep);
     if (here <= raise || (before === "alert" && here <= keep)) {
-      out.set(w.key, alert(here, was));
+      out.set(w.key, alert(vessel.position, w, was));
       continue;
     }
     const limit = before === undefined ? raise : keep;

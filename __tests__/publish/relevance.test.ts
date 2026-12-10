@@ -108,6 +108,42 @@ describe("relevance", () => {
     ).toBe("near the boat");
   });
 
+  test("only an area makes the boat inside: a point or line of the warning does not", () => {
+    const area: WarningShape = {
+      type: "Polygon",
+      coordinates: [
+        [
+          [19.9, 59.9],
+          [20.1, 59.9],
+          [20.1, 60.1],
+          [19.9, 60.1],
+          [19.9, 59.9]
+        ]
+      ]
+    };
+    /** 250 m west of the area's western edge. */
+    const boat = destination([19.9, 60], 1.5 * Math.PI, 250);
+    const near: Position = destination(boat, NORTH, 1);
+    const line: WarningShape = { type: "LineString", coordinates: [boat, near] };
+    const wasInside = new Map([[key(1), { state: "alert" as const, reason: INSIDE }]]);
+    for (const other of [{ type: "Point", coordinates: near } as const, line]) {
+      const warnings = inForce(
+        observation(key(1), {
+          geometry: [
+            { provenance: "source", shape: area },
+            { provenance: "source", shape: other }
+          ]
+        })
+      );
+      expect(stateOf(warnings, { position: boat })?.reason).toBe("near the boat");
+      expect(stateOf(warnings, { position: boat }, undefined, wasInside)?.reason).toBe(
+        "near the boat"
+      );
+    }
+    // On a point or line alone, the boat is near it, not inside it.
+    expect(stateOf(one, { position: BUOY })?.reason).toBe("near the boat");
+  });
+
   test("a raised alert is kept out to KEEP_FACTOR times the alert distance", () => {
     const previous = new Map([[key(1), { state: "alert" as const, reason: "near the boat" }]]);
     const edge = (KEEP_FACTOR + 1) / 2;
