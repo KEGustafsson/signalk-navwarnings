@@ -109,3 +109,34 @@ test("a number written with spaces in it is read whole wherever the look for a r
   }
   expect(wrong).toEqual([]);
 });
+
+test("an amount with a sign before it is no radius; one after a dash and a space is", () => {
+  // Before the fix `-5 NAUTICAL MILES RADIUS` was a circle of 5 NM: the sign was not read.
+  // 280 of the 320 signed amounts were circles.
+  const signs = ["-", "+", "−", "–"];
+  const units = ["NM", "NAUTICAL MILES", "NAUTICAL MILE", "CABLES", "CABLE", "CBLS", "CBL"];
+  const metric = ["METRES", "METERS", "M"];
+  const psn = "PSN 56-43.00N 020-53.00E";
+  const wrong: string[] = [];
+  const check = (text: string, circle: boolean): void => {
+    const shapes = radii(text);
+    if (shapes.some((r) => typeof r === "number") !== circle || shapes.length !== 1) {
+      wrong.push(`${text} => ${JSON.stringify(shapes)}`);
+    }
+  };
+  for (const [unit, amount] of [
+    ...units.flatMap((u) => ["5", "2.5"].map((a) => [u, a] as const)),
+    ...metric.flatMap((u) => ["500", "1500"].map((a) => [u, a] as const))
+  ]) {
+    for (const word of ["RADIUS", "AROUND"]) {
+      for (const sign of signs) {
+        check(`${psn} ${sign}${amount} ${unit} ${word}`, false);
+        check(`${sign}${amount} ${unit} ${word} ${psn}`, false);
+      }
+      check(`${psn} ${amount} ${unit} ${word}`, true);
+      check(`${psn} - ${amount} ${unit} ${word}`, true);
+      check(`${amount} ${unit} ${word} ${psn}`, true);
+    }
+  }
+  expect(wrong).toEqual([]);
+});

@@ -211,9 +211,16 @@ C. c 5 NM RADIUS`) were joined into one area through the centres, their radii lo
   numbered after `NO`, `NR` or `NUMBER` is a line again; `WITHIN 5 CABLES` stays a distance.
 - A Sjöfartsverket "Latest Update" stamp with more after its minutes (`20:180`, `20:18xyz`) was
   read as `20:18`, dated the page and counted toward a complete read, and one that is no date
-  (`2026-02-30 20:18`) counted toward a complete read too. Neither is a stamp: the read is
-  incomplete and withdraws nothing.
+  (`2026-02-30 20:18`) or whose seconds are none (`20:18:99`) counted toward a complete read
+  too. None is a stamp: the read is incomplete and withdraws nothing.
 - `IN AREA 1. a 2. b 3. c RADIUS: 51 NM` drew three points: a radius no circle takes still made
   the numbered corners centres. Only a radius of more than nothing and at most 50 NM does.
+- `PSN a -5 NAUTICAL MILES RADIUS` drew a 5 NM circle: the sign was not read. A signed amount
+  is no radius, and the position is a point.
+- `ALONG LINES A. WITHIN 9 NM OF PSN a B. b c d` drew `b c d` as an area: the `WITHIN` of a's
+  radius was taken for B's area word. The first item's words are its own, and `b c d` is a line.
+- `IN AREA 99-00 N 55-07.60 E20008 NM <three corners>` drew a triangle: the corner written
+  hemisphere first was dropped where the latitude over 90 ran into it, and `20008 NM` was read as
+  an amount. The latitude's problem now covers the whole corner, and the three are points.
 - `DEPTH 9\nM PSN a 5 NM RADIUS` drew a point: an amount whose unit letter wraps to the next
   line was unread text before a position, though not after one. It is an amount on either side.

@@ -161,8 +161,12 @@ test("a lone centre with a radius, lettered in a list with an area, keeps its ci
   const text =
     "A. WITHIN 9 NM OF PSN 55-00.0N 020-00.0E B. 56-00.0N 021-00.0E 56-01.0N 021-00.0E 56-01.0N 021-01.0E";
   // Before the fix: ["Point", "Polygon"]. A and B were read as one list split by their
-  // letters, and A's part was a point whatever radius it had.
-  expect(read(text, [[20, 55]])).toEqual(["circle 9.0 NM", "Polygon"]);
+  // letters, and A's part was a point whatever radius it had. B's area comes from a heading
+  // before A; A's WITHIN is its radius, not B's area word, so with no heading B is points.
+  expect([read(text, [[20, 55]]), read(`IN AREAS ${text}`, [[20, 55]])]).toEqual([
+    ["circle 9.0 NM", "Point", "Point", "Point"],
+    ["circle 9.0 NM", "Polygon"]
+  ]);
 });
 
 test("a radius stated for a lone centre drawn as a point is still its own", () => {
@@ -329,15 +333,17 @@ test("a radius after a list that lost a member goes to no position after it", ()
   ];
   const wrong: string[] = [];
   for (const l of lost) {
-    for (const list of lists(l)) {
+    lists(l).forEach((list, i) => {
+      // Every position read is a point, c among them: none dropped, none a shape.
+      const expected = Array.from({ length: i === 2 ? 4 : 3 }, () => "Point").join();
       for (const radius of radii) {
         const text = `IN AREA ${list} ${radius} ${c}`;
         const got = locateText(text, "en", AREA).geometry.map((g) => g.shape.type);
-        if (got.some((k) => k !== "Point")) {
+        if (got.join() !== expected) {
           wrong.push(`${text}: ${got.join()}`);
         }
       }
-    }
+    });
   }
   expect(wrong).toEqual([]);
 });

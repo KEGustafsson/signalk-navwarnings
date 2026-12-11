@@ -135,8 +135,11 @@ function hemisphereFirst(text: string, read: readonly ReadPosition[]): PositionP
  * `problems` with the positions written hemisphere first in `found` added. Each
  * takes the problems that lie wholly within it: in `N 55-07.60 E 020-08.00`,
  * `55-07.60 E` is part of it, not a longitude with no latitude, and the whole is
- * named. One that a problem runs into or out of is left to that problem. Both
- * lists in order of start, so one pass answers each.
+ * named. One that a problem runs into or out of is left to that problem, which
+ * `covering` stretches over the rest of it: in `99-00 N 55-07.60 E20008 NM`, the
+ * latitude over 90 runs into `N 55-07.60 E20008`, and `20008` is not left to be
+ * read as an amount beside the list. Both lists in order of start, so one pass
+ * answers each.
  */
 function absorbed(
   found: readonly PositionProblem[],
@@ -153,26 +156,57 @@ function absorbed(
   const out: PositionProblem[] = [];
   let next = 0;
   let reach = -1;
+  // Where in `out` the problem that reaches furthest so far stands.
+  let furthest = -1;
   for (const f of found) {
     const inside = upTo(next, f.start);
     for (const p of sorted.slice(next, inside)) {
-      reach = Math.max(reach, p.end);
+      if (p.end > reach) {
+        [reach, furthest] = [p.end, out.length];
+      }
       out.push(p);
     }
     next = upTo(inside, f.end);
     const within = sorted.slice(inside, next);
-    const own = reach <= f.start && within.every((p) => p.end <= f.end);
-    for (const p of own ? [f] : within) {
-      out.push(p);
+    if (reach <= f.start && within.every((p) => p.end <= f.end)) {
+      out.push(f);
+      continue;
     }
-    for (const p of within) {
-      reach = Math.max(reach, p.end);
+    // The problem that runs into `f` keeps its place: it starts before `f`, and the
+    // problems within `f` start after every one in `out`.
+    const runsIn = reach > f.start ? out[furthest] : undefined;
+    const cover = covering(runsIn === undefined ? within : [runsIn, ...within], f);
+    if (runsIn !== undefined) {
+      out[furthest] = cover.shift() ?? runsIn;
+      reach = Math.max(reach, out[furthest]?.end ?? reach);
+    }
+    for (const p of cover) {
+      if (p.end > reach) {
+        [reach, furthest] = [p.end, out.length];
+      }
+      out.push(p);
     }
   }
   for (const p of sorted.slice(next)) {
     out.push(p);
   }
   return out;
+}
+
+/**
+ * `cluster`, the problems that run into or out of `found` in order of start, each
+ * keeping its reason, stretched so that together they cover all of `found` with
+ * no gap: the first back to its start, each over the gap before it, the last on
+ * to its end.
+ */
+function covering(cluster: readonly PositionProblem[], found: PositionProblem): PositionProblem[] {
+  let upTo = found.start;
+  return cluster.map((p, i) => {
+    const start = Math.min(p.start, upTo);
+    const end = i === cluster.length - 1 ? Math.max(p.end, found.end) : p.end;
+    upTo = Math.max(upTo, end);
+    return start === p.start && end === p.end ? p : { ...p, start, end };
+  });
 }
 
 /**

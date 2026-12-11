@@ -163,3 +163,38 @@ test("numbers and letters closed by a bracket and written on to their corners st
     "Point"
   ]);
 });
+
+test("the first item's radius words do not make the list after it an area or a line", () => {
+  // Before the fix `ALONG LINES A. WITHIN 9 NM OF PSN a B. b c d` made b c d an area: the
+  // WITHIN of a's radius was read as the heading of B: 96 of these 240 lists. A heading
+  // before the first item still names what the items after it are.
+  const headings: readonly (readonly [string, string])[] = [
+    ["ALONG LINES ", "LineString"],
+    ["BETWEEN ", "LineString"],
+    ["ALONG ", "LineString"],
+    ["IN AREAS ", "Polygon"],
+    ["AREAS BOUNDED BY ", "Polygon"]
+  ];
+  const marks = [...MARKS, ["1)", "2)"]];
+  const rest = POSITIONS.slice(1).map(([written]) => written);
+  const wrong: string[] = [];
+  for (const [heading, kind] of headings) {
+    for (const form of FORMS) {
+      const [before, after] = form?.(9) ?? ["", "", 0];
+      if (before === "") {
+        continue;
+      }
+      for (const [a, b] of marks) {
+        for (const n of [2, 3]) {
+          const text = `${heading}${a} ${before}${POSITIONS[0]?.[0]}${after} ${b} ${rest.slice(0, n).join(" ")}`;
+          const read = locateText(text, "en", AREA).geometry.map((g) => g.shape.type);
+          const expected = kind === "Polygon" && n < 3 ? ["Point", "Point"] : [kind];
+          if (JSON.stringify(read) !== JSON.stringify(["Polygon", ...expected])) {
+            wrong.push(`${text} => ${read.join(",")}`);
+          }
+        }
+      }
+    }
+  }
+  expect(wrong).toEqual([]);
+});

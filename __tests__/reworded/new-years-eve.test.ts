@@ -79,8 +79,37 @@ describe("the page's Latest Update time", () => {
     const read = ["20:18:30", "20:18 ", "20:18:30 ", "20:18\t"];
     expect([...unread, ...read].map((t) => at(`2026-12-06 ${t}`))).toEqual([
       ...unread.map(() => undefined),
-      ...read.map(() => Date.UTC(2026, 11, 6, 20, 18))
+      Date.UTC(2026, 11, 6, 20, 18, 30),
+      Date.UTC(2026, 11, 6, 20, 18),
+      Date.UTC(2026, 11, 6, 20, 18, 30),
+      Date.UTC(2026, 11, 6, 20, 18)
     ]);
+  });
+
+  test("reads its seconds with the rest: an hour, minute or second out of range is no time", () => {
+    // Before the fix the seconds were matched and dropped, so `20:18:99` read as 20:18 and
+    // passed completeness: 8 316 of these 30 000 stamps read wrong. Hours 00-23, minutes and
+    // seconds 00-59 are a time, with the seconds kept; any other is none.
+    const at = (written: string): number | undefined =>
+      latestUpdateMs(`Latest Update of Navigational Warnings:<br>2026-12-06 ${written}</b>`);
+    const two = (n: number): string => String(n).padStart(2, "0");
+    const wrong: string[] = [];
+    const check = (h: number, m: number, s: number | undefined): void => {
+      const written = `${two(h)}:${two(m)}${s === undefined ? "" : `:${two(s)}`}`;
+      const time = h < 24 && m < 60 && (s ?? 0) < 60;
+      const expected = time ? Date.UTC(2026, 11, 6, h, m, s ?? 0) : undefined;
+      if (at(written) !== expected) {
+        wrong.push(written);
+      }
+    };
+    for (let a = 0; a < 100; a += 1) {
+      for (let b = 0; b < 100; b += 1) {
+        check(a, b, undefined);
+        check(20, a, b);
+        check(a, 18, b);
+      }
+    }
+    expect(wrong).toEqual([]);
   });
 
   test("keeps a year under 100 as written, and the calendar of years 0000 to 0099", () => {

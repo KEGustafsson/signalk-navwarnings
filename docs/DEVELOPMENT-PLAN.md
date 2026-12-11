@@ -301,7 +301,9 @@ E01059.5` with degrees and minutes together, and parted by `-`, `°`, a tab or u
   part may hold an O for a zero, and it is named to the end of its word (`E020-08.0O`), so no
   tail of it is left beside the list. A half position
   read wholly within it, such as `55-07.60 E` in `N 55-07.60 E 020-08.00`, is part of it, not a
-  problem of its own.
+  problem of its own. A problem that runs into it or out of it keeps its reason and is stretched
+  over the rest of it: in `99-00 N 55-07.60 E20008 NM`, the latitude over 90 covers
+  `E20008` too, so `20008 NM` is not read as an amount that parts the corner from its list.
 - **Shape.** Positions with only separators, `AND`, `TO`, `PSN` and list numbers or letters
   (`2.`, `3)`, `(4)`, `B.`) between them are one list; the Polish warnings glue the number to the
   longitude before it (`014-27.88E2.`), and a number or letter closed by a bracket may be glued
@@ -372,6 +374,10 @@ first> B. <four corners>`) belongs to a list with no position read and breaks no
   own after `NO`, `NR` or `NUMBER` (`NO. 2 CABLE`).
   Three or more after `AREA`, `BOUNDED BY`, `WITHIN` are a polygon, closed if the text does not
   repeat the first corner. Of an area word and a line word before one list, the nearer counts.
+  When a list's first item is one position, its words, from its number or letter on, or from
+  its radius when it has none, are that position's and do not make the items after it an area
+  or a line: `ALONG LINES A. WITHIN 9 NM OF PSN a B. b c d` is a circle and a line, and with no
+  heading before `A.`, `b c d` are points.
   A radius in the position's sentence, `WITHIN n NM OF`, `RADIUS OF n NM`, `RADIUS n NM`,
   `RADIUS: n NM`, `WITHIN n CABLES`, `n CABLES AROUND`, `n NM RADIUS`, makes one position a circle
   of 36 sides, stored as a polygon; a radius over 50 NM is not used. The number has up to five
@@ -381,7 +387,8 @@ first> B. <four corners>`) belongs to a list with no position read and breaks no
   end `POS.`, `PSN.` or `APPROX.`, not at a line break. A number is read whole, so `1000.5 NM AROUND` is not a radius of 5 NM, and
   a number whose first digits lie before the stretch searched is not read (`150000 M` is not
   `50000 M`), nor the end of a number written with spaces or a tab in it (`1  005 NM RADIUS`),
-  wherever the look for a radius starts. A radius
+  wherever the look for a radius starts, nor an amount with a sign before it (`-5 NM RADIUS`,
+  `+5 CABLES AROUND`); a dash and a space before it are a separator (`a - 5 NM RADIUS`). A radius
   that a position took is not taken again by the next one, and a radius followed straight away by
   a centre (`RADIUS OF 2 NM FROM CENTRE PSN`, `2 NM RADIUS CENTRED ON`) belongs to the position
   after it in the same sentence. So does a radius with nothing but `OF PSN`, `FROM POS.`, `FROM APPROX.` or the
@@ -429,8 +436,8 @@ A source is read one of two ways:
   own completeness marker holds: `numberMatched` equals the features read for WFS, each once; for the
   Sjöfartsverket page, its "Latest Update" stamp and every area heading are found. The stamp is
   a date and a time to the minute, maybe with seconds, that ends at its tag or line end, and it
-  must read as a time: more after its minutes (`20:180`, `20:18xyz`) or a day the calendar has not
-  (`2026-02-30`) is no stamp. The read is then incomplete, and the clock is the warnings' date
+  must read as a time, seconds included: more after its minutes (`20:180`, `20:18xyz`), seconds
+  over 59 (`20:18:99`) or a day the calendar has not (`2026-02-30`) is no stamp. The read is then incomplete, and the clock is the warnings' date
   anchor.
 - **Message stream** (NAVTEX receiver): there is no list. A warning ends by a cancellation, its
   `validUntil`, or after it has not been received for a hold time (§13), and is shown as

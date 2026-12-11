@@ -1,5 +1,5 @@
 import { EARTH_RADIUS_M, type Position, type WarningShape } from "../foundation/geometry";
-import { lists, subLists, widened, type ListPart, type Run, type Span } from "./lists";
+import { lastMarker, lists, subLists, widened, type ListPart, type Run, type Span } from "./lists";
 import type { PositionProblem, ReadPosition } from "./position";
 import {
   INTRODUCING,
@@ -297,10 +297,9 @@ function listShapes(text: string, run: Run, bounds: Bounds): ListRead {
   if (first === undefined) {
     return { shapes: [], reach: 0 };
   }
-  const before = text.slice(bounds.from, first.start);
-  const kind = lastEnd(AREA_WORDS, before) - lastEnd(LINE_WORDS, before);
   const parts = subLists(run, text, { from: bounds.radiusFrom, to: bounds.to });
   const shapes: ReadShape[] = [];
+  let kind = kindOf(text.slice(bounds.from, first.start));
   let reach = 0;
   parts.forEach((part, i) => {
     const read = partShapes(text, part, kind, {
@@ -312,8 +311,37 @@ function listShapes(text: string, run: Run, bounds: Bounds): ListRead {
       reach = Math.max(reach, s.end);
     }
     reach = Math.max(reach, read.reach);
+    if (i === 0 && part.positions.length === 1) {
+      kind = kindOf(text.slice(bounds.from, ownStart(text, bounds.from, first, read.shapes)));
+    }
   });
   return { shapes, reach };
+}
+
+/** Positive after area words, negative after line words, 0 after neither: the last one counts. */
+function kindOf(before: string): number {
+  return lastEnd(AREA_WORDS, before) - lastEnd(LINE_WORDS, before);
+}
+
+/**
+ * Where the words of a list's first part start, searched from `from`, when it is
+ * one position: at the number or letter before it and the radius it took, or
+ * where that radius starts when it has none. The words from there are that
+ * position's, so they do not make the next parts an area or a line: in `ALONG
+ * LINES A. WITHIN 9 NM OF PSN a B. b c d` and `ALONG LINES A. AREA WITH RADIUS 9
+ * NM CENTRED PSN a B. b c d`, the words after `A.` are a's and `b c d` is a line.
+ */
+function ownStart(
+  text: string,
+  from: number,
+  first: ReadPosition,
+  read: readonly ReadShape[]
+): number {
+  let start = first.start;
+  for (const s of read) {
+    start = Math.min(start, s.start);
+  }
+  return lastMarker(text, from, start) ?? start;
 }
 
 /**
