@@ -337,7 +337,8 @@ NM OF PSN d`), are centres and points, each a shape of its own, not corners. Num
   figures before `.` or `)` and no figure are the next list's number, not minutes, so
   `020 2. <corners>` is degrees alone), so the
   next list keeps its own shape. A number whose unit wraps to the next line (`9\nNM RADIUS`) is an
-  amount, as the radius grammar reads it, not unread text; thousands parted by a line break
+  amount, as the radius grammar reads it, not unread text, before a position as after it
+  (`DEPTH 9\nM PSN a`); thousands parted by a line break
   (`2\n500 M`) are not one amount. The amount and unit of each wording the radius grammar reads
   (`WITHIN 05NM OF`, `RADIUS OF 9\nM`, `05 NM RADIUS`, `1500.5 M AROUND`) are an amount, not
   unread text: the circle and the look for unread text read one grammar

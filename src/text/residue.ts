@@ -391,8 +391,9 @@ function pieceEnd(r: Reading, first: Token, to: number): number {
 
 /**
  * Whether the number `t`, reached from the position after it, is no part of a
- * position: an amount with the unit letter `unit` after it (`500 M`) and no
- * number before it but its thousands, or a count or a name, a whole number
+ * position: an amount with the unit letter `unit` after it, maybe wrapped to the
+ * next line as the look after a position allows (`500 M`, `9\nM`), and no number
+ * before it on its line but its thousands, or a count or a name, a whole number
  * after a word on its line, maybe with an abbreviation's stop (`BUOY NO 15`,
  * `BUOY NO. 15`, `NR 7321 I POS`, `CH 68.`).
  */
@@ -404,7 +405,7 @@ function countsElsewhere(r: Reading, t: Token, unit: Token | undefined, from: nu
     const degrees = follows && endsInFigures(word.core);
     return (
       measures(thousands ? "1000" : t.core, unit.core) &&
-      sameLine(r.text, t, unit) &&
+      spacedOnly(r.text, t, unit) &&
       (thousands || !degrees)
     );
   }

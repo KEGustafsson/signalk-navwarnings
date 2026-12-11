@@ -217,3 +217,5 @@ C. c 5 NM RADIUS`) were joined into one area through the centres, their radii lo
 - A Sjöfartsverket "Latest Update" stamp with more figures after its minutes (`20:180`) was
   read as `20:18`, dated the page and counted toward a complete read. It is no stamp: the read is
   incomplete and withdraws nothing.
+- `DEPTH 9\nM PSN a 5 NM RADIUS` drew a point: an amount whose unit letter wraps to the next
+  line was unread text before a position, though not after one. It is an amount on either side.
