@@ -184,8 +184,10 @@ function owners(runs: readonly Run[], problems: readonly Span[]): Owner[] {
   return out;
 }
 
-/** `POS.`, `PSN.` and `APPROX.` are followed by the position: their stop ends no sentence. */
-const ABBREVIATED = String.raw`\b(?:POSN?|PSN|APPROX)`;
+/** The words that introduce a position, `PSN`, `POS.`, `POSITION.`, `APPROX.`. */
+const INTRODUCING = String.raw`(?:PSN|POSN?|POSITION|APPROX)`;
+/** A word that introduces a position is followed by it: its stop ends no sentence. */
+const ABBREVIATED = String.raw`\b${INTRODUCING}`;
 /**
  * A sentence ends at a full stop that is not a decimal point, one between two
  * digits, and does not end an abbreviation that introduces a position.
@@ -205,7 +207,7 @@ const CENTRE = /^\s*(?:(?:FROM|OF|AROUND)\s+)?(?:THE\s+)?CENT(?:ER(?:ED)?|RED?)\
  * After `AROUND`, which the
  * radius itself ends with (`5 CABLES AROUND PSN`), no such word is needed.
  */
-const INTRODUCER = String.raw`(?:PSN|POSN?|POSITION|APPROX)\b\.?\s*`;
+const INTRODUCER = String.raw`${INTRODUCING}\b\.?\s*`;
 const POSITION_WORDS = String.raw`(?:THE\s+)?(?:${INTRODUCER}){0,2}`;
 const LEADS_ON = new RegExp(String.raw`^\s*(?:OF|FROM|AROUND)\s+${POSITION_WORDS}$`);
 /**
@@ -216,6 +218,8 @@ const LEADS_ON = new RegExp(String.raw`^\s*(?:OF|FROM|AROUND)\s+${POSITION_WORDS
  */
 const COMMA_LEADS_ON = new RegExp(String.raw`^\s*,\s*(?:THE\s+)?(?:${INTRODUCER}){1,2}$`);
 const CLAUSE = /\bAND\b/;
+/** Only the next item's number or letter between a position and a radius: `a B. RADIUS 3 NM PSN b`. */
+const NEXT_ITEM = /^[\s,;]*\(?(?:[1-9]\d?|[A-Z])[.):]\s*$/;
 const POSITION_WORD = new RegExp(String.raw`^\s*${POSITION_WORDS}$`);
 
 /**
@@ -257,8 +261,9 @@ function sentenceAfter(text: string, end: number, to: number): string {
  * the next position's, at `to` in the same sentence: the words straight after
  * it name a centre, or nothing but `OF PSN` or the like stands between it and
  * that position (`WITHIN 9 NM OF PSN a AND WITHIN 5 NM OF PSN b`), or, in a
- * clause after `AND`, a comma and `PSN` (`... AND AREA WITH RADIUS: 5 NM, PSN b`).
- * Then a radius stated before that one is this position's.
+ * clause after `AND`, a comma and `PSN` (`... AND AREA WITH RADIUS: 5 NM, PSN b`),
+ * or the next item's number or letter before it and position words after it
+ * (`a B. RADIUS 3 NM PSN b`). Then a radius stated before that one is this position's.
  */
 function forward(text: string, after: string, offset: number, to: number): Radius | undefined {
   const radius = radiusIn(text, offset, offset + after.length);
@@ -271,11 +276,16 @@ function forward(text: string, after: string, offset: number, to: number): Radiu
   }
   const around = text.slice(radius.start, radius.end).endsWith("AROUND");
   const clause = CLAUSE.test(text.slice(offset, radius.start)) && COMMA_LEADS_ON.test(rest);
+  const earlier = radiusIn(text, offset, radius.start);
+  const item = NEXT_ITEM.test(text.slice(earlier?.end ?? offset, radius.start));
   const nextOnes =
-    CENTRE.test(rest) || LEADS_ON.test(rest) || clause || (around && POSITION_WORD.test(rest));
+    CENTRE.test(rest) ||
+    LEADS_ON.test(rest) ||
+    clause ||
+    ((around || item) && POSITION_WORD.test(rest));
   // Only the radius just before the next position is its own; one before that
   // is still this position's (`PSN a RADIUS 2 NM AND WITHIN 5 NM OF PSN b`).
-  return nextOnes ? radiusIn(text, offset, radius.start) : radius;
+  return nextOnes ? earlier : radius;
 }
 
 /** Where a list's words are searched: area and line words from `from`, a radius from `radiusFrom` to `to`. */
@@ -306,7 +316,7 @@ function listShapes(text: string, run: Run, bounds: Bounds): ListRead {
   }
   const before = text.slice(bounds.from, first.start);
   const kind = lastEnd(AREA_WORDS, before) - lastEnd(LINE_WORDS, before);
-  const parts = subLists(run);
+  const parts = subLists(run, text);
   const shapes: ReadShape[] = [];
   let reach = 0;
   parts.forEach((part, i) => {

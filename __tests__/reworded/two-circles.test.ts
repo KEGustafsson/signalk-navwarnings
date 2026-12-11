@@ -201,3 +201,41 @@ test("a centre lettered alone after a circle described in words keeps its own ci
     ])
   ).toEqual(["circle 9.0 NM", "circle 5.0 NM"]);
 });
+
+test("lettered centres with a radius written are each a shape, not corners of one area", () => {
+  const a = "55-00.0N 020-00.0E";
+  const b = "56-00.0N 021-00.0E";
+  const c = "57-00.0N 020-00.0E";
+  const centres: Position[] = [
+    [20, 55],
+    [21, 56],
+    [20, 57]
+  ];
+  // Before the fix: ["Polygon"], a triangle through the three centres, with both radii lost.
+  expect(read(`IN AREAS A. WITHIN 9 NM OF PSN ${a} B. ${b} C. ${c} 5 NM RADIUS`, centres)).toEqual([
+    "circle 9.0 NM",
+    "Point",
+    "circle 5.0 NM"
+  ]);
+  // With no radius written they are the corners of one area, also when a radius follows
+  // in a sentence of its own.
+  expect(read(`IN AREA A. ${a} B. ${b} C. ${c}`, centres)).toEqual(["Polygon"]);
+  expect(
+    read(`IN AREA A. ${a} B. ${b} C. ${c}. DANGER WITHIN 2 NM OF PSN ${a}`, [
+      [20, 55],
+      [20, 55]
+    ])
+  ).toEqual(["Polygon", "circle 2.0 NM"]);
+});
+
+test("a centre introduced by POSITION. keeps the radius before it", () => {
+  // Before the fix: ["circle 5.0 NM", "Point"], as the stop after POSITION ended a sentence.
+  const text =
+    "WITHIN 9 NM OF PSN 55-00.0N 020-00.0E AND AREA WITH RADIUS: 5 NM, POSITION. 56-00.0N 021-00.0E";
+  expect(
+    read(text, [
+      [20, 55],
+      [21, 56]
+    ])
+  ).toEqual(["circle 9.0 NM", "circle 5.0 NM"]);
+});
