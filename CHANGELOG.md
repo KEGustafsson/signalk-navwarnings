@@ -257,5 +257,17 @@ C. c 5 NM RADIUS`) were joined into one area through the centres, their radii lo
   centre were read as B's area heading. They are the unread centre's own.
 - `A. WITHIN 9 NM OF PSN <unread> ALONG LINES B. b C. c d` drew points: B's words were taken to
   start at A's radius, so the heading after it was lost. B's start at its own letter.
+- `IN AREA A) a B) b C) c D) RADIUS: 5 NM,` drew a 5 NM circle at `c`: with no position after
+  `D)`, the end of the text was taken for one. The radius is `D`'s, and the corners are an area.
+- `RADIUS: 9 NM (B) b` drew a 9 NM circle at `b`: only a list after another shape was bound by
+  its own letter. The first is too.
+- `WITHIN 9 NM OF PSN a /B) RADIUS: 5 NM, b` gave `a` 5 NM and left `b` a point: the radius
+  reader did not take `/B)` for `B`'s letter, though the lists did. It does.
+- `1/5 NAUTICAL MILES RADIUS PSN a` drew a 5 NM circle from the fraction's denominator. A
+  fraction gives no radius.
+- Text with thousands of lettered radii between two positions, or of positions not read among
+  or before positions read, took seconds to read: each letter was checked against every radius,
+  and each list against the words of every position not read before it. It now takes time in
+  proportion to the text.
 - `DEPTH 9\nM PSN a 5 NM RADIUS` drew a point: an amount whose unit letter wraps to the next
   line was unread text before a position, though not after one. It is an amount on either side.

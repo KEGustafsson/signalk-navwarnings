@@ -308,7 +308,8 @@ E01059.5` with degrees and minutes together, and parted by `-`, `°`, a tab or u
   (`2.`, `3)`, `(4)`, `B.`) between them are one list; the Polish warnings glue the number to the
   longitude before it (`014-27.88E2.`), and a number or letter closed by a bracket may be glued
   to the latitude after it (`2)55-05.0N`, `(2)55-05.0N`, `B)55-05.0N`), and to the separator
-  before it (`a;2)b`, `a,(B)b`, `a /B. b`); after a comma that follows a digit it is a decimal
+  before it (`a;2)b`, `a,(B)b`, `a /B. b`), and the radius after it is then its item's (`a /B)
+RADIUS: 5 NM, b` is `b`'s); after a comma that follows a digit it is a decimal
   (`1,5`), and after a `/` that follows one it is a date's (`12/3.`). The unit of a radius is no
   letter (`M)` of `(RADIUS OF 900 M)`). Numbers that each stand before one position number the
   corners of one list when two or more of them do, also when the first corner has none
@@ -323,7 +324,9 @@ NM OF PSN d`), are centres and points, each a shape of its own, not corners. Onl
   circle may have counts: one of nothing or over 50 NM leaves them corners. A radius after the
   next item's number or letter counts only when that item's circle reader reaches it (in its
   sentence, at most 120 characters before its position): past that it is no shape's, and the
-  corners keep their area (`c D) RADIUS: 5 NM,` and 121 spaces before `PSN d`). Numbers or letters before more than one position number lists of their
+  corners keep their area (`c D) RADIUS: 5 NM,` and 121 spaces before `PSN d`). So it is when no
+  position, read or not, follows that number or letter (`c D) RADIUS: 5 NM,` at the end of the
+  text): the radius is that item's, which has none, and `c` takes it neither. Numbers or letters before more than one position number lists of their
   own (`1. <four corners> 2. <four corners>`, also `1. PSN <corner>`), each read with the words
   before the first: two areas are two polygons, not one ring through all their corners. A list of
   one position is a point or a circle as below, also when it is one lettered part of a longer list
@@ -338,7 +341,8 @@ NM OF PSN d`), are centres and points, each a shape of its own, not corners. Onl
   (`A. WITHIN 9 NM OF PSN <not read> ALONG LINES B. b C. c d` makes `c d` a line). The radius stated after the last
   position of a part that is an area or a line is not the next part's either:
   `A. a b c RADIUS: 9 NM (B) d` leaves `d` a point, however far the radius stands from `c`: no
-  list takes a radius written before its own number or letter, while `(B) RADIUS: 9 NM d` is
+  list takes a radius written before its own number or letter, the first list as any other
+  (`RADIUS: 9 NM (B) d` leaves `d` a point), while `(B) RADIUS: 9 NM d` is
   `d`'s. The rest of a coordinate next to that
   piece (`020-08.0OE` or `O20-08.00E` after a latitude whose longitude has an O for a zero), on the same line or
   the next, counts as part of it, with its degrees and minutes parted as in a position read (`-`,
@@ -346,7 +350,8 @@ NM OF PSN d`), are centres and points, each a shape of its own, not corners. Onl
   (`02008.0OE`) when a decimal part or a letter follows, so a bare four-digit time is not one. The look for it
   is bounded in words, not in characters, so a decimal part of any length is taken whole. Reading
   it takes time in proportion to the text, also for a long unbroken token with a problem every
-  few characters, or a long run of one mark inside a word. That whole piece is the unread position whose radius no other
+  few characters, a long run of one mark inside a word, many lettered radii between two
+  positions, or many positions not read before or among positions read. That whole piece is the unread position whose radius no other
   position takes. It ends before a list number or letter (`019 49.77 2. <corners>`, `020-08.00 B. <corners>`:
   a letter after a space and before `.` or `)` is the next list's, not a hemisphere; one or two
   figures before `.` or `)` and no figure are the next list's number, not minutes, so
@@ -408,7 +413,7 @@ LINES A. WITHIN 9 NM OF PSN a B. b c d` is a circle and a line, and with no head
   a number whose first digits lie before the stretch searched is not read (`150000 M` is not
   `50000 M`), nor the end of a number written with spaces or a tab in it (`1  005 NM RADIUS`),
   wherever the look for a radius starts, nor an amount with a sign before it (`-5 NM RADIUS`,
-  `+5 CABLES AROUND`); a dash and a space before it are a separator (`a - 5 NM RADIUS`). A radius
+  `+5 CABLES AROUND`), nor a fraction's denominator (`1/5 NM RADIUS`, `1 / 5 NM`, `1⁄5 NM`); a dash and a space before it are a separator (`a - 5 NM RADIUS`). A radius
   that a position took is not taken again by the next one, and a radius followed straight away by
   a centre (`RADIUS OF 2 NM FROM CENTRE PSN`, `2 NM RADIUS CENTRED ON`) belongs to the position
   after it in the same sentence. So does a radius with nothing but `OF PSN`, `FROM POS.`, `FROM APPROX.` or the

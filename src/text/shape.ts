@@ -102,7 +102,9 @@ export function readShapes(
   // follows a centre not read, stays an area.
   let reserved = 0;
   // The radius words of each position not read: they are its own, and no heading of a list.
-  const owned: Span[] = [];
+  // Those that end before the next list's words start are dropped, so each is looked at by the
+  // lists up to the first one after it only, and the cost grows with the text.
+  let live: Span[] = [];
   order.forEach((owner, i) => {
     const to = order[i + 1]?.start ?? text.length;
     const { run } = owner;
@@ -111,14 +113,17 @@ export function readShapes(
       const from = Math.max(taken, reserved, order[i - 1]?.end ?? 0);
       const radius = radiusOf(text, owner, from, to);
       reserved = Math.max(reserved, radius?.end ?? 0);
-      owned.push(ownWords(text, owner, from, radius));
+      live.push(ownWords(text, owner, from, radius));
       return;
     }
     const from = Math.max(taken, listed);
-    // A radius written before the list's own number or letter is not its own.
-    const mark = i === 0 ? 0 : (lastMarker(text, order[i - 1]?.end ?? 0, owner.start) ?? 0);
+    // A radius written before the list's own number or letter is not its own, the first
+    // list's as any other's (`RADIUS: 9 NM (B) b`).
+    const mark = lastMarker(text, order[i - 1]?.end ?? 0, owner.start) ?? 0;
     const radiusFrom = Math.max(from, reserved, mark);
-    const read = listShapes(text, run, { from, radiusFrom, to, owned });
+    // The words of positions not read before `from` end before it: no heading reads them again.
+    live = live.filter((o) => o.end > from);
+    const read = listShapes(text, run, { from, radiusFrom, to, owned: live });
     for (const s of read.shapes) {
       shapes.push(s);
       taken = Math.max(taken, s.end);
@@ -144,15 +149,22 @@ function ownWords(text: string, p: Span, from: number, radius: Radius | undefine
 
 /** The text from `from` to `to` with the words of positions not read (`owned`) blanked. */
 function headingText(text: string, from: number, to: number, owned: readonly Span[]): string {
-  let out = text.slice(from, to);
-  for (const o of owned) {
-    const start = Math.max(o.start, from) - from;
-    const end = Math.min(o.end, to) - from;
-    if (start < end) {
-      out = out.slice(0, start) + " ".repeat(end - start) + out.slice(end);
+  const cuts = owned
+    .map((o) => ({ start: Math.max(o.start, from), end: Math.min(o.end, to) }))
+    .filter((c) => c.start < c.end)
+    .sort((a, b) => a.start - b.start);
+  // The text kept and the text blanked, in turn, joined once.
+  const pieces: string[] = [];
+  let at = from;
+  for (const c of cuts) {
+    if (c.end > at) {
+      const start = Math.max(c.start, at);
+      pieces.push(text.slice(at, start), " ".repeat(c.end - start));
+      at = c.end;
     }
   }
-  return out;
+  pieces.push(text.slice(at, Math.max(at, to)));
+  return pieces.join("");
 }
 
 /** A list of positions, or a position that was not read (`run` undefined), and its text. */
@@ -287,8 +299,17 @@ function sentenceAfter(text: string, end: number, to: number): string {
  */
 function forward(text: string, after: string, offset: number, to: number): Radius | undefined {
   const radius = radiusIn(text, offset, offset + after.length);
-  if (radius === undefined || to >= text.length) {
-    return radius;
+  if (radius === undefined) {
+    return undefined;
+  }
+  const earlier = radiusIn(text, offset, radius.start);
+  // The next item's number or letter, maybe with words after it, as the lists read it:
+  // `a B. RADIUS 3 NM PSN b`, `a (B) AREA WITH APPROX. RADIUS: 3 NM, PSN b`. With no
+  // position after it, read or not, the radius is that item's, which has none: `a D)
+  // RADIUS: 5 NM,` leaves `a` a point.
+  const item = nextItemWords(text.slice(earlier?.end ?? offset, radius.start), true);
+  if (to >= text.length) {
+    return item ? earlier : radius;
   }
   const rest = text.slice(radius.end, to);
   if (rest.search(SENTENCE_END) !== -1) {
@@ -296,10 +317,6 @@ function forward(text: string, after: string, offset: number, to: number): Radiu
   }
   const around = text.slice(radius.start, radius.end).endsWith("AROUND");
   const clause = CLAUSE.test(text.slice(offset, radius.start));
-  const earlier = radiusIn(text, offset, radius.start);
-  // The next item's number or letter, maybe with words after it, as the lists read it:
-  // `a B. RADIUS 3 NM PSN b`, `a (B) AREA WITH APPROX. RADIUS: 3 NM, PSN b`.
-  const item = nextItemWords(text.slice(earlier?.end ?? offset, radius.start), true);
   const nextOnes = leadsToNext(rest, clause || item, around);
   // Only the radius just before the next position is its own; one before that
   // is still this position's (`PSN a RADIUS 2 NM AND WITHIN 5 NM OF PSN b`).

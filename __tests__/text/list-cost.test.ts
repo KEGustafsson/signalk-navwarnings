@@ -132,3 +132,61 @@ test("one long word of positions written hemisphere first is named in time linea
   }
   expect(slow).toEqual([]);
 });
+
+/**
+ * Many items' letters, each with its radius, between two positions: the list's own letter is
+ * looked for once over the gap, each letter checked against the radius amounts in one ordered
+ * walk, not against all of them.
+ */
+test("many lettered radii between two positions are read in time linear in the text", () => {
+  const timed = (n: number): [number, number] => {
+    const text = `PSN 5500N 02000E ${"B) RADIUS: 5 NM. ".repeat(n)}PSN 5600N 02100E`;
+    const started = performance.now();
+    const { positions, problems } = readPositions(text);
+    const shapes = readShapes(text, positions, problems);
+    return [performance.now() - started, shapes.length];
+  };
+  timed(100);
+  const [ms, count] = timed(20000);
+  expect(count).toBe(2);
+  // Before the fix: 1.8 s, and four times as long for each doubling of the text.
+  expect(ms).toBeLessThan(1000);
+});
+
+/**
+ * Positions not read, each followed by one that is: the words of each position not read are
+ * looked at by the list after it only, not by every list after it.
+ */
+test("many positions not read among positions read are read in time linear in the text", () => {
+  const timed = (n: number): [number, number] => {
+    const text = "N5500 E02000 UNLIT. PSN 55-00N 020-00E UNLIT. ".repeat(n);
+    const started = performance.now();
+    const { positions, problems } = readPositions(text);
+    const shapes = readShapes(text, positions, problems);
+    return [performance.now() - started, shapes.length];
+  };
+  timed(100);
+  const [ms, count] = timed(24000);
+  expect(count).toBe(24000);
+  // Before the fix: 7.0 s, and four times as long for each doubling of the text.
+  expect(ms).toBeLessThan(2500);
+});
+
+/**
+ * Positions not read, all before the one position read: the heading before it is built with
+ * their words blanked in one pass, not rebuilt for each of them.
+ */
+test("many positions not read before one position read are read in time linear in the text", () => {
+  const timed = (n: number): [number, number] => {
+    const text = `${"N5500 E02000 UNLIT. ".repeat(n)}PSN 55-00N 020-00E`;
+    const started = performance.now();
+    const { positions, problems } = readPositions(text);
+    const shapes = readShapes(text, positions, problems);
+    return [performance.now() - started, shapes.length];
+  };
+  timed(100);
+  const [ms, count] = timed(16000);
+  expect(count).toBe(1);
+  // Before the fix: 5.2 s, and four times as long for each doubling of the text.
+  expect(ms).toBeLessThan(1500);
+});
