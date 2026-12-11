@@ -6,6 +6,7 @@ import {
   SENTENCE_END,
   lastEnd,
   leadStart,
+  leadingWordingStart,
   nextItemWords,
   radiusMetres,
   radiusWordings
@@ -325,8 +326,10 @@ function kindOf(before: string): number {
 
 /**
  * Where the words of a list's first part start, searched from `from`, when it is
- * one position: at the number or letter before it and the radius it took, or
- * where that radius starts when it has none. The words from there are that
+ * one position: at the number or letter before it and the radius words before
+ * it, or where those start when it has none. The radius words count whether a
+ * circle took them or not: a point that lost its list, or a radius no circle
+ * takes (`WITHIN 51.5 NM`), has them too. The words from there are that
  * position's, so they do not make the next parts an area or a line: in `ALONG
  * LINES A. WITHIN 9 NM OF PSN a B. b c d` and `ALONG LINES A. AREA WITH RADIUS 9
  * NM CENTRED PSN a B. b c d`, the words after `A.` are a's and `b c d` is a line.
@@ -337,7 +340,7 @@ function ownStart(
   first: ReadPosition,
   read: readonly ReadShape[]
 ): number {
-  let start = first.start;
+  let start = Math.min(first.start, leadingWordingStart(text, first.start, from) ?? Infinity);
   for (const s of read) {
     start = Math.min(start, s.start);
   }

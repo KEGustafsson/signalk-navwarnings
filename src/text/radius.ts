@@ -157,6 +157,30 @@ export function nextItemWords(gap: string, marked: boolean): boolean {
 /** How far before a position a radius stated for it is looked for. */
 const LEAD = 120;
 
+/** The words that lead into a radius wording: `AREA WITH`, `WITH A`, `AREA WITH APPROX.`. */
+const LEAD_IN = /\b(?:AREAS?\s+)?WITH\s+(?:AN?\s+)?(?:APPROX\.?\s+)?$/;
+
+/**
+ * Where the last radius wording that ends in the reach before the position at `at`, not
+ * before `from`, starts with the words that lead into it, whatever its value and wherever
+ * its sentence ends: `WITHIN 51.5 NM`, `WITHIN 900 M.` and `AREA WITH RADIUS: 9 NM` are a
+ * position's words though no circle takes them.
+ */
+export function leadingWordingStart(text: string, at: number, from: number): number | undefined {
+  const reach = Math.max(from, at - LEAD);
+  let start: number | undefined;
+  for (const w of radiusWordings(text, reach, at)) {
+    if (start === undefined || w.start > start) {
+      start = w.start;
+    }
+  }
+  if (start === undefined) {
+    return undefined;
+  }
+  const lead = LEAD_IN.exec(text.slice(reach, start));
+  return lead === null ? start : start - lead[0].length;
+}
+
 /**
  * Where the look for a radius stated before the position at `at` starts: 120
  * characters back, not before `from`, nor before the start of its sentence.
