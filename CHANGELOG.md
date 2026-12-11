@@ -39,6 +39,11 @@ All notable changes to signalk-navwarnings are documented here.
 from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 - `scripts/live-read.js`: reads every source once from the network and prints what it got.
 
+### Changed
+
+- Node 24 or later is required (`engines`), and CI tests Node 24 and 26. Node 22 is no longer
+  tested or supported.
+
 ### Fixed
 
 - Warnings of a source that was switched off stayed shown with no way to end, since no read of
