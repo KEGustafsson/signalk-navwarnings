@@ -239,5 +239,18 @@ C. c 5 NM RADIUS`) were joined into one area through the centres, their radii lo
 - `A) a B) b C) c D) RADIUS: 5 NM,` and more than 100 spaces before `PSN d` drew four points:
   the radius parted the corners though `d`'s circle reader did not reach it either. It now
   parts them only when that reader reaches it; else the corners are an area.
+- `A. <unread> /B. b 9 NM RADIUS` drew a point: a letter after ` /` was no list letter. It is,
+  unless a figure stands before the `/` (`12/3.`).
+- `PSN a. (RADIUS OF 900 M) PSN b` drew two points: `M)` was taken for a list letter that bounds
+  `b`'s radius. A radius unit is no letter.
+- `2\r005 NAUTICAL MILES RADIUS PSN a`, as Niord text may carry it, drew a 5 NM circle: only `\n`
+  counted as a line break before the three figures. Every line break does.
+- `PSN a (NO. 15)` named the count as text not read. A count after a bracket is a count.
+- `WITHIN 9 NM OF PSN a AND RADIUS: 5 NM POSN: b` gave `a` the 5 NM radius and left `b` a
+  point: `POSN:` with its colon did not lead the radius on. It does.
+- `A. WITHIN 9 NM OF PSN <unread>. B. b c d` drew a triangle: the radius words of the unread
+  centre were read as B's area heading. They are the unread centre's own.
+- `A. WITHIN 9 NM OF PSN <unread> ALONG LINES B. b C. c d` drew points: B's words were taken to
+  start at A's radius, so the heading after it was lost. B's start at its own letter.
 - `DEPTH 9\nM PSN a 5 NM RADIUS` drew a point: an amount whose unit letter wraps to the next
   line was unread text before a position, though not after one. It is an amount on either side.

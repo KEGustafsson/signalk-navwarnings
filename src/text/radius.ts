@@ -94,7 +94,7 @@ function standsAlone(text: string, at: number): boolean {
 
 /**
  * Whether the amount at `at` is three figures on the line after a number of one or two
- * figures: the thousands of one amount parted by a line break (`2\n005 NM RADIUS`, `26\n500 M
+ * figures, the line ended by any line break (`\n`, `\r`, `\r\n`, a form feed): the thousands of one amount parted by a line break (`2\n005 NM RADIUS`, `26\n500 M
  * RADIUS`) or two numbers, which cannot be told apart. A longer number before it is no
  * thousands (`2026\n500 M RADIUS`), nor is an amount of other figures (`26\n5 NM RADIUS`).
  */
@@ -105,7 +105,7 @@ function thousandsAcrossLine(text: string, at: number): boolean {
   let k = at;
   let wrapped = false;
   while (k > 0 && /\s/.test(text.charAt(k - 1))) {
-    wrapped ||= text.charAt(k - 1) === "\n";
+    wrapped ||= /[\n\r\v\f\u2028\u2029]/.test(text.charAt(k - 1));
     k -= 1;
   }
   return wrapped && /(?:^|[^\w.,])\d{1,2}$/.test(text.slice(Math.max(0, k - 3), k));

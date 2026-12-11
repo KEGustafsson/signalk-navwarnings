@@ -101,19 +101,24 @@ export function readShapes(
   // bounds no search for an area word, so a list that lost its first corner, or
   // follows a centre not read, stays an area.
   let reserved = 0;
+  // The radius words of each position not read: they are its own, and no heading of a list.
+  const owned: Span[] = [];
   order.forEach((owner, i) => {
     const to = order[i + 1]?.start ?? text.length;
     const { run } = owner;
     if (run === undefined) {
       // Not read, but its radius is its own all the same.
       const from = Math.max(taken, reserved, order[i - 1]?.end ?? 0);
-      reserved = Math.max(reserved, radiusOf(text, owner, from, to)?.end ?? 0);
+      const radius = radiusOf(text, owner, from, to);
+      reserved = Math.max(reserved, radius?.end ?? 0);
+      owned.push(ownWords(text, owner, from, radius));
       return;
     }
     const from = Math.max(taken, listed);
     // A radius written before the list's own number or letter is not its own.
     const mark = i === 0 ? 0 : (lastMarker(text, order[i - 1]?.end ?? 0, owner.start) ?? 0);
-    const read = listShapes(text, run, { from, radiusFrom: Math.max(from, reserved, mark), to });
+    const radiusFrom = Math.max(from, reserved, mark);
+    const read = listShapes(text, run, { from, radiusFrom, to, owned });
     for (const s of read.shapes) {
       shapes.push(s);
       taken = Math.max(taken, s.end);
@@ -122,6 +127,32 @@ export function readShapes(
     listed = owner.end;
   });
   return shapes;
+}
+
+/**
+ * The words of a position not read: its radius, wherever written, and the radius words before
+ * it whether a circle may have them or not (`WITHIN 9 NM OF PSN`, `AREA WITH RADIUS 51.5 NM,
+ * PSN`), as `ownStart` takes them for a position read.
+ */
+function ownWords(text: string, p: Span, from: number, radius: Radius | undefined): Span {
+  const lead = leadingWordingStart(text, p.start, from) ?? p.start;
+  return {
+    start: Math.min(p.start, lead, radius?.start ?? p.start),
+    end: Math.max(p.end, radius?.end ?? p.end)
+  };
+}
+
+/** The text from `from` to `to` with the words of positions not read (`owned`) blanked. */
+function headingText(text: string, from: number, to: number, owned: readonly Span[]): string {
+  let out = text.slice(from, to);
+  for (const o of owned) {
+    const start = Math.max(o.start, from) - from;
+    const end = Math.min(o.end, to) - from;
+    if (start < end) {
+      out = out.slice(0, start) + " ".repeat(end - start) + out.slice(end);
+    }
+  }
+  return out;
 }
 
 /** A list of positions, or a position that was not read (`run` undefined), and its text. */
@@ -169,11 +200,12 @@ function owners(runs: readonly Run[], problems: readonly Span[]): Owner[] {
 const CENTRE = /^\s*(?:(?:FROM|OF|AROUND)\s+)?(?:THE\s+)?CENT(?:ER(?:ED)?|RED?)\b/;
 /**
  * Nothing but the words that lead from a radius to the position after it:
- * `WITHIN 5 NM OF PSN`, `RADIUS OF 2 NM FROM POS.`, `WITHIN 5 NM FROM APPROX.`.
+ * `WITHIN 5 NM OF PSN`, `RADIUS OF 2 NM FROM POS.`, `WITHIN 5 NM FROM APPROX.`, each word maybe
+ * with a stop or a colon, as the lists read them (`POSN:`).
  * After `AROUND`, which the
  * radius itself ends with (`5 CABLES AROUND PSN`), no such word is needed.
  */
-const INTRODUCER = String.raw`${INTRODUCING}\b\.?\s*`;
+const INTRODUCER = String.raw`${INTRODUCING}\b[.:]?\s*`;
 const POSITION_WORDS = String.raw`(?:THE\s+)?(?:${INTRODUCER}){0,2}`;
 const LEADS_ON = new RegExp(String.raw`^\s*(?:OF|FROM|AROUND)\s+${POSITION_WORDS}$`);
 /**
@@ -274,11 +306,15 @@ function forward(text: string, after: string, offset: number, to: number): Radiu
   return nextOnes ? earlier : radius;
 }
 
-/** Where a list's words are searched: area and line words from `from`, a radius from `radiusFrom` to `to`. */
+/**
+ * Where a list's words are searched: area and line words from `from`, except the words of
+ * positions not read (`owned`), a radius from `radiusFrom` to `to`.
+ */
 interface Bounds {
   readonly from: number;
   readonly radiusFrom: number;
   readonly to: number;
+  readonly owned: readonly Span[];
 }
 
 /** The shapes of a list, and where the text they and the radii they keep take ends. */
@@ -302,7 +338,8 @@ function listShapes(text: string, run: Run, bounds: Bounds): ListRead {
   }
   const parts = subLists(run, text, { from: bounds.radiusFrom, to: bounds.to });
   const shapes: ReadShape[] = [];
-  let kind = kindOf(text.slice(bounds.from, first.start));
+  const heading = (to: number): number => kindOf(headingText(text, bounds.from, to, bounds.owned));
+  let kind = heading(first.start);
   let reach = 0;
   parts.forEach((part, i) => {
     const read = partShapes(text, part, kind, {
@@ -315,7 +352,7 @@ function listShapes(text: string, run: Run, bounds: Bounds): ListRead {
     }
     reach = Math.max(reach, read.reach);
     if (i === 0 && part.positions.length === 1) {
-      kind = kindOf(text.slice(bounds.from, ownStart(text, bounds.from, first, read.shapes)));
+      kind = heading(ownStart(text, wordsFrom(bounds), first, read.shapes));
     }
   });
   return { shapes, reach };
@@ -342,11 +379,28 @@ function ownStart(
   first: ReadPosition,
   read: readonly ReadShape[]
 ): number {
-  let start = Math.min(first.start, leadingWordingStart(text, first.start, from) ?? Infinity);
+  // Its own number or letter bounds its words: radius words before it are another item's
+  // (`A. WITHIN 9 NM OF PSN <not read> ALONG LINES B. b C. c d`).
+  const mark = lastMarker(text, from, first.start);
+  let start = Math.min(
+    first.start,
+    leadingWordingStart(text, first.start, mark ?? from) ?? Infinity
+  );
   for (const s of read) {
     start = Math.min(start, s.start);
   }
-  return lastMarker(text, from, start) ?? start;
+  return mark === undefined ? (lastMarker(text, from, start) ?? start) : Math.min(mark, start);
+}
+
+/** Where the words of a list's own first part may start: after the words of positions not read before it. */
+function wordsFrom(bounds: Bounds): number {
+  let from = bounds.from;
+  for (const o of bounds.owned) {
+    if (o.end <= bounds.to) {
+      from = Math.max(from, o.end);
+    }
+  }
+  return from;
 }
 
 /**

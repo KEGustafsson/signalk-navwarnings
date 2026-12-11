@@ -13,7 +13,7 @@ const MARKER = /\(?(?:\d{1,2}|\b[A-Z])[.)]/g;
 /** A position word right before a list's first position, after its marker: `1. PSN a`, `1. POSN: a`. */
 const LEADING_WORD = /(?:^|[^\w])(?:PSN|POSN?|POSITIONS?)[.:]?$/;
 /** A marker that ends where the white space before a list's first position starts. */
-const LEADING_MARKER = /(?:^|[\s:,;])\(?(?:\d{1,2}|[A-Z])[.)]$/;
+const LEADING_MARKER = /(?:^|[\s:,;]|(?<!\d)\/)\(?(?:\d{1,2}|[A-Z])[.)]$/;
 
 /** The index before the white space that ends at `at`. */
 function beforeSpace(text: string, at: number): number {
@@ -25,16 +25,25 @@ function beforeSpace(text: string, at: number): number {
 }
 
 /**
- * A marker that starts a word: at the start, or after white space or `:`, `,` or `;`. A stop
- * before a digit is a decimal point, not a marker's (`51.5 NM`).
+ * A marker that starts a word: at the start, or after white space, `:`, `,`, `;`, or `/` that
+ * no digit stands before (`a /B. b`; `12/3.` is a date). A stop before a digit is a decimal
+ * point, not a marker's (`51.5 NM`).
  */
-const WORD_MARKER = /(?:^|[\s:,;])(\(?(?:\d{1,2}|[A-Z])(?:\.(?!\d)|\)))/dg;
+const WORD_MARKER = /(?:^|[\s:,;]|(?<!\d)\/)(\(?(?:\d{1,2}|[A-Z])(?:\.(?!\d)|\)))/dg;
 
-/** Where the last list number or letter that starts a word in `text` from `from` to `to` stands. */
+/**
+ * Where the last list number or letter that starts a word in `text` from `from` to `to` stands.
+ * The unit of a radius the grammar reads is none: `M)` of `(RADIUS OF 900 M)`, `M.` of
+ * `WITHIN 900 M.`.
+ */
 export function lastMarker(text: string, from: number, to: number): number | undefined {
+  const units = radiusWordings(text, from, to);
   let found: number | undefined;
   for (const m of text.slice(from, to).matchAll(WORD_MARKER)) {
-    found = from + (m.indices?.[1]?.[0] ?? m.index);
+    const at = from + (m.indices?.[1]?.[0] ?? m.index);
+    if (!units.some((w) => w.amountStart <= at && at < w.amountEnd)) {
+      found = at;
+    }
   }
   return found;
 }

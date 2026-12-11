@@ -385,11 +385,12 @@ function yearAfterDate(r: Reading, t: Token, month: Token | undefined, from: num
 
 /**
  * Whether `t` is a count after `word`, the abbreviation that names it on its line, maybe with
- * its stop: `NO 15`, `NO. 15`, `NR 7321`, also after a separator, `;NO. 15`, `BUOY;NO. 15`. Glued,
+ * its stop: `NO 15`, `NO. 15`, `NR 7321`, also after a separator or a bracket, `;NO. 15`,
+ * `BUOY;NO. 15`, `(NO. 15)`. Glued,
  * `NO.15`, or on the next line, it may be a hemisphere and degrees, and is not one.
  */
 function countAfterName(r: Reading, t: Token, word: Token | undefined): boolean {
-  const name = word === undefined ? undefined : /(?:^|[,;:/])([A-Z]{2,})\.?$/.exec(word.raw)?.[1];
+  const name = word === undefined ? undefined : /(?:^|[,;:/(])([A-Z]{2,})\.?$/.exec(word.raw)?.[1];
   const named =
     word !== undefined &&
     name !== undefined &&
