@@ -573,7 +573,7 @@ describe("an end time with a written year", () => {
     expect(end("CANCEL THIS MSG 010000 UTC DEC 26.")).toBe("2027-12-01T00:00:00.000Z");
   });
 
-  test("a corrected year past 9999 is no end, as an ISO time cannot write it", () => {
+  test("a corrected year past 9999 is no end, as the plugin reads back only four-digit years", () => {
     const late = Date.UTC(9999, 11, 4, 9, 47);
     const at = (text: string): string | undefined =>
       readTextEnd(text, id("LITHUANIAN NAV WARN 094/99"), late, late).validUntil;
