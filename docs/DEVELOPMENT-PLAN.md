@@ -307,7 +307,8 @@ E01059.5` with degrees and minutes together, and parted by `-`, `°`, a tab or u
 - **Shape.** Positions with only separators, `AND`, `TO`, `PSN` and list numbers or letters
   (`2.`, `3)`, `(4)`, `B.`) between them are one list; the Polish warnings glue the number to the
   longitude before it (`014-27.88E2.`), and a number or letter closed by a bracket may be glued
-  to the latitude after it (`2)55-05.0N`, `(2)55-05.0N`, `B)55-05.0N`). Numbers that each stand before one position number the
+  to the latitude after it (`2)55-05.0N`, `(2)55-05.0N`, `B)55-05.0N`), and to the separator
+  before it (`a;2)b`, `a,(B)b`); after a comma that follows a digit it is a decimal (`1,5`). Numbers that each stand before one position number the
   corners of one list when two or more of them do, also when the first corner has none
   (`PSN: a 2. b 3. c 4. d`) or is repeated after the last without one (`1. a 2. b 3. c 4. d a`).
   One alone numbers only its own position: in `A. WITHIN 9 NM OF PSN a B. b 5 NM RADIUS` only `b`
@@ -359,7 +360,8 @@ first> B. <four corners>`) belongs to a list with no position read and breaks no
   are points. Text next to a position or a problem that no pattern names is a problem too
   (`src/text/residue.ts`): the words between them are stepped through from each side, at most
   eight, and list words and list numbers are passed. A word with a digit that is not an amount
-  with its unit (`9 NM`, `2 500 M`, `121200 UTC DEC 26`), a count after a word on its line,
+  with its unit (`9 NM`, `2 500 M`, `121200 UTC DEC 26`, a year on the line after its day and
+  month, `12 DEC\n2026`, read from either side), a count after a word on its line,
   maybe with an abbreviation's stop (`BUOY NO 15`, `BUOY NO. 15`, `NR 7321`; after the position
   too, `PSN a NO. 15`, when nothing that may be part of a position follows it), or a name (`BR-42`,
   `D371`) is unread text, as are one or two letters where a list goes on (`X` where a hemisphere

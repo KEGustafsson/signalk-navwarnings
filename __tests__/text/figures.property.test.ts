@@ -1,5 +1,5 @@
 import fc from "fast-check";
-import { endsInFigures } from "../../src/text/residue";
+import { endsInFigures } from "../../src/text/measures";
 
 /** The pattern the scan replaces, which tried every start in the word. */
 const OLD = /\d[\dO]*['′°]?$/;
