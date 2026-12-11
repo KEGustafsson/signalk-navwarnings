@@ -113,10 +113,12 @@ function hemisphereFirst(text: string, read: readonly ReadPosition[]): PositionP
   let furthest = -1;
   let last = 0;
   for (const m of text.matchAll(HEMISPHERE_FIRST)) {
-    const [start, end] = [m.index, wordEnd(text, m.index + m[0].length)];
-    if (start < last) {
+    // A match inside the word of the one before is part of it. It is skipped before its
+    // own word is scanned, or a long word of such matches is scanned once for each.
+    if (m.index < last) {
       continue;
     }
+    const [start, end] = [m.index, wordEnd(text, m.index + m[0].length)];
     last = end;
     for (; next < spans.length && (spans[next]?.start ?? Infinity) < end; next += 1) {
       furthest = Math.max(furthest, spans[next]?.end ?? -1);

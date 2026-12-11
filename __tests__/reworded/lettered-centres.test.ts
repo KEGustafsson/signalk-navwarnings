@@ -27,7 +27,8 @@ const FORMS: readonly (Form | undefined)[] = [
   (r) => [`WITHIN ${r} NM CENTRED ON PSN `, "", r],
   (r) => [`RADIUS OF ${r} NM FROM CENTRE `, "", r],
   (r) => [`AREA WITH RADIUS: ${r} NM, PSN `, "", r],
-  (r) => ["", ` ${r} NM AROUND`, r]
+  (r) => ["", ` ${r} NM AROUND`, r],
+  (r) => [`AREA WITH APPROX. RADIUS: ${r} NM, PSN `, "", r]
 ];
 
 /** Each shape read from `text` as its radius in NM around the item's position, or its type. */
@@ -67,8 +68,10 @@ test("numbered or lettered items with a radius among them are each a shape of th
   }
   // Before the fix: 864 of 2316 with the first five forms, among them
   // `A. WITHIN 2 NM OF PSN a B. b C. c` as one triangle and `a (B) RADIUS 3 NM PSN b` with b's
-  // radius given to a. With the last four forms added, 2140 of 22104 failed after that fix,
-  // among them `A. WITHIN 2 NM CENTRED ON PSN a B. b C. c` as one triangle.
+  // radius given to a. With the next four forms added, 2140 of 22104 failed after that fix,
+  // among them `A. WITHIN 2 NM CENTRED ON PSN a B. b C. c` as one triangle. With the tenth,
+  // 2910 of 33291 failed after that one, `a (B) AREA WITH APPROX. RADIUS: 3 NM, PSN b` among
+  // them with b's radius given to a.
   expect(wrong).toEqual([]);
 });
 

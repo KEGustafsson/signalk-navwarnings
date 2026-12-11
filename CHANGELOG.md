@@ -182,3 +182,9 @@ C. c 5 NM RADIUS`) were joined into one area through the centres, their radii lo
 - A word with a long run of `,;:./()"“”-` inside it took time growing with the square of the
   run (over 2 s for 32 000 slashes), blocking the server. The marks at a word's ends are now
   trimmed by scanning in from each end.
+- One long word of positions written hemisphere first (`N5500E02000'` repeated) took time
+  growing with the square of its length: each match scanned the rest of the word. A match
+  inside the word of the one before is now skipped before its scan.
+- `WITHIN 9 NM OF PSN a (B) AREA WITH APPROX. RADIUS: 5 NM, PSN b` gave `a` the 5 NM and left
+  `b` a point. The words after the next item's letter are read with the sentence rule, so
+  `APPROX.` ends no sentence, by one rule shared with the lists.
