@@ -1,4 +1,5 @@
 import type { PositionProblem, ReadPosition } from "./position";
+import { radiusAmounts } from "./radius";
 
 /** A list number or letter: `2.`, `3)`, `(4)`, `B.`. */
 const MARKER = /\(?(?:\d{1,2}|\b[A-Z])[.)]/g;
@@ -384,6 +385,59 @@ function numbersCorners(
   });
 }
 
+/** How far before the first position and after the last a radius stated with them is looked for. */
+const RADIUS_REACH = 60;
+/** What may stand between a radius and the centre after it: `OF PSN`, `FROM CENTRE POS.`, `, PSN`. */
+const LEADS_TO_CENTRE =
+  /^[\s,:]*(?:(?:OF|FROM|AROUND)\s+)?(?:THE\s+)?(?:CENT(?:ER|RE)D?\s+)?(?:(?:PSN|POSN?|POSITION|APPROX)\b\.?[\s,:]*){0,2}$/;
+/**
+ * What may stand between the last position and a radius written after it: list
+ * separators (`c 5 NM RADIUS`), or the next item's number or letter and the words
+ * a radius starts with (`c D. WITHIN 5 NM OF PSN d`).
+ */
+const LEADS_TO_RADIUS =
+  /^[\s,;]*(?:\(?(?:[1-9]\d?|[A-Z])[.):]\s*)?(?:(?:WITHIN|RADIUS(?:\s+OF|:)?)\s+)?$/;
+
+/**
+ * Whether the parts of `run`, each one position after its number or letter, are
+ * the numbered corners of one list. Two or more parts must start at a number or
+ * letter of their own: `A. WITHIN 9 NM OF PSN a B. b 5 NM RADIUS` has one, before
+ * `b`, and its two centres keep their circles. No radius may be stated with them.
+ */
+function areCorners(
+  run: Run,
+  parts: readonly { readonly positions: readonly ReadPosition[]; readonly from: number }[],
+  text: string
+): boolean {
+  const first = run.positions[0];
+  const firstLost = first !== undefined && run.lost.some((at) => at < first.start);
+  const marked = parts.filter((part) => part.from !== -Infinity).length;
+  return marked > 1 && numbersCorners(parts, first, firstLost) && !statesRadius(run, text);
+}
+
+/**
+ * Whether a radius is stated with the run's positions: between its first and
+ * its last position, for its first (`B. WITHIN 3 NM OF PSN b`), after its last
+ * (`c 5 NM RADIUS`), or for the next numbered or lettered item (`c D. WITHIN 5
+ * NM OF PSN d`). Numbered or lettered positions with a radius among them are
+ * centres and points, each a shape of its own, not the corners of one area.
+ */
+function statesRadius(run: Run, text: string): boolean {
+  const first = run.positions[0];
+  const last = run.positions[run.positions.length - 1];
+  if (first === undefined || last === undefined) {
+    return false;
+  }
+  const from = Math.max(0, first.start - RADIUS_REACH);
+  return radiusAmounts(text.slice(from, last.end + RADIUS_REACH)).some((span) => {
+    const [start, end] = [from + span.start, from + span.end];
+    if (end <= first.start) {
+      return LEADS_TO_CENTRE.test(text.slice(end, first.start));
+    }
+    return start < last.end || LEADS_TO_RADIUS.test(text.slice(last.end, start));
+  });
+}
+
 /**
  * The lists a run holds. Numbers or letters that each stand before one
  * position number the corners of one list, as the Polish warnings do, when
@@ -395,7 +449,7 @@ function numbersCorners(
  * read here, `A. <four corners written hemisphere first> B. <four corners>`,
  * belongs to a list with no position read, and breaks none of these.
  */
-export function subLists(run: Run): ListPart[] {
+export function subLists(run: Run, text: string): ListPart[] {
   const parts: { positions: ReadPosition[]; from: number }[] = [];
   for (const p of run.positions) {
     const part = parts[parts.length - 1];
@@ -406,12 +460,7 @@ export function subLists(run: Run): ListPart[] {
       part.positions.push(p);
     }
   }
-  const first = run.positions[0];
-  const firstLost = first !== undefined && run.lost.some((at) => at < first.start);
-  // Two or more parts must start at a number or letter of their own: `A. WITHIN 9 NM OF PSN
-  // a B. b 5 NM RADIUS` has one, before `b`, and its two centres keep their circles.
-  const marked = parts.filter((part) => part.from !== -Infinity).length;
-  if (marked > 1 && numbersCorners(parts, first, firstLost)) {
+  if (areCorners(run, parts, text)) {
     return [{ positions: run.positions, broken: run.lost.length > 0 }];
   }
   const starts = new Map(parts.map((part, i) => [part.from, i]));

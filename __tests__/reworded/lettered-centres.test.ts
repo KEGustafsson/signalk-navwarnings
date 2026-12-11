@@ -1,0 +1,75 @@
+import { haversineM } from "../../src/foundation/distance";
+import type { Position } from "../../src/foundation/geometry";
+import { sjofartsverketNavtex } from "../../src/sources/sjofartsverket";
+import { locateText } from "../../src/text/warning-text";
+
+const AREA = sjofartsverketNavtex.descriptor.serviceArea;
+const NM = 1852;
+const POSITIONS: readonly (readonly [string, Position])[] = [
+  ["55-00.0N 020-00.0E", [20, 55]],
+  ["56-00.0N 021-00.0E", [21, 56]],
+  ["57-00.0N 020-00.0E", [20, 57]],
+  ["56-30.0N 019-00.0E", [19, 56.5]]
+];
+const MARKS = [
+  ["A.", "B.", "C.", "D."],
+  ["1.", "2.", "3.", "4."],
+  ["(A)", "(B)", "(C)", "(D)"]
+];
+/** How an item states its radius `r`: the words before its position and after it, in NM. */
+type Form = (r: number) => readonly [before: string, after: string, nm: number];
+const FORMS: readonly (Form | undefined)[] = [
+  undefined,
+  (r) => [`WITHIN ${r} NM OF PSN `, "", r],
+  (r) => ["", ` ${r} NM RADIUS`, r],
+  (r) => [`RADIUS ${r} NM PSN `, "", r],
+  (r) => ["", ` ${r} CABLES AROUND`, r / 10]
+];
+
+/** Each shape read from `text` as its radius in NM around the item's position, or its type. */
+function shapes(text: string): (number | string)[] {
+  return locateText(text, "en", AREA).geometry.map((g, i) => {
+    const ring = g.shape.type === "Polygon" ? g.shape.coordinates[0] : undefined;
+    const centre = POSITIONS[i]?.[1];
+    return ring?.length === 37 && ring[0] !== undefined && centre !== undefined
+      ? Math.round((haversineM(centre, ring[0]) / NM) * 10) / 10
+      : g.shape.type;
+  });
+}
+
+test("numbered or lettered items with a radius among them are each a shape of their own", () => {
+  const wrong: string[] = [];
+  for (const marks of MARKS) {
+    for (let k = 2; k <= POSITIONS.length; k += 1) {
+      for (let c = 0; c < FORMS.length ** k; c += 1) {
+        const forms = Array.from(
+          { length: k },
+          (_, i) => FORMS[Math.floor(c / FORMS.length ** i) % FORMS.length]
+        );
+        if (forms.every((f) => f === undefined)) {
+          continue;
+        }
+        const items = forms.map((form, i) => {
+          const [before, after, nm] = form?.(i + 2) ?? ["", "", undefined];
+          return { text: `${marks[i]} ${before}${POSITIONS[i]?.[0]}${after}`, want: nm ?? "Point" };
+        });
+        const text = `IN AREAS ${items.map((item) => item.text).join(" ")}`;
+        const got = shapes(text);
+        if (JSON.stringify(got) !== JSON.stringify(items.map((item) => item.want))) {
+          wrong.push(`${text} => ${JSON.stringify(got)}`);
+        }
+      }
+    }
+  }
+  // Before the fix: 864 of 2316, among them `A. WITHIN 2 NM OF PSN a B. b C. c` as one
+  // triangle and `a (B) RADIUS 3 NM PSN b` with b's radius given to a.
+  expect(wrong).toEqual([]);
+});
+
+test("numbered or lettered items with no radius among them are the corners of one area", () => {
+  const corners = POSITIONS.map(([written]) => written);
+  const got = MARKS.map((marks) =>
+    shapes(`IN AREA ${corners.map((c, i) => `${marks[i]} ${c}`).join(" ")}`)
+  );
+  expect(got).toEqual([["Polygon"], ["Polygon"], ["Polygon"]]);
+});

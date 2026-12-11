@@ -298,7 +298,10 @@ E01059.5` with degrees and minutes together, and parted by `-`, `°`, a tab or u
   corners of one list when two or more of them do, also when the first corner has none
   (`PSN: a 2. b 3. c 4. d`) or is repeated after the last without one (`1. a 2. b 3. c 4. d a`).
   One alone numbers only its own position: in `A. WITHIN 9 NM OF PSN a B. b 5 NM RADIUS` only `b`
-  has its letter right before it, and `a` and `b` are two circles. Numbers or letters before more than one position number lists of their
+  has its letter right before it, and `a` and `b` are two circles. Numbered or lettered single
+  positions with a radius stated among them, before the first, between them, after the last or
+  for the next item (`A. WITHIN 9 NM OF PSN a B. b C. c 5 NM RADIUS`, `a B. b C. c D. WITHIN 5
+NM OF PSN d`), are centres and points, each a shape of its own, not corners. Numbers or letters before more than one position number lists of their
   own (`1. <four corners> 2. <four corners>`, also `1. PSN <corner>`), each read with the words
   before the first: two areas are two polygons, not one ring through all their corners. A list of
   one position is a point or a circle as below, also when it is one lettered part of a longer list
@@ -361,7 +364,9 @@ first> B. <four corners>`) belongs to a list with no position read and breaks no
   like between it and the next position, so in `WITHIN 9 NM OF PSN a AND WITHIN 5 NM OF PSN b`
   each position keeps its own. A radius in a clause after `AND` with a comma and `PSN` before
   the next position (`... AND AREA WITH RADIUS: 5 NM, PSN b`, also `, PSN APPROX. b`) is that position's too; without
-  `AND` (`PSN a, RADIUS 2 NM, PSN b`) it stays with the one before. A radius stated after a position and before
+  `AND` (`PSN a, RADIUS 2 NM, PSN b`) it stays with the one before, unless the next item's number
+  or letter stands before it (`a (B) RADIUS 3 NM PSN b`). `POSITION.` introduces a position as
+  `POS.` does: its stop ends no sentence. A radius stated after a position and before
   the next position's own is the first position's (`PSN a RADIUS 2 NM AND WITHIN 5 NM OF PSN b`). A position that is not read (written hemisphere first, or half a
   position) keeps the radius these rules give it, before or after it, so no other position takes
   it: `WITHIN 9 NM OF PSN a AND WITHIN 5 NM OF PSN N56-00.0 E021-00.0` leaves `a` 9 NM. It

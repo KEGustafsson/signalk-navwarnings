@@ -115,7 +115,12 @@ RADIUS`), were joined as numbered corners and drawn as two points; they are two 
   wrapped to the next line (`05 NM RADIUS`, `WITHIN 05NM OF`, `RADIUS 1500.5 M`, `RADIUS OF
 9\nM`) was drawn as a point, its amount taken for unread text; `WITHIN 5 CABLES` before a
   lettered area made that area a line. Both are drawn as written again: the look for unread
-  text reads the radius grammar the circle is read with. An end time moved
+  text reads the radius grammar the circle is read with.
+- Lettered or numbered centres with a radius stated among them (`A. WITHIN 9 NM OF PSN a B. b
+C. c 5 NM RADIUS`) were joined into one area through the centres, their radii lost; a radius
+  after the next item's letter (`a (B) RADIUS 3 NM PSN b`) went to the position before it; and
+  the stop of `POSITION.` ended the sentence, so the radius before it went to another position.
+  Each centre keeps its own radius. An end time moved
   past the year 9999 is no end, not a time the store cannot read back.
 - A radius stated for a lone position drawn as a point, since its list lost a member, went to the
   position after it. It goes to no other position.
