@@ -1,9 +1,12 @@
+import { haversineM } from "../../src/foundation/distance";
+import type { Position } from "../../src/foundation/geometry";
 import { sjofartsverketNavtex } from "../../src/sources/sjofartsverket";
 import { locateText } from "../../src/text/warning-text";
 import { lastMarker } from "../../src/text/lists";
 
 const AREA = sjofartsverketNavtex.descriptor.serviceArea;
 const C = "55-00.0N 020-00.0E";
+const CENTRE: Position = [20, 55];
 const NM = 1852;
 
 // Every amount, unit and spacing the radius grammar (src/text/radius.ts) reads, in each
@@ -31,7 +34,7 @@ function metres(amount: string, unit: string): number {
   return unit.startsWith("C") ? (n * NM) / 10 : n;
 }
 
-test("each radius the grammar reads makes a circle, not a point beside unread text", () => {
+test("each radius the grammar reads makes a circle of that radius, not a point beside unread text", () => {
   const points: string[] = [];
   for (const form of FORMS) {
     for (const amount of AMOUNTS) {
@@ -44,9 +47,12 @@ test("each radius the grammar reads makes a circle, not a point beside unread te
           const text = form(`${amount}${gap}${unit}`);
           const shapes = locateText(text, "en", AREA).geometry.map((g) => g.shape);
           const [only] = shapes;
-          const circle =
-            shapes.length === 1 && only?.type === "Polygon" && only.coordinates[0]?.length === 37;
-          if (!circle) {
+          const ring = only?.type === "Polygon" ? only.coordinates[0] : undefined;
+          const circle = shapes.length === 1 && ring?.length === 37;
+          // Each vertex stands the stated radius from the centre: `1,5 NM` read as 15 NM, or
+          // a unit read as another, is a circle of the wrong size.
+          const sized = ring?.every((v) => Math.abs(haversineM(CENTRE, v) - m) <= m * 1e-6 + 0.01);
+          if (!circle || sized !== true) {
             points.push(text);
           }
         }

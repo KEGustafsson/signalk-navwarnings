@@ -1,5 +1,12 @@
 import type { PositionProblem, ReadPosition } from "./position";
-import { leadStart, nextItemWords, radiusMetres, radiusWordings } from "./radius";
+import {
+  leadStart,
+  NEXT_MARK,
+  nextItemWords,
+  radiusMetres,
+  radiusWordings,
+  type RadiusWording
+} from "./radius";
 
 /** A list number or letter: `2.`, `3)`, `(4)`, `B.`. */
 const MARKER = /\(?(?:\d{1,2}|\b[A-Z])[.)]/g;
@@ -34,13 +41,17 @@ export function lastMarker(text: string, from: number, to: number): number | und
 
 /**
  * Whether a marker stands before the position at `at`, with only white space between, of any
- * length, and maybe a position word: `1. 55-09.50N 019-45.30E`, `1. PSN 55-09.50N 019-45.30E`.
+ * length, and maybe position words, as many as the gap between two positions takes:
+ * `1. 55-09.50N 019-45.30E`, `1. PSN 55-09.50N 019-45.30E`, `B. POSITION PSN 5500N 02000E`.
  * The white space is not counted against a reach, as the gap between two positions is not.
  */
 function leadingMarker(text: string, at: number): boolean {
   let end = beforeSpace(text, at);
-  const word = LEADING_WORD.exec(text.slice(Math.max(0, end - 11), end));
-  if (word !== null) {
+  for (;;) {
+    const word = LEADING_WORD.exec(text.slice(Math.max(0, end - 11), end));
+    if (word === null) {
+      break;
+    }
     end = beforeSpace(text, end - word[0].length + (/\w/.test(word[0].charAt(0)) ? 0 : 1));
   }
   return LEADING_MARKER.test(text.slice(Math.max(0, end - 5), end));
@@ -443,6 +454,18 @@ function leadsToRadius(text: string, from: number, start: number): boolean {
 }
 
 /**
+ * Whether the wording `w`, after the last position at `from`, is read by a circle: with no
+ * number or letter before it, by the last position's (`c 5 NM RADIUS`); after the next item's
+ * number or letter, by the circle reader of that item, which starts at `window.to` and looks
+ * back as shape.ts does, in its sentence and at most 120 characters. One that reader does not
+ * reach is no shape's, and leaves the corners before it an area (`c D) RADIUS: 5 NM,` and 121
+ * spaces before `PSN d`).
+ */
+function reachedFrom(text: string, window: RadiusWindow, from: number, w: RadiusWording): boolean {
+  return !NEXT_MARK.test(text.slice(from, w.start)) || w.start >= leadStart(text, window.to, from);
+}
+
+/**
  * Whether the parts of `run`, each one position after its number or letter, are
  * the numbered corners of one list. Two or more parts must start at a number or
  * letter of their own: `A. WITHIN 9 NM OF PSN a B. b 5 NM RADIUS` has one, before
@@ -491,7 +514,7 @@ function statesRadius(run: Run, text: string, window: RadiusWindow): boolean {
       radiusMetres(w) !== undefined &&
       (w.amountEnd <= first.start ||
         w.amountStart < last.end ||
-        leadsToRadius(text, last.end, w.start))
+        (leadsToRadius(text, last.end, w.start) && reachedFrom(text, window, last.end, w)))
   );
 }
 

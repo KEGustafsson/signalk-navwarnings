@@ -178,6 +178,52 @@ describe("words with digits next to a position that are not part of one", () => 
     expect(wrong).toEqual([]);
   });
 
+  test("a count after an abbreviation written on to a separator leaves a circle whole", () => {
+    // `PSN a;NO. 15`, `BUOY;NO. 15 PSN a`: the separator is the count's, not part of the name.
+    const psn = "PSN 55-00.0N 020-00.0E";
+    const wrong: string[] = [];
+    let cases = 0;
+    for (const sep of [";", ",", ":", "/", ";;", ", ", "; "]) {
+      for (const word of ["NO", "NR", "CH", "NUM"]) {
+        for (const stop of ["", "."]) {
+          for (const n of ["15", "7321"]) {
+            const count = `${sep}${word}${stop} ${n}`;
+            for (const text of [
+              `WITHIN 5 NM OF ${psn}${count}`,
+              `LIGHT BUOY${count} ${psn} 5 NM RADIUS`
+            ]) {
+              cases += 1;
+              const got = [...sizes(text), read(text).unlocatedReason ?? "located"];
+              if (got.join() !== "Polygon 36,located") {
+                wrong.push(`${JSON.stringify(text)}: ${got.join()}`);
+              }
+            }
+          }
+        }
+      }
+    }
+    // Before the fix 140 of these 224 read the count as unread text and drew a point.
+    expect(cases).toBe(224);
+    expect(wrong).toEqual([]);
+  });
+
+  test("a count glued to its abbreviation, on the next line or after a list word, after a separator is still unread", () => {
+    const psn = "PSN 55-00.0N 020-00.0E";
+    const texts = [
+      `WITHIN 5 NM OF ${psn};NO.15`,
+      `WITHIN 5 NM OF ${psn};NO.\n15`,
+      `WITHIN 5 NM OF ${psn};PSN 15`,
+      `LIGHT BUOY;NO.15 ${psn} 5 NM RADIUS`,
+      `LIGHT BUOY;NO.\n15 ${psn} 5 NM RADIUS`,
+      `LIGHT BUOY;PSN 15 ${psn} 5 NM RADIUS`
+    ];
+    const seen = texts.map((text) => [
+      sizes(text).join(),
+      read(text).unlocatedReason !== undefined
+    ]);
+    expect(seen).toEqual(texts.map(() => ["Point", true]));
+  });
+
   test("an amount whose unit letter wraps to the next line is an amount on either side", () => {
     // `DEPTH 9\nM PSN a 5 NM RADIUS`: the look after a position already took the wrapped unit.
     const psn = "PSN 55-00.0N 020-00.0E";

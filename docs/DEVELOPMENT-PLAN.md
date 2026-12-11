@@ -318,7 +318,10 @@ E01059.5` with degrees and minutes together, and parted by `-`, `°`, a tab or u
   the last in its sentence or
   for the next item (`A. WITHIN 9 NM OF PSN a B. b C. c 5 NM RADIUS`, `a B. b C. c D. WITHIN 5
 NM OF PSN d`), are centres and points, each a shape of its own, not corners. Only a radius a
-  circle may have counts: one of nothing or over 50 NM leaves them corners. Numbers or letters before more than one position number lists of their
+  circle may have counts: one of nothing or over 50 NM leaves them corners. A radius after the
+  next item's number or letter counts only when that item's circle reader reaches it (in its
+  sentence, at most 120 characters before its position): past that it is no shape's, and the
+  corners keep their area (`c D) RADIUS: 5 NM,` and 121 spaces before `PSN d`). Numbers or letters before more than one position number lists of their
   own (`1. <four corners> 2. <four corners>`, also `1. PSN <corner>`), each read with the words
   before the first: two areas are two polygons, not one ring through all their corners. A list of
   one position is a point or a circle as below, also when it is one lettered part of a longer list
@@ -328,7 +331,9 @@ NM OF PSN d`), are centres and points, each a shape of its own, not corners. Onl
   after it, so the next position does not take it), since
   a shape drawn from them is not the one the text states. The radius stated after the last
   position of a part that is an area or a line is not the next part's either:
-  `A. a b c RADIUS: 9 NM (B) d` leaves `d` a point. The rest of a coordinate next to that
+  `A. a b c RADIUS: 9 NM (B) d` leaves `d` a point, however far the radius stands from `c`: no
+  list takes a radius written before its own number or letter, while `(B) RADIUS: 9 NM d` is
+  `d`'s. The rest of a coordinate next to that
   piece (`020-08.0OE` or `O20-08.00E` after a latitude whose longitude has an O for a zero), on the same line or
   the next, counts as part of it, with its degrees and minutes parted as in a position read (`-`,
   `°`, a tab or up to three spaces) and maybe a space before its hemisphere, or written together
@@ -343,7 +348,8 @@ NM OF PSN d`), are centres and points, each a shape of its own, not corners. Onl
   next list keeps its own shape. A number whose unit wraps to the next line (`9\nNM RADIUS`) is an
   amount, as the radius grammar reads it, not unread text, before a position as after it
   (`DEPTH 9\nM PSN a`); thousands parted by a line break
-  (`2\n500 M`) are not one amount. The amount and unit of each wording the radius grammar reads
+  (`2\n500 M`) are not one amount, nor are three figures after a number of one or two on the
+  line before an amount of their own (`2\n005 NM RADIUS PSN a` is a point). The amount and unit of each wording the radius grammar reads
   (`WITHIN 05NM OF`, `RADIUS OF 9\nM`, `05 NM RADIUS`, `1500.5 M AROUND`) are an amount, not
   unread text: the circle and the look for unread text read one grammar
   (`src/text/radius.ts`). Outside such a wording `05` may be a damaged coordinate and is
@@ -351,7 +357,8 @@ NM OF PSN d`), are centres and points, each a shape of its own, not corners. Onl
   look for a radius, the circle's or the list's, ends inside it. Of two numbered lists, the lost member belongs to the one
   whose number or letter stands last before it, and the other keeps its shape. One numbered or
   lettered position alone is a list of its own: a lost member before its number or letter is not
-  its member (`A. <position written hemisphere first> B. b 9 NM RADIUS` is B's circle), and one
+  its member (`A. <position written hemisphere first> B. b 9 NM RADIUS` is B's circle, also with
+  position words after the letter, `B. POSITION PSN b`), and one
   after it is. A lost member
   after a number or letter that starts no list read (`A. <four corners written hemisphere
 first> B. <four corners>`) belongs to a list with no position read and breaks no other. Numbered corners that
@@ -362,7 +369,8 @@ first> B. <four corners>`) belongs to a list with no position read and breaks no
   eight, and list words and list numbers are passed. A word with a digit that is not an amount
   with its unit (`9 NM`, `2 500 M`, `121200 UTC DEC 26`, a year on the line after its day and
   month, `12 DEC\n2026`, read from either side), a count after a word on its line,
-  maybe with an abbreviation's stop (`BUOY NO 15`, `BUOY NO. 15`, `NR 7321`; after the position
+  maybe with an abbreviation's stop (`BUOY NO 15`, `BUOY NO. 15`, `NR 7321`, also after a
+  separator, `BUOY;NO. 15`; after the position
   too, `PSN a NO. 15`, when nothing that may be part of a position follows it), or a name (`BR-42`,
   `D371`) is unread text, as are one or two letters where a list goes on (`X` where a hemisphere
   was, `Z7` after degrees). A word of prose ends the look. A list

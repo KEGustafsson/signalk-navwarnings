@@ -90,6 +90,55 @@ test("the end of a number written with spaces or a tab in it is not an amount of
   expect(wrong).toEqual([]);
 });
 
+test("three figures on the line after a number of one or two figures are no amount of their own", () => {
+  // `2\n005 NAUTICAL MILES RADIUS PSN a` may be 2 005 NM or a stray `2` and 5 NM: the
+  // centre stays a point, as it does with a space for the line break.
+  const psn = "PSN 56-43.00N 020-53.00E";
+  const units: [string, string, number][] = [
+    ["005", "NM", 5],
+    ["005", "NAUTICAL MILES", 5],
+    ["005", "CABLES", 0.5],
+    ["005", "CBL", 0.5],
+    ["500", "M", 0.27],
+    ["500", "METRES", 0.27]
+  ];
+  const wrong: string[] = [];
+  let cases = 0;
+  const check = (text: string, want: string): void => {
+    cases += 1;
+    const got = radii(text).join();
+    if (got !== want) {
+      wrong.push(`${JSON.stringify(text)}: ${got}, not ${want}`);
+    }
+  };
+  for (const [amount, unit, nm] of units) {
+    for (const wrap of ["\n", " \n", "\n ", "\n\t", " \n "]) {
+      const forms = (head: string): string[] => [
+        `${head}${wrap}${amount} ${unit} RADIUS ${psn}`,
+        `${head}${wrap}${amount} ${unit} AROUND ${psn}`,
+        `${psn} ${head}${wrap}${amount} ${unit} RADIUS`
+      ];
+      for (const head of ["2", "12", "DEPTH 7"]) {
+        for (const text of forms(head)) {
+          check(text, "point");
+        }
+      }
+      // A number of more figures is no thousands, nor is a word; the amount is the radius.
+      for (const head of ["DEC 2026", "BUOY"]) {
+        for (const text of forms(head).slice(0, 2)) {
+          check(text, String(nm));
+        }
+      }
+    }
+    // With nothing before it, or the unit wrapped after its amount, the amount is the radius.
+    check(`${amount} ${unit} RADIUS ${psn}`, String(nm));
+    check(`${psn} ${amount}\n${unit} RADIUS`, String(nm));
+  }
+  // Before the fix 210 of these 402 gave a circle of the three figures alone.
+  expect(cases).toBe(402);
+  expect(wrong).toEqual([]);
+});
+
 test("a number written with spaces in it is read whole wherever the look for a radius starts", () => {
   // The look for a radius before a position starts up to 120 characters back, and may
   // start in the spaces of `1   005`. Before the fix, 283 of these 2424 gave a circle of

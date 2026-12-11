@@ -111,7 +111,9 @@ export function readShapes(
       return;
     }
     const from = Math.max(taken, listed);
-    const read = listShapes(text, run, { from, radiusFrom: Math.max(from, reserved), to });
+    // A radius written before the list's own number or letter is not its own.
+    const mark = i === 0 ? 0 : (lastMarker(text, order[i - 1]?.end ?? 0, owner.start) ?? 0);
+    const read = listShapes(text, run, { from, radiusFrom: Math.max(from, reserved, mark), to });
     for (const s of read.shapes) {
       shapes.push(s);
       taken = Math.max(taken, s.end);

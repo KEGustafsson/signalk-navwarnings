@@ -194,6 +194,110 @@ test("a lone lettered centre keeps its circle when the position lettered before 
   ]).toEqual([["circle 9.0 NM"], ["circle 9.0 NM"], ["Point"], ["Point", "Point"]]);
 });
 
+test("a lone lettered centre keeps its circle after any run of position words", () => {
+  const words = ["PSN", "POSN", "POSN:", "POS.", "POSITION", "POSITION:", "POSITIONS"];
+  const runs: string[][] = [[]];
+  for (const w of words) {
+    runs.push([w]);
+    for (const v of words) {
+      runs.push([w, v]);
+      runs.push([w, v, "PSN"]);
+    }
+  }
+  const marks: [string, string][] = [
+    ["A.", "B."],
+    ["A)", "B)"],
+    ["(A)", "(B)"],
+    ["1.", "2."],
+    ["1)", "2)"],
+    ["(1)", "(2)"]
+  ];
+  const wrong: string[] = [];
+  let cases = 0;
+  for (const [first, second] of marks) {
+    for (const run of runs) {
+      const lead = run.map((w) => `${w} `).join("");
+      const text = `IN AREAS ${first} N5600 E02100 ${second} ${lead}5500N 02000E 9 NM RADIUS`;
+      cases += 1;
+      const got = read(text, [[20, 55]]).join(",");
+      if (got !== "circle 9.0 NM") {
+        wrong.push(`${text} => ${got}`);
+      }
+      // A member not read after the second marker and its words is that position's.
+      const after = `IN AREAS ${first} 5600N 02100E ${second} ${lead}5500N 02000E N5530 E02030 9 NM RADIUS`;
+      cases += 1;
+      const late = read(after, [[21, 56]]).join(",");
+      if (late.includes("circle 9.0")) {
+        wrong.push(`${after} => ${late}`);
+      }
+    }
+  }
+  // Before the fix 588 of these 1 272 cases were wrong: with two or more position words
+  // after its letter, B lost its circle to A's unread position.
+  expect(cases).toBe(1272);
+  expect(wrong).toEqual([]);
+});
+
+test("a radius written before the next item's number or letter is not that item's, however far from the area", () => {
+  // `A. a b c <spaces> RADIUS: 9 NM (B) d`: the radius is written after A's corners, so `d`
+  // stays a point, whether A's area was drawn or lost a corner. After `(B)` it is d's.
+  const marks: [string, string][] = [
+    ["A.", "B."],
+    ["A)", "B)"],
+    ["(A)", "(B)"],
+    ["1.", "2."],
+    ["1)", "2)"],
+    ["(1)", "(2)"]
+  ];
+  const areas: [string, string][] = [
+    ["5500N 02000E 5501N 02001E 5501N 02000E", "Polygon"],
+    ["5500N 02000E N5530 E02030 5501N 02001E 5501N 02000E", "Point,Point,Point"]
+  ];
+  const wrong: string[] = [];
+  let cases = 0;
+  for (const [first, second] of marks) {
+    for (const [corners, area] of areas) {
+      for (const gap of [1, 30, 59, 60, 61, 90, 119, 121, 200]) {
+        for (const wording of [
+          "RADIUS: 9 NM",
+          "RADIUS OF 9 NM",
+          "9 NM RADIUS",
+          "WITH A RADIUS OF 9 NM"
+        ]) {
+          const head = `IN AREAS ${first} ${corners}${" ".repeat(gap)}`;
+          const centres: Position[] =
+            area === "Polygon"
+              ? [
+                  [20, 55],
+                  [22, 57]
+                ]
+              : [
+                  [20, 55],
+                  [21, 55],
+                  [20, 55],
+                  [22, 57]
+                ];
+          const expected: [string, string][] = [
+            [`${head}${wording} ${second} 5700N 02200E`, `${area},Point`],
+            [`${head}${second} ${wording} 5700N 02200E`, `${area},circle 9.0 NM`]
+          ];
+          for (const [text, want] of expected) {
+            cases += 1;
+            const got = read(text, centres).join();
+            if (got !== want) {
+              wrong.push(`${first}/${area}/${gap}/${wording}: ${got}, not ${want}`);
+            }
+          }
+        }
+      }
+    }
+  }
+  // Before the fix 224 of these 864 cases were wrong: past the 60 characters an area's own
+  // radius is looked for in, the next position took it.
+  expect(cases).toBe(864);
+  expect(wrong).toEqual([]);
+});
+
 test("a centre lettered alone after a circle described in words keeps its own circle", () => {
   // Only B's letter stands right before its position; A's is before WITHIN, so the two
   // positions are not numbered corners of one list. Before the fix: ["Point", "Point"].
@@ -277,6 +381,45 @@ describe("lettered centres and the radius reach of the circle reader", () => {
         }
       }
     }
+    expect(wrong).toEqual([]);
+  });
+
+  test("a radius after the next item's letter parts the corners exactly when that item's circle reader reads it", () => {
+    // `A) a B) b C) c D) RADIUS: 5 NM, <spaces> PSN d`: the radius is d's when d's circle
+    // reader reaches it, 120 characters back in its sentence, and the corners are points.
+    // Past that it is no shape's, and the corners keep their area. Before the fix, 590 of
+    // these 1 206 lost both: three points and no circle.
+    const d = "58-00.0N 021-00.0E";
+    const four: Position[] = [...centres, [21, 58]];
+    const forms: [string, string][] = [
+      ["RADIUS: 5 NM,", "circle 5.0 NM"],
+      ["AREA WITH RADIUS: 5 NM,", "circle 5.0 NM"],
+      ["WITHIN 5 NM OF", "circle 5.0 NM"]
+    ];
+    const wrong: string[] = [];
+    let cases = 0;
+    for (const [form, circle] of forms) {
+      for (const [first, mark] of [
+        ["A)", "D)"],
+        ["A.", "D."]
+      ]) {
+        const second = first === "A)" ? "B)" : "B.";
+        const third = first === "A)" ? "C)" : "C.";
+        for (let n = 0; n <= 200; n += 1) {
+          const text = `IN AREA ${first} ${a} ${second} ${b} ${third} ${c} ${mark} ${form}${" ".repeat(n)} PSN ${d}`;
+          // The wording starts at RADIUS or WITHIN; AREA WITH only leads into it.
+          const wording = text.indexOf(form) + (form.startsWith("AREA WITH ") ? 10 : 0);
+          const reach = text.indexOf(d) - wording <= 120;
+          const expected = reach ? ["Point", "Point", "Point", circle] : ["Polygon", "Point"];
+          cases += 1;
+          const got = read(text, four);
+          if (got.join() !== expected.join()) {
+            wrong.push(`${JSON.stringify(form)} ${mark} x${n}: ${got.join()}`);
+          }
+        }
+      }
+    }
+    expect(cases).toBe(1206);
     expect(wrong).toEqual([]);
   });
 
