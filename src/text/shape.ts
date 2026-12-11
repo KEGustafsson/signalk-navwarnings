@@ -1,7 +1,7 @@
 import { EARTH_RADIUS_M, type Position, type WarningShape } from "../foundation/geometry";
-import { lists, subLists, widened, type Run, type Span } from "./lists";
+import { lists, subLists, widened, type ListPart, type Run, type Span } from "./lists";
 import type { PositionProblem, ReadPosition } from "./position";
-import { RADIUS } from "./radius";
+import { INTRODUCING, SENTENCE_END, lastEnd, leadStart, radiusWordings } from "./radius";
 
 /** A shape read from text, with the stretch of text it was read from. */
 export interface ReadShape {
@@ -13,15 +13,6 @@ export interface ReadShape {
 const AREA_WORDS = /\b(?:AREAS?|BOUNDED\s+BY|WITHIN)\b/g;
 /** Words before a line. `CABLES` after a number is a distance (`WITHIN 5 CABLES`), not a cable. */
 const LINE_WORDS = /\b(?:BETWEEN|ALONG|PIPELINE)S?\b|(?<!\d\s*)\bCABLES?\b/g;
-
-/** Where the last match of `pattern` in `text` ends, or -1. */
-function lastEnd(pattern: RegExp, text: string): number {
-  let end = -1;
-  for (const m of text.matchAll(pattern)) {
-    end = m.index + m[0].length;
-  }
-  return end;
-}
 
 const NM = 1852;
 /** A radius over this is not a circle around one position but a misreading. */
@@ -41,30 +32,14 @@ function unitMetres(unit: string): number {
   return unit.startsWith("C") ? NM / 10 : 1;
 }
 
-/** How much of the text before a search is read with it, to see where a number there starts. */
-const LOOK_BEHIND = 8;
-
-/**
- * The last radius stated in `text` from `from` to `to`. The few characters
- * before `from` are read too, so the end of a number cut off there is not
- * taken for a number of its own (`50000 M` of `150000 M`).
- */
+/** The last radius stated in `text` from `from` to `to`, read by `radiusWordings`. */
 function radiusIn(text: string, from: number, to: number): Radius | undefined {
-  const offset = Math.max(0, from - LOOK_BEHIND);
-  const searched = text.slice(offset, to);
   let found: Radius | undefined;
-  for (const pattern of RADIUS) {
-    for (const m of searched.matchAll(pattern)) {
-      const amount = Number((m[1] ?? "").replace(" ", "").replace(",", "."));
-      const metres = amount * unitMetres(m[2] ?? "");
-      const start = offset + m.index;
-      // The window may end inside a word, `NM` of `NMETRES`: the unit must end where the text's word does.
-      if (start < from || /\w/.test(text[start + m[0].length] ?? "")) {
-        continue;
-      }
-      if (metres > 0 && metres <= MAX_RADIUS_M && (found === undefined || start > found.start)) {
-        found = { metres, start, end: start + m[0].length };
-      }
+  for (const w of radiusWordings(text, from, to)) {
+    const amount = Number(w.amount.replace(" ", "").replace(",", "."));
+    const metres = amount * unitMetres(w.unit);
+    if (metres > 0 && metres <= MAX_RADIUS_M && (found === undefined || w.start > found.start)) {
+      found = { metres, start: w.start, end: w.end };
     }
   }
   return found;
@@ -184,18 +159,6 @@ function owners(runs: readonly Run[], problems: readonly Span[]): Owner[] {
   return out;
 }
 
-/** The words that introduce a position, `PSN`, `POS.`, `POSITION.`, `APPROX.`. */
-const INTRODUCING = String.raw`(?:PSN|POSN?|POSITION|APPROX)`;
-/** A word that introduces a position is followed by it: its stop ends no sentence. */
-const ABBREVIATED = String.raw`\b${INTRODUCING}`;
-/**
- * A sentence ends at a full stop that is not a decimal point, one between two
- * digits, and does not end an abbreviation that introduces a position.
- */
-const SENTENCE_END = new RegExp(
-  String.raw`(?<!\d|${ABBREVIATED})\.|(?<!${ABBREVIATED})\.(?!\d)`,
-  "g"
-);
 /**
  * A radius that names a centre straight after it (`RADIUS OF 2 NM FROM CENTRE
  * PSN`) belongs to the position after it; a centre word later on does not count.
@@ -245,10 +208,10 @@ function radiusOf(
   from: number,
   to: number
 ): Radius | undefined {
-  const lead = text.slice(Math.max(from, p.start - 120), p.start);
-  const sentenceStart = lastEnd(SENTENCE_END, lead);
-  const near = p.start - lead.length + Math.max(sentenceStart, 0);
-  return forward(text, sentenceAfter(text, p.end, to), p.end, to) ?? radiusIn(text, near, p.start);
+  return (
+    forward(text, sentenceAfter(text, p.end, to), p.end, to) ??
+    radiusIn(text, leadStart(text, p.start, from), p.start)
+  );
 }
 
 /** The text from `end` to the end of its sentence, `to` or 60 characters on, whichever is first. */
@@ -316,18 +279,14 @@ function listShapes(text: string, run: Run, bounds: Bounds): ListRead {
   }
   const before = text.slice(bounds.from, first.start);
   const kind = lastEnd(AREA_WORDS, before) - lastEnd(LINE_WORDS, before);
-  const parts = subLists(run, text);
+  const parts = subLists(run, text, { from: bounds.radiusFrom, to: bounds.to });
   const shapes: ReadShape[] = [];
   let reach = 0;
   parts.forEach((part, i) => {
-    const [only] = part.positions;
-    const read: ListRead =
-      only !== undefined && part.positions.length === 1
-        ? lone(text, only, part.broken, {
-            from: Math.max(bounds.radiusFrom, reach),
-            to: parts[i + 1]?.positions[0]?.start ?? bounds.to
-          })
-        : { shapes: listShape(part.positions, part.broken ? 0 : kind), reach: 0 };
+    const read = partShapes(text, part, kind, {
+      from: Math.max(bounds.radiusFrom, reach),
+      to: parts[i + 1]?.positions[0]?.start ?? bounds.to
+    });
     for (const s of read.shapes) {
       shapes.push(s);
       reach = Math.max(reach, s.end);
@@ -335,6 +294,29 @@ function listShapes(text: string, run: Run, bounds: Bounds): ListRead {
     reach = Math.max(reach, read.reach);
   });
   return { shapes, reach };
+}
+
+/**
+ * One part of a list, its radius searched from `from` to `to`. A part that lost
+ * a member is points, but the radius stated after its last position is still
+ * not the next position's: `a <not read> b 9 NM RADIUS c` leaves `c` a point.
+ */
+function partShapes(
+  text: string,
+  part: ListPart,
+  kind: number,
+  window: { readonly from: number; readonly to: number }
+): ListRead {
+  const [only] = part.positions;
+  if (only !== undefined && part.positions.length === 1) {
+    return lone(text, only, part.broken, window);
+  }
+  const last = part.positions.at(-1);
+  const reach =
+    part.broken && last !== undefined
+      ? (radiusOf(text, last, window.from, window.to)?.end ?? 0)
+      : 0;
+  return { shapes: listShape(part.positions, part.broken ? 0 : kind), reach };
 }
 
 /**

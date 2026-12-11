@@ -239,3 +239,105 @@ test("a centre introduced by POSITION. keeps the radius before it", () => {
     ])
   ).toEqual(["circle 9.0 NM", "circle 5.0 NM"]);
 });
+
+describe("lettered centres and the radius reach of the circle reader", () => {
+  const a = "55-00.0N 020-00.0E";
+  const b = "56-00.0N 021-00.0E";
+  const c = "57-00.0N 020-00.0E";
+  const centres: Position[] = [
+    [20, 55],
+    [21, 56],
+    [20, 57]
+  ];
+
+  test("a radius before the first centre makes them centres exactly when the circle reader reads it", () => {
+    // The circle reader looks up to 120 characters back (radius.ts, leadStart). Before the
+    // fix the list was looked at only 60 characters back, and 360 of these 786 failed: a
+    // triangle through three centres, with the radius stated for the first one lost.
+    const forms: [string, string][] = [
+      ["WITHIN 5 NM OF PSN", "circle 5.0 NM"],
+      ["RADIUS OF 5 NM FROM POSITION", "circle 5.0 NM"],
+      ["5 CABLES AROUND PSN", "circle 0.5 NM"]
+    ];
+    const wrong: string[] = [];
+    for (const [form, circle] of forms) {
+      for (const space of [" ", "\n"]) {
+        for (let n = 1; n <= 131; n += 1) {
+          const text = `IN AREAS A. ${form}${space.repeat(n)}${a} B. ${b} C. ${c}`;
+          const reach = text.indexOf(a) - text.indexOf(form) <= 120;
+          const expected = reach ? [circle, "Point", "Point"] : ["Polygon"];
+          const got = read(text, centres);
+          if (got.join() !== expected.join()) {
+            wrong.push(`${JSON.stringify(form + space)} x${n}: ${got.join()}`);
+          }
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  test("a unit cut off where the look ends is not a radius; one that ends there is", () => {
+    // `RADIUS:5`, with no space, is no radius wording, and is text not read beside the last
+    // corner; the look starts at one space. Before the fix, 7 of these 400 failed: `5 NMETRES` cut after `NM` split the
+    // corners into points.
+    const wrong: string[] = [];
+    for (const unit of ["NMETRES", "NMI", "MX", "CABLESX", "CBLS2"]) {
+      for (let n = 1; n <= 80; n += 1) {
+        const text = `IN AREA A. ${a} B. ${b} C. ${c} RADIUS:${" ".repeat(n)}5 ${unit}`;
+        const got = read(text, centres);
+        if (got.join() !== "Polygon") {
+          wrong.push(`${unit} x${n}: ${got.join()}`);
+        }
+      }
+    }
+    // With a unit that is one, the corners are centres while the radius is in reach of
+    // the last of them, as the circle reader looks 60 characters on.
+    for (let n = 1; n <= 80; n += 1) {
+      const text = `IN AREA A. ${a} B. ${b} C. ${c} RADIUS:${" ".repeat(n)}5 NM`;
+      const reach = text.length - (text.indexOf(c) + c.length) <= 60;
+      const expected = reach ? ["Point", "Point", "circle 5.0 NM"] : ["Polygon"];
+      const got = read(text, centres);
+      if (got.join() !== expected.join()) {
+        wrong.push(`NM x${n}: ${got.join()}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+});
+
+test("a radius after a list that lost a member goes to no position after it", () => {
+  // The list's positions are points, since a member was not read. Before the fix, all 72
+  // failed: the radius stated after its last position read was taken by the
+  // position after the list (`5501N 02001E 9 NM RADIUS 5700N 02200E`).
+  const a = "5500N 02000E";
+  const b = "5501N 02001E";
+  const x = "5502N 02002E";
+  const c = "5700N 02200E";
+  const lost = ["N5600 E02100", "56-00.0N 021-00.0", "N56-00.0 E021-00.0", "5600N 0210OE"];
+  const lists = (l: string): string[] => [
+    `${a} ${l} ${b}`,
+    `${l} ${a} ${b}`,
+    `${a} ${l} ${b} ${x}`
+  ];
+  const radii = [
+    "9 NM RADIUS",
+    "RADIUS 9 NM",
+    "RADIUS OF 9 NM",
+    "WITHIN 9 NM",
+    "9 CABLES RADIUS",
+    "1500 M RADIUS"
+  ];
+  const wrong: string[] = [];
+  for (const l of lost) {
+    for (const list of lists(l)) {
+      for (const radius of radii) {
+        const text = `IN AREA ${list} ${radius} ${c}`;
+        const got = locateText(text, "en", AREA).geometry.map((g) => g.shape.type);
+        if (got.some((k) => k !== "Point")) {
+          wrong.push(`${text}: ${got.join()}`);
+        }
+      }
+    }
+  }
+  expect(wrong).toEqual([]);
+});

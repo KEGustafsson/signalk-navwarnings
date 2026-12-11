@@ -1,7 +1,10 @@
 /**
- * The radius grammar (plan §5): the wordings that give one position a circle.
- * shape.ts reads the radius from them; residue.ts reads their amount and unit
- * as an amount, so a radius it can read is never unread text beside a position.
+ * The radius grammar (plan §5): the wordings that give one position a circle,
+ * and how far before a position a radius stated for it is looked for. shape.ts
+ * reads the radius from them; lists.ts asks whether a radius is stated with
+ * numbered positions, through the same reader and the same reach; residue.ts
+ * reads their amount and unit as an amount, so a radius it can read is never
+ * unread text beside a position.
  */
 
 /** A number of up to five digits, with decimals or with a space before its thousands (`2 500`). */
@@ -11,24 +14,101 @@ const UNIT = String.raw`(NM|NAUTICAL\s+MILES?|CABLES?|CBLS?|METRES|METERS|M)`;
 /**
  * `WITHIN 2 NM OF`, `RADIUS OF 9 NM`, `RADIUS 9 NM`, `RADIUS: 5 NM`, `WITHIN 5
  * CABLES`, `2 NM RADIUS`, `5 CABLES AROUND`, `1500 METRES RADIUS`. Group 1 is
- * the amount and group 2 the unit.
+ * the amount and group 2 the unit. An amount written after another number and
+ * spaces or a tab is the end of that number, not one of its own (`1  005 NM`).
  */
-export const RADIUS: readonly RegExp[] = [
+const RADIUS: readonly RegExp[] = [
   new RegExp(String.raw`\b(?:WITHIN|RADIUS(?:\s+OF|:)?)\s+${AMOUNT}\s*${UNIT}\b`, "gd"),
-  new RegExp(String.raw`(?<![\w.,]|\d )${AMOUNT}\s*${UNIT}\s+(?:RADIUS|AROUND)\b`, "gd")
+  new RegExp(String.raw`(?<![\w.,]|\d[ \t]+)${AMOUNT}\s*${UNIT}\s+(?:RADIUS|AROUND)\b`, "gd")
 ];
+
+/** How much of the text before a search is read with it, to see where a number there starts. */
+const LOOK_BEHIND = 8;
+
+/** One radius wording: where it stands, and where its amount and unit stand. */
+export interface RadiusWording {
+  readonly start: number;
+  readonly end: number;
+  /** From the amount to the end of the unit. */
+  readonly amountStart: number;
+  readonly amountEnd: number;
+  readonly amount: string;
+  readonly unit: string;
+}
+
+/**
+ * Each radius wording that starts from `from` and ends by `to`. The few
+ * characters before `from` are read too, so the end of a number cut off there
+ * is not taken for a number of its own (`50000 M` of `150000 M`), and the
+ * wording must end where the text's word does, not where the search does
+ * (`NM` of `NMETRES`).
+ */
+export function radiusWordings(text: string, from = 0, to = text.length): RadiusWording[] {
+  const offset = Math.max(0, from - LOOK_BEHIND);
+  const searched = text.slice(offset, to);
+  const found: RadiusWording[] = [];
+  for (const pattern of RADIUS) {
+    for (const m of searched.matchAll(pattern)) {
+      const amount = m.indices?.[1];
+      const unit = m.indices?.[2];
+      const start = offset + m.index;
+      const end = start + m[0].length;
+      if (
+        amount === undefined ||
+        unit === undefined ||
+        start < from ||
+        /\w/.test(text[end] ?? "")
+      ) {
+        continue;
+      }
+      found.push({
+        start,
+        end,
+        amountStart: offset + amount[0],
+        amountEnd: offset + unit[1],
+        amount: m[1] ?? "",
+        unit: m[2] ?? ""
+      });
+    }
+  }
+  return found;
+}
 
 /** Where the amount and unit of each radius wording in `text` stand, from the amount to the unit's end. */
 export function radiusAmounts(text: string): { start: number; end: number }[] {
-  const spans: { start: number; end: number }[] = [];
-  for (const pattern of RADIUS) {
-    for (const m of text.matchAll(pattern)) {
-      const amount = m.indices?.[1];
-      const unit = m.indices?.[2];
-      if (amount !== undefined && unit !== undefined) {
-        spans.push({ start: amount[0], end: unit[1] });
-      }
-    }
+  return radiusWordings(text).map((w) => ({ start: w.amountStart, end: w.amountEnd }));
+}
+
+/** Where the last match of `pattern` in `text` ends, or -1. */
+export function lastEnd(pattern: RegExp, text: string): number {
+  let end = -1;
+  for (const m of text.matchAll(pattern)) {
+    end = m.index + m[0].length;
   }
-  return spans;
+  return end;
+}
+
+/** The words that introduce a position, `PSN`, `POS.`, `POSITION.`, `APPROX.`. */
+export const INTRODUCING = String.raw`(?:PSN|POSN?|POSITION|APPROX)`;
+/** A word that introduces a position is followed by it: its stop ends no sentence. */
+const ABBREVIATED = String.raw`\b${INTRODUCING}`;
+/**
+ * A sentence ends at a full stop that is not a decimal point, one between two
+ * digits, and does not end an abbreviation that introduces a position.
+ */
+export const SENTENCE_END = new RegExp(
+  String.raw`(?<!\d|${ABBREVIATED})\.|(?<!${ABBREVIATED})\.(?!\d)`,
+  "g"
+);
+
+/** How far before a position a radius stated for it is looked for. */
+const LEAD = 120;
+
+/**
+ * Where the look for a radius stated before the position at `at` starts: 120
+ * characters back, not before `from`, nor before the start of its sentence.
+ */
+export function leadStart(text: string, at: number, from: number): number {
+  const start = Math.max(from, at - LEAD);
+  return start + Math.max(lastEnd(SENTENCE_END, text.slice(start, at)), 0);
 }
