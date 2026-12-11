@@ -344,7 +344,8 @@ test("a radius after a list that lost a member goes to no position after it", ()
 
 test("a radius in a clause after AND keeps to the centre that follows it", () => {
   // `WITHIN 9 NM OF PSN a AND RADIUS 5 NM PSN b`: before the fix, 72 of these 108 gave a
-  // the 5 NM circle and left b a point, as only `AND ..., PSN` with a comma led on to b.
+  // the 5 NM circle and left b a point, as only `AND ..., PSN` with a comma led on to b. With
+  // a comma alone added (`AND RADIUS 5 NM, b`), 12 of these 120 failed on 33252f6.
   const a = "55-00.0N 020-00.0E";
   const b = "56-00.0N 021-00.0E";
   const centres: Position[] = [
@@ -360,6 +361,7 @@ test("a radius in a clause after AND keeps to the centre that follows it", () =>
     "PSN APPROX.",
     ", PSN",
     ", POSITION",
+    ",",
     "",
     "CENTRE",
     "POSN"
@@ -379,15 +381,19 @@ test("a radius in a clause after AND keeps to the centre that follows it", () =>
       }
     }
   }
-  // Without AND a radius after a comma stays with the position before it.
+  // Without AND a radius after a comma stays with the position before it, and so does one
+  // closed by `AROUND` and a comma.
   expect(read(`PSN ${a}, RADIUS 2 NM, PSN ${b}`, centres)).toEqual(["circle 2.0 NM", "Point"]);
+  expect(read(`PSN ${a}, RADIUS 2 NM, ${b}`, centres)).toEqual(["circle 2.0 NM", "Point"]);
+  expect(read(`PSN ${a} 5 CABLES AROUND, ${b}`, centres)).toEqual(["circle 0.5 NM", "Point"]);
   expect(wrong).toEqual([]);
 });
 
 test("a radius after the next item's number or letter and words keeps to that item's centre", () => {
   // `WITHIN 9 NM OF PSN a (B) AREA WITH APPROX. RADIUS: 5 NM, PSN b`: before the fix, 144 of
   // these 378 gave a the 5 NM and left b a point. The stop of `APPROX.`, which ends no
-  // sentence, was not allowed among the words after the letter.
+  // sentence, was not allowed among the words after the letter. With `RADIUS: 5 NM,` and
+  // a comma alone added, 84 of these 504 failed on 33252f6.
   const a = "55-00.0N 020-00.0E";
   const b = "56-00.0N 021-00.0E";
   const centres: Position[] = [
@@ -405,7 +411,12 @@ test("a radius after the next item's number or letter and words keeps to that it
     "DANGER AREA,",
     "AREA WITH POSN."
   ];
-  const radii = ["RADIUS: 5 NM, PSN", "RADIUS 5 NM PSN", "RADIUS OF 5 NM, PSN APPROX."];
+  const radii = [
+    "RADIUS: 5 NM, PSN",
+    "RADIUS 5 NM PSN",
+    "RADIUS OF 5 NM, PSN APPROX.",
+    "RADIUS: 5 NM,"
+  ];
   const wrong: string[] = [];
   for (const first of firsts) {
     for (const mark of marks) {
@@ -423,6 +434,37 @@ test("a radius after the next item's number or letter and words keeps to that it
   // With no number or letter and no AND, the radius stays with the position before it.
   expect(read(`PSN ${a} AREA WITH APPROX. RADIUS: 5 NM, PSN ${b}`, centres)).toEqual([
     "circle 5.0 NM",
+    "Point"
+  ]);
+  expect(wrong).toEqual([]);
+});
+
+test("a list's first number or letter is found across any white space before its position", () => {
+  // `IN AREAS A. N5600 E02100 B. <25 spaces> b 9 NM RADIUS`: before the fix, B's letter was
+  // looked for only 24 characters back, and not before `POSN:`. Missed, the unread position
+  // of A was counted as B's and B's circle was a point: 568 of these 700 failed on 33252f6.
+  const b = "55-00.0N 020-00.0E";
+  const centre: Position[] = [[20, 55]];
+  const spaces = [" ", "\n", "\t", " \n ", "\r\n"];
+  const words = ["", "PSN ", "PSN. ", "POSITIONS ", "POSN: "];
+  const marks = ["B.", "(B)", "B)", "2."];
+  const wrong: string[] = [];
+  for (const mark of marks) {
+    for (const space of spaces) {
+      for (const word of words) {
+        for (const n of [1, 10, 23, 24, 25, 40, 120]) {
+          const text = `IN AREAS A. N5600 E02100 ${mark}${space.repeat(n)}${word}${b} 9 NM RADIUS`;
+          const got = read(text, centre);
+          if (got.join() !== "circle 9.0 NM") {
+            wrong.push(`${JSON.stringify(text)}: ${got.join()}`);
+          }
+        }
+      }
+    }
+  }
+  // An unread position after B's letter is B's own, and B is a point.
+  expect(read(`IN AREAS A. 57-00.0N 020-00.0E B. N5600 E02100 ${b} 9 NM RADIUS`, [])).toEqual([
+    "Point",
     "Point"
   ]);
   expect(wrong).toEqual([]);

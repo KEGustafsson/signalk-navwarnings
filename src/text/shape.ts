@@ -188,8 +188,30 @@ const LEADS_ON = new RegExp(String.raw`^\s*(?:OF|FROM|AROUND)\s+${POSITION_WORDS
  * Without `AND`, `PSN a, RADIUS 2 NM, PSN b`, it stays with the one before.
  */
 const COMMA_LEADS_ON = new RegExp(String.raw`^\s*,\s*(?:THE\s+)?(?:${INTRODUCER}){1,2}$`);
+/**
+ * A comma alone, `... AND RADIUS: 5 NM, b`: it leads on after `AND` or the next item's
+ * number or letter, as plan §5 has it, but not after `AROUND`, where `5 CABLES AROUND, b`
+ * closes the radius of the position before.
+ */
+const COMMA_ALONE = /^\s*,\s*$/;
 const CLAUSE = /\bAND\b/;
 const POSITION_WORD = new RegExp(String.raw`^\s*${POSITION_WORDS}$`);
+
+/**
+ * Whether `rest`, the text from a radius to the next position, leads on to that position:
+ * a centre word, `OF PSN` or the like, or, after `AND` or the next item's number or letter
+ * (`opened`), or after `AROUND`, position words, maybe after a comma, or after `AND` or the
+ * next item's number or letter a comma alone.
+ */
+function leadsToNext(rest: string, opened: boolean, around: boolean): boolean {
+  const leadsOn = POSITION_WORD.test(rest) || COMMA_LEADS_ON.test(rest);
+  return (
+    CENTRE.test(rest) ||
+    LEADS_ON.test(rest) ||
+    ((opened || around) && leadsOn) ||
+    (opened && COMMA_ALONE.test(rest))
+  );
+}
 
 /**
  * One position: a circle when a radius is stated in its own sentence, after it
@@ -250,9 +272,7 @@ function forward(text: string, after: string, offset: number, to: number): Radiu
   // The next item's number or letter, maybe with words after it, as the lists read it:
   // `a B. RADIUS 3 NM PSN b`, `a (B) AREA WITH APPROX. RADIUS: 3 NM, PSN b`.
   const item = nextItemWords(text.slice(earlier?.end ?? offset, radius.start), true);
-  const leadsOn = POSITION_WORD.test(rest) || COMMA_LEADS_ON.test(rest);
-  const nextOnes =
-    CENTRE.test(rest) || LEADS_ON.test(rest) || ((clause || around || item) && leadsOn);
+  const nextOnes = leadsToNext(rest, clause || item, around);
   // Only the radius just before the next position is its own; one before that
   // is still this position's (`PSN a RADIUS 2 NM AND WITHIN 5 NM OF PSN b`).
   return nextOnes ? earlier : radius;

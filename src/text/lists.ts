@@ -3,14 +3,33 @@ import { leadStart, nextItemWords, radiusWordings } from "./radius";
 
 /** A list number or letter: `2.`, `3)`, `(4)`, `B.`. */
 const MARKER = /\(?(?:\d{1,2}|\b[A-Z])[.)]/g;
+/** A position word right before a list's first position, after its marker: `1. PSN a`, `1. POSN: a`. */
+const LEADING_WORD = /(?:^|[^\w])(?:PSN|POSN?|POSITIONS?)[.:]?$/;
+/** A marker that ends where the white space before a list's first position starts. */
+const LEADING_MARKER = /(?:^|[\s:,;])\(?(?:\d{1,2}|[A-Z])[.)]$/;
+
+/** The index before the white space that ends at `at`. */
+function beforeSpace(text: string, at: number): number {
+  let end = at;
+  while (end > 0 && /\s/.test(text.charAt(end - 1))) {
+    end -= 1;
+  }
+  return end;
+}
+
 /**
- * A marker before the first position of a list, maybe with a position word
- * between: `1. 55-09.50N 019-45.30E`, `1. PSN 55-09.50N 019-45.30E`.
+ * Whether a marker stands before the position at `at`, with only white space between, of any
+ * length, and maybe a position word: `1. 55-09.50N 019-45.30E`, `1. PSN 55-09.50N 019-45.30E`.
+ * The white space is not counted against a reach, as the gap between two positions is not.
  */
-const LEADING_MARKER =
-  /(?:^|[\s:,;])\(?(?:\d{1,2}|[A-Z])[.)]\s*(?:(?:PSN|POSN?|POSITIONS?)\b\.?\s*)?$/;
-/** How far before a list's first position its marker is looked for. */
-const LEADING_REACH = 24;
+function leadingMarker(text: string, at: number): boolean {
+  let end = beforeSpace(text, at);
+  const word = LEADING_WORD.exec(text.slice(Math.max(0, end - 11), end));
+  if (word !== null) {
+    end = beforeSpace(text, end - word[0].length + (/\w/.test(word[0].charAt(0)) ? 0 : 1));
+  }
+  return LEADING_MARKER.test(text.slice(Math.max(0, end - 5), end));
+}
 
 /**
  * The rest of a coordinate that was not read, next to the half that was named
@@ -339,7 +358,7 @@ export function lists(
     if (run === undefined || last === undefined || !joinsList(gap)) {
       run = { positions: [], marks: new Map(), lost: [], bounds: [] };
       runs.push(run);
-      if (LEADING_MARKER.test(text.slice(Math.max(0, p.start - LEADING_REACH), p.start))) {
+      if (leadingMarker(text, p.start)) {
         run.marks.set(p, p.start);
       }
     } else {
