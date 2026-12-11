@@ -69,16 +69,18 @@ describe("the page's Latest Update time", () => {
     expect(latestUpdateMs(page.replace("2026-12-06 20:18", "2026-12-06 24:18"))).toBeUndefined();
   });
 
-  test("is not read from a stamp with more figures after its minutes", () => {
-    // Before the fix `20:180` was read as 20:18; the clock is the anchor for a stamp not read.
+  test("is not read from a stamp with more figures or letters after its minutes", () => {
+    // Before the fix `20:180` and `20:18xyz` were read as 20:18; the clock is the anchor for a
+    // stamp not read, and the read is incomplete (sjofartsverket.test.ts).
     const page = fixture("sjofartsverket/2026-12-06/Navtex.html");
     const at = (written: string): number | undefined =>
       latestUpdateMs(page.replace("2026-12-06 20:18", written));
-    expect(
-      ["2026-12-06 20:180", "2026-12-06 20:1800", "2026-12-06 20:189", "2026-12-06 20:18:30"].map(
-        at
-      )
-    ).toEqual([undefined, undefined, undefined, Date.UTC(2026, 11, 6, 20, 18)]);
+    const unread = ["20:180", "20:1800", "20:189", "20:18xyz", "20:18:3", "20:18 X", "20:18:301"];
+    const read = ["20:18:30", "20:18 ", "20:18:30 ", "20:18\t"];
+    expect([...unread, ...read].map((t) => at(`2026-12-06 ${t}`))).toEqual([
+      ...unread.map(() => undefined),
+      ...read.map(() => Date.UTC(2026, 11, 6, 20, 18))
+    ]);
   });
 
   test("keeps a year under 100 as written, and the calendar of years 0000 to 0099", () => {

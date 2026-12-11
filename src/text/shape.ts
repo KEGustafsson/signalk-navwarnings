@@ -7,6 +7,7 @@ import {
   lastEnd,
   leadStart,
   nextItemWords,
+  radiusMetres,
   radiusWordings
 } from "./radius";
 
@@ -25,31 +26,18 @@ const AREA_WORDS = /\b(?:AREAS?|BOUNDED\s+BY|WITHIN)\b/g;
 const LINE_WORDS =
   /\b(?:BETWEEN|ALONG|PIPELINE)S?\b|(?<!(?<!\b(?:NO|NR|NUMBER)\.?\s*)\b\d+(?:[.,]\d+)?\s*)\bCABLES?\b/g;
 
-const NM = 1852;
-/** A radius over this is not a circle around one position but a misreading. */
-const MAX_RADIUS_M = 50 * NM;
-
 interface Radius {
   readonly metres: number;
   readonly start: number;
   readonly end: number;
 }
 
-/** Nautical miles, cables (a tenth of a mile) or metres. */
-function unitMetres(unit: string): number {
-  if (unit.startsWith("N")) {
-    return NM;
-  }
-  return unit.startsWith("C") ? NM / 10 : 1;
-}
-
 /** The last radius stated in `text` from `from` to `to`, read by `radiusWordings`. */
 function radiusIn(text: string, from: number, to: number): Radius | undefined {
   let found: Radius | undefined;
   for (const w of radiusWordings(text, from, to)) {
-    const amount = Number(w.amount.replace(" ", "").replace(",", "."));
-    const metres = amount * unitMetres(w.unit);
-    if (metres > 0 && metres <= MAX_RADIUS_M && (found === undefined || w.start > found.start)) {
+    const metres = radiusMetres(w);
+    if (metres !== undefined && (found === undefined || w.start > found.start)) {
       found = { metres, start: w.start, end: w.end };
     }
   }

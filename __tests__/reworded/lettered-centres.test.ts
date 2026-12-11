@@ -83,6 +83,53 @@ test("numbered or lettered items with no radius among them are the corners of on
   expect(got).toEqual([["Polygon"], ["Polygon"], ["Polygon"]]);
 });
 
+test("a radius no circle takes, none or over 50 NM, leaves numbered corners one area", () => {
+  // `IN AREA 1. a 2. b 3. c 51 NM RADIUS`: the circle reader refuses 51 NM, and so must the
+  // reading of numbered positions as centres, or the corners are drawn as points.
+  const corners = POSITIONS.map(([written]) => written);
+  const wrong: string[] = [];
+  for (const marks of MARKS) {
+    for (const form of FORMS) {
+      for (const r of [0, 51, 500, 99999]) {
+        const said = form?.(r);
+        if (said === undefined || (said[2] > 0 && said[2] <= 50)) {
+          continue;
+        }
+        for (let k = 3; k <= corners.length; k += 1) {
+          // Before the first corner or after the last: words between two corners part the list
+          // whatever they say, a radius or not, as other prose there does.
+          for (const at of said[1] === "" ? [0] : [k - 1]) {
+            const items = corners
+              .slice(0, k)
+              .map((c, i) => `${marks[i]} ${i === at ? `${said[0]}${c}${said[1]}` : c}`);
+            const text = `IN AREA ${items.join(" ")}`;
+            const got = shapes(text);
+            if (got.join() !== "Polygon") {
+              wrong.push(`${text} => ${got.join()}`);
+            }
+          }
+        }
+      }
+    }
+  }
+  for (const marks of MARKS) {
+    for (const tail of ["RADIUS: 51 NM", "RADIUS: 0 NM", "WITHIN 51 NM", "RADIUS OF 99999 M"]) {
+      for (let k = 3; k <= corners.length; k += 1) {
+        const text = `IN AREA ${corners
+          .slice(0, k)
+          .map((c, i) => `${marks[i]} ${c}`)
+          .join(" ")} ${tail}`;
+        const got = shapes(text);
+        if (got.join() !== "Polygon") {
+          wrong.push(`${text} => ${got.join()}`);
+        }
+      }
+    }
+  }
+  // Before the fix: all 228 drew the corners as points.
+  expect(wrong).toEqual([]);
+});
+
 test("numbers and letters closed by a bracket and written on to their corners still number them", () => {
   // `IN AREA 1)55-00.0N 020-00.0E 2)56-00.0N ...`: before the fix, the 8 of these 24 with no
   // space after the bracket were points, each number named as text not read.

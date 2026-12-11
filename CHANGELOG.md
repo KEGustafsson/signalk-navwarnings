@@ -214,8 +214,11 @@ C. c 5 NM RADIUS`) were joined into one area through the centres, their radii lo
   is a count, as before the position, unless a figure or letter follows it.
 - `REPAIR OF NO. 2 CABLE a b` drew two points: the number made `CABLE` a distance. A cable
   numbered after `NO`, `NR` or `NUMBER` is a line again; `WITHIN 5 CABLES` stays a distance.
-- A Sjöfartsverket "Latest Update" stamp with more figures after its minutes (`20:180`) was
-  read as `20:18`, dated the page and counted toward a complete read. It is no stamp: the read is
+- A Sjöfartsverket "Latest Update" stamp with more after its minutes (`20:180`, `20:18xyz`) was
+  read as `20:18`, dated the page and counted toward a complete read, and one that is no date
+  (`2026-02-30 20:18`) counted toward a complete read too. Neither is a stamp: the read is
   incomplete and withdraws nothing.
+- `IN AREA 1. a 2. b 3. c RADIUS: 51 NM` drew three points: a radius no circle takes still made
+  the numbered corners centres. Only a radius of more than nothing and at most 50 NM does.
 - `DEPTH 9\nM PSN a 5 NM RADIUS` drew a point: an amount whose unit letter wraps to the next
   line was unread text before a position, though not after one. It is an amount on either side.

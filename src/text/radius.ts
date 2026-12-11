@@ -89,6 +89,29 @@ function standsAlone(text: string, at: number): boolean {
   return k === at ? !/[\w.,]/.test(before) : !/\d/.test(before);
 }
 
+const NM_M = 1852;
+/** A radius over this is not a circle around one position but a misreading. */
+const MAX_RADIUS_M = 50 * NM_M;
+
+/** Nautical miles, cables (a tenth of a mile) or metres. */
+function unitMetres(unit: string): number {
+  if (unit.startsWith("N")) {
+    return NM_M;
+  }
+  return unit.startsWith("C") ? NM_M / 10 : 1;
+}
+
+/**
+ * The radius `w` states, in metres, or `undefined` when it is none a circle may
+ * have: not over nothing, or over 50 NM. The circle reader of shape.ts and the
+ * list reader of lists.ts both ask this, so a wording no circle takes does not
+ * part numbered corners into centres either.
+ */
+export function radiusMetres(w: RadiusWording): number | undefined {
+  const metres = Number(w.amount.replace(" ", "").replace(",", ".")) * unitMetres(w.unit);
+  return metres > 0 && metres <= MAX_RADIUS_M ? metres : undefined;
+}
+
 /** Where the amount and unit of each radius wording in `text` stand, from the amount to the unit's end. */
 export function radiusAmounts(text: string): { start: number; end: number }[] {
   return radiusWordings(text).map((w) => ({ start: w.amountStart, end: w.amountEnd }));
