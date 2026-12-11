@@ -111,9 +111,11 @@ RADIUS`), were joined as numbered corners and drawn as two points; they are two 
 - A radius whose unit wrapped to the next line (`9\nNM RADIUS`) was taken for unread text and
   the centre drawn as a point, and an unread corner before `2.` took the number as its minutes
   and broke both numbered areas. The circle and the second area are drawn again.
-- A radius after its centre written with a 0 before it or a decimal past four digits
-  (`05 NM RADIUS`, `1500.5 M AROUND`) was drawn as a point; `WITHIN 5 CABLES` before a
-  lettered area made that area a line. Both are drawn as written again. An end time moved
+- A radius written with a 0 before it, a decimal past four digits, its unit written on or
+  wrapped to the next line (`05 NM RADIUS`, `WITHIN 05NM OF`, `RADIUS 1500.5 M`, `RADIUS OF
+9\nM`) was drawn as a point, its amount taken for unread text; `WITHIN 5 CABLES` before a
+  lettered area made that area a line. Both are drawn as written again: the look for unread
+  text reads the radius grammar the circle is read with. An end time moved
   past the year 9999 is no end, not a time the store cannot read back.
 - A radius stated for a lone position drawn as a point, since its list lost a member, went to the
   position after it. It goes to no other position.

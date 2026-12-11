@@ -464,6 +464,9 @@ describe("radius wordings", () => {
     [`DANGER PSN ${C} 05 NM RADIUS.`, 5 * 1852],
     [`DANGER PSN ${C} 1500.5 M AROUND.`, 1500.5],
     [`DANGER PSN ${C} 05 NAUTICAL MILES RADIUS.`, 5 * 1852],
+    // Before the fix these two were points too: a unit written on, and one wrapped before the centre.
+    [`DANGER PSN ${C} 05NM RADIUS.`, 5 * 1852],
+    [`AREA WITH RADIUS OF 900\nM ${C}.`, 900],
     [`AREA WITH RADIUS: 5 NM, PSN ${C}.`, 5 * 1852],
     [`AREA WITH RADIUS 2 NM FROM POS. ${C}.`, 2 * 1852],
     [`AREA WITH A RADIUS OF 2 NM FROM APPROX. ${C}.`, 2 * 1852]
@@ -492,6 +495,16 @@ describe("radius wordings", () => {
       "Point",
       "circle"
     ]);
+  });
+
+  test("a unit cut at the end of the look is not read as a shorter one", () => {
+    const far = (unit: string): string[] =>
+      radii(`PSN ${C}${" ".repeat(48)}RADIUS: 5 ${unit}`).map((r) =>
+        typeof r === "number" ? "circle" : r
+      );
+    // Before the fix: a circle of 5 NM, as the look ended after the `NM` of `NMETRES`.
+    expect(far("NMETRES")).toEqual(["Point"]);
+    expect(far("NM")).toEqual(["circle"]);
   });
 
   test("a radius in cables before a lettered area leaves the area a polygon", () => {

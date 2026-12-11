@@ -1,6 +1,7 @@
 import { EARTH_RADIUS_M, type Position, type WarningShape } from "../foundation/geometry";
 import { lists, subLists, widened, type Run, type Span } from "./lists";
 import type { PositionProblem, ReadPosition } from "./position";
+import { RADIUS } from "./radius";
 
 /** A shape read from text, with the stretch of text it was read from. */
 export interface ReadShape {
@@ -23,17 +24,6 @@ function lastEnd(pattern: RegExp, text: string): number {
 }
 
 const NM = 1852;
-/** A number of up to five digits, with decimals or with a space before its thousands (`2 500`). */
-const AMOUNT = String.raw`(\d{1,2} \d{3}|\d{1,5}(?:[.,]\d{1,2})?)`;
-const UNIT = String.raw`(NM|NAUTICAL\s+MILES?|CABLES?|CBLS?|METRES|METERS|M)`;
-/**
- * `WITHIN 2 NM OF`, `RADIUS OF 9 NM`, `RADIUS 9 NM`, `RADIUS: 5 NM`, `WITHIN 5
- * CABLES`, `2 NM RADIUS`, `5 CABLES AROUND`, `1500 METRES RADIUS`.
- */
-const RADIUS = [
-  new RegExp(String.raw`\b(?:WITHIN|RADIUS(?:\s+OF|:)?)\s+${AMOUNT}\s*${UNIT}\b`, "g"),
-  new RegExp(String.raw`(?<![\w.,]|\d )${AMOUNT}\s*${UNIT}\s+(?:RADIUS|AROUND)\b`, "g")
-];
 /** A radius over this is not a circle around one position but a misreading. */
 const MAX_RADIUS_M = 50 * NM;
 
@@ -68,7 +58,8 @@ function radiusIn(text: string, from: number, to: number): Radius | undefined {
       const amount = Number((m[1] ?? "").replace(" ", "").replace(",", "."));
       const metres = amount * unitMetres(m[2] ?? "");
       const start = offset + m.index;
-      if (start < from) {
+      // The window may end inside a word, `NM` of `NMETRES`: the unit must end where the text's word does.
+      if (start < from || /\w/.test(text[start + m[0].length] ?? "")) {
         continue;
       }
       if (metres > 0 && metres <= MAX_RADIUS_M && (found === undefined || start > found.start)) {

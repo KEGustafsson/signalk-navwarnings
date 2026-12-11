@@ -317,8 +317,12 @@ E01059.5` with degrees and minutes together, and parted by `-`, `°`, a tab or u
   position takes. It ends before a list number or letter (`019 49.77 2. <corners>`), so the
   next list keeps its own shape. A number whose unit wraps to the next line (`9\nNM RADIUS`) is an
   amount, as the radius grammar reads it, not unread text; thousands parted by a line break
-  (`2\n500 M`) are not one amount. A radius after its centre takes the amounts of the radius
-  grammar (`05 NM RADIUS`, `1500.5 M AROUND`), which elsewhere would be no distance. Of two numbered lists, the lost member belongs to the one
+  (`2\n500 M`) are not one amount. The amount and unit of each wording the radius grammar reads
+  (`WITHIN 05NM OF`, `RADIUS OF 9\nM`, `05 NM RADIUS`, `1500.5 M AROUND`) are an amount, not
+  unread text: the circle and the look for unread text read one grammar
+  (`src/text/radius.ts`). Outside such a wording `05` may be a damaged coordinate and is
+  looked at as one. A unit is the whole word: `RADIUS: 5 NMETRES` is no radius, also when the
+  look for a radius ends inside it. Of two numbered lists, the lost member belongs to the one
   whose number or letter stands last before it, and the other keeps its shape. One numbered or
   lettered position alone is a list of its own: a lost member before its number or letter is not
   its member (`A. <position written hemisphere first> B. b 9 NM RADIUS` is B's circle), and one
