@@ -1,4 +1,5 @@
 import type { PositionProblem } from "./position";
+import { radiusAmounts } from "./radius";
 
 interface Span {
   readonly start: number;
@@ -17,8 +18,9 @@ interface Token extends Span {
  * hemispheres or an O for a zero, or marks and symbols alone. `unsure`: a word
  * of two letters or a name such as `D371`, which may be what is left of a
  * number (`SB` for `58`, `Z7` for `27`). `amount`: a number with its unit
- * written on to it. `numeric`: any other word with a digit. `prose`: a word
- * that ends the look.
+ * written on to it, or a word of the amount and unit of a radius wording
+ * (`WITHIN 05NM`, `9\nM RADIUS`). `numeric`: any other word with a digit.
+ * `prose`: a word that ends the look.
  */
 type Kind = "list" | "letter" | "unsure" | "amount" | "numeric" | "prose";
 
@@ -51,15 +53,6 @@ const MEASURES: readonly (readonly [unit: RegExp, number: RegExp])[] = [
   [/^(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)$/, new RegExp(`^${DAY}(?:[-/]${DAY})?$`)]
 ];
 const MONTH = MEASURES[3]?.[0] ?? /^$/;
-/**
- * A radius written after its centre, `05 NM RADIUS`, `1500.5 M AROUND`, takes
- * the amounts and units of the radius grammar in shape.ts, which are more than
- * a distance elsewhere (`05`, `1500.5`) since the word after the unit says what
- * the number is.
- */
-const RADIUS_NUMBER = /^\d{1,5}(?:[.,]\d{1,2})?$/;
-const RADIUS_UNIT = /^(?:NM|CABLES?|CBLS?|METRES|METERS|M)$/;
-const RADIUS_WORD = /^(?:RADIUS|AROUND)$/;
 /** A number with a unit written on to it: `9NM`, `121200Z`, `1500M`. */
 const WITH_UNIT = /^([\d.,/-]+)([A-Z]+)$/;
 /** A name of letters and a number, `D371`, `BR-42`, `NR.11126`: not a hemisphere and digits, `N5507`. */
@@ -72,10 +65,29 @@ const LOOK_WORDS = 8;
 /** How many words one piece of unread text may span. */
 const PIECE_WORDS = 12;
 
-/** The text, and where each of its list numbers and letters that counts as one starts. */
+/**
+ * The text, where each of its list numbers and letters that counts as one
+ * starts, and which of its characters are the amount and unit of a radius
+ * wording (radius.ts).
+ */
 interface Reading {
   readonly text: string;
   readonly marks: ReadonlySet<number>;
+  readonly radii: Uint8Array;
+}
+
+function radiusMask(text: string): Uint8Array {
+  const mask = new Uint8Array(text.length);
+  for (const { start, end } of radiusAmounts(text)) {
+    mask.fill(1, start, end);
+  }
+  return mask;
+}
+
+/** Whether all of `t` but its edge punctuation is the amount or unit of a radius wording. */
+function inRadius(r: Reading, t: Token): boolean {
+  const start = t.start + t.raw.indexOf(t.core);
+  return t.core !== "" && r.radii[start] === 1 && r.radii[start + t.core.length - 1] === 1;
 }
 
 const isSpace = (c: string | undefined): boolean => c !== undefined && /\s/.test(c);
@@ -148,6 +160,9 @@ function kindOf(r: Reading, t: Token): Kind {
   if (LIST_WORD.test(t.core) || (MARKER.test(t.raw) && r.marks.has(t.start))) {
     return "list";
   }
+  if (inRadius(r, t)) {
+    return "amount";
+  }
   const bare = t.core.replace(/[^A-Z0-9]/g, "");
   if (/^[A-Z]?$/.test(bare) || /^[NSEWO]{2}$/.test(bare)) {
     return "letter";
@@ -194,38 +209,11 @@ function amountEnd(r: Reading, t: Token, to: number): number {
     last = next;
     next = wordAfter(r.text, last.end, to);
   }
-  if (next === undefined || !spacedOnly(r.text, last, next)) {
+  if (next === undefined || !measures(number, next.core) || !spacedOnly(r.text, last, next)) {
     return -1;
-  }
-  if (!measures(number, next.core)) {
-    return radiusEnd(r, number, next, to);
   }
   const year = MONTH.test(next.core) ? wordAfter(r.text, next.end, to) : undefined;
   return year !== undefined && /^(?:\d{2}|\d{4})$/.test(year.core) ? year.end : next.end;
-}
-
-/**
- * Where the unit `unit` after `number` ends when the two are a radius written
- * after its centre (`05 NM RADIUS`, `5 NAUTICAL MILES AROUND`), or -1.
- */
-function radiusEnd(r: Reading, number: string, unit: Token, to: number): number {
-  if (!RADIUS_NUMBER.test(number)) {
-    return -1;
-  }
-  let last = unit;
-  if (unit.core === "NAUTICAL") {
-    const miles = wordAfter(r.text, unit.end, to);
-    if (miles === undefined || !/^MILES?$/.test(miles.core) || !spacedOnly(r.text, unit, miles)) {
-      return -1;
-    }
-    last = miles;
-  } else if (!RADIUS_UNIT.test(unit.core)) {
-    return -1;
-  }
-  const word = wordAfter(r.text, last.end, to);
-  return word !== undefined && RADIUS_WORD.test(word.core) && spacedOnly(r.text, last, word)
-    ? last.end
-    : -1;
 }
 
 /** The span without the punctuation at its edges. */
@@ -468,7 +456,7 @@ export function unreadBeside(
   positions: readonly Span[],
   problems: readonly Span[]
 ): PositionProblem[] {
-  const r: Reading = { text, marks: listMarks(text) };
+  const r: Reading = { text, marks: listMarks(text), radii: radiusMask(text) };
   const isProblem = new Set(problems);
   const spans = [...positions, ...problems].sort((a, b) => a.start - b.start);
   const found: PositionProblem[] = [];
