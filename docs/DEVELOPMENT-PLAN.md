@@ -333,7 +333,9 @@ NM OF PSN d`), are centres and points, each a shape of its own, not corners. Num
   it takes time in proportion to the text, also for a long unbroken token with a problem every
   few characters, or a long run of one mark inside a word. That whole piece is the unread position whose radius no other
   position takes. It ends before a list number or letter (`019 49.77 2. <corners>`, `020-08.00 B. <corners>`:
-  a letter after a space and before `.` or `)` is the next list's, not a hemisphere), so the
+  a letter after a space and before `.` or `)` is the next list's, not a hemisphere; one or two
+  figures before `.` or `)` and no figure are the next list's number, not minutes, so
+  `020 2. <corners>` is degrees alone), so the
   next list keeps its own shape. A number whose unit wraps to the next line (`9\nNM RADIUS`) is an
   amount, as the radius grammar reads it, not unread text; thousands parted by a line break
   (`2\n500 M`) are not one amount. The amount and unit of each wording the radius grammar reads
@@ -354,7 +356,8 @@ first> B. <four corners>`) belongs to a list with no position read and breaks no
   (`src/text/residue.ts`): the words between them are stepped through from each side, at most
   eight, and list words and list numbers are passed. A word with a digit that is not an amount
   with its unit (`9 NM`, `2 500 M`, `121200 UTC DEC 26`), a count after a word on its line,
-  maybe with an abbreviation's stop (`BUOY NO 15`, `BUOY NO. 15`, `NR 7321`), or a name (`BR-42`,
+  maybe with an abbreviation's stop (`BUOY NO 15`, `BUOY NO. 15`, `NR 7321`; after the position
+  too, `PSN a NO. 15`, when nothing that may be part of a position follows it), or a name (`BR-42`,
   `D371`) is unread text, as are one or two letters where a list goes on (`X` where a hemisphere
   was, `Z7` after degrees). A word of prose ends the look. A list
   number counts only after the one or two before it, so `56.` of `56. 00.548N` is no number.
@@ -363,7 +366,8 @@ first> B. <four corners>`) belongs to a list with no position read and breaks no
   smaller area or line and no member lost without a reason. The
   positions written hemisphere first are found in one pass over the positions read. Each list is checked against the nearest such piece on each
   side only, so the cost of reading grows with the length of the text. One position is a point. Two or more after `BETWEEN`, `ALONG`, `CABLE` or `PIPELINE` are a line; `CABLES`
-  after a number is a distance (`WITHIN 5 CABLES`), not a cable.
+  after a number is a distance (`WITHIN 5 CABLES`), not a cable, unless the number is the cable's
+  own after `NO`, `NR` or `NUMBER` (`NO. 2 CABLE`).
   Three or more after `AREA`, `BOUNDED BY`, `WITHIN` are a polygon, closed if the text does not
   repeat the first corner. Of an area word and a line word before one list, the nearer counts.
   A radius in the position's sentence, `WITHIN n NM OF`, `RADIUS OF n NM`, `RADIUS n NM`,
@@ -488,8 +492,8 @@ with each report's last-seen time. The file carries a version. A file that is da
 another version is renamed to `warnings.json.unreadable`, the store starts empty and the plugin
 status says so. At start each stored report takes the attribution and licence its source's
 descriptor now gives (invariant 6), so a report no read updates, one the source has withdrawn,
-does not keep those of the version that stored it; a source this version does not read keeps
-its own.
+does not keep those of the version that stored it. This holds for a disabled source too, as its
+descriptor is known; only a report from a source this version does not know keeps its own.
 
 ### 6.5 Sources that are not read
 

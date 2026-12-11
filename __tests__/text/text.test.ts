@@ -192,6 +192,39 @@ describe("shapes", () => {
     }
   });
 
+  test("a cable named by its number is a line; cables after a number alone are a distance", () => {
+    const list = "55-00.0N 020-00.0E 55-05.0N 020-10.0E";
+    const wrong: string[] = [];
+    for (const name of ["NO", "NO.", "NR", "NR.", "NUMBER"]) {
+      for (const gap of [" ", "", "  "]) {
+        for (const n of ["2", "12", "305"]) {
+          for (const word of ["CABLE", "CABLES"]) {
+            for (const lead of ["REPAIR OF ", "", "DAMAGE TO "]) {
+              const text = `${lead}${name}${gap}${n} ${word} ${list}`;
+              if (gap === "" && !name.endsWith(".")) {
+                continue; // `NO2` is a name of its own, not a number after `NO`.
+              }
+              const got = shapesOf(text).map((s) => s.type);
+              if (got.join() !== "LineString") {
+                wrong.push(`${text}: ${got.join()}`);
+              }
+            }
+          }
+        }
+      }
+    }
+    // Before the fix: all 216 drew two points, as the number made the cable a distance.
+    expect(wrong).toEqual([]);
+    for (const amount of ["5", "0.5", "1,5", "2"]) {
+      for (const word of ["CABLE", "CABLES"]) {
+        expect(shapesOf(`WITHIN ${amount} ${word} OF ${list}`).map((s) => s.type)).toEqual([
+          "Point",
+          "Point"
+        ]);
+      }
+    }
+  });
+
   test("of an area word and a line word, the nearer one counts", () => {
     const text = "CABLE WORK IN AREA 55-00.0N 020-00.0E 55-10.0N 020-00.0E 55-10.0N 020-10.0E";
     expect(shapesOf(text).map((s) => s.type)).toEqual(["Polygon"]);
