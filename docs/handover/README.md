@@ -21,7 +21,8 @@ were written (A1 by `6b750e8`), so check each against `main` first.
 
 ## Review rules in force
 
-- CodeRabbit gives one review per hour, and only on request: post `@coderabbitai full review`.
+- CodeRabbit gives one review per hour, and only on request. Post `@coderabbitai review` first;
+  if nothing happens, post `@coderabbitai full review`.
 - A finding about a parser wording that appears in no fixture under `fixtures/` and in no
   published warning, and is not a crash, super-linear cost or dropped warning or text, is
   hypothetical. Reply saying so, ask CodeRabbit to stop, and resolve it without a code change.
