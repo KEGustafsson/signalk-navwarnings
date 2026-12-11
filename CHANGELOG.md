@@ -228,5 +228,16 @@ C. c 5 NM RADIUS`) were joined into one area through the centres, their radii lo
   comma after a digit is still a decimal.
 - `12 DEC\n2026 PSN a 5 NM RADIUS` drew a point: a year on the line after its date was unread
   text before a position, though not after one. It is a date on either side.
+- `A. <unread> B. POSITION PSN b 9 NM RADIUS` drew a point: B's letter was found past one
+  position word only, so A's unread position broke B. It is found past any run of them.
+- `PSN a;NO. 15` and `BUOY;NO. 15 PSN a` drew a point: a count abbreviation written on to a
+  separator was not one. `NO.15` and `NO.\n15` stay unread.
+- `2\n005 NAUTICAL MILES RADIUS PSN a` drew a 5 NM circle, though `2` may be the thousands of
+  the amount. Three figures after a number of one or two on the line before are no amount.
+- `A. a b c`, more than 60 characters of space, `RADIUS: 9 NM (B) d` drew a circle around `d`.
+  No list takes a radius written before its own number or letter.
+- `A) a B) b C) c D) RADIUS: 5 NM,` and more than 100 spaces before `PSN d` drew four points:
+  the radius parted the corners though `d`'s circle reader did not reach it either. It now
+  parts them only when that reader reaches it; else the corners are an area.
 - `DEPTH 9\nM PSN a 5 NM RADIUS` drew a point: an amount whose unit letter wraps to the next
   line was unread text before a position, though not after one. It is an amount on either side.

@@ -79,7 +79,8 @@ export function radiusWordings(text: string, from = 0, to = text.length): Radius
  * Whether the amount at `at` is a number of its own, read in the whole text, not in
  * the search: not inside a word or a number, not signed (`-5 NM RADIUS` is no
  * radius of 5 NM), and not after another number and spaces or a tab (`1  005 NM`),
- * however far back that number stands.
+ * however far back that number stands, nor three figures after a line break that may part
+ * them from their thousands (`thousandsAcrossLine`).
  */
 function standsAlone(text: string, at: number): boolean {
   let k = at;
@@ -87,7 +88,27 @@ function standsAlone(text: string, at: number): boolean {
     k -= 1;
   }
   const before = text[k - 1] ?? "";
-  return k === at ? !/[\w.,+\-\u2212\u2013]/.test(before) : !/\d/.test(before);
+  const alone = k === at ? !/[\w.,+\-\u2212\u2013]/.test(before) : !/\d/.test(before);
+  return alone && !thousandsAcrossLine(text, at);
+}
+
+/**
+ * Whether the amount at `at` is three figures on the line after a number of one or two
+ * figures: the thousands of one amount parted by a line break (`2\n005 NM RADIUS`, `26\n500 M
+ * RADIUS`) or two numbers, which cannot be told apart. A longer number before it is no
+ * thousands (`2026\n500 M RADIUS`), nor is an amount of other figures (`26\n5 NM RADIUS`).
+ */
+function thousandsAcrossLine(text: string, at: number): boolean {
+  if (!/^\d{3}(?!\d|[.,]\d)/.test(text.slice(at, at + 5))) {
+    return false;
+  }
+  let k = at;
+  let wrapped = false;
+  while (k > 0 && /\s/.test(text.charAt(k - 1))) {
+    wrapped ||= text.charAt(k - 1) === "\n";
+    k -= 1;
+  }
+  return wrapped && /(?:^|[^\w.,])\d{1,2}$/.test(text.slice(Math.max(0, k - 3), k));
 }
 
 const NM_M = 1852;
