@@ -178,6 +178,44 @@ describe("words with digits next to a position that are not part of one", () => 
     expect(wrong).toEqual([]);
   });
 
+  test("an amount whose unit letter wraps to the next line is an amount on either side", () => {
+    // `DEPTH 9\nM PSN a 5 NM RADIUS`: the look after a position already took the wrapped unit.
+    const psn = "PSN 55-00.0N 020-00.0E";
+    const amounts = [
+      ["9", "M"],
+      ["25", "M"],
+      ["1500", "M"],
+      ["12.5", "M"],
+      ["1200", "Z"],
+      ["061200", "Z"],
+      ["12", "H"]
+    ];
+    const wrong: string[] = [];
+    for (const lead of ["DEPTH ", "LEAST DEPTH ", "HEIGHT ", ""]) {
+      for (const [amount, unit] of amounts) {
+        for (const wrap of ["\n", " \n", "\n ", "\n\t"]) {
+          const written = `${lead}${amount}${wrap}${unit}`;
+          for (const text of [
+            `${written} ${psn} 5 NM RADIUS`,
+            `WITHIN 5 NM OF ${psn} ${written}`
+          ]) {
+            const got = [...sizes(text), read(text).unlocatedReason ?? "located"];
+            if (got.join() !== "Polygon 36,located") {
+              wrong.push(`${JSON.stringify(text)}: ${got.join()}`);
+            }
+          }
+        }
+      }
+    }
+    // Before the fix: 112 of these 224 drew a point, all with the amount before the position.
+    expect(wrong).toEqual([]);
+  });
+
+  test("degrees and minutes before a wrapped unit letter are still unread", () => {
+    const text = "DEPTH 020 08\nM PSN 55-00.0N 020-00.0E 5 NM RADIUS";
+    expect([sizes(text), read(text).unlocatedReason !== undefined]).toEqual([["Point"], true]);
+  });
+
   test("after the position, a count with more figures or letters after it is still unread", () => {
     // What follows the count may be the rest of a damaged position, as may letters before it.
     const texts = [
