@@ -10,6 +10,23 @@ const read = (text: string) => locateText(text, "en", AREA);
 const positionOf = (corner: string): string =>
   JSON.stringify(readPositions(plainText(corner)).positions[0]?.position ?? "");
 
+/** Every position drawn for a text, as text, from points, lines and rings alike. */
+function drawn(text: string): Set<string> {
+  const out = new Set<string>();
+  for (const { shape: s } of read(text).geometry) {
+    const list =
+      s.type === "Point"
+        ? [s.coordinates]
+        : s.type === "Polygon"
+          ? s.coordinates.flat()
+          : s.coordinates;
+    for (const p of list) {
+      out.add(JSON.stringify(p));
+    }
+  }
+  return out;
+}
+
 /** Each shape as its kind and the number of its positions, a ring counted without its repeat. */
 function sizes(text: string): string[] {
   return read(text).geometry.map((g) => {
@@ -103,7 +120,11 @@ describe("a corner damaged in a way no notation names", () => {
           // A shape of fewer positions than the list, or a list shown short with no reason.
           const smaller = got.some((g) => g !== "Point" && Number(g.split(" ")[1]) < k);
           const silent = shown < k && r.unlocatedReason === undefined;
-          if (whole.length === 1 && (smaller || silent)) {
+          // A corner made unreadable leaves the other corners drawn, each at its own place.
+          const left = drawn(text);
+          const lost =
+            again === '""' && corners.some((x, j) => j !== i && !left.has(positionOf(x)));
+          if (whole.length === 1 && (smaller || silent || lost)) {
             failures.push(`${JSON.stringify(text)} => ${JSON.stringify(got)}`);
           }
         }

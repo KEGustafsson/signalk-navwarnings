@@ -21,6 +21,25 @@ function shapes(text: string): string[] {
   );
 }
 
+/** The rings drawn for a text, each as its corners in order of position, in sorted order. */
+function rings(text: string): string[] {
+  return locateText(text, "en", AREA)
+    .geometry.flatMap((g) => (g.shape.type === "Polygon" ? [g.shape.coordinates[0] ?? []] : []))
+    .map((ring) =>
+      JSON.stringify(
+        ring
+          .slice(0, -1)
+          .map((p) => p.map((v) => Number(v.toFixed(5))))
+          .sort((a, b) => (a[0] ?? 0) - (b[0] ?? 0) || (a[1] ?? 0) - (b[1] ?? 0))
+      )
+    )
+    .sort();
+}
+
+/** The ring of one area's corners read alone. */
+const ringOf = (corners: string): string =>
+  rings(`${HEAD}IN AREA TEMPORARILY DANGEROUS TO SHIPPING\n${corners}${TAIL}`)[0] ?? "";
+
 describe("two areas in one warning", () => {
   test("each alone is a polygon of four corners", () => {
     const alone = (corners: string): string[] =>
@@ -54,6 +73,8 @@ describe("two areas in one warning", () => {
     const text = `${HEAD}IN AREAS TEMPORARILY DANGEROUS TO SHIPPING\nA. ${BR161}\nB. ${BR42}${TAIL}`;
     // Before the fix: ["Polygon of 4", "Point", "Point", "Point", "Point"].
     expect(shapes(text)).toEqual(["Polygon of 4", "Polygon of 4"]);
+    // Both areas, not one of them twice.
+    expect(rings(text)).toEqual([ringOf(BR161), ringOf(BR42)].sort());
   });
 
   test("a first marker with PSN or spaces after it still parts the two areas", () => {
@@ -141,6 +162,14 @@ describe("two areas in one warning", () => {
       "Polygon of 4",
       "Polygon of 4"
     ]);
+    // Each polygon is the area that was read, not the other one drawn again.
+    const ringsOf = (one: string, two: string, three = ""): string[] =>
+      rings(`${HEAD}IN AREAS TEMPORARILY DANGEROUS TO SHIPPING\n${one}${two}${three}${TAIL}`);
+    expect(ringsOf(`A. ${unread(BR161)}\n`, `B. ${BR42}`)).toEqual([ringOf(BR42)]);
+    expect(ringsOf(`A. ${BR161}\n`, `B. ${unread(BR42)}`)).toEqual([ringOf(BR161)]);
+    expect(ringsOf(`A. ${BR161}\n`, `B. ${unread(BR42)}\n`, `C. ${BR42}`)).toEqual(
+      [ringOf(BR161), ringOf(BR42)].sort()
+    );
     const text = `${HEAD}IN AREAS TEMPORARILY DANGEROUS TO SHIPPING\nA. ${unread(BR161)}\nB. ${BR42}`;
     expect(locateText(text, "en", AREA).unlocatedReason).toContain("hemisphere first");
   });
