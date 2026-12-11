@@ -72,8 +72,9 @@ describe("Niord adapter on the recorded list", () => {
     expect(ADAPTERS.slice(0, 3)).toEqual([traficom, niord, sjofartsverketNavtex]);
     expect(NIORD).toMatchObject({
       id: "niord-dk",
-      attribution: "Danish Maritime Authority",
-      licence: "DMA conditions for the use of data, not read"
+      attribution: "Danish Emergency Management Agency (Beredskabsstyrelsen)",
+      licence: "CC BY 4.0",
+      licenceUrl: "https://creativecommons.org/licenses/by/4.0/"
     });
     const urls: string[] = [];
     await niord.read(context(answering(BODY, urls), READ_AT));
@@ -172,7 +173,7 @@ describe("W3: a Danish warning in Niord and on the Sjöfartsverket page", () => 
     expect(merged).toHaveLength(1);
     const w = merged[0];
     expect(w?.reports.map((r) => [r.sourceId, r.attribution])).toEqual([
-      ["niord-dk", "Danish Maritime Authority"],
+      ["niord-dk", "Danish Emergency Management Agency (Beredskabsstyrelsen)"],
       ["sjofartsverket-navtex", "Swedish Maritime Administration (Sjöfartsverket)"]
     ]);
     expect(w?.state).toEqual({ status: "inForce" });

@@ -15,8 +15,9 @@ import { geojsonShapes, isObject, sourceGeometry, type Json, type Located } from
 import { htmlText } from "./html";
 
 /**
- * The Danish Maritime Authority's Niord public API (plan §2.1, §2.8): the
- * navigational and local warnings in force, as JSON with GeoJSON geometry.
+ * The Niord public API at the Danish Maritime Authority's address (plan §2.1, §2.8): the
+ * navigational and local warnings in force, as JSON with GeoJSON geometry. The Danish
+ * Emergency Management Agency publishes them, under CC BY 4.0.
  * Field names as read on 2026-12-07; `fixtures/niord/` holds that read.
  */
 export const NIORD: SourceDescriptor = {
@@ -24,9 +25,9 @@ export const NIORD: SourceDescriptor = {
   name: "Niord (Denmark)",
   area: "Danish waters: navigational and local warnings; firing exercises not read",
   serviceArea: [3, 54, 16, 58.5],
-  attribution: "Danish Maritime Authority",
-  licence: "DMA conditions for the use of data, not read",
-  licenceUrl: "https://www.dma.dk/",
+  attribution: "Danish Emergency Management Agency (Beredskabsstyrelsen)",
+  licence: "CC BY 4.0",
+  licenceUrl: "https://creativecommons.org/licenses/by/4.0/",
   defaultIntervalMs: 15 * MINUTE_MS
 };
 
