@@ -117,6 +117,16 @@ module.exports = [
       "max-lines-per-function": ["warn", { max: 80, skipBlankLines: true, skipComments: true }],
       "max-statements": ["warn", 30],
       complexity: ["warn", 15],
+      // Date.UTC reads a year from 0 to 99 as 1900 to 1999, so a date written in
+      // those years is moved by 1900 years. Build dates with setUTCFullYear or parseIso.
+      "no-restricted-properties": [
+        "error",
+        {
+          object: "Date",
+          property: "UTC",
+          message: "Date.UTC moves years 0 to 99 to 1900 to 1999: use setUTCFullYear or parseIso."
+        }
+      ],
       // Fetched text decides how long these arrays are. Spread into a call,
       // past about 100 000 elements, they throw RangeError and the whole read
       // is lost; append in a loop and fold with reduce instead.

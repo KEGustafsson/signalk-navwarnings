@@ -24,7 +24,12 @@ interface Token extends Span {
  */
 type Kind = "list" | "letter" | "unsure" | "amount" | "numeric" | "prose";
 
-const EDGE = /^[,;:./()"“”-]+|[,;:./()"“”-]+$/g;
+/**
+ * Marks trimmed from both ends of a word. They are trimmed by scanning in from each end, not
+ * with a pattern anchored only at the end, which is tried again at each mark of a long run
+ * and takes time growing with the square of its length.
+ */
+const EDGE = ',;:./()"“”-';
 const LIST_WORD = /^(?:AND|TO|PSN|POSN?|POSITIONS?)?$/;
 /** A list number or letter, `2.`, `3)`, `(4)`, `B.`, also before a colon, `2:`. No number starts with 0. */
 const MARKER = /^\(?(?:[1-9]\d?|[A-Z])[.):]$/;
@@ -95,9 +100,22 @@ function inRadius(r: Reading, t: Token): boolean {
 
 const isSpace = (c: string | undefined): boolean => c !== undefined && /\s/.test(c);
 
+/** `raw` without the marks at its ends, its inner marks kept. */
+function trimEdges(raw: string): string {
+  let from = 0;
+  let to = raw.length;
+  while (from < to && EDGE.includes(raw.charAt(from))) {
+    from += 1;
+  }
+  while (to > from && EDGE.includes(raw.charAt(to - 1))) {
+    to -= 1;
+  }
+  return raw.slice(from, to);
+}
+
 function token(text: string, start: number, end: number): Token {
   const raw = text.slice(start, end);
-  return { start, end, raw, core: raw.replace(EDGE, "") };
+  return { start, end, raw, core: trimEdges(raw) };
 }
 
 /** The word after `at`, cut at `to`. */

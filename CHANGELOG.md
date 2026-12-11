@@ -176,3 +176,9 @@ C. c 5 NM RADIUS`) were joined into one area through the centres, their radii lo
   points. They are the corners of one area.
 - Sjöfartsverket's "Latest Update" time for a year under 100 read as 19xx, and 29 February of
   year 0000 was refused. It is read as written.
+- An end time with a written year under 100, read when the issue time could not be, was moved
+  to 19xx (`091500 UTC DEC 0050` to 1950), and 29 February of year 0000 was refused. Dates are
+  built with the year as written, and `Date.UTC` is refused in `src/` by ESLint.
+- A word with a long run of `,;:./()"“”-` inside it took time growing with the square of the
+  run (over 2 s for 32 000 slashes), blocking the server. The marks at a word's ends are now
+  trimmed by scanning in from each end.
