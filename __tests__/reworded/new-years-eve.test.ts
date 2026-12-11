@@ -69,6 +69,18 @@ describe("the page's Latest Update time", () => {
     expect(latestUpdateMs(page.replace("2026-12-06 20:18", "2026-12-06 24:18"))).toBeUndefined();
   });
 
+  test("is not read from a stamp with more figures after its minutes", () => {
+    // Before the fix `20:180` was read as 20:18; the clock is the anchor for a stamp not read.
+    const page = fixture("sjofartsverket/2026-12-06/Navtex.html");
+    const at = (written: string): number | undefined =>
+      latestUpdateMs(page.replace("2026-12-06 20:18", written));
+    expect(
+      ["2026-12-06 20:180", "2026-12-06 20:1800", "2026-12-06 20:189", "2026-12-06 20:18:30"].map(
+        at
+      )
+    ).toEqual([undefined, undefined, undefined, Date.UTC(2026, 11, 6, 20, 18)]);
+  });
+
   test("keeps a year under 100 as written, and the calendar of years 0000 to 0099", () => {
     // Before the fix Date.UTC read 0050 as 1950, and refused 0000-02-29.
     const page = fixture("sjofartsverket/2026-12-06/Navtex.html");

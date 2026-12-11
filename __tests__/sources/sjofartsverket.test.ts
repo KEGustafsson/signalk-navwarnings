@@ -273,6 +273,13 @@ describe("Sjöfartsverket adapters: incomplete reads (invariant 1)", () => {
       25
     ],
     [
+      "a Latest Update stamp with more figures after its minutes",
+      NAVTEX.replace("2026-12-06 20:18", "2026-12-06 20:180"),
+      "completenessMarker",
+      "the NAVTEX page: the page has no Latest Update stamp",
+      25
+    ],
+    [
       "no area list",
       NAVTEX.replace(/<a id="cb-/g, '<a id="area-'),
       "completenessMarker",

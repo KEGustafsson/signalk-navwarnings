@@ -425,7 +425,9 @@ A source is read one of two ways:
   complete read is the full list. A warning absent from a complete read is withdrawn by that
   source. A read is complete only when the HTTP status is 200, the body parses, and the source's
   own completeness marker holds: `numberMatched` equals the features read for WFS, each once; for the
-  Sjöfartsverket page, its "Latest Update" stamp and every area heading are found.
+  Sjöfartsverket page, its "Latest Update" stamp and every area heading are found. A stamp with
+  more figures after its minutes (`20:180`) is not one: the read is incomplete, and the clock is
+  the warnings' date anchor.
 - **Message stream** (NAVTEX receiver): there is no list. A warning ends by a cancellation, its
   `validUntil`, or after it has not been received for a hold time (§13), and is shown as
   "not heard since" before that.

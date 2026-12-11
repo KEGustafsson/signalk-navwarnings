@@ -214,3 +214,6 @@ C. c 5 NM RADIUS`) were joined into one area through the centres, their radii lo
   is a count, as before the position, unless a figure or letter follows it.
 - `REPAIR OF NO. 2 CABLE a b` drew two points: the number made `CABLE` a distance. A cable
   numbered after `NO`, `NR` or `NUMBER` is a line again; `WITHIN 5 CABLES` stays a distance.
+- A Sjöfartsverket "Latest Update" stamp with more figures after its minutes (`20:180`) was
+  read as `20:18`, dated the page and counted toward a complete read. It is no stamp: the read is
+  incomplete and withdraws nothing.
