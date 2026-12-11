@@ -20,7 +20,7 @@ function daysIn(year: number, month: number): number {
 
 /** The first and last instants `toIso` writes with a four-digit year. */
 const FIRST_MS = Date.parse("0000-01-01T00:00:00.000Z");
-const LAST_MS = Date.UTC(9999, 11, 31, 23, 59, 59, 999);
+const LAST_MS = Date.parse("9999-12-31T23:59:59.999Z");
 
 /**
  * Milliseconds since the epoch for an ISO 8601 time that states its offset, or

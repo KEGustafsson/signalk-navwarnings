@@ -41,9 +41,12 @@ export function readDateTimeGroups(text: string): DateTimeGroup[] {
  * or the year is outside 0000 to 9999, which an ISO time cannot write (plan §4).
  */
 export function dateTimeGroupIn(group: DateTimeGroup, year: number): number | undefined {
-  const ms = Date.UTC(year, group.month - 1, group.day, group.hour, group.minute);
-  const d = new Date(ms);
-  // Date.UTC rolls 31 November over to 1 December; such a group is not a time.
+  // setUTCFullYear keeps a year under 100 as written; Date.UTC reads 50 as 1950.
+  const d = new Date(0);
+  d.setUTCFullYear(year, group.month - 1, group.day);
+  d.setUTCHours(group.hour, group.minute, 0, 0);
+  const ms = d.getTime();
+  // A date rolls 31 November over to 1 December; such a group is not a time.
   return year >= 0 &&
     year <= 9999 &&
     group.hour <= 23 &&

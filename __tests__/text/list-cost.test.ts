@@ -74,3 +74,36 @@ test("130 000 positions or problems in one text are all read", () => {
   expect(read("N55-00 E020-00; ".repeat(130000))).toEqual([0, 130000, 0]);
   expect(read("A. 55-00.0N 020-00.0E\n".repeat(130000))).toEqual([130000, 0, 130000]);
 });
+
+/**
+ * One long run of a single character inside a word, next to a position, for every printable
+ * character and the marks the text is normalised from. Each word is read in time linear in
+ * its length: the marks at a word's ends are trimmed by scanning in from each end.
+ */
+test("a long run of any one character in a word is read in time linear in its length", () => {
+  const chars = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i));
+  chars.push("′", "°", "º", "“", "”", "–", "\u00a0", "\t", "\n");
+  const forms = [
+    (run: string) => `PSN 55-00.0N 020-00.0E X${run}X 56-00.0N 021-00.0E`,
+    (run: string) => `PSN 55-00.0N 020-00.0E 1${run}X\n`
+  ];
+  const timed = (text: string): number => {
+    const started = performance.now();
+    const { positions, problems } = readPositions(text);
+    readShapes(text, positions, problems);
+    return performance.now() - started;
+  };
+  timed(forms[0]?.("-".repeat(100)) ?? "");
+  const slow: string[] = [];
+  for (const c of chars) {
+    for (const [i, form] of forms.entries()) {
+      // About 20 ms each here. Before the fix, 22 of these 208 took 250 to 800 ms: a run of
+      // any of `,;:./()"“”-`, in either form, four times as long for each doubling.
+      const ms = timed(form(c.repeat(24000)));
+      if (ms > 200) {
+        slow.push(`${JSON.stringify(c)} form ${i}: ${Math.round(ms)} ms`);
+      }
+    }
+  }
+  expect(slow).toEqual([]);
+});

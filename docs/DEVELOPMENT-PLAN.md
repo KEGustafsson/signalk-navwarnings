@@ -266,8 +266,9 @@ the span of text it read, so every coordinate can be shown beside its source.
   the warning at once. A year written after an end time that puts it before the issue is a
   mistyped year or a number that is not a year (`091500 UTC DEC 09 DEC`), and the end time is
   read as if it had none. That correction needs a known issue time: when the issue time cannot
-  be read, a written year is kept, and only an end time without a year is placed after the time
-  the source was read. A written end year does not choose the year of a 31 December issue time
+  be read, a written year is kept, also one under 100 (`DEC 0050` is year 50), and only an end
+  time without a year is placed after the source's date anchor: a Sjöfartsverket page's "Latest
+  Update" time, or else, and for other sources, the time of the read. A written end year does not choose the year of a 31 December issue time
   either: `001/27` issued `312330 UTC DEC` and ending `021200 UTC JAN 27`, still listed on 31
   December 2027, reads as issued that day and ending in January 2028. Read the other way, a
   genuine `400/27` issued on 31 December 2027 with its end year mistyped would end at once; a
@@ -319,10 +320,9 @@ NM OF PSN d`), are centres and points, each a shape of its own, not corners. Num
   the next, counts as part of it, with its degrees and minutes parted as in a position read (`-`,
   `°`, a tab or up to three spaces) and maybe a space before its hemisphere, or written together
   (`02008.0OE`) when a decimal part or a letter follows, so a bare four-digit time is not one. The look for it
-  is bounded by eight words on each side and stops at more than nine spaces in a row, not by a
-  count of characters, so a decimal part of any length is taken whole. The runs of spaces, words
-  and digits are indexed once per text, so a long unbroken token with a problem every few
-  characters is not scanned again for each of them. That whole piece is the unread position whose radius no other
+  is bounded in words, not in characters, so a decimal part of any length is taken whole. Reading
+  it takes time in proportion to the text, also for a long unbroken token with a problem every
+  few characters, or a long run of one mark inside a word. That whole piece is the unread position whose radius no other
   position takes. It ends before a list number or letter (`019 49.77 2. <corners>`, `020-08.00 B. <corners>`:
   a letter after a space and before `.` or `)` is the next list's, not a hemisphere), so the
   next list keeps its own shape. A number whose unit wraps to the next line (`9\nNM RADIUS`) is an

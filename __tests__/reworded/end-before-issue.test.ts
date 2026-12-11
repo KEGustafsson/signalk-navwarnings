@@ -73,6 +73,29 @@ describe("an end time with a written year when the issue time cannot be read", (
     // Before the fix: 2027-12-09T15:00Z, the end moved a year past the page's time.
   });
 
+  test("keeps a year under 100 as written, and 29 February of year 0000", () => {
+    const ends = ["DEC 0050.", "FEB 0000.", "FEB 0001.", "DEC 26."].map((year) => {
+      const text = warning.text
+        .replace("DEC 26.", year)
+        .replace("091500", year.startsWith("FEB") ? "291500" : "091500");
+      const read = mapPageWarning(
+        { ...warning, text },
+        "SOUTH-EASTERN BALTIC",
+        "",
+        sjofartsverketNavtex.descriptor,
+        Date.UTC(2026, 11, 10, 6)
+      );
+      return typeof read === "string" ? read : read.validUntil;
+    });
+    // Before the fix: 1950-12-09 for 0050, and no end for 0000-02-29.
+    expect(ends).toEqual([
+      "0050-12-09T15:00:00.000Z",
+      "0000-02-29T15:00:00.000Z",
+      undefined,
+      "2026-12-09T15:00:00.000Z"
+    ]);
+  });
+
   test("an end time without a year still takes the year after the page's time", () => {
     const yearless = { ...warning, text: warning.text.replace("DEC 26.", "DEC.") };
     const mapped = mapPageWarning(
