@@ -1,4 +1,5 @@
 import type { PositionProblem } from "./position";
+import { endsInFigures, isUnit, measures, MONTH } from "./measures";
 import { radiusAmounts } from "./radius";
 
 interface Span {
@@ -36,31 +37,10 @@ const MARKER = /^\(?(?:[1-9]\d?|[A-Z])[.):]$/;
 /**
  * A list number or letter where it stands in the text, also written on to a longitude,
  * `014-27.88E2.`, and one closed by `)` written on to the position after it, `2)55-05.0N`.
+ * After a comma it is one unless a digit stands before the comma (`1,5` is a decimal).
  */
-const MARKERS = /(?<![\d.,(])\(?(?<![A-Z](?=[A-Z]))([1-9]\d?|[A-Z])(?:[.):](?!\S)|\)(?=\d))/g;
+const MARKERS = /(?<![\d.(]|\d,)\(?(?<![A-Z](?=[A-Z]))([1-9]\d?|[A-Z])(?:[.):](?!\S)|\)(?=\d))/g;
 
-const HHMM = String.raw`(?:[01]\d|2[0-4]):?[0-5]\d`;
-const DAY = String.raw`(?:0?[1-9]|[12]\d|3[01])`;
-/**
- * What a number counts or measures, and the numbers written with it. After its
- * unit a number is no part of a position. Degrees and minutes written as
- * positions are, `020-08.00`, `5531.25`, `016 23`, `07.5`, `019004`, fit none.
- */
-const MEASURES: readonly (readonly [unit: RegExp, number: RegExp])[] = [
-  // Distance, depth, speed, bearing, frequency: up to five digits with no 0 before
-  // them, three or fewer with one or two decimals, or a bearing of three digits.
-  [
-    /^(?:NM|NAUTICAL|MILES?|M|METRES?|METERS?|KM|CABLES?|CBLS?|FT|FEET|FATHOMS?|YARDS?|KTS?|KN|KNOTS?|DEG|DEGS|DEGREES?|HZ|KHZ|MHZ)$/,
-    /^(?:[1-9]\d{0,4}|0|(?:[1-9]\d{0,2}|0)[.,]\d{1,2}|\d{3})$/
-  ],
-  // A clock time, a span of them, or a date-time group.
-  [/^(?:UTC|Z|LT|GMT)$/, new RegExp(`^(?:${HHMM}(?:-${HHMM})?|${DAY}${HHMM})$`)],
-  // A length of time, or a clock time before `HRS`.
-  [/^(?:H|HRS?|HOURS?|MINS?|MINUTES?|DAYS?)$/, new RegExp(`^(?:[1-9]\\d{0,2}|${HHMM})$`)],
-  // A day of a month, or a span of days.
-  [/^(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)$/, new RegExp(`^${DAY}(?:[-/]${DAY})?$`)]
-];
-const MONTH = MEASURES[3]?.[0] ?? /^$/;
 /** A number with a unit written on to it: `9NM`, `121200Z`, `1500M`. */
 const WITH_UNIT = /^([\d.,/-]+)([A-Z]+)$/;
 /** A name of letters and a number, `D371`, `BR-42`, `NR.11126`: not a hemisphere and digits, `N5507`. */
@@ -167,40 +147,18 @@ function listMarks(text: string): Set<number> {
   return marks;
 }
 
-/** Whether `number` is written as a number before the unit `unit` is. */
-function measures(number: string, unit: string): boolean {
-  return MEASURES.some(([units, numbers]) => units.test(unit) && numbers.test(number));
-}
-
 /**
- * Whether `word` ends in figures, as degrees or minutes do: a run of digits and
- * letters O (`0O5`) with a digit in it, then perhaps a minute or degree mark.
- * Read back from the end once, so a long run of figures costs its length.
+ * Whether `t` is a list number or letter where `listMarks` found one, maybe after the
+ * separators that part a list's members, written on to it (`;2)`, `,(3)`).
  */
-export function endsInFigures(word: string): boolean {
-  let at = word.length - 1;
-  if (at >= 0 && "'′°".includes(word.charAt(at))) {
-    at -= 1;
-  }
-  for (; at >= 0; at -= 1) {
-    const c = word.charAt(at);
-    if (c >= "0" && c <= "9") {
-      return true;
-    }
-    if (c !== "O") {
-      return false;
-    }
-  }
-  return false;
-}
-
-function isUnit(word: string): boolean {
-  return MEASURES.some(([units]) => units.test(word));
+function isMarker(r: Reading, t: Token): boolean {
+  const lead = /^[,;:/]*/.exec(t.raw)?.[0].length ?? 0;
+  return MARKER.test(t.raw.slice(lead)) && r.marks.has(t.start + lead);
 }
 
 /** What `t` is, read alone: a number that is an amount by the unit after it is still `numeric`. */
 function kindOf(r: Reading, t: Token): Kind {
-  if (LIST_WORD.test(t.core) || (MARKER.test(t.raw) && r.marks.has(t.start))) {
+  if (LIST_WORD.test(t.core) || isMarker(r, t)) {
     return "list";
   }
   if (inRadius(r, t)) {
@@ -409,7 +367,20 @@ function countsElsewhere(r: Reading, t: Token, unit: Token | undefined, from: nu
       (thousands || !degrees)
     );
   }
-  return countAfterName(r, t, word);
+  return countAfterName(r, t, word) || yearAfterDate(r, t, word, from);
+}
+
+/**
+ * Whether `t` is the year of the date before it, on its line or the next, as the reader
+ * of amounts reads it forward (`12 DEC\n2026`, `12 DEC.\n26`): two or four digits after a
+ * month, after a day. Only a date: `NO.\n15` stays unread.
+ */
+function yearAfterDate(r: Reading, t: Token, month: Token | undefined, from: number): boolean {
+  if (month === undefined || !MONTH.test(month.core) || !/^(?:\d{2}|\d{4})$/.test(t.core)) {
+    return false;
+  }
+  const day = wordBefore(r.text, month.start, from);
+  return day !== undefined && measures(day.core, month.core) && spacedOnly(r.text, day, month);
 }
 
 /**

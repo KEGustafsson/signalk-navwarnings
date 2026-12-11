@@ -228,5 +228,10 @@ C. c 5 NM RADIUS`) were joined into one area through the centres, their radii lo
 - `IN AREA 99-00 N 55-07.60 E20008 NM <three corners>` drew a triangle: the corner written
   hemisphere first was dropped where the latitude over 90 ran into it, and `20008 NM` was read as
   an amount. The latitude's problem now covers the whole corner, and the three are points.
+- `IN AREA 1)a;2)b;3)c` drew three points: a list number written on to the separator before
+  it was unread text, and one after a comma was no list number. Both number corners again; a
+  comma after a digit is still a decimal.
+- `12 DEC\n2026 PSN a 5 NM RADIUS` drew a point: a year on the line after its date was unread
+  text before a position, though not after one. It is a date on either side.
 - `DEPTH 9\nM PSN a 5 NM RADIUS` drew a point: an amount whose unit letter wraps to the next
   line was unread text before a position, though not after one. It is an amount on either side.
