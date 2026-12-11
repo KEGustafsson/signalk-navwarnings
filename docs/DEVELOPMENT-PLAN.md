@@ -40,15 +40,15 @@ milestone that adds the source reads it first.
 
 ### 2.1 Structured
 
-| Source                           | Area                         | Address                                                                                                     | Form                                                                                                                                                                                     | Access                           | Licence and terms                              |
-| -------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | ---------------------------------------------- |
-| Traficom open WFS                | Finland                      | `https://julkinen.traficom.fi/inspirepalvelu/avoin/wfs`, layers `avoin:navigational_warnings_p`, `_l`, `_a` | WFS 2.0.0; answers `outputFormat=application/json` with `numberMatched` and pages with `count` and `startIndex`; S-124 field names (§2.6); no end time, no cancellation field, no `ETag` | none                             | Traficom open data, CC BY 4.0                  |
-| Niord public API (Denmark)       | Danish waters                | `https://niord.dma.dk/rest/public/v1/messages?mainType=NW&lang=en` (§2.8)                                   | JSON; each message part's geometry is a GeoJSON FeatureCollection; filters `areaId`, `wkt`; `dateFormat=ISO_8601`; no paging                                                             | none; no CORS (server-side only) | DMA "Conditions for the use of data", not read |
-| BarentsWatch FishInfo API        | Norway                       | paths in the FishInfo documentation, not read                                                               | JSON                                                                                                                                                                                     | OpenID Connect app registration  | NLOD                                           |
-| Instituto Hidrográfico           | Portugal                     | `https://api-features.hidrografico.pt/collections/nav_warning_local`                                        | OGC API Features, GeoJSON, local warnings in force                                                                                                                                       | none                             | linked from the collection, not read           |
-| PING (SHOM, DGAMPA)              | France and NAVAREA II        | WFS, address in signalk-avurnav, not read                                                                   | WFS                                                                                                                                                                                      | none                             | not read                                       |
-| USCG NAVCEN MSI                  | USA                          | GeoJSON files under `https://navcen.uscg.gov/sites/default/files/msi/`; no index found                      | GeoJSON with `BEGIN_DATE`, `END_DATE`, `MSI_UID`                                                                                                                                         | none                             | not read                                       |
-| Canadian Coast Guard S-124 trial | St. Lawrence; all Canada set | `https://s124.ccg-gcc.gc.ca/api/secom/v1/object`                                                            | S-124 v2.0.0 exchange sets over SECOM; a trial, not official                                                                                                                             | SECOM                            | not read                                       |
+| Source                           | Area                         | Address                                                                                                     | Form                                                                                                                                                                                     | Access                           | Licence and terms                                    |
+| -------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | ---------------------------------------------------- |
+| Traficom open WFS                | Finland                      | `https://julkinen.traficom.fi/inspirepalvelu/avoin/wfs`, layers `avoin:navigational_warnings_p`, `_l`, `_a` | WFS 2.0.0; answers `outputFormat=application/json` with `numberMatched` and pages with `count` and `startIndex`; S-124 field names (§2.6); no end time, no cancellation field, no `ETag` | none                             | Traficom open data, CC BY 4.0                        |
+| Niord public API (Denmark)       | Danish waters                | `https://niord.dma.dk/rest/public/v1/messages?mainType=NW&lang=en` (§2.8)                                   | JSON; each message part's geometry is a GeoJSON FeatureCollection; filters `areaId`, `wkt`; `dateFormat=ISO_8601`; no paging                                                             | none; no CORS (server-side only) | CC BY 4.0, Danish Emergency Management Agency (§2.8) |
+| BarentsWatch FishInfo API        | Norway                       | paths in the FishInfo documentation, not read                                                               | JSON                                                                                                                                                                                     | OpenID Connect app registration  | NLOD                                                 |
+| Instituto Hidrográfico           | Portugal                     | `https://api-features.hidrografico.pt/collections/nav_warning_local`                                        | OGC API Features, GeoJSON, local warnings in force                                                                                                                                       | none                             | linked from the collection, not read                 |
+| PING (SHOM, DGAMPA)              | France and NAVAREA II        | WFS, address in signalk-avurnav, not read                                                                   | WFS                                                                                                                                                                                      | none                             | not read                                             |
+| USCG NAVCEN MSI                  | USA                          | GeoJSON files under `https://navcen.uscg.gov/sites/default/files/msi/`; no index found                      | GeoJSON with `BEGIN_DATE`, `END_DATE`, `MSI_UID`                                                                                                                                         | none                             | not read                                             |
+| Canadian Coast Guard S-124 trial | St. Lawrence; all Canada set | `https://s124.ccg-gcc.gc.ca/api/secom/v1/object`                                                            | S-124 v2.0.0 exchange sets over SECOM; a trial, not official                                                                                                                             | SECOM                            | not read                                             |
 
 The Traficom server is the one `signalk-underkeel` already reads for depths, in the same form:
 `outputFormat=application/json`. §2.6 says how the adapter reads the warning layers.
@@ -188,8 +188,15 @@ series `dma-nw`, 18 in `dma-nw-local` and 9 in `dma-fe`.
   property whose name starts with `buffer` is stated in the reason, since the shape drawn is
   smaller than the area meant. A message with no geometry is located from its text (§5). All 26
   numbered messages of 2026-12-07 had a point.
-- The terms of use were not read: the DMA pages for them answered 404 or 403 from the planning
-  environment (§13). The adapter is off until the user switches it on.
+- Licence: CC BY 4.0, with the Danish Emergency Management Agency (Beredskabsstyrelsen) as
+  publisher. This is from the EU data portal's record of the Niord API, read on 2026-12-11
+  (`data.europa.eu`, dataset `https-geo-data-gov-dk-dataset-19092ff0-fc00-405c-b156-2a9dc3540cab`,
+  harvested from the Danish catalogue; its distribution `https://niord.dma.dk/` names
+  `CC-BY-4.0`). The Danish catalogue itself and the DMA's "Conditions for the use of data" page
+  could not be reached from the planning environment. "Navigation Through Danish Waters" (16.0,
+  February 2025) §6.3 says the agency publishes the warnings for Danish waters; safety of
+  navigation passed to it from the DMA. Each Niord report is attributed to the agency. The adapter
+  is off until the user switches it on.
 
 ## 3. Architecture
 
@@ -805,11 +812,9 @@ Freeboard-SK 3.5.0 bundle as read from the published packages.
 - Whether a chart client can draw a warning's line itself. Until one does, a line is a note at
   each of its positions (§7.1).
 - How Traficom's identifiers map to `FINNISH NAV WARN nnn/yy` on the Sjöfartsverket page.
-- The DMA terms for Niord data (§2.8). The DMA's "Conditions for the use of data" page could not
-  be read on 2026-12-11 (HTTP 404 from dma.dk and www.dma.dk, 403 from admin.dma.dk); the two
-  Niord recordings in `fixtures/` carry that status. Whether Sjöfartsverket allows automated reading of its
-  pages or has a feed to offer instead. Its pages state no licence (§2.7); the recorded pages are in
-  `fixtures/` on that basis, and the adapters are off until the user switches them on.
+- Whether Sjöfartsverket allows automated reading of its pages or has a feed to offer instead. Its
+  pages state no licence (§2.7); the recorded pages are in `fixtures/` on that basis, and the
+  adapters are off until the user switches them on.
 - What the `(T)` in `LITHUANIAN NAV WARN 074(T)/26` stands for. It is read as a series of its
   own, so `074(T)/26` and `074/26` are two warnings and a cancellation of one does not end the
   other.
