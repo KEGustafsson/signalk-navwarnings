@@ -79,8 +79,9 @@ export function radiusWordings(text: string, from = 0, to = text.length): Radius
  * Whether the amount at `at` is a number of its own, read in the whole text, not in
  * the search: not inside a word or a number, not signed (`-5 NM RADIUS` is no
  * radius of 5 NM), and not after another number and spaces or a tab (`1  005 NM`),
- * however far back that number stands, nor three figures after a line break that may part
- * them from their thousands (`thousandsAcrossLine`).
+ * however far back that number stands, nor a fraction's denominator (`1/5 NM`, `denominator`),
+ * nor three figures after a line break that may part them from their thousands
+ * (`thousandsAcrossLine`).
  */
 function standsAlone(text: string, at: number): boolean {
   let k = at;
@@ -89,7 +90,16 @@ function standsAlone(text: string, at: number): boolean {
   }
   const before = text[k - 1] ?? "";
   const alone = k === at ? !/[\w.,+\-\u2212\u2013]/.test(before) : !/\d/.test(before);
-  return alone && !thousandsAcrossLine(text, at);
+  return alone && !denominator(text, k) && !thousandsAcrossLine(text, at);
+}
+
+/**
+ * Whether the text that ends at `end`, before an amount and the spaces before it, is a figure
+ * and a fraction slash, maybe with spaces or tabs around it: the amount is then the fraction's
+ * denominator (`1/5 NM RADIUS`, `1 / 5 NM`, `1\u20445 NM`), not a radius of its own.
+ */
+function denominator(text: string, end: number): boolean {
+  return /\d[ \t]*[/\u2044\u2215][ \t]*$/.test(text.slice(Math.max(0, end - 24), end));
 }
 
 /**
@@ -161,8 +171,11 @@ export const SENTENCE_END = new RegExp(
   "g"
 );
 
-/** The next item's number or letter at the start of a gap: `B.`, `(B)`, `4)`, `2:`. */
-export const NEXT_MARK = /^[\s,;]*\(?(?:[1-9]\d?|[A-Z])[.):]/;
+/**
+ * The next item's number or letter at the start of a gap: `B.`, `(B)`, `4)`, `2:`, after white
+ * space, `,`, `;` or a `/` no figure stands before (`a /B)`), as the lists read one.
+ */
+export const NEXT_MARK = /^(?:[\s,;]|(?<!\d)\/)*\(?(?:[1-9]\d?|[A-Z])[.):]/;
 
 /**
  * Whether `gap`, the text between a position and a radius wording, is the next item's

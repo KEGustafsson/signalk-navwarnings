@@ -37,11 +37,18 @@ const WORD_MARKER = /(?:^|[\s:,;]|(?<!\d)\/)(\(?(?:\d{1,2}|[A-Z])(?:\.(?!\d)|\))
  * `WITHIN 900 M.`.
  */
 export function lastMarker(text: string, from: number, to: number): number | undefined {
-  const units = radiusWordings(text, from, to);
+  // The amounts in text order, walked once with the markers, which come in text order too.
+  const units = radiusWordings(text, from, to).sort((a, b) => a.amountStart - b.amountStart);
+  let next = 0;
+  let unitEnd = -1;
   let found: number | undefined;
   for (const m of text.slice(from, to).matchAll(WORD_MARKER)) {
     const at = from + (m.indices?.[1]?.[0] ?? m.index);
-    if (!units.some((w) => w.amountStart <= at && at < w.amountEnd)) {
+    for (let u = units[next]; u !== undefined && u.amountStart <= at; u = units[next]) {
+      unitEnd = Math.max(unitEnd, u.amountEnd);
+      next += 1;
+    }
+    if (at >= unitEnd) {
       found = at;
     }
   }
@@ -468,10 +475,14 @@ function leadsToRadius(text: string, from: number, start: number): boolean {
  * number or letter, by the circle reader of that item, which starts at `window.to` and looks
  * back as shape.ts does, in its sentence and at most 120 characters. One that reader does not
  * reach is no shape's, and leaves the corners before it an area (`c D) RADIUS: 5 NM,` and 121
- * spaces before `PSN d`).
+ * spaces before `PSN d`), and so is one after a number or letter with no position after it,
+ * read or not, before the end of the text (`c D) RADIUS: 5 NM,`).
  */
 function reachedFrom(text: string, window: RadiusWindow, from: number, w: RadiusWording): boolean {
-  return !NEXT_MARK.test(text.slice(from, w.start)) || w.start >= leadStart(text, window.to, from);
+  return (
+    !NEXT_MARK.test(text.slice(from, w.start)) ||
+    (window.to < text.length && w.start >= leadStart(text, window.to, from))
+  );
 }
 
 /**
