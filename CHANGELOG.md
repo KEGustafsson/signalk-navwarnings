@@ -202,3 +202,10 @@ C. c 5 NM RADIUS`) were joined into one area through the centres, their radii lo
   the source's descriptor changed. At start each is credited as its source now is.
 - `BUOY NO. 15 PSN a 5 NM RADIUS` drew a point: the stop after `NO` made `NO. 15` unread text. A
   count after a word with an abbreviation's stop is a count, as without the stop.
+- `IN AREAS 1. <three corners> 55-07.60N 020 2. <corners>` took `020 2` for a longitude's
+  degrees and minutes, so the two areas were one broken list and both were points. One or two
+  figures before `.` or `)` are the next list's number, and area 2 is a polygon.
+- `WITHIN 5 NM OF PSN a NO. 15` drew a point: the count after the position was unread text. It
+  is a count, as before the position, unless a figure or letter follows it.
+- `REPAIR OF NO. 2 CABLE a b` drew two points: the number made `CABLE` a distance. A cable
+  numbered after `NO`, `NR` or `NUMBER` is a line again; `WITHIN 5 CABLES` stays a distance.

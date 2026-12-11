@@ -290,13 +290,19 @@ function after(r: Reading, from: number, to: number, problemNext: boolean): Span
         ? trimmed(r.text, kept.start, at)
         : undefined;
     }
-    const step = afterStep(r, t, kept, to);
+    const step = afterStep(r, t, kept, { from, to });
     if (step.kind !== "go") {
       return step.kind === "unread" ? step.span : undefined;
     }
     ({ kept, at } = step);
   }
   return undefined;
+}
+
+/** The stretch a look after a position steps through. */
+interface Look {
+  readonly from: number;
+  readonly to: number;
 }
 
 /** Words kept on the look after a position: where they start, and whether all are letters. */
@@ -311,7 +317,7 @@ type Step =
   | { readonly kind: "go"; readonly kept: Kept | undefined; readonly at: number };
 
 /** What the word `t` makes of the look after a position, with `kept` before it. */
-function afterStep(r: Reading, t: Token, kept: Kept | undefined, to: number): Step {
+function afterStep(r: Reading, t: Token, kept: Kept | undefined, look: Look): Step {
   const kind = kindOf(r, t);
   if (kind === "list") {
     // Amounts before a list word are the list's prose; the look goes on after it.
@@ -322,9 +328,9 @@ function afterStep(r: Reading, t: Token, kept: Kept | undefined, to: number): St
   if (kind === "prose") {
     return { kind: "stop" };
   }
-  const amount = kind === "numeric" ? amountEnd(r, t, to) : -1;
+  const amount = kind === "numeric" ? amountEnd(r, t, look.to) : -1;
   if (kind === "numeric" && amount === -1) {
-    return { kind: "unread", span: trimmed(r.text, kept?.start ?? t.start, pieceEnd(r, t, to)) };
+    return numberAfter(r, t, kept, look);
   }
   const letters = (kept?.letters ?? true) && kind === "letter";
   return {
@@ -332,6 +338,21 @@ function afterStep(r: Reading, t: Token, kept: Kept | undefined, to: number): St
     kept: { start: kept?.start ?? t.start, letters },
     at: Math.max(t.end, amount)
   };
+}
+
+/**
+ * What a number `t` that is no amount makes of the look after a position: unread text with
+ * the piece it starts, unless it is a count after the abbreviation that names it, kept alone,
+ * with nothing that may be part of a position after it (`NO. 15`, `NR 7`). That ends the look
+ * as prose does: it is a name, not a member of a list.
+ */
+function numberAfter(r: Reading, t: Token, kept: Kept | undefined, look: Look): Step {
+  const end = pieceEnd(r, t, look.to);
+  const name = wordBefore(r.text, t.start, look.from);
+  if (end === t.end && kept?.start === name?.start && countAfterName(r, t, name)) {
+    return { kind: "stop" };
+  }
+  return { kind: "unread", span: trimmed(r.text, kept?.start ?? t.start, end) };
 }
 
 /**
@@ -387,6 +408,15 @@ function countsElsewhere(r: Reading, t: Token, unit: Token | undefined, from: nu
       (thousands || !degrees)
     );
   }
+  return countAfterName(r, t, word);
+}
+
+/**
+ * Whether `t` is a count after `word`, the abbreviation that names it on its line, maybe with
+ * its stop: `NO 15`, `NO. 15`, `NR 7321`. Glued, `NO.15`, or on the next line, it may be a
+ * hemisphere and degrees, and is not one.
+ */
+function countAfterName(r: Reading, t: Token, word: Token | undefined): boolean {
   const named =
     word !== undefined &&
     /^[A-Z]{2,}\.?$/.test(word.raw) &&

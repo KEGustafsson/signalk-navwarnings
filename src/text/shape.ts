@@ -18,8 +18,12 @@ export interface ReadShape {
 }
 
 const AREA_WORDS = /\b(?:AREAS?|BOUNDED\s+BY|WITHIN)\b/g;
-/** Words before a line. `CABLES` after a number is a distance (`WITHIN 5 CABLES`), not a cable. */
-const LINE_WORDS = /\b(?:BETWEEN|ALONG|PIPELINE)S?\b|(?<!\d\s*)\bCABLES?\b/g;
+/**
+ * Words before a line. `CABLES` after a number is a distance (`WITHIN 5 CABLES`), not a cable,
+ * unless the number is the cable's own after `NO` or `NR` (`NO. 2 CABLE`, `NR 12 CABLES`).
+ */
+const LINE_WORDS =
+  /\b(?:BETWEEN|ALONG|PIPELINE)S?\b|(?<!(?<!\b(?:NO|NR|NUMBER)\.?\s*)\b\d+(?:[.,]\d+)?\s*)\bCABLES?\b/g;
 
 const NM = 1852;
 /** A radius over this is not a circle around one position but a misreading. */
@@ -96,7 +100,8 @@ export function readShapes(
   positions: readonly ReadPosition[],
   problems: readonly PositionProblem[]
 ): ReadShape[] {
-  const order = owners(lists(positions, problems, text), widened(problems, positions, text));
+  const spans = widened(problems, positions, text);
+  const order = owners(lists(positions, spans, text), spans);
   const shapes: ReadShape[] = [];
   // Where the text the previous shape took ends: a radius stated after one
   // position belongs to it, not to the next.

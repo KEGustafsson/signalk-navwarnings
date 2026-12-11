@@ -156,6 +156,42 @@ describe("words with digits next to a position that are not part of one", () => 
     expect(wrong).toEqual([]);
   });
 
+  test("a count after an abbreviation after the position leaves a circle whole", () => {
+    // `WITHIN 5 NM OF PSN a NO. 15`: the same count, read on the look after the position.
+    const wrong: string[] = [];
+    for (const word of ["NO", "NR", "CH", "NUM"]) {
+      for (const stop of ["", "."]) {
+        for (const gap of [" ", "  ", "\t"]) {
+          for (const n of ["15", "68", "7321"]) {
+            for (const end of ["", ".", " WILL BE LAID", "\nCANCEL THIS MSG"]) {
+              const text = `WITHIN 5 NM OF PSN 55-00.0N 020-00.0E ${word}${stop}${gap}${n}${end}`;
+              const got = [...sizes(text), read(text).unlocatedReason ?? "located"];
+              if (got.join() !== "Polygon 36,located") {
+                wrong.push(`${JSON.stringify(text)}: ${got.join()}`);
+              }
+            }
+          }
+        }
+      }
+    }
+    // Before the fix: 216 of these 288 read the count as unread text and drew a point.
+    expect(wrong).toEqual([]);
+  });
+
+  test("after the position, a count with more figures or letters after it is still unread", () => {
+    // What follows the count may be the rest of a damaged position, as may letters before it.
+    const texts = [
+      "WITHIN 5 NM OF PSN 55-00.0N 020-00.0E NO.15",
+      "WITHIN 5 NM OF PSN 55-00.0N 020-00.0E NO.\n15",
+      "WITHIN 5 NM OF PSN 55-00.0N 020-00.0E NO. 15 55 07.6ON",
+      "WITHIN 5 NM OF PSN 55-00.0N 020-00.0E NO. 15 X",
+      "WITHIN 5 NM OF PSN 55-00.0N 020-00.0E XE NO. 15"
+    ];
+    expect(texts.map((text) => [sizes(text), read(text).unlocatedReason !== undefined])).toEqual(
+      texts.map(() => [["Point"], true])
+    );
+  });
+
   test("a count glued to letters that may be a hemisphere, or on the next line, is still unread", () => {
     // `NO.15` may be a damaged coordinate, and a count stands on its word's line.
     const texts = [

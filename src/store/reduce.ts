@@ -216,8 +216,8 @@ function nextHealth(previous: SourceHealth | undefined, read: SourceRead): Sourc
  * Every report credited as its source's descriptor now credits it (invariant 6).
  * The store on disk keeps the attribution and licence of the version that wrote
  * it, so a report the source no longer lists, which no read updates, would
- * otherwise keep the old ones. A report of a source this version does not read
- * keeps its own. Returns the same object when nothing changes.
+ * otherwise keep the old ones. A disabled source is credited too, as its descriptor
+ * is known; only a report of a source this version does not know keeps its own. Returns the same object when nothing changes.
  */
 export function creditedAsNow(
   state: StoreState,

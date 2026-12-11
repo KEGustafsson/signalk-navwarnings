@@ -41,11 +41,17 @@ function leadingMarker(text: string, at: number): boolean {
  * minutes written together, `02008.0OE`, count when a decimal part or a letter follows them, so
  * a bare four-digit time does not. Nothing here is read as a coordinate: the piece only marks
  * the member as not read. A letter after a space and before `.` or `)` is the next list's
- * letter, not a hemisphere, and the piece ends before it (`020-08.00 B. <next list>`).
+ * letter, not a hemisphere, and the piece ends before it (`020-08.00 B. <next list>`), as it
+ * does before a list number (`020 2. <next list>`).
  */
 const LETTERS = String.raw`['′]?(?:[ \t](?![A-Z][.)]))?`;
 const TAIL = String.raw`${LETTERS}[A-Z]{0,2}`;
-const APART = String.raw`[\dO]{1,3}(?:[-°']|[ \t]{1,3})\s?[\dO]{1,2}(?:[.,][\dO]+)?${TAIL}`;
+/**
+ * Minutes are not a list number: `020 2. <next list>` and `020- 2) <next list>` are degrees
+ * before the next list's number, while `020 2.5`, `020-08.0OE` and `020 02 2.` keep their minutes.
+ */
+const MINUTES = String.raw`[\dO]{1,2}(?![.)](?![\dO]))`;
+const APART = String.raw`[\dO]{1,3}(?:[-°']|[ \t]{1,3})\s?${MINUTES}(?:[.,][\dO]+)?${TAIL}`;
 const TOGETHER = String.raw`[\dO]{4,5}(?:[.,][\dO]+${TAIL}|${LETTERS}[A-Z]{1,2})`;
 const PIECE = String.raw`(?=O?\d)(?:${APART}|${TOGETHER})`;
 const PIECE_AFTER = new RegExp(String.raw`^[\s,;/-]{0,8}${PIECE}(?![\w])`);
@@ -335,13 +341,14 @@ function addNeighbours(runs: readonly Run[], spans: readonly Span[], text: strin
  * The positions of `text` as runs of lists (plan §5), each with its list
  * markers and the members that were not read as positions: a problem between
  * two of its positions, or next to it with only list separators between.
+ * `spans` are the problems as `widened` gives them, so the caller that also
+ * needs them reads the same boundaries.
  */
 export function lists(
   positions: readonly ReadPosition[],
-  problems: readonly PositionProblem[],
+  spans: readonly Span[],
   text: string
 ): Run[] {
-  const spans = widened(problems, positions, text);
   const runs: Run[] = [];
   let run: Run | undefined;
   let next = 0;

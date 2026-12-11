@@ -76,6 +76,45 @@ describe("two areas in one warning", () => {
     expect(shapes(text("1.", "2."))).toEqual(["Point", "Point", "Point", "Point", "Polygon of 4"]);
   });
 
+  test("a longitude cut short before the next list's number leaves that list a polygon", () => {
+    // The last corner of the first area keeps its latitude and loses most of its longitude.
+    const [a, b, c] = BR161.split(/(?<=E)\s+/);
+    const cuts = [
+      "020",
+      "O20",
+      "020-",
+      "020°",
+      "020 0",
+      "020 08",
+      "020 2.5",
+      "020 08.0O",
+      "O20 08.0"
+    ];
+    const markers = [
+      ["1.", "2."],
+      ["1)", "2)"],
+      ["A.", "B."],
+      ["A)", "B)"]
+    ];
+    const gaps = [" ", "  ", "\n", " \n", "\t"];
+    const wrong: string[] = [];
+    for (const cut of cuts) {
+      for (const [one, two] of markers) {
+        for (const gap of gaps) {
+          for (const before of [" ", "\n"]) {
+            const text = `${HEAD}IN AREAS TEMPORARILY DANGEROUS TO SHIPPING\n${one} ${a} ${b} ${c}${before}55-02.00N ${cut}${gap}${two} ${BR42}${TAIL}`;
+            const got = shapes(text);
+            if (got.join() !== "Point,Point,Point,Polygon of 4") {
+              wrong.push(`${JSON.stringify([cut, one, gap, before])}: ${got.join()}`);
+            }
+          }
+        }
+      }
+    }
+    // Before the fix: 56 of these 360 drew points only, as a list number such as `2.` was taken for minutes.
+    expect(wrong).toEqual([]);
+  });
+
   test("numbered corners with the first repeated unnumbered close one polygon", () => {
     const [a, b, c, d] = BR161.split(/(?<=E)\s+/);
     const text = `${HEAD}IN AREA TEMPORARILY DANGEROUS TO SHIPPING\n1. ${a} 2. ${b} 3. ${c} 4. ${d} ${a}${TAIL}`;
