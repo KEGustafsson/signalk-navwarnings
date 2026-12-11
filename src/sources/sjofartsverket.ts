@@ -157,7 +157,7 @@ function areaBlocks(html: string): AreaBlock[] {
 }
 
 const LATEST_UPDATE =
-  /Latest Update of Navigational Warnings:\s*<br\s*\/?>\s*(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/;
+  /Latest Update of Navigational Warnings:\s*<br\s*\/?>\s*(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})(?!\d)/;
 
 /**
  * Why the page is not the whole list, or `undefined` when it is (plan §6.1):
