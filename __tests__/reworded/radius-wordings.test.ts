@@ -36,13 +36,24 @@ describe("LATVIAN NAV WARN 029/26, its radius written other ways", () => {
   });
 
   test("999 m is a circle, and so is 1000 m", () => {
-    expect(radii(reworded("WITH A RADIUS OF 999 M FROM CENTER PSN 56-43.00N 020-53.00E"))).toEqual([
-      0.54
-    ]);
-    // Before the fix: ["point"].
-    expect(radii(reworded("WITH A RADIUS OF 1000 M FROM CENTER PSN 56-43.00N 020-53.00E"))).toEqual(
-      [0.54]
-    );
+    // In metres, to the half metre: rounded to NM, both read 0.54 and a 1000 m radius clamped
+    // to 999 m would pass.
+    const metres = (amount: string): number[] =>
+      locateText(
+        reworded(`WITH A RADIUS OF ${amount} M FROM CENTER PSN 56-43.00N 020-53.00E`),
+        "en",
+        AREA
+      ).geometry.map((g) =>
+        g.shape.type === "Polygon" && g.shape.coordinates[0]?.length === 37
+          ? haversineM(CENTRE, g.shape.coordinates[0]?.[0] ?? CENTRE)
+          : NaN
+      );
+    // One circle each, its radius within half a metre of the one written.
+    const off = (amount: string, want: number): number[] =>
+      metres(amount).map((m) => Math.abs(m - want));
+    expect(off("999", 999)).toEqual([expect.closeTo(0, 0)]);
+    // Before the fix: a point, no circle.
+    expect(off("1000", 1000)).toEqual([expect.closeTo(0, 0)]);
   });
 
   test("RADIUS 9 NM, without OF", () => {

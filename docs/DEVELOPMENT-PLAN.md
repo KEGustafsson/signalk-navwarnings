@@ -377,8 +377,8 @@ first> B. <four corners>`) belongs to a list with no position read and breaks no
   lost a member before the first one read, and end with an unnumbered position, are one list: the
   lost member may be the corner that position repeats, so the list is broken and all its corners
   are points. Text next to a position or a problem that no pattern names is a problem too
-  (`src/text/residue.ts`): the words between them are stepped through from each side, at most
-  eight, and list words and list numbers are passed. A word with a digit that is not an amount
+  (`src/text/residue.ts`): the words near them are read from each side, and list words and list
+  numbers are passed. A word with a digit that is not an amount
   with its unit (`9 NM`, `2 500 M`, `121200 UTC DEC 26`, a year on the line after its day and
   month, `12 DEC\n2026`, read from either side), a count after a word on its line,
   maybe with an abbreviation's stop (`BUOY NO 15`, `BUOY NO. 15`, `NR 7321`, also after a
@@ -389,9 +389,8 @@ first> B. <four corners>`) belongs to a list with no position read and breaks no
   number counts only after the one or two before it, so `56.` of `56. 00.548N` is no number.
   Nothing is asked of the notation, so a corner damaged in a way no pattern names still breaks
   its list; a fuzzing run of 150 000 lists with one corner damaged by one or two edits left no
-  smaller area or line and no member lost without a reason. The
-  positions written hemisphere first are found in one pass over the positions read. Each list is checked against the nearest such piece on each
-  side only, so the cost of reading grows with the length of the text. One position is a point. Two or more after `BETWEEN`, `ALONG`, `CABLE` or `PIPELINE` are a line; `CABLES`
+  smaller area or line and no member lost without a reason. Finding
+  these pieces takes time in proportion to the text. One position is a point. Two or more after `BETWEEN`, `ALONG`, `CABLE` or `PIPELINE` are a line; `CABLES`
   after a number is a distance (`WITHIN 5 CABLES`), not a cable, unless the number is the cable's
   own after `NO`, `NR` or `NUMBER` (`NO. 2 CABLE`).
   Three or more after `AREA`, `BOUNDED BY`, `WITHIN` are a polygon, closed if the text does not

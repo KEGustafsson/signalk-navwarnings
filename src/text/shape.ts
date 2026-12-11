@@ -153,7 +153,8 @@ function headingText(text: string, from: number, to: number, owned: readonly Spa
     .map((o) => ({ start: Math.max(o.start, from), end: Math.min(o.end, to) }))
     .filter((c) => c.start < c.end)
     .sort((a, b) => a.start - b.start);
-  // The text kept and the text blanked, in turn, joined once.
+  // Joined once: rebuilding the whole heading for each span copied it once per span, so the
+  // cost grew with the square of the text when many positions were not read.
   const pieces: string[] = [];
   let at = from;
   for (const c of cuts) {
