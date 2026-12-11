@@ -805,7 +805,9 @@ Freeboard-SK 3.5.0 bundle as read from the published packages.
 - Whether a chart client can draw a warning's line itself. Until one does, a line is a note at
   each of its positions (§7.1).
 - How Traficom's identifiers map to `FINNISH NAV WARN nnn/yy` on the Sjöfartsverket page.
-- The DMA terms for Niord data (§2.8), and whether Sjöfartsverket allows automated reading of its
+- The DMA terms for Niord data (§2.8). The DMA's "Conditions for the use of data" page could not
+  be read on 2026-12-11 (HTTP 404 from dma.dk and www.dma.dk, 403 from admin.dma.dk); the two
+  Niord recordings in `fixtures/` carry that status. Whether Sjöfartsverket allows automated reading of its
   pages or has a feed to offer instead. Its pages state no licence (§2.7); the recorded pages are in
   `fixtures/` on that basis, and the adapters are off until the user switches them on.
 - What the `(T)` in `LITHUANIAN NAV WARN 074(T)/26` stands for. It is read as a series of its

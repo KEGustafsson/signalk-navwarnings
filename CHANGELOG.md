@@ -188,3 +188,9 @@ C. c 5 NM RADIUS`) were joined into one area through the centres, their radii lo
 - `WITHIN 9 NM OF PSN a (B) AREA WITH APPROX. RADIUS: 5 NM, PSN b` gave `a` the 5 NM and left
   `b` a point. The words after the next item's letter are read with the sentence rule, so
   `APPROX.` ends no sentence, by one rule shared with the lists.
+- `WITHIN 9 NM OF PSN a AND RADIUS: 5 NM, b`, a comma alone after the radius, gave `a` the
+  5 NM and left `b` a point. After `AND` or the next item's letter a comma leads on to `b`;
+  after `AROUND` it still closes the radius of `a`.
+- A list's first letter more than 24 characters of white space before its position, or before
+  `POSN:`, was not found, and the unread position of the list before was counted as its own,
+  turning its circle into a point. The letter is found across white space of any length.
