@@ -34,14 +34,20 @@ describe("two areas in one warning", () => {
     expect(shapes(text)).toEqual(["Polygon of 4", "Polygon of 4"]);
   });
 
-  test("a boat inside the first area is inside what is drawn", () => {
-    const text = `${HEAD}IN AREAS TEMPORARILY DANGEROUS TO SHIPPING\n1. ${BR161}\n2. ${BR42}${TAIL}`;
-    const boat = [19.73, 55.125] as const;
-    const nearest = Math.min(
-      ...locateText(text, "en", AREA).geometry.map((g) => pathDistanceM([boat, boat], g.shape))
-    );
+  test("a boat inside either area is inside what is drawn", () => {
+    const nearest = (text: string, boat: readonly [number, number]): number =>
+      Math.min(
+        ...locateText(text, "en", AREA).geometry.map((g) => pathDistanceM([boat, boat], g.shape))
+      ) / NM;
+    const both = `${HEAD}IN AREAS TEMPORARILY DANGEROUS TO SHIPPING\n1. ${BR161}\n2. ${BR42}${TAIL}`;
+    const inFirst = [19.73, 55.125] as const;
+    const inSecond = [20.3, 55.25] as const;
     // Before the fix: 1.9 NM, outside the default alert distance of 1 NM.
-    expect(nearest / NM).toBe(0);
+    expect(nearest(both, inFirst)).toBe(0);
+    // The second area is drawn too, not the first twice: the boat in it is outside BR-161 alone.
+    const first = `${HEAD}IN AREA TEMPORARILY DANGEROUS TO SHIPPING\n${BR161}${TAIL}`;
+    expect(nearest(first, inSecond)).toBeGreaterThan(1);
+    expect(nearest(both, inSecond)).toBe(0);
   });
 
   test("lettered A. and B., the second is an area too", () => {
