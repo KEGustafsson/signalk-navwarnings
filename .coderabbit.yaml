@@ -69,6 +69,21 @@ reviews:
         open questions and unchecked task lists are intended there; do not
         apply the implementation-status or unchecked-checklist rules to it.
 
+        ## Hypothetical warning wordings (src/text/**)
+        The text parser reads free-text NAVTEX and notice text, whose wordings
+        have no end. Do not raise findings for a wording that no real warning
+        uses: one found in no recorded fixture under fixtures/ and in no warning
+        text a source has published. Do not construct new wordings, separators,
+        markers or punctuation to probe the parser's rules.
+        Raise a finding for parser input only when it is one of these:
+        - a wording that a fixture or a published warning contains;
+        - a crash, or time or memory that grows faster than the text on any
+          input (fetched content is untrusted: AGENTS.md);
+        - a warning dropped, or its text, authority or source lost (AGENTS.md
+          invariants 1, 4 and 5).
+        For each parser finding, name the fixture or the published warning it
+        comes from.
+
         ## Scope
         Focus on files changed since main. Think carefully about how changes
         interact with existing code and documentation — not just the diff in
