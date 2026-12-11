@@ -17,8 +17,11 @@ function beforeSpace(text: string, at: number): number {
   return end;
 }
 
-/** A marker that starts a word: at the start, or after white space or `:`, `,` or `;`. */
-const WORD_MARKER = /(?:^|[\s:,;])(\(?(?:\d{1,2}|[A-Z])[.)])/dg;
+/**
+ * A marker that starts a word: at the start, or after white space or `:`, `,` or `;`. A stop
+ * before a digit is a decimal point, not a marker's (`51.5 NM`).
+ */
+const WORD_MARKER = /(?:^|[\s:,;])(\(?(?:\d{1,2}|[A-Z])(?:\.(?!\d)|\)))/dg;
 
 /** Where the last list number or letter that starts a word in `text` from `from` to `to` stands. */
 export function lastMarker(text: string, from: number, to: number): number | undefined {

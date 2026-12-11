@@ -375,9 +375,12 @@ first> B. <four corners>`) belongs to a list with no position read and breaks no
   Three or more after `AREA`, `BOUNDED BY`, `WITHIN` are a polygon, closed if the text does not
   repeat the first corner. Of an area word and a line word before one list, the nearer counts.
   When a list's first item is one position, its words, from its number or letter on, or from
-  its radius when it has none, are that position's and do not make the items after it an area
-  or a line: `ALONG LINES A. WITHIN 9 NM OF PSN a B. b c d` is a circle and a line, and with no
-  heading before `A.`, `b c d` are points.
+  its radius wording and the words that lead into it (`AREA WITH`, `WITH A`, `APPROX.`) when it
+  has none, are that position's and do not make the items after it an area or a line: `ALONG
+LINES A. WITHIN 9 NM OF PSN a B. b c d` is a circle and a line, and with no heading before
+  `A.`, `b c d` are points. The radius wording is the position's whether a circle takes it or
+  not (`WITHIN 51.5 NM`, a position whose list lost a member). A stop before a digit is a
+  decimal point, not a list number's (`51.5`).
   A radius in the position's sentence, `WITHIN n NM OF`, `RADIUS OF n NM`, `RADIUS n NM`,
   `RADIUS: n NM`, `WITHIN n CABLES`, `n CABLES AROUND`, `n NM RADIUS`, makes one position a circle
   of 36 sides, stored as a polygon; a radius over 50 NM is not used. The number has up to five

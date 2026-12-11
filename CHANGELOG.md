@@ -223,7 +223,8 @@ C. c 5 NM RADIUS`) were joined into one area through the centres, their radii lo
 - `PSN a -5 NAUTICAL MILES RADIUS` drew a 5 NM circle: the sign was not read. A signed amount
   is no radius, and the position is a point.
 - `ALONG LINES A. WITHIN 9 NM OF PSN a B. b c d` drew `b c d` as an area: the `WITHIN` of a's
-  radius was taken for B's area word. The first item's words are its own, and `b c d` is a line.
+  radius was taken for B's area word. The first item's words are its own, and `b c d` is a line,
+  also when no circle takes its radius (`WITHIN 51.5 NM`, or a member lost after `a`).
 - `IN AREA 99-00 N 55-07.60 E20008 NM <three corners>` drew a triangle: the corner written
   hemisphere first was dropped where the latitude over 90 ran into it, and `20008 NM` was read as
   an amount. The latitude's problem now covers the whole corner, and the three are points.
