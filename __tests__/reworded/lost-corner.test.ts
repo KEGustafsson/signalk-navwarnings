@@ -42,6 +42,15 @@ describe("KALININGRAD NAV WARN 280/26 with one corner that cannot be read", () =
     // triangle that leaves the boat 4.2 NM outside.
     const polygons = shapesOf(r, "KALININGRADNAVWARN-280-2026").filter((s) => s.type === "Polygon");
     expect(polygons.map((s) => pathDistanceM([boat, boat], s) / NM)).toEqual([]);
+    // The three corners that are read stay, each as a point at its place.
+    const points = shapesOf(r, "KALININGRADNAVWARN-280-2026").map((s) =>
+      s.type === "Point" ? s.coordinates.map((v) => Number(v.toFixed(5))) : s.type
+    );
+    expect(points).toEqual([
+      [20.13333, 55.33333],
+      [20.41667, 55.33333],
+      [20.41667, 55.12667]
+    ]);
   });
 });
 

@@ -256,7 +256,7 @@ describe("minutes with any number of decimals", () => {
     // 60 to 99 minutes and zeros; or under 60 minutes with one digit not zero after the zeros.
     const sixty = fc
       .tuple(fc.integer({ min: 60, max: 99 }), decimals)
-      .map(([w, n]) => `${w}.${"0".repeat(n)}`);
+      .map(([w, n]) => (n === 0 ? String(w) : `${w}.${"0".repeat(n)}`));
     const over = fc
       .tuple(fc.integer({ min: 0, max: 59 }), decimals, fc.integer({ min: 1, max: 9 }))
       .map(([w, n, d]) => `${pad(w, 2)}.${"0".repeat(n)}${d}`);

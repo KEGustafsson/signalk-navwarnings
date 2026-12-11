@@ -65,7 +65,7 @@ describe("a position written another way", () => {
 });
 
 describe("the same warnings in sentence case, as Niord writes its text", () => {
-  /** Lower case with the hemisphere letters and month names left as they were. */
+  /** Lower case, with a hemisphere letter after a digit put back in upper case. */
   const sentenceCase = (t: string): string =>
     t.toLowerCase().replace(/(\d)([nsew])\b/g, (_m, d: string, h: string) => d + h.toUpperCase());
 

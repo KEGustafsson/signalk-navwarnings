@@ -186,7 +186,7 @@ function sameLine(text: string, a: Token, b: Token): boolean {
 /**
  * Whether only spaces, maybe a line break, stand between `a` and `b`, and no
  * punctuation ends `a`: a unit may wrap to the next line, as the radius
- * grammar of shape.ts reads it (`9\nNM RADIUS`).
+ * grammar of radius.ts reads it (`9\nNM RADIUS`).
  */
 function spacedOnly(text: string, a: Token, b: Token): boolean {
   return a.raw.endsWith(a.core) && !/\S/.test(text.slice(a.end, b.start));
