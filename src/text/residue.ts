@@ -28,8 +28,11 @@ const EDGE = /^[,;:./()"“”-]+|[,;:./()"“”-]+$/g;
 const LIST_WORD = /^(?:AND|TO|PSN|POSN?|POSITIONS?)?$/;
 /** A list number or letter, `2.`, `3)`, `(4)`, `B.`, also before a colon, `2:`. No number starts with 0. */
 const MARKER = /^\(?(?:[1-9]\d?|[A-Z])[.):]$/;
-/** A list number or letter where it stands in the text, also written on to a longitude, `014-27.88E2.`. */
-const MARKERS = /(?<![\d.,(])\(?(?<![A-Z](?=[A-Z]))([1-9]\d?|[A-Z])[.):](?!\S)/g;
+/**
+ * A list number or letter where it stands in the text, also written on to a longitude,
+ * `014-27.88E2.`, and one closed by `)` written on to the position after it, `2)55-05.0N`.
+ */
+const MARKERS = /(?<![\d.,(])\(?(?<![A-Z](?=[A-Z]))([1-9]\d?|[A-Z])(?:[.):](?!\S)|\)(?=\d))/g;
 
 const HHMM = String.raw`(?:[01]\d|2[0-4]):?[0-5]\d`;
 const DAY = String.raw`(?:0?[1-9]|[12]\d|3[01])`;
@@ -390,9 +393,13 @@ function before(r: Reading, from: number, to: number, problemBefore: boolean): S
   return undefined;
 }
 
-/** What `t` is, next to what stands at `to`: a word with a digit written on to it is a number. */
+/**
+ * What `t` is, next to what stands at `to`: a word with a digit written on to it is a
+ * number, unless it is a list number or letter (`2)55-05.0N`).
+ */
 function kindBefore(r: Reading, t: Token, to: number): Kind {
-  return t.end === to && /\d/.test(t.core) ? "numeric" : kindOf(r, t);
+  const kind = kindOf(r, t);
+  return t.end === to && kind !== "list" && /\d/.test(t.core) ? "numeric" : kind;
 }
 
 /**

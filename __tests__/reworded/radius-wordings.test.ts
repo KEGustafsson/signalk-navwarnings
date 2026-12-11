@@ -89,3 +89,23 @@ test("the end of a number written with spaces or a tab in it is not an amount of
   }
   expect(wrong).toEqual([]);
 });
+
+test("a number written with spaces in it is read whole wherever the look for a radius starts", () => {
+  // The look for a radius before a position starts up to 120 characters back, and may
+  // start in the spaces of `1   005`. Before the fix, 283 of these 2424 gave a circle of
+  // the last three digits alone: only eight characters before the look were read.
+  const psn = "56-43.00N 020-53.00E";
+  const wrong: string[] = [];
+  for (const unit of ["NM", "NAUTICAL MILES", "CABLES"]) {
+    for (const gap of [1, 2, 5, 9, 12, 20, 40, 60]) {
+      for (let tail = 0; tail <= 100; tail += 1) {
+        const text = `1${" ".repeat(gap)}005 ${unit} RADIUS${" ".repeat(tail)} ${psn}`;
+        const got = radii(text);
+        if (got.join() !== "point") {
+          wrong.push(`${unit} gap ${gap} tail ${tail}: ${got.join()}`);
+        }
+      }
+    }
+  }
+  expect(wrong).toEqual([]);
+});

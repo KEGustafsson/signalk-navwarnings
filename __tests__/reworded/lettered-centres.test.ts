@@ -23,7 +23,11 @@ const FORMS: readonly (Form | undefined)[] = [
   (r) => [`WITHIN ${r} NM OF PSN `, "", r],
   (r) => ["", ` ${r} NM RADIUS`, r],
   (r) => [`RADIUS ${r} NM PSN `, "", r],
-  (r) => ["", ` ${r} CABLES AROUND`, r / 10]
+  (r) => ["", ` ${r} CABLES AROUND`, r / 10],
+  (r) => [`WITHIN ${r} NM CENTRED ON PSN `, "", r],
+  (r) => [`RADIUS OF ${r} NM FROM CENTRE `, "", r],
+  (r) => [`AREA WITH RADIUS: ${r} NM, PSN `, "", r],
+  (r) => ["", ` ${r} NM AROUND`, r]
 ];
 
 /** Each shape read from `text` as its radius in NM around the item's position, or its type. */
@@ -61,8 +65,10 @@ test("numbered or lettered items with a radius among them are each a shape of th
       }
     }
   }
-  // Before the fix: 864 of 2316, among them `A. WITHIN 2 NM OF PSN a B. b C. c` as one
-  // triangle and `a (B) RADIUS 3 NM PSN b` with b's radius given to a.
+  // Before the fix: 864 of 2316 with the first five forms, among them
+  // `A. WITHIN 2 NM OF PSN a B. b C. c` as one triangle and `a (B) RADIUS 3 NM PSN b` with b's
+  // radius given to a. With the last four forms added, 2140 of 22104 failed after that fix,
+  // among them `A. WITHIN 2 NM CENTRED ON PSN a B. b C. c` as one triangle.
   expect(wrong).toEqual([]);
 });
 
@@ -72,4 +78,38 @@ test("numbered or lettered items with no radius among them are the corners of on
     shapes(`IN AREA ${corners.map((c, i) => `${marks[i]} ${c}`).join(" ")}`)
   );
   expect(got).toEqual([["Polygon"], ["Polygon"], ["Polygon"]]);
+});
+
+test("numbers and letters closed by a bracket and written on to their corners still number them", () => {
+  // `IN AREA 1)55-00.0N 020-00.0E 2)56-00.0N ...`: before the fix, the 8 of these 24 with no
+  // space after the bracket were points, each number named as text not read.
+  const corners = POSITIONS.map(([written]) => written);
+  const styles = [
+    (i: number) => `${i + 1})`,
+    (i: number) => `(${i + 1})`,
+    (i: number) => `${String.fromCharCode(65 + i)})`,
+    (i: number) => `(${String.fromCharCode(65 + i)})`
+  ];
+  const wrong: string[] = [];
+  for (const style of styles) {
+    for (let k = 3; k <= corners.length; k += 1) {
+      for (const space of ["", " ", "\n"]) {
+        const text = `IN AREA ${corners
+          .slice(0, k)
+          .map((c, i) => `${style(i)}${space}${c}`)
+          .join(" ")}`;
+        const got = shapes(text);
+        if (got.join() !== "Polygon") {
+          wrong.push(`${JSON.stringify(text)}: ${got.join()}`);
+        }
+      }
+    }
+  }
+  expect(wrong).toEqual([]);
+  // A number out of its order, written on to a corner, is still text not read.
+  expect(shapes(`IN AREA 1)${corners[0]} 7)${corners[1]} 3)${corners[2]}`)).toEqual([
+    "Point",
+    "Point",
+    "Point"
+  ]);
 });

@@ -68,4 +68,26 @@ describe("the page's Latest Update time", () => {
     expect(latestUpdateMs(page.replace("2026-12-06 20:18", "2026-02-30 20:18"))).toBeUndefined();
     expect(latestUpdateMs(page.replace("2026-12-06 20:18", "2026-12-06 24:18"))).toBeUndefined();
   });
+
+  test("keeps a year under 100 as written, and the calendar of years 0000 to 0099", () => {
+    // Before the fix Date.UTC read 0050 as 1950, and refused 0000-02-29.
+    const page = fixture("sjofartsverket/2026-12-06/Navtex.html");
+    const at = (written: string): number | undefined =>
+      latestUpdateMs(page.replace("2026-12-06 20:18", written));
+    expect([
+      at("0050-12-06 20:18"),
+      at("0000-02-29 00:00"),
+      at("0004-02-29 12:00"),
+      at("0099-12-31 23:59"),
+      at("0100-02-29 00:00"),
+      at("0001-02-29 00:00")
+    ]).toEqual([
+      Date.parse("0050-12-06T20:18:00Z"),
+      Date.parse("0000-02-29T00:00:00Z"),
+      Date.parse("0004-02-29T12:00:00Z"),
+      Date.parse("0099-12-31T23:59:00Z"),
+      undefined,
+      undefined
+    ]);
+  });
 });
