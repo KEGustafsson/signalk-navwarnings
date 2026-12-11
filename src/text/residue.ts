@@ -372,7 +372,8 @@ function pieceEnd(r: Reading, first: Token, to: number): number {
  * Whether the number `t`, reached from the position after it, is no part of a
  * position: an amount with the unit letter `unit` after it (`500 M`) and no
  * number before it but its thousands, or a count or a name, a whole number
- * after a word on its line (`BUOY NO 15`, `NR 7321 I POS`, `CH 68.`).
+ * after a word on its line, maybe with an abbreviation's stop (`BUOY NO 15`,
+ * `BUOY NO. 15`, `NR 7321 I POS`, `CH 68.`).
  */
 function countsElsewhere(r: Reading, t: Token, unit: Token | undefined, from: number): boolean {
   const word = wordBefore(r.text, t.start, from);
@@ -386,9 +387,11 @@ function countsElsewhere(r: Reading, t: Token, unit: Token | undefined, from: nu
       (thousands || !degrees)
     );
   }
-  return (
-    COUNT.test(t.core) && follows && /^[A-Z]{2,}\.?$/.test(word.raw) && !LIST_WORD.test(word.core)
-  );
+  const named =
+    word !== undefined &&
+    /^[A-Z]{2,}\.?$/.test(word.raw) &&
+    !/[^ \t]/.test(r.text.slice(word.end, t.start));
+  return COUNT.test(t.core) && named && !LIST_WORD.test(word.core);
 }
 
 /**

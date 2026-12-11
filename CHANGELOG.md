@@ -205,3 +205,5 @@ C. c 5 NM RADIUS`) were joined into one area through the centres, their radii lo
   are now checked in sets, in time in proportion to the text.
 - Stored reports kept the attribution and licence of the version that stored them, also once
   the source's descriptor changed. At start each is credited as its source now is.
+- `BUOY NO. 15 PSN a 5 NM RADIUS` drew a point: the stop after `NO` made `NO. 15` unread text. A
+  count after a word with an abbreviation's stop is a count, as without the stop.

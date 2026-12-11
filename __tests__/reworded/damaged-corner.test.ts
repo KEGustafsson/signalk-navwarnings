@@ -133,6 +133,41 @@ describe("words with digits next to a position that are not part of one", () => 
     expect(seen).toEqual(cases.map(([text, want]) => [text, want, undefined]));
   });
 
+  test("a count after an abbreviation with its stop leaves a circle whole", () => {
+    // `BUOY NO. 15 PSN a 5 NM RADIUS`. Before the fix, 72 of these 216 read `NO. 15` as
+    // unread text and drew a point: the stop after `NO` was taken for punctuation ending the
+    // word, though the count rule allows it. After `IN POS` the word `IN` ended the look first.
+    const wrong: string[] = [];
+    for (const word of ["NO", "NR", "CH", "NUM"]) {
+      for (const stop of ["", "."]) {
+        for (const gap of [" ", "  ", "\t"]) {
+          for (const n of ["15", "68", "7321"]) {
+            for (const lead of ["PSN ", "IN POS ", ""]) {
+              const text = `LIGHT BUOY ${word}${stop}${gap}${n} ${lead}55-00.0N 020-00.0E 5 NM RADIUS`;
+              const got = [...sizes(text), read(text).unlocatedReason ?? "located"];
+              if (got.join() !== "Polygon 36,located") {
+                wrong.push(`${JSON.stringify(text)}: ${got.join()}`);
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  test("a count glued to letters that may be a hemisphere, or on the next line, is still unread", () => {
+    // `NO.15` may be a damaged coordinate, and a count stands on its word's line.
+    const texts = [
+      "LIGHT BUOY NO.15 PSN 55-00.0N 020-00.0E 5 NM RADIUS",
+      "LIGHT BUOY NO.\n15 PSN 55-00.0N 020-00.0E 5 NM RADIUS"
+    ];
+    expect(texts.map((text) => [sizes(text), read(text).unlocatedReason !== undefined])).toEqual([
+      [["Point"], true],
+      [["Point"], true]
+    ]);
+  });
+
   test("damaged into the first corner, repeated last, is a closed triangle, which the property skips", () => {
     const d = "55-00.00N 020-01.00E";
     const damaged = d.replace("01.00E", "00.00E");
