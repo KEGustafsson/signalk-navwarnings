@@ -269,14 +269,28 @@ describe("Sjöfartsverket adapters: incomplete reads (invariant 1)", () => {
       "no Latest Update stamp",
       NAVTEX.replace("Latest Update of Navigational Warnings", "Updated"),
       "completenessMarker",
-      "the NAVTEX page: the page has no Latest Update stamp",
+      "the NAVTEX page: the page has no Latest Update stamp that reads as a time",
       25
     ],
     [
       "a Latest Update stamp with more figures after its minutes",
       NAVTEX.replace("2026-12-06 20:18", "2026-12-06 20:180"),
       "completenessMarker",
-      "the NAVTEX page: the page has no Latest Update stamp",
+      "the NAVTEX page: the page has no Latest Update stamp that reads as a time",
+      25
+    ],
+    [
+      "a Latest Update stamp with letters after its minutes",
+      NAVTEX.replace("2026-12-06 20:18", "2026-12-06 20:18xyz"),
+      "completenessMarker",
+      "the NAVTEX page: the page has no Latest Update stamp that reads as a time",
+      25
+    ],
+    [
+      "a Latest Update stamp that is no date",
+      NAVTEX.replace("2026-12-06 20:18", "2026-02-30 20:18"),
+      "completenessMarker",
+      "the NAVTEX page: the page has no Latest Update stamp that reads as a time",
       25
     ],
     [
@@ -403,7 +417,7 @@ describe("Sjöfartsverket adapters: incomplete reads (invariant 1)", () => {
     expect(read).toMatchObject({
       outcome: "incomplete",
       sourceId: "sjofartsverket-vhf",
-      failure: { detail: "the VHF page: the page has no Latest Update stamp" }
+      failure: { detail: "the VHF page: the page has no Latest Update stamp that reads as a time" }
     });
   });
 

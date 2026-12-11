@@ -314,7 +314,8 @@ E01059.5` with degrees and minutes together, and parted by `-`, `°`, a tab or u
   reads, as far back as it looks: `WITHIN 5 NM CENTRED ON PSN a B. b C. c`), between them, after
   the last in its sentence or
   for the next item (`A. WITHIN 9 NM OF PSN a B. b C. c 5 NM RADIUS`, `a B. b C. c D. WITHIN 5
-NM OF PSN d`), are centres and points, each a shape of its own, not corners. Numbers or letters before more than one position number lists of their
+NM OF PSN d`), are centres and points, each a shape of its own, not corners. Only a radius a
+  circle may have counts: one of nothing or over 50 NM leaves them corners. Numbers or letters before more than one position number lists of their
   own (`1. <four corners> 2. <four corners>`, also `1. PSN <corner>`), each read with the words
   before the first: two areas are two polygons, not one ring through all their corners. A list of
   one position is a point or a circle as below, also when it is one lettered part of a longer list
@@ -426,9 +427,11 @@ A source is read one of two ways:
   complete read is the full list. A warning absent from a complete read is withdrawn by that
   source. A read is complete only when the HTTP status is 200, the body parses, and the source's
   own completeness marker holds: `numberMatched` equals the features read for WFS, each once; for the
-  Sjöfartsverket page, its "Latest Update" stamp and every area heading are found. A stamp with
-  more figures after its minutes (`20:180`) is not one: the read is incomplete, and the clock is
-  the warnings' date anchor.
+  Sjöfartsverket page, its "Latest Update" stamp and every area heading are found. The stamp is
+  a date and a time to the minute, maybe with seconds, that ends at its tag or line end, and it
+  must read as a time: more after its minutes (`20:180`, `20:18xyz`) or a day the calendar has not
+  (`2026-02-30`) is no stamp. The read is then incomplete, and the clock is the warnings' date
+  anchor.
 - **Message stream** (NAVTEX receiver): there is no list. A warning ends by a cancellation, its
   `validUntil`, or after it has not been received for a hold time (§13), and is shown as
   "not heard since" before that.

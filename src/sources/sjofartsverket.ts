@@ -156,12 +156,17 @@ function areaBlocks(html: string): AreaBlock[] {
   });
 }
 
+/**
+ * The "Latest Update" stamp: a date and a time to the minute, maybe with seconds, and then the
+ * end of the stamp, its tag or the end of its line (`2026-12-06 20:18</b>`). More after the
+ * minutes, `20:180` or `20:18xyz`, is no stamp.
+ */
 const LATEST_UPDATE =
-  /Latest Update of Navigational Warnings:\s*<br\s*\/?>\s*(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})(?!\d)/;
+  /Latest Update of Navigational Warnings:\s*<br\s*\/?>\s*(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})(?::\d{2})?(?=[ \t]*(?:<|\r?\n|$))/;
 
 /**
  * Why the page is not the whole list, or `undefined` when it is (plan §6.1):
- * the "Latest Update" stamp is there, and every area of the area list has its
+ * the "Latest Update" stamp is there and reads as a time, and every area of the area list has its
  * block, under its own heading, with as many warnings as the list says.
  */
 function completeness(
@@ -169,8 +174,10 @@ function completeness(
   listed: ListedArea[] | string,
   blocks: readonly AreaBlock[]
 ): string | undefined {
-  if (!LATEST_UPDATE.test(html)) {
-    return "the page has no Latest Update stamp";
+  // The stamp read as a time, not only its shape: one that is no date (`2026-02-30`) makes
+  // the read incomplete as a missing one does, so it withdraws nothing (invariant 1).
+  if (latestUpdateMs(html) === undefined) {
+    return "the page has no Latest Update stamp that reads as a time";
   }
   if (typeof listed === "string") {
     return listed;

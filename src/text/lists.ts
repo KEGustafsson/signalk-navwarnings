@@ -1,5 +1,5 @@
 import type { PositionProblem, ReadPosition } from "./position";
-import { leadStart, nextItemWords, radiusWordings } from "./radius";
+import { leadStart, nextItemWords, radiusMetres, radiusWordings } from "./radius";
 
 /** A list number or letter: `2.`, `3)`, `(4)`, `B.`. */
 const MARKER = /\(?(?:\d{1,2}|\b[A-Z])[.)]/g;
@@ -457,6 +457,8 @@ export interface RadiusWindow {
  * (`c 5 NM RADIUS`), or for the next numbered or lettered item (`c D. WITHIN 5
  * NM OF PSN d`). Numbered or lettered positions with a radius among them are
  * centres and points, each a shape of its own, not the corners of one area.
+ * Only a radius a circle may have counts (`radiusMetres`): one over 50 NM is
+ * read by no circle, and leaves the corners an area.
  */
 function statesRadius(run: Run, text: string, window: RadiusWindow): boolean {
   const first = run.positions[0];
@@ -471,9 +473,10 @@ function statesRadius(run: Run, text: string, window: RadiusWindow): boolean {
   const to = Math.min(window.to, last.end + RADIUS_REACH);
   return radiusWordings(text, from, to).some(
     (w) =>
-      w.amountEnd <= first.start ||
-      w.amountStart < last.end ||
-      leadsToRadius(text, last.end, w.start)
+      radiusMetres(w) !== undefined &&
+      (w.amountEnd <= first.start ||
+        w.amountStart < last.end ||
+        leadsToRadius(text, last.end, w.start))
   );
 }
 
