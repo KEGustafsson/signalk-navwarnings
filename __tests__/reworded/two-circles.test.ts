@@ -227,7 +227,7 @@ test("a lone lettered centre keeps its circle after any run of position words", 
       const after = `IN AREAS ${first} 5600N 02100E ${second} ${lead}5500N 02000E N5530 E02030 9 NM RADIUS`;
       cases += 1;
       const late = read(after, [[21, 56]]).join(",");
-      if (late.includes("circle 9.0")) {
+      if (late !== "Point,Point") {
         wrong.push(`${after} => ${late}`);
       }
     }
@@ -235,6 +235,102 @@ test("a lone lettered centre keeps its circle after any run of position words", 
   // Before the fix 588 of these 1 272 cases were wrong: with two or more position words
   // after its letter, B lost its circle to A's unread position.
   expect(cases).toBe(1272);
+  expect(wrong).toEqual([]);
+});
+
+test("a lone lettered centre keeps its circle when its letter is written on to a separator", () => {
+  // `A. <not read> /B. b 9 NM RADIUS`: the lists join across `/`, so B's letter is found after
+  // it too, and A's position is not B's lost member. A `/` straight after a figure is a date's
+  // (`12/3.`), so it is written after a space here.
+  const wrong: string[] = [];
+  let cases = 0;
+  for (const sep of [";", ",", ":", " /", " ;", " ,", " / "]) {
+    for (const [first, second] of [
+      ["A.", "B."],
+      ["A)", "B)"],
+      ["(A)", "(B)"],
+      ["1.", "2."],
+      ["1)", "2)"]
+    ]) {
+      for (const word of ["", "PSN "]) {
+        const text = `IN AREAS ${first} N5600 E02100${sep}${second} ${word}5500N 02000E 9 NM RADIUS`;
+        cases += 1;
+        const got = read(text, [[20, 55]]).join();
+        if (got !== "circle 9.0 NM") {
+          wrong.push(`${text} => ${got}`);
+        }
+      }
+    }
+  }
+  // Before the fix 10 of these 70 cases were wrong, all with ` /` before the letter.
+  expect(cases).toBe(70);
+  expect(wrong).toEqual([]);
+});
+
+test("a metre unit closed by a bracket is no list letter", () => {
+  // `PSN a. (RADIUS OF 900 M) PSN b`: `M)` is the radius's unit, not an item's letter, so the
+  // radius is b's.
+  const wrong: string[] = [];
+  let cases = 0;
+  for (const amount of ["900", "50", "1500"]) {
+    for (const form of [
+      "(RADIUS OF # M)",
+      "(RADIUS: # M)",
+      "(WITHIN # M OF)",
+      "(AREA WITH RADIUS # M)"
+    ]) {
+      for (const lead of ["", "PSN 5500N 02000E. ", "A) 5500N 02000E. "]) {
+        const text = `${lead}${form.replace("#", amount)} PSN 5600N 02100E`;
+        cases += 1;
+        const centres: Position[] =
+          lead === ""
+            ? [[21, 56]]
+            : [
+                [20, 55],
+                [21, 56]
+              ];
+        const got = read(text, centres).at(-1) ?? "";
+        const want = `circle ${(Number(amount) / NM).toFixed(1)} NM`;
+        if (got !== want) {
+          wrong.push(`${text} => ${got}, not ${want}`);
+        }
+      }
+    }
+  }
+  // Before the fix 18 of these 36 cases were wrong: `M)` bounded b's radius search.
+  expect(cases).toBe(36);
+  expect(wrong).toEqual([]);
+});
+
+test("a position word with a colon leads the radius on to the next centre", () => {
+  // `WITHIN 9 NM OF PSN a AND RADIUS: 5 NM POSN: b`: `POSN:` introduces b as `POSN` does.
+  const a = "5500N 02000E";
+  const b = "5600N 02100E";
+  const centres: Position[] = [
+    [20, 55],
+    [21, 56]
+  ];
+  const wrong: string[] = [];
+  let cases = 0;
+  for (const word of ["POSN:", "PSN:", "POS:", "POSITION:", "POSN", "POSN.", "PSN: APPROX."]) {
+    for (const clause of ["AND RADIUS: 5 NM", "AND AREA WITH RADIUS: 5 NM,", "AND RADIUS 5 NM"]) {
+      const text = `WITHIN 9 NM OF PSN ${a} ${clause} ${word} ${b}`;
+      cases += 1;
+      const got = read(text, centres).join();
+      if (got !== "circle 9.0 NM,circle 5.0 NM") {
+        wrong.push(`${text} => ${got}`);
+      }
+    }
+    // Without AND, a radius after a comma stays with the position before.
+    const text = `PSN ${a} RADIUS 2 NM, ${word} ${b}`;
+    cases += 1;
+    const got = read(text, centres).join();
+    if (got !== "circle 2.0 NM,Point") {
+      wrong.push(`${text} => ${got}`);
+    }
+  }
+  // Before the fix 15 of these 28 cases were wrong: the radius went to the position before.
+  expect(cases).toBe(28);
   expect(wrong).toEqual([]);
 });
 

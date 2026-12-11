@@ -308,7 +308,9 @@ E01059.5` with degrees and minutes together, and parted by `-`, `°`, a tab or u
   (`2.`, `3)`, `(4)`, `B.`) between them are one list; the Polish warnings glue the number to the
   longitude before it (`014-27.88E2.`), and a number or letter closed by a bracket may be glued
   to the latitude after it (`2)55-05.0N`, `(2)55-05.0N`, `B)55-05.0N`), and to the separator
-  before it (`a;2)b`, `a,(B)b`); after a comma that follows a digit it is a decimal (`1,5`). Numbers that each stand before one position number the
+  before it (`a;2)b`, `a,(B)b`, `a /B. b`); after a comma that follows a digit it is a decimal
+  (`1,5`), and after a `/` that follows one it is a date's (`12/3.`). The unit of a radius is no
+  letter (`M)` of `(RADIUS OF 900 M)`). Numbers that each stand before one position number the
   corners of one list when two or more of them do, also when the first corner has none
   (`PSN: a 2. b 3. c 4. d`) or is repeated after the last without one (`1. a 2. b 3. c 4. d a`).
   One alone numbers only its own position: in `A. WITHIN 9 NM OF PSN a B. b 5 NM RADIUS` only `b`
@@ -329,7 +331,11 @@ NM OF PSN d`), are centres and points, each a shape of its own, not corners. Onl
   next to a piece of text that was not read as a position, with only list separators between,
   has lost a member: it makes no polygon, no line and no circle, and its other positions are points (a lone one, and the last of several, keeps the radius stated
   after it, so the next position does not take it), since
-  a shape drawn from them is not the one the text states. The radius stated after the last
+  a shape drawn from them is not the one the text states. The radius words of a position not
+  read are its own, as a lone position's are: they are no heading of the lists after it
+  (`A. WITHIN 9 NM OF PSN <not read>. B. b c d` leaves `b c d` points), a heading before them is
+  still shared (`IN AREAS A. ...`), and one after them is the next items'
+  (`A. WITHIN 9 NM OF PSN <not read> ALONG LINES B. b C. c d` makes `c d` a line). The radius stated after the last
   position of a part that is an area or a line is not the next part's either:
   `A. a b c RADIUS: 9 NM (B) d` leaves `d` a point, however far the radius stands from `c`: no
   list takes a radius written before its own number or letter, while `(B) RADIUS: 9 NM d` is
@@ -349,7 +355,8 @@ NM OF PSN d`), are centres and points, each a shape of its own, not corners. Onl
   amount, as the radius grammar reads it, not unread text, before a position as after it
   (`DEPTH 9\nM PSN a`); thousands parted by a line break
   (`2\n500 M`) are not one amount, nor are three figures after a number of one or two on the
-  line before an amount of their own (`2\n005 NM RADIUS PSN a` is a point). The amount and unit of each wording the radius grammar reads
+  line before an amount of their own (`2\n005 NM RADIUS PSN a` is a point), whatever ends the
+  line (`\n`, `\r`, `\r\n`). The amount and unit of each wording the radius grammar reads
   (`WITHIN 05NM OF`, `RADIUS OF 9\nM`, `05 NM RADIUS`, `1500.5 M AROUND`) are an amount, not
   unread text: the circle and the look for unread text read one grammar
   (`src/text/radius.ts`). Outside such a wording `05` may be a damaged coordinate and is
@@ -370,7 +377,7 @@ first> B. <four corners>`) belongs to a list with no position read and breaks no
   with its unit (`9 NM`, `2 500 M`, `121200 UTC DEC 26`, a year on the line after its day and
   month, `12 DEC\n2026`, read from either side), a count after a word on its line,
   maybe with an abbreviation's stop (`BUOY NO 15`, `BUOY NO. 15`, `NR 7321`, also after a
-  separator, `BUOY;NO. 15`; after the position
+  separator or a bracket, `BUOY;NO. 15`, `(NO. 15)`; after the position
   too, `PSN a NO. 15`, when nothing that may be part of a position follows it), or a name (`BR-42`,
   `D371`) is unread text, as are one or two letters where a list goes on (`X` where a hemisphere
   was, `Z7` after degrees). A word of prose ends the look. A list
@@ -408,7 +415,8 @@ LINES A. WITHIN 9 NM OF PSN a B. b c d` is a circle and a line, and with no head
   like between it and the next position, so in `WITHIN 9 NM OF PSN a AND WITHIN 5 NM OF PSN b`
   each position keeps its own. A radius in a clause after `AND` with a comma or a position word
   before the next position (`... AND AREA WITH RADIUS: 5 NM, PSN b`, `... AND RADIUS 5 NM PSN b`,
-  also `, PSN APPROX. b`) is that position's too, and so is one after the next item's number or
+  also `, PSN APPROX. b`, and any position word with a stop or a colon, `POSN: b`) is that
+  position's too, and so is one after the next item's number or
   letter with words between, no number among them and no sentence end, so `APPROX.` may stand
   there (`B. AREA WITH RADIUS: 5 NM, PSN b`, `(B) AREA WITH APPROX. RADIUS: 5 NM, PSN b`); without
   `AND` (`PSN a, RADIUS 2 NM, PSN b`) it stays with the one before, unless the next item's number

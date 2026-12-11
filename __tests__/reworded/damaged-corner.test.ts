@@ -207,6 +207,34 @@ describe("words with digits next to a position that are not part of one", () => 
     expect(wrong).toEqual([]);
   });
 
+  test("a count in brackets after its abbreviation leaves a circle whole and every position read", () => {
+    // `PSN a (NO. 15)`: the bracket is the count's, not part of the name.
+    const psn = "PSN 55-00.0N 020-00.0E";
+    const wrong: string[] = [];
+    let cases = 0;
+    for (const word of ["NO", "NR", "CH", "NUM"]) {
+      for (const stop of ["", "."]) {
+        for (const n of ["15", "7321"]) {
+          const count = `(${word}${stop} ${n})`;
+          for (const text of [
+            `WITHIN 5 NM OF ${psn} ${count}`,
+            `WITHIN 5 NM OF ${psn}${count}`,
+            `LIGHT BUOY ${count} ${psn} 5 NM RADIUS`
+          ]) {
+            cases += 1;
+            const got = [...sizes(text), read(text).unlocatedReason ?? "located"];
+            if (got.join() !== "Polygon 36,located") {
+              wrong.push(`${JSON.stringify(text)}: ${got.join()}`);
+            }
+          }
+        }
+      }
+    }
+    // Before the fix 40 of these 48 named the count as text not read.
+    expect(cases).toBe(48);
+    expect(wrong).toEqual([]);
+  });
+
   test("a count glued to its abbreviation, on the next line or after a list word, after a separator is still unread", () => {
     const psn = "PSN 55-00.0N 020-00.0E";
     const texts = [

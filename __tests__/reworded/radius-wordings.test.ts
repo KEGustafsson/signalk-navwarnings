@@ -112,7 +112,7 @@ test("three figures on the line after a number of one or two figures are no amou
     }
   };
   for (const [amount, unit, nm] of units) {
-    for (const wrap of ["\n", " \n", "\n ", "\n\t", " \n "]) {
+    for (const wrap of ["\n", " \n", "\n ", "\n\t", " \n ", "\r", "\r\n", " \r\n "]) {
       const forms = (head: string): string[] => [
         `${head}${wrap}${amount} ${unit} RADIUS ${psn}`,
         `${head}${wrap}${amount} ${unit} AROUND ${psn}`,
@@ -134,8 +134,9 @@ test("three figures on the line after a number of one or two figures are no amou
     check(`${amount} ${unit} RADIUS ${psn}`, String(nm));
     check(`${psn} ${amount}\n${unit} RADIUS`, String(nm));
   }
-  // Before the fix 210 of these 402 gave a circle of the three figures alone.
-  expect(cases).toBe(402);
+  // Before the fix 210 of the 402 with `\n` gave a circle of the three figures alone, and
+  // after that, 42 of the 234 with `\r` (Niord text keeps one inside a line).
+  expect(cases).toBe(636);
   expect(wrong).toEqual([]);
 });
 
