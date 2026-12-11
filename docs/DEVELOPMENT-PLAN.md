@@ -284,7 +284,8 @@ the span of text it read, so every coordinate can be shown beside its source.
   separator, latitude has two and longitude three. Latitude before longitude, as in every example
   read on 2026-12-06. A latitude without a longitude after it, a longitude without a latitude before
   it, minutes of 60 or more, and degrees over 90 or 180 are problems for that position, never a
-  guess. A position written hemisphere first (`N55-57.4 E010-59.5`, also `N5557.4
+  guess. The limits hold for the minutes as written, with any number of decimals: `59.99…` is
+  under 60, and `90-00.00…1N` is over 90. A position written hemisphere first (`N55-57.4 E010-59.5`, also `N5557.4
 E01059.5` with degrees and minutes together, and parted by `-`, `°`, a tab or up to three
   spaces as in a position read) is not read and is a problem
   too, so the warning names it and does not say that its text gives no position. Its decimal
@@ -299,7 +300,8 @@ E01059.5` with degrees and minutes together, and parted by `-`, `°`, a tab or u
   (`PSN: a 2. b 3. c 4. d`) or is repeated after the last without one (`1. a 2. b 3. c 4. d a`).
   One alone numbers only its own position: in `A. WITHIN 9 NM OF PSN a B. b 5 NM RADIUS` only `b`
   has its letter right before it, and `a` and `b` are two circles. Numbered or lettered single
-  positions with a radius stated among them, before the first, between them, after the last or
+  positions with a radius stated among them, before the first (as far back as the circle reader
+  looks for its radius), between them, after the last or
   for the next item (`A. WITHIN 9 NM OF PSN a B. b C. c 5 NM RADIUS`, `a B. b C. c D. WITHIN 5
 NM OF PSN d`), are centres and points, each a shape of its own, not corners. Numbers or letters before more than one position number lists of their
   own (`1. <four corners> 2. <four corners>`, also `1. PSN <corner>`), each read with the words
@@ -307,7 +309,8 @@ NM OF PSN d`), are centres and points, each a shape of its own, not corners. Num
   one position is a point or a circle as below, also when it is one lettered part of a longer list
   (`A. WITHIN 9 NM OF PSN a B. <corners>`). A list
   next to a piece of text that was not read as a position, with only list separators between,
-  has lost a member: it makes no polygon, no line and no circle, and its other positions are points (a lone one keeps the radius stated for it, so the next position does not take it), since
+  has lost a member: it makes no polygon, no line and no circle, and its other positions are points (a lone one, and the last of several, keeps the radius stated
+  after it, so the next position does not take it), since
   a shape drawn from them is not the one the text states. The rest of a coordinate next to that
   piece (`020-08.0OE` or `O20-08.00E` after a latitude whose longitude has an O for a zero), on the same line or
   the next, counts as part of it, with its degrees and minutes parted as in a position read (`-`,
@@ -317,7 +320,8 @@ NM OF PSN d`), are centres and points, each a shape of its own, not corners. Num
   count of characters, so a decimal part of any length is taken whole. The runs of spaces, words
   and digits are indexed once per text, so a long unbroken token with a problem every few
   characters is not scanned again for each of them. That whole piece is the unread position whose radius no other
-  position takes. It ends before a list number or letter (`019 49.77 2. <corners>`), so the
+  position takes. It ends before a list number or letter (`019 49.77 2. <corners>`, `020-08.00 B. <corners>`:
+  a letter after a space and before `.` or `)` is the next list's, not a hemisphere), so the
   next list keeps its own shape. A number whose unit wraps to the next line (`9\nNM RADIUS`) is an
   amount, as the radius grammar reads it, not unread text; thousands parted by a line break
   (`2\n500 M`) are not one amount. The amount and unit of each wording the radius grammar reads
@@ -325,7 +329,7 @@ NM OF PSN d`), are centres and points, each a shape of its own, not corners. Num
   unread text: the circle and the look for unread text read one grammar
   (`src/text/radius.ts`). Outside such a wording `05` may be a damaged coordinate and is
   looked at as one. A unit is the whole word: `RADIUS: 5 NMETRES` is no radius, also when the
-  look for a radius ends inside it. Of two numbered lists, the lost member belongs to the one
+  look for a radius, the circle's or the list's, ends inside it. Of two numbered lists, the lost member belongs to the one
   whose number or letter stands last before it, and the other keeps its shape. One numbered or
   lettered position alone is a list of its own: a lost member before its number or letter is not
   its member (`A. <position written hemisphere first> B. b 9 NM RADIUS` is B's circle), and one
@@ -357,7 +361,7 @@ first> B. <four corners>`) belongs to a list with no position read and breaks no
   sentence ends at a full stop that is not a decimal point (one between two digits) and does not
   end `POS.`, `PSN.` or `APPROX.`, not at a line break. A number is read whole, so `1000.5 NM AROUND` is not a radius of 5 NM, and
   a number whose first digits lie before the stretch searched is not read (`150000 M` is not
-  `50000 M`). A radius
+  `50000 M`), nor the end of a number written with spaces or a tab in it (`1  005 NM RADIUS`). A radius
   that a position took is not taken again by the next one, and a radius followed straight away by
   a centre (`RADIUS OF 2 NM FROM CENTRE PSN`, `2 NM RADIUS CENTRED ON`) belongs to the position
   after it in the same sentence. So does a radius with nothing but `OF PSN`, `FROM POS.`, `FROM APPROX.` or the

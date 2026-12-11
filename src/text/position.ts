@@ -74,18 +74,23 @@ interface Coordinate {
   readonly value: number | string;
 }
 
+/**
+ * The limits are checked on the minutes as written, not on their value: a long
+ * decimal part rounds `59.99…` up to 60 and `00.00…1` down to 0.
+ */
 function coordinates(text: string, pattern: RegExp, maxDegrees: number): Coordinate[] {
   const found: Coordinate[] = [];
   for (const m of text.matchAll(pattern)) {
     const degrees = Number(m[1] ?? m[2]);
-    const minutes = Number((m[3] ?? "").replace(",", "."));
+    const written = m[3] ?? "";
+    const minutes = Number(written.replace(",", "."));
     const hemisphere = m[4] ?? "";
     const start = m.index;
     const end = start + m[0].length;
     let value: number | string;
-    if (minutes >= 60) {
+    if (Number(written.slice(0, 2)) >= 60) {
       value = "minutes are 60 or more";
-    } else if (degrees > maxDegrees || (degrees === maxDegrees && minutes > 0)) {
+    } else if (degrees > maxDegrees || (degrees === maxDegrees && /[1-9]/.test(written))) {
       value = `degrees are over ${maxDegrees}`;
     } else {
       const magnitude = degrees + minutes / 60;

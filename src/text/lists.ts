@@ -1,5 +1,5 @@
 import type { PositionProblem, ReadPosition } from "./position";
-import { radiusAmounts } from "./radius";
+import { leadStart, radiusWordings } from "./radius";
 
 /** A list number or letter: `2.`, `3)`, `(4)`, `B.`. */
 const MARKER = /\(?(?:\d{1,2}|\b[A-Z])[.)]/g;
@@ -21,11 +21,13 @@ const LEADING_REACH = 24;
  * start with a digit or with an O before one, so a word such as `ON` is not one either. Degrees and
  * minutes written together, `02008.0OE`, count when a decimal part or a letter follows them, so
  * a bare four-digit time does not. Nothing here is read as a coordinate: the piece only marks
- * the member as not read.
+ * the member as not read. A letter after a space and before `.` or `)` is the next list's
+ * letter, not a hemisphere, and the piece ends before it (`020-08.00 B. <next list>`).
  */
-const TAIL = String.raw`['′]?[ \t]?[A-Z]{0,2}`;
+const LETTERS = String.raw`['′]?(?:[ \t](?![A-Z][.)]))?`;
+const TAIL = String.raw`${LETTERS}[A-Z]{0,2}`;
 const APART = String.raw`[\dO]{1,3}(?:[-°']|[ \t]{1,3})\s?[\dO]{1,2}(?:[.,][\dO]+)?${TAIL}`;
-const TOGETHER = String.raw`[\dO]{4,5}(?:[.,][\dO]+${TAIL}|['′]?[ \t]?[A-Z]{1,2})`;
+const TOGETHER = String.raw`[\dO]{4,5}(?:[.,][\dO]+${TAIL}|${LETTERS}[A-Z]{1,2})`;
 const PIECE = String.raw`(?=O?\d)(?:${APART}|${TOGETHER})`;
 const PIECE_AFTER = new RegExp(String.raw`^[\s,;/-]{0,8}${PIECE}(?![\w])`);
 /** A piece and its separators up to the end of the text, looked for from `lastIndex`. */
@@ -385,7 +387,7 @@ function numbersCorners(
   });
 }
 
-/** How far before the first position and after the last a radius stated with them is looked for. */
+/** How far after the last position a radius stated with the positions is looked for. */
 const RADIUS_REACH = 60;
 /** What may stand between a radius and the centre after it: `OF PSN`, `FROM CENTRE POS.`, `, PSN`. */
 const LEADS_TO_CENTRE =
@@ -407,12 +409,19 @@ const LEADS_TO_RADIUS =
 function areCorners(
   run: Run,
   parts: readonly { readonly positions: readonly ReadPosition[]; readonly from: number }[],
-  text: string
+  text: string,
+  window: RadiusWindow
 ): boolean {
   const first = run.positions[0];
   const firstLost = first !== undefined && run.lost.some((at) => at < first.start);
   const marked = parts.filter((part) => part.from !== -Infinity).length;
-  return marked > 1 && numbersCorners(parts, first, firstLost) && !statesRadius(run, text);
+  return marked > 1 && numbersCorners(parts, first, firstLost) && !statesRadius(run, text, window);
+}
+
+/** Where a radius for a list's positions may be stated: from `from`, the text before taken by no other shape, to `to`. */
+export interface RadiusWindow {
+  readonly from: number;
+  readonly to: number;
 }
 
 /**
@@ -422,15 +431,16 @@ function areCorners(
  * NM OF PSN d`). Numbered or lettered positions with a radius among them are
  * centres and points, each a shape of its own, not the corners of one area.
  */
-function statesRadius(run: Run, text: string): boolean {
+function statesRadius(run: Run, text: string, window: RadiusWindow): boolean {
   const first = run.positions[0];
   const last = run.positions[run.positions.length - 1];
   if (first === undefined || last === undefined) {
     return false;
   }
-  const from = Math.max(0, first.start - RADIUS_REACH);
-  return radiusAmounts(text.slice(from, last.end + RADIUS_REACH)).some((span) => {
-    const [start, end] = [from + span.start, from + span.end];
+  // As far back as shape.ts looks for the first centre's radius.
+  const from = leadStart(text, first.start, window.from);
+  const to = Math.min(window.to, last.end + RADIUS_REACH);
+  return radiusWordings(text, from, to).some(({ amountStart: start, amountEnd: end }) => {
     if (end <= first.start) {
       return LEADS_TO_CENTRE.test(text.slice(end, first.start));
     }
@@ -449,7 +459,7 @@ function statesRadius(run: Run, text: string): boolean {
  * read here, `A. <four corners written hemisphere first> B. <four corners>`,
  * belongs to a list with no position read, and breaks none of these.
  */
-export function subLists(run: Run, text: string): ListPart[] {
+export function subLists(run: Run, text: string, window: RadiusWindow): ListPart[] {
   const parts: { positions: ReadPosition[]; from: number }[] = [];
   for (const p of run.positions) {
     const part = parts[parts.length - 1];
@@ -460,7 +470,7 @@ export function subLists(run: Run, text: string): ListPart[] {
       part.positions.push(p);
     }
   }
-  if (areCorners(run, parts, text)) {
+  if (areCorners(run, parts, text, window)) {
     return [{ positions: run.positions, broken: run.lost.length > 0 }];
   }
   const starts = new Map(parts.map((part, i) => [part.from, i]));

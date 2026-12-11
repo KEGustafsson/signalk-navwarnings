@@ -177,7 +177,8 @@ describe("positions in every notation of plan §5", () => {
         expect({
           length: plain.length,
           again: plainText(plain),
-          kept: Array.from(text, (_, k) => k).every(
+          // Every UTF-16 offset, as locateText's spans count them, not every code point.
+          kept: Array.from({ length: text.length }, (_, k) => k).every(
             (k) => plain[k] === text[k] || NOT_PLAIN.test(text[k] ?? "")
           )
         }).toEqual({ length: text.length, again: plain, kept: true });
@@ -220,6 +221,67 @@ describe("positions in every notation of plan §5", () => {
       }),
       { numRuns: 600 }
     );
+  });
+});
+
+describe("minutes with any number of decimals", () => {
+  // Number() rounds a long decimal part: 59.99… to 60, 00.00…1 to 0. The limits
+  // are checked on the minutes as written (plan §5).
+  // Few decimals, and as many as make Number() round: over 320 after the point.
+  const decimals = fc.oneof(fc.integer({ min: 0, max: 20 }), fc.integer({ min: 320, max: 400 }));
+
+  test("are read while the minutes written are under 60 and the degrees within their limit", () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 0, max: 59 }),
+        decimals,
+        fc.constantFrom("9", "0", "5"),
+        fc.boolean(),
+        (whole, n, digit, latitude) => {
+          const m = `${pad(whole, 2)}.${digit.repeat(n)}1`;
+          const text = latitude ? `PSN 89-${m}N 020-00E` : `PSN 55-00N 179-${m}E`;
+          const read = readPositions(text);
+          const value = read.positions[0]?.position[latitude ? 1 : 0] ?? NaN;
+          expect({
+            problems: read.problems.map((q) => q.reason),
+            near: Math.abs(value - ((latitude ? 89 : 179) + Number(m) / 60)) < 1e-9
+          }).toEqual({ problems: [], near: true });
+        }
+      ),
+      { numRuns: 300 }
+    );
+  });
+
+  test("are a problem from 60 minutes on, and at 90° or 180° with any digit not zero", () => {
+    // 60 to 99 minutes and zeros; or under 60 minutes with one digit not zero after the zeros.
+    const sixty = fc
+      .tuple(fc.integer({ min: 60, max: 99 }), decimals)
+      .map(([w, n]) => `${w}.${"0".repeat(n)}`);
+    const over = fc
+      .tuple(fc.integer({ min: 0, max: 59 }), decimals, fc.integer({ min: 1, max: 9 }))
+      .map(([w, n, d]) => `${pad(w, 2)}.${"0".repeat(n)}${d}`);
+    const bad = fc.oneof(
+      sixty.map((m) => `55-${m}N 020-00E`),
+      sixty.map((m) => `55-00N 020-${m}E`),
+      over.map((m) => `90-${m}N 020-00E`),
+      over.map((m) => `55-00N 180-${m}E`)
+    );
+    fc.assert(
+      fc.property(bad, (position) => {
+        const read = readPositions(`PSN ${position} UNLIT.`);
+        expect({ returned: read.positions.length, problem: read.problems.length > 0 }).toEqual({
+          returned: 0,
+          problem: true
+        });
+      }),
+      { numRuns: 300 }
+    );
+  });
+
+  test("of zeros only at 90° and 180° are still read", () => {
+    const zeros = "0".repeat(323);
+    const read = readPositions(`PSN 90-00.${zeros}N 180-00,${zeros}E`);
+    expect(read.positions.map((p) => p.position)).toEqual([[180, 90]]);
   });
 });
 

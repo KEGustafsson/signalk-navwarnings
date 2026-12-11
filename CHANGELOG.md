@@ -149,3 +149,14 @@ C. c 5 NM RADIUS`) were joined into one area through the centres, their radii lo
 - Text in sentence case, and positions written with an en dash, the ordinal sign or a no-break
   space, are read. A position written hemisphere first is named as not read.
 - Niord's `&raquo;`, `&laquo;` and the other Latin-1 character references are decoded.
+- Minutes with a long decimal part were checked after rounding: `59.99…` was refused as 60
+  minutes, and `90-00.00…1N` read as 90°. The limits are checked on the minutes as written.
+- An unread corner with no hemisphere before the next list's letter (`020-08.00 B.`) took the
+  letter, and two lists were read as one broken list. The letter stays the next list's.
+- Lettered centres were joined into one area when the radius of the first stood more than 60
+  characters before it, or when the look for a radius ended inside a unit (`NM` of `NMETRES`).
+  The lists and the circle reader now read radii with one reader and one reach.
+- The end of a number written with spaces or a tab in it (`1  005 NM RADIUS`) was read as a
+  radius of its own. It is not.
+- A radius after a list that lost a member was taken by the position after the list. It is kept
+  back, as for a lone position.

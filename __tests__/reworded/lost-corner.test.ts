@@ -299,3 +299,57 @@ describe("minutes with more than four decimals", () => {
     ]).toEqual([["Point", "Point", "Point"], true]);
   });
 });
+
+describe("a corner not read just before the next list's number or letter", () => {
+  // Lists of three corners. The last member of one is not read; the rest of its
+  // coordinate ends where the next list's number or letter starts.
+  const AREA = sjofartsverketNavtex.descriptor.serviceArea;
+  const CORNERS = [
+    "55-00.0N 020-00.0E 55-05.0N 020-10.0E 55-10.0N 020-00.0E",
+    "56-00.0N 021-00.0E 56-05.0N 021-10.0E 56-10.0N 021-00.0E",
+    "57-00.0N 020-00.0E 57-05.0N 020-10.0E 57-10.0N 020-00.0E"
+  ];
+  const LOST = [
+    "55-07.60N 020-08.00",
+    "55-07.60N 020-08.0O",
+    "55-07.60N 02008.00",
+    "55-07.60N 020 08.00",
+    "55-07.60N 020-08.0OE",
+    "N55-07.60 E020-08.00"
+  ];
+  // Each style of number or letter, as three items in order.
+  const MARKS = [
+    ["A.", "B.", "C."],
+    ["A)", "B)", "C)"],
+    ["(A)", "(B)", "(C)"],
+    ["a.", "b.", "c."],
+    ["1.", "2.", "3."],
+    ["1)", "2)", "3)"],
+    ["(1)", "(2)", "(3)"]
+  ];
+
+  test("stays outside that piece, so the next list keeps its own area", () => {
+    // Before the fix, 24 of these 84 failed, each with a letter after a coordinate with no
+    // hemisphere: the piece took the letter, and the lists on either side of it were read
+    // as one list that lost a member, all points.
+    const wrong: string[] = [];
+    for (const lost of LOST) {
+      for (const [a, b, c] of MARKS) {
+        const cases = [
+          [`IN AREAS ${a} ${CORNERS[0]} ${lost} ${b} ${CORNERS[1]}`, "Point,Point,Point,Polygon"],
+          [
+            `IN AREAS ${a} ${CORNERS[0]} ${b} ${CORNERS[1]} ${lost} ${c} ${CORNERS[2]}`,
+            "Polygon,Point,Point,Point,Polygon"
+          ]
+        ];
+        for (const [text = "", expected] of cases) {
+          const kinds = locateText(text, "en", AREA).geometry.map((g) => g.shape.type);
+          if (kinds.join() !== expected) {
+            wrong.push(`${text}: ${kinds.join()}`);
+          }
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+});
