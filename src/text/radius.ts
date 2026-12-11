@@ -77,8 +77,9 @@ export function radiusWordings(text: string, from = 0, to = text.length): Radius
 
 /**
  * Whether the amount at `at` is a number of its own, read in the whole text, not in
- * the search: not inside a word or a number, and not after another number and
- * spaces or a tab (`1  005 NM`), however far back that number stands.
+ * the search: not inside a word or a number, not signed (`-5 NM RADIUS` is no
+ * radius of 5 NM), and not after another number and spaces or a tab (`1  005 NM`),
+ * however far back that number stands.
  */
 function standsAlone(text: string, at: number): boolean {
   let k = at;
@@ -86,7 +87,7 @@ function standsAlone(text: string, at: number): boolean {
     k -= 1;
   }
   const before = text[k - 1] ?? "";
-  return k === at ? !/[\w.,]/.test(before) : !/\d/.test(before);
+  return k === at ? !/[\w.,+\-\u2212\u2013]/.test(before) : !/\d/.test(before);
 }
 
 const NM_M = 1852;

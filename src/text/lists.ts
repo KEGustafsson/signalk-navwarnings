@@ -17,6 +17,18 @@ function beforeSpace(text: string, at: number): number {
   return end;
 }
 
+/** A marker that starts a word: at the start, or after white space or `:`, `,` or `;`. */
+const WORD_MARKER = /(?:^|[\s:,;])(\(?(?:\d{1,2}|[A-Z])[.)])/dg;
+
+/** Where the last list number or letter that starts a word in `text` from `from` to `to` stands. */
+export function lastMarker(text: string, from: number, to: number): number | undefined {
+  let found: number | undefined;
+  for (const m of text.slice(from, to).matchAll(WORD_MARKER)) {
+    found = from + (m.indices?.[1]?.[0] ?? m.index);
+  }
+  return found;
+}
+
 /**
  * Whether a marker stands before the position at `at`, with only white space between, of any
  * length, and maybe a position word: `1. 55-09.50N 019-45.30E`, `1. PSN 55-09.50N 019-45.30E`.

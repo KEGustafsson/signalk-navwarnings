@@ -252,3 +252,32 @@ describe("words with digits next to a position that are not part of one", () => 
     ]).toEqual([["Polygon 3"], true]);
   });
 });
+
+test("a corner written hemisphere first that a value out of range runs into stays unread whole", () => {
+  // Before the fix the hemisphere-first corner `N 55-07.60 E20008` was dropped when the
+  // latitude over 90 before it ran into it, `20008 NM` read as an amount, and the three
+  // corners after it made an area: 32 of these 600 lists.
+  const lats = ["99-00", "90-30", "55-75", "91-00.0"];
+  const middles = ["N 55-07.60 E", "N 185-07.60 E", "S 55-07.60 W", "N 55-07.6 E", "N 5507.60 E"];
+  const tails = ["20008", "020-08", "02008.0"];
+  const afters = ["          NM", " NM", "", " ,", ";"];
+  const corners = "55-20N 020-08E 55-20N 020-25E 55-07N 020-25E";
+  const wrong: string[] = [];
+  for (const lat of lats) {
+    for (const middle of middles) {
+      for (const tail of tails) {
+        for (const after of afters) {
+          const text = `IN AREA ${lat} ${middle}${tail}${after} ${corners}`;
+          for (const written of [text, text.toLowerCase()]) {
+            const r = read(written);
+            const shapes = r.geometry.map((g) => g.shape.type);
+            if (r.unlocatedReason === undefined || shapes.join() !== "Point,Point,Point") {
+              wrong.push(`${written} => ${shapes.join()}`);
+            }
+          }
+        }
+      }
+    }
+  }
+  expect(wrong).toEqual([]);
+});

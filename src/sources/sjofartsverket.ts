@@ -159,10 +159,11 @@ function areaBlocks(html: string): AreaBlock[] {
 /**
  * The "Latest Update" stamp: a date and a time to the minute, maybe with seconds, and then the
  * end of the stamp, its tag or the end of its line (`2026-12-06 20:18</b>`). More after the
- * minutes, `20:180` or `20:18xyz`, is no stamp.
+ * minutes, `20:180` or `20:18xyz`, is no stamp. The seconds are group 6, so they are read
+ * with the rest: `20:18:99` is no time.
  */
 const LATEST_UPDATE =
-  /Latest Update of Navigational Warnings:\s*<br\s*\/?>\s*(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})(?::\d{2})?(?=[ \t]*(?:<|\r?\n|$))/;
+  /Latest Update of Navigational Warnings:\s*<br\s*\/?>\s*(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})(?::(\d{2}))?(?=[ \t]*(?:<|\r?\n|$))/;
 
 /**
  * Why the page is not the whole list, or `undefined` when it is (plan §6.1):
@@ -242,9 +243,9 @@ export function latestUpdateMs(html: string): number | undefined {
     return undefined;
   }
   // parseIso keeps a year under 100 as written (Date.UTC reads 0050 as 1950) and
-  // refuses a date that is not in the calendar.
-  const [, year, month, day, hour, minute] = m;
-  return parseIso(`${year}-${month}-${day}T${hour}:${minute}Z`);
+  // refuses a date or a time that is not one, seconds included (`20:18:99`).
+  const [, year, month, day, hour, minute, second = "00"] = m;
+  return parseIso(`${year}-${month}-${day}T${hour}:${minute}:${second}Z`);
 }
 
 /**
