@@ -322,7 +322,9 @@ NM OF PSN d`), are centres and points, each a shape of its own, not corners. Num
   next to a piece of text that was not read as a position, with only list separators between,
   has lost a member: it makes no polygon, no line and no circle, and its other positions are points (a lone one, and the last of several, keeps the radius stated
   after it, so the next position does not take it), since
-  a shape drawn from them is not the one the text states. The rest of a coordinate next to that
+  a shape drawn from them is not the one the text states. The radius stated after the last
+  position of a part that is an area or a line is not the next part's either:
+  `A. a b c RADIUS: 9 NM (B) d` leaves `d` a point. The rest of a coordinate next to that
   piece (`020-08.0OE` or `O20-08.00E` after a latitude whose longitude has an O for a zero), on the same line or
   the next, counts as part of it, with its degrees and minutes parted as in a position read (`-`,
   `°`, a tab or up to three spaces) and maybe a space before its hemisphere, or written together
@@ -483,7 +485,10 @@ The store is written to `warnings.json` in the plugin's data directory after eac
 write-then-rename, and read at start, so a restart away from the network keeps what was known,
 with each report's last-seen time. The file carries a version. A file that is damaged or of
 another version is renamed to `warnings.json.unreadable`, the store starts empty and the plugin
-status says so.
+status says so. At start each stored report takes the attribution and licence its source's
+descriptor now gives (invariant 6), so a report no read updates, one the source has withdrawn,
+does not keep those of the version that stored it; a source this version does not read keeps
+its own.
 
 ### 6.5 Sources that are not read
 

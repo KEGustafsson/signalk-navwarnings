@@ -325,8 +325,9 @@ function listShapes(text: string, run: Run, bounds: Bounds): ListRead {
 
 /**
  * One part of a list, its radius searched from `from` to `to`. A part that lost
- * a member is points, but the radius stated after its last position is still
- * not the next position's: `a <not read> b 9 NM RADIUS c` leaves `c` a point.
+ * a member is points, else an area or a line. Either way the radius stated
+ * after its last position is not the next part's: `a <not read> b 9 NM RADIUS c`
+ * and `A. a b c RADIUS: 9 NM (B) d` leave `c` and `d` points.
  */
 function partShapes(
   text: string,
@@ -339,10 +340,7 @@ function partShapes(
     return lone(text, only, part.broken, window);
   }
   const last = part.positions.at(-1);
-  const reach =
-    part.broken && last !== undefined
-      ? (radiusOf(text, last, window.from, window.to)?.end ?? 0)
-      : 0;
+  const reach = last === undefined ? 0 : (radiusOf(text, last, window.from, window.to)?.end ?? 0);
   return { shapes: listShape(part.positions, part.broken ? 0 : kind), reach };
 }
 

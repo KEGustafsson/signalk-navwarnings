@@ -55,18 +55,18 @@ const NUMBERS = new RegExp(NUMBER, "g");
 
 /** The keys of the warnings that `text` cancels. */
 export function readCancelledWarnings(text: string, own: NavWarnIdentifier): WarningKey[] {
-  const keys: WarningKey[] = [];
+  const keys = new Set<WarningKey>();
   for (const m of text.matchAll(CANCEL_WARNINGS)) {
     const named = (m[1] ?? "").trim();
     const authority = named === "" ? own.authority.replace(/ NAV WARN$/, "") : named;
     for (const n of (m[2] ?? "").matchAll(NUMBERS)) {
       const id = identifier(authority, n[1] ?? "", n[2], n[3] ?? "");
-      if (id !== undefined && id.key !== own.key && !keys.includes(id.key)) {
-        keys.push(id.key);
+      if (id !== undefined && id.key !== own.key) {
+        keys.add(id.key);
       }
     }
   }
-  return keys;
+  return [...keys];
 }
 
 // `CANCEL THIS MSG 091100 UTC DEC`, `CANCEL THIS MSG ON 081300 UTC DEC`,

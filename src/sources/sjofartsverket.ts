@@ -175,8 +175,14 @@ function completeness(
   if (typeof listed === "string") {
     return listed;
   }
+  const byIndex = new Map<number, AreaBlock>();
+  for (const block of blocks) {
+    if (!byIndex.has(block.index)) {
+      byIndex.set(block.index, block);
+    }
+  }
   for (const area of listed) {
-    const block = blocks.find((b) => b.index === area.index);
+    const block = byIndex.get(area.index);
     if (block === undefined || block.heading !== area.name) {
       return `the area ${area.name} was not found`;
     }
@@ -184,7 +190,8 @@ function completeness(
       return `${area.name} lists ${area.count} warnings and ${block.warnings.length} were read`;
     }
   }
-  const unlisted = blocks.find((b) => !listed.some((a) => a.index === b.index));
+  const indexes = new Set(listed.map((a) => a.index));
+  const unlisted = blocks.find((b) => !indexes.has(b.index));
   return unlisted === undefined
     ? undefined
     : `the area ${unlisted.heading || "without a heading"} is not in the area list`;
@@ -287,25 +294,30 @@ function groupOf(warning: PageWarning): string {
   return readIdentifier(warning.identifier)?.key ?? warning.identifier;
 }
 
-function sameCopy(a: PageWarning, b: PageWarning): boolean {
-  return a.identifier === b.identifier && a.dtg === b.dtg && a.text === b.text;
+/** One string per copy: copies are the same when identifier, time group and text all are. */
+function copyOf(w: PageWarning): string {
+  return JSON.stringify([w.identifier, w.dtg, w.text]);
 }
 
+/** Groups the page's warnings by key in one pass: what each group has seen is kept in sets. */
 function byWarning(blocks: readonly AreaBlock[]): Map<string, Listed> {
   const listed = new Map<string, Listed>();
+  const seen = new Map<string, { copies: Set<string>; headings: Set<string> }>();
   for (const block of blocks) {
     for (const warning of block.warnings) {
       const group = groupOf(warning);
-      const seen = listed.get(group);
-      if (seen === undefined) {
-        listed.set(group, { copies: [{ warning, index: block.index }], headings: [block.heading] });
-        continue;
+      const entry = listed.get(group) ?? { copies: [], headings: [] };
+      const had = seen.get(group) ?? { copies: new Set<string>(), headings: new Set<string>() };
+      listed.set(group, entry);
+      seen.set(group, had);
+      const copy = copyOf(warning);
+      if (!had.copies.has(copy)) {
+        had.copies.add(copy);
+        entry.copies.push({ warning, index: block.index });
       }
-      if (!seen.copies.some((c) => sameCopy(c.warning, warning))) {
-        seen.copies.push({ warning, index: block.index });
-      }
-      if (!seen.headings.includes(block.heading)) {
-        seen.headings.push(block.heading);
+      if (!had.headings.has(block.heading)) {
+        had.headings.add(block.heading);
+        entry.headings.push(block.heading);
       }
     }
   }

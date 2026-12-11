@@ -1,7 +1,7 @@
 import { selectWarnings } from "../../src/api/query";
 import { HOUR_MS, toIso } from "../../src/foundation/time";
 import { projectAll } from "../../src/store/project";
-import { applyRead, prune, RETENTION_MS } from "../../src/store/reduce";
+import { applyRead, creditedAsNow, prune, RETENTION_MS } from "../../src/store/reduce";
 import { emptyState, type StoreState } from "../../src/store/state";
 import { complete, incompleteRead, key, observation, source, T0 } from "../helpers/make";
 
@@ -524,5 +524,47 @@ describe("merge across sources (plan §6.2)", () => {
       text: { en: `TEXT OF ${K1}` },
       state: { status: "inForce" }
     });
+  });
+});
+
+describe("creditedAsNow (invariant 6)", () => {
+  const OLD_A = {
+    ...A,
+    attribution: "older name of a",
+    licence: "older terms",
+    licenceUrl: "https://example.invalid/old"
+  };
+  const C = source("c");
+
+  /** K1 by a under its old credit, withdrawn by a and still listed by b; K2 by c alone. */
+  function stored(): StoreState {
+    let state = applyRead(emptyState(), complete("a", T0, [observation(K1)]), OLD_A);
+    state = applyRead(state, complete("a", T0 + HOUR_MS, []), OLD_A);
+    state = applyRead(state, complete("b", T0 + HOUR_MS, [observation(K1)]), B);
+    return applyRead(state, complete("c", T0, [observation(K2)]), C);
+  }
+
+  test("a report credits its source as the descriptor now does, also one no read lists", () => {
+    const before = stored();
+    const after = creditedAsNow(before, [A, B]);
+    const a = after.warnings.get(K1)?.reports.get("a");
+    expect(a).toEqual({
+      ...before.warnings.get(K1)?.reports.get("a"),
+      attribution: A.attribution,
+      licence: A.licence,
+      licenceUrl: A.licenceUrl
+    });
+    expect(a?.withdrawnAt).toBe(toIso(T0 + HOUR_MS));
+    expect(after.warnings.get(K1)?.reports.get("b")).toBe(
+      before.warnings.get(K1)?.reports.get("b")
+    );
+    // A source this version does not read keeps the credit it was stored with.
+    expect(after.warnings.get(K2)).toBe(before.warnings.get(K2));
+    expect(after.sources).toBe(before.sources);
+  });
+
+  test("a store already credited as now is returned as it is", () => {
+    const now = creditedAsNow(stored(), [A, B]);
+    expect(creditedAsNow(now, [A, B, C])).toBe(now);
   });
 });

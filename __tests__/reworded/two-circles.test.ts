@@ -342,6 +342,60 @@ test("a radius after a list that lost a member goes to no position after it", ()
   expect(wrong).toEqual([]);
 });
 
+test("a radius after an intact area or line in a lettered list goes to no part after it", () => {
+  // Plan §5: a radius stated after a part's last position is not the next part's, whether
+  // the part lost a member or is a whole area or line. Before the fix, 120 of these 240 failed:
+  // `A. a b x RADIUS: 9 NM (B) d` drew a 9 NM circle at d.
+  const [a, b, x, d] = ["5500N 02000E", "5501N 02001E", "5501N 02000E", "5700N 02200E"];
+  const centre: Position = [22, 57];
+  const parts: readonly (readonly [string, string, string])[] = [
+    ["IN AREAS", `${a} ${b} ${x}`, "Polygon"],
+    ["IN AREAS", `${a} ${b} ${x} ${a}`, "Polygon"],
+    ["ALONG LINES", `${a} ${b}`, "LineString"],
+    ["ALONG LINES", `${a} ${b} ${x}`, "LineString"]
+  ];
+  const marks = [
+    ["A.", "B."],
+    ["(A)", "(B)"],
+    ["A)", "B)"],
+    ["1.", "2."],
+    ["1)", "2)"]
+  ];
+  const radii = [
+    "9 NM RADIUS",
+    "RADIUS 9 NM",
+    "RADIUS: 9 NM",
+    "RADIUS OF 9 NM",
+    "WITH RADIUS 9 NM",
+    "9 CABLES RADIUS",
+    "WITHIN 9 NM",
+    "AND WITHIN 9 NM",
+    "1500 M RADIUS",
+    "9 NM AROUND"
+  ];
+  const wrong: string[] = [];
+  for (const [lead, list, kind] of parts) {
+    for (const [ma, mb] of marks) {
+      for (const radius of radii) {
+        const text = `${lead} ${ma} ${list} ${radius} ${mb} ${d}`;
+        const got = read(text, [centre, centre]);
+        if (got.join() !== [kind, "Point"].join()) {
+          wrong.push(`${text}: ${got.join()}`);
+        }
+      }
+      // Controls: a radius after B's letter or after B's position is B's.
+      for (const after of [`${mb} RADIUS: 9 NM ${d}`, `${mb} ${d} 9 NM RADIUS`]) {
+        const text = `${lead} ${ma} ${list} ${after}`;
+        const got = read(text, [centre, centre]);
+        if (got.join() !== [kind, "circle 9.0 NM"].join()) {
+          wrong.push(`${text}: ${got.join()}`);
+        }
+      }
+    }
+  }
+  expect(wrong).toEqual([]);
+});
+
 test("a radius in a clause after AND keeps to the centre that follows it", () => {
   // `WITHIN 9 NM OF PSN a AND RADIUS 5 NM PSN b`: before the fix, 72 of these 108 gave a
   // the 5 NM circle and left b a point, as only `AND ..., PSN` with a comma led on to b. With
