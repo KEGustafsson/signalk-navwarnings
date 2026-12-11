@@ -172,6 +172,28 @@ function measures(number: string, unit: string): boolean {
   return MEASURES.some(([units, numbers]) => units.test(unit) && numbers.test(number));
 }
 
+/**
+ * Whether `word` ends in figures, as degrees or minutes do: a run of digits and
+ * letters O (`0O5`) with a digit in it, then perhaps a minute or degree mark.
+ * Read back from the end once, so a long run of figures costs its length.
+ */
+export function endsInFigures(word: string): boolean {
+  let at = word.length - 1;
+  if (at >= 0 && "'′°".includes(word.charAt(at))) {
+    at -= 1;
+  }
+  for (; at >= 0; at -= 1) {
+    const c = word.charAt(at);
+    if (c >= "0" && c <= "9") {
+      return true;
+    }
+    if (c !== "O") {
+      return false;
+    }
+  }
+  return false;
+}
+
 function isUnit(word: string): boolean {
   return MEASURES.some(([units]) => units.test(word));
 }
@@ -329,7 +351,7 @@ function pieceEnd(r: Reading, first: Token, to: number): number {
     }
     const kind = kindOf(r, t);
     const minutes =
-      /\d[\dO]*['′°]?$/.test(last.core) &&
+      endsInFigures(last.core) &&
       sameLine(r.text, last, t) &&
       ((kind !== "list" && /^\d/.test(t.core)) || (kind === "unsure" && !isUnit(t.core)));
     const goesOn =
@@ -357,7 +379,7 @@ function countsElsewhere(r: Reading, t: Token, unit: Token | undefined, from: nu
   const follows = word !== undefined && sameLine(r.text, word, t);
   if (unit !== undefined && isUnit(unit.core)) {
     const thousands = follows && /^[1-9]\d?$/.test(word.raw) && /^\d{3}$/.test(t.core);
-    const degrees = follows && /\d[\dO]*['′°]?$/.test(word.core);
+    const degrees = follows && endsInFigures(word.core);
     return (
       measures(thousands ? "1000" : t.core, unit.core) &&
       sameLine(r.text, t, unit) &&

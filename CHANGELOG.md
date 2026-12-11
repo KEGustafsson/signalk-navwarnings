@@ -195,3 +195,13 @@ C. c 5 NM RADIUS`) were joined into one area through the centres, their radii lo
 - A list's first letter more than 24 characters of white space before its position, or before
   `POSN:`, was not found, and the unread position of the list before was counted as its own,
   turning its circle into a point. The letter is found across white space of any length.
+- `A. a b c RADIUS: 9 NM (B) d` drew a 9 NM circle at `d`: the radius stated after the last
+  position of an area or a line is now kept from the next part, as it was for a part that lost
+  a member.
+- A run of digits ended by a letter after a position (`55-00N 020-00E 000…0X`) took time
+  growing with the square of its length; it is now read back once from its end.
+- A long cancellation list, a page with many copies of one warning, and a Niord list with a
+  repeated key were each checked against what was already seen by a scan of all of it; they
+  are now checked in sets, in time in proportion to the text.
+- Stored reports kept the attribution and licence of the version that stored them, also once
+  the source's descriptor changed. At start each is credited as its source now is.

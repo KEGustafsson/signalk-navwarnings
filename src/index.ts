@@ -18,6 +18,7 @@ import { ADAPTERS } from "./sources/registry";
 import { coverage, readSources } from "./store/coverage";
 import type { IsRead } from "./store/read-sources";
 import { StateFile } from "./store/persistence";
+import { creditedAsNow } from "./store/reduce";
 import { WarningStore } from "./store/warning-store";
 
 /** The store and its file. One per plugin instance, kept across stop and start, so a restart
@@ -67,7 +68,11 @@ function openStore(app: ServerAPI): Held {
   if (loaded.problem !== undefined) {
     problems.set("load", loaded.problem);
   }
-  const store = new WarningStore(loaded.state, (e) => app.error(`listener: ${describe(e)}`));
+  const restored = creditedAsNow(
+    loaded.state,
+    ADAPTERS.map((a) => a.descriptor)
+  );
+  const store = new WarningStore(restored, (e) => app.error(`listener: ${describe(e)}`));
   store.onChange(() => file.save(store.snapshot()));
   // Clients that follow resource deltas show a new warning and drop a cancelled one at once.
   const announcer = new ResourceAnnouncer((changes) =>

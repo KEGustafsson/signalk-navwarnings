@@ -317,6 +317,41 @@ describe("plugin with Traficom enabled", () => {
     second.stop();
   });
 
+  test("invariant 6: a restart credits stored reports as the source now does", async () => {
+    globalThis.fetch = traficomFetch();
+    const first = navWarnings(fakeApp(dir).app as never);
+    first.start(config, () => undefined);
+    await settle();
+    first.stop();
+    // The file as an earlier version, with another attribution and licence, wrote it.
+    const file = path.join(dir, "warnings.json");
+    const stored = fs.readFileSync(file, "utf8");
+    const older = stored
+      .replaceAll(
+        '"attribution":"Finnish Transport and Communications Agency Traficom"',
+        '"attribution":"Older name"'
+      )
+      .replaceAll('"licence":"CC BY 4.0"', '"licence":"older terms"');
+    expect(older).not.toBe(stored);
+    fs.writeFileSync(file, older);
+
+    globalThis.fetch = (() => Promise.reject(new TypeError("fetch failed"))) as typeof fetch;
+    const second = navWarnings(fakeApp(dir).app as never);
+    second.start(config, () => undefined);
+    const { warnings } = routesOf(second)("/v1/warnings").body as {
+      warnings: { reports: { attribution: string; licence: string }[] }[];
+    };
+    const credits = new Set(
+      warnings.flatMap((w) => w.reports.map((r) => `${r.attribution} | ${r.licence}`))
+    );
+    expect(warnings).toHaveLength(11);
+    expect([...credits]).toEqual([
+      "Finnish Transport and Communications Agency Traficom | CC BY 4.0"
+    ]);
+    await settle();
+    second.stop();
+  });
+
   test("a restart of the plugin while a save is under way keeps what was just read", async () => {
     let failing = false;
     globalThis.fetch = traficomFetch(() =>

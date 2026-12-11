@@ -85,7 +85,9 @@ test("a long run of any one character in a word is read in time linear in its le
   chars.push("′", "°", "º", "“", "”", "–", "\u00a0", "\t", "\n");
   const forms = [
     (run: string) => `PSN 55-00.0N 020-00.0E X${run}X 56-00.0N 021-00.0E`,
-    (run: string) => `PSN 55-00.0N 020-00.0E 1${run}X\n`
+    (run: string) => `PSN 55-00.0N 020-00.0E 1${run}X\n`,
+    (run: string) => `PSN 55-00N 020-00E 1${run}X Q`,
+    (run: string) => `1${run}X 500 M PSN 55-00N 020-00E`
   ];
   const timed = (text: string): number => {
     const started = performance.now();
@@ -97,8 +99,10 @@ test("a long run of any one character in a word is read in time linear in its le
   const slow: string[] = [];
   for (const c of chars) {
     for (const [i, form] of forms.entries()) {
-      // About 20 ms each here. Before the fix, 22 of these 208 took 250 to 800 ms: a run of
-      // any of `,;:./()"“”-`, in either form, four times as long for each doubling.
+      // About 20 ms each here. Before the fix, 22 of the first two forms' 208 took 250 to
+      // 800 ms: a run of any of `,;:./()"“”-`, four times as long for each doubling. Of the
+      // last two forms' 208, 20 took 330 to 400 ms before their fix: a run of any digit ended
+      // by a letter, searched for figures at its end from each of its characters.
       const ms = timed(form(c.repeat(24000)));
       if (ms > 200) {
         slow.push(`${JSON.stringify(c)} form ${i}: ${Math.round(ms)} ms`);

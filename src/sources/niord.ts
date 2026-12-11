@@ -58,6 +58,18 @@ const SERIES: ReadonlyMap<string, Series> = new Map([
 /** Firing exercises carry no number, so they cannot be keyed; they are not read (§2.8). */
 const SKIPPED = new Set(["dma-fe"]);
 
+/** The first key that is listed a second time, found in one pass. */
+function firstRepeat(keys: readonly string[]): string | undefined {
+  const seen = new Set<string>();
+  for (const key of keys) {
+    if (seen.has(key)) {
+      return key;
+    }
+    seen.add(key);
+  }
+  return undefined;
+}
+
 function words(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
 }
@@ -313,8 +325,7 @@ function readList(
   if (new Set(ids).size !== ids.length) {
     return marker("a Niord message was listed twice");
   }
-  const keys = warnings.map((w) => w.key);
-  const twice = keys.find((k, i) => keys.indexOf(k) !== i);
+  const twice = firstRepeat(warnings.map((w) => w.key));
   if (twice !== undefined) {
     return marker(`two Niord messages have the key ${twice}`);
   }

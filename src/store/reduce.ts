@@ -213,6 +213,50 @@ function nextHealth(previous: SourceHealth | undefined, read: SourceRead): Sourc
 }
 
 /**
+ * Every report credited as its source's descriptor now credits it (invariant 6).
+ * The store on disk keeps the attribution and licence of the version that wrote
+ * it, so a report the source no longer lists, which no read updates, would
+ * otherwise keep the old ones. A report of a source this version does not read
+ * keeps its own. Returns the same object when nothing changes.
+ */
+export function creditedAsNow(
+  state: StoreState,
+  descriptors: readonly SourceDescriptor[]
+): StoreState {
+  const byId = new Map(descriptors.map((d) => [d.id, d]));
+  let warnings: Warnings | undefined;
+  for (const [key, record] of state.warnings) {
+    let reports: Map<string, WarningReport> | undefined;
+    for (const [sourceId, report] of record.reports) {
+      const d = byId.get(sourceId);
+      if (d === undefined || sameCredit(report, d)) {
+        continue;
+      }
+      reports ??= new Map(record.reports);
+      reports.set(sourceId, {
+        ...report,
+        attribution: d.attribution,
+        licence: d.licence,
+        licenceUrl: d.licenceUrl
+      });
+    }
+    if (reports !== undefined) {
+      warnings ??= new Map(state.warnings);
+      warnings.set(key, { ...record, reports });
+    }
+  }
+  return warnings === undefined ? state : { warnings, sources: state.sources };
+}
+
+function sameCredit(report: WarningReport, d: SourceDescriptor): boolean {
+  return (
+    report.attribution === d.attribution &&
+    report.licence === d.licence &&
+    report.licenceUrl === d.licenceUrl
+  );
+}
+
+/**
  * Drops warnings that ended at least `RETENTION_MS` ago and that no source
  * still lists. Returns the same object when nothing is dropped.
  */
