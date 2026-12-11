@@ -341,3 +341,45 @@ test("a radius after a list that lost a member goes to no position after it", ()
   }
   expect(wrong).toEqual([]);
 });
+
+test("a radius in a clause after AND keeps to the centre that follows it", () => {
+  // `WITHIN 9 NM OF PSN a AND RADIUS 5 NM PSN b`: before the fix, 72 of these 108 gave a
+  // the 5 NM circle and left b a point, as only `AND ..., PSN` with a comma led on to b.
+  const a = "55-00.0N 020-00.0E";
+  const b = "56-00.0N 021-00.0E";
+  const centres: Position[] = [
+    [20, 55],
+    [21, 56]
+  ];
+  const firsts = [`WITHIN 9 NM OF PSN ${a}`, `PSN ${a} 9 NM RADIUS`, `RADIUS 9 NM PSN ${a}`];
+  const radii = ["RADIUS 5 NM", "RADIUS OF 5 NM", "RADIUS: 5 NM", "AREA WITH RADIUS 5 NM"];
+  const words = [
+    "PSN",
+    "POSITION",
+    "POS.",
+    "PSN APPROX.",
+    ", PSN",
+    ", POSITION",
+    "",
+    "CENTRE",
+    "POSN"
+  ];
+  const wrong: string[] = [];
+  for (const first of firsts) {
+    for (const radius of radii) {
+      for (const word of words) {
+        const text = `${first} AND ${radius}${word.startsWith(",") ? "" : " "}${word} ${b}`.replace(
+          / +/g,
+          " "
+        );
+        const got = read(text, centres);
+        if (got.join() !== "circle 9.0 NM,circle 5.0 NM") {
+          wrong.push(`${text}: ${got.join()}`);
+        }
+      }
+    }
+  }
+  // Without AND a radius after a comma stays with the position before it.
+  expect(read(`PSN ${a}, RADIUS 2 NM, PSN ${b}`, centres)).toEqual(["circle 2.0 NM", "Point"]);
+  expect(wrong).toEqual([]);
+});

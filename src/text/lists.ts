@@ -1,5 +1,5 @@
 import type { PositionProblem, ReadPosition } from "./position";
-import { leadStart, radiusWordings } from "./radius";
+import { SENTENCE_END, leadStart, radiusWordings } from "./radius";
 
 /** A list number or letter: `2.`, `3)`, `(4)`, `B.`. */
 const MARKER = /\(?(?:\d{1,2}|\b[A-Z])[.)]/g;
@@ -389,16 +389,20 @@ function numbersCorners(
 
 /** How far after the last position a radius stated with the positions is looked for. */
 const RADIUS_REACH = 60;
-/** What may stand between a radius and the centre after it: `OF PSN`, `FROM CENTRE POS.`, `, PSN`. */
-const LEADS_TO_CENTRE =
-  /^[\s,:]*(?:(?:OF|FROM|AROUND)\s+)?(?:THE\s+)?(?:CENT(?:ER|RE)D?\s+)?(?:(?:PSN|POSN?|POSITION|APPROX)\b\.?[\s,:]*){0,2}$/;
+/** The next item's number or letter at the start of the text after the last position. */
+const NEXT_MARK = /^[\s,;]*\(?(?:[1-9]\d?|[A-Z])[.):]/;
+
 /**
- * What may stand between the last position and a radius written after it: list
- * separators (`c 5 NM RADIUS`), or the next item's number or letter and the words
- * a radius starts with (`c D. WITHIN 5 NM OF PSN d`).
+ * Whether a radius wording that starts after the last position, at `start`, is
+ * stated with it or with the next item: in its sentence, as the circle reader of
+ * shape.ts looks forward, with no other number between (`c 5 NM RADIUS`, `c AREA
+ * WITH RADIUS 5 NM`), or after the next item's number or letter (`c D. WITHIN 5 NM
+ * OF PSN d`, `c D. AREA WITH RADIUS: 5 NM, PSN d`).
  */
-const LEADS_TO_RADIUS =
-  /^[\s,;]*(?:\(?(?:[1-9]\d?|[A-Z])[.):]\s*)?(?:(?:WITHIN|RADIUS(?:\s+OF|:)?)\s+)?$/;
+function leadsToRadius(text: string, from: number, start: number): boolean {
+  const gap = text.slice(from, start).replace(NEXT_MARK, " ");
+  return !/\d/.test(gap) && gap.search(SENTENCE_END) === -1;
+}
 
 /**
  * Whether the parts of `run`, each one position after its number or letter, are
@@ -426,7 +430,7 @@ export interface RadiusWindow {
 
 /**
  * Whether a radius is stated with the run's positions: between its first and
- * its last position, for its first (`B. WITHIN 3 NM OF PSN b`), after its last
+ * its last position, for its first (`A. WITHIN 3 NM OF PSN a`), after its last
  * (`c 5 NM RADIUS`), or for the next numbered or lettered item (`c D. WITHIN 5
  * NM OF PSN d`). Numbered or lettered positions with a radius among them are
  * centres and points, each a shape of its own, not the corners of one area.
@@ -437,15 +441,17 @@ function statesRadius(run: Run, text: string, window: RadiusWindow): boolean {
   if (first === undefined || last === undefined) {
     return false;
   }
-  // As far back as shape.ts looks for the first centre's radius.
+  // Before the first position, any radius the circle reader of shape.ts gives it:
+  // one in its sentence, at most 120 characters back and after the shape before it,
+  // whatever words lead from it to the position (`WITHIN 5 NM CENTRED ON PSN a`).
   const from = leadStart(text, first.start, window.from);
   const to = Math.min(window.to, last.end + RADIUS_REACH);
-  return radiusWordings(text, from, to).some(({ amountStart: start, amountEnd: end }) => {
-    if (end <= first.start) {
-      return LEADS_TO_CENTRE.test(text.slice(end, first.start));
-    }
-    return start < last.end || LEADS_TO_RADIUS.test(text.slice(last.end, start));
-  });
+  return radiusWordings(text, from, to).some(
+    (w) =>
+      w.amountEnd <= first.start ||
+      w.amountStart < last.end ||
+      leadsToRadius(text, last.end, w.start)
+  );
 }
 
 /**

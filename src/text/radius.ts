@@ -57,7 +57,8 @@ export function radiusWordings(text: string, from = 0, to = text.length): Radius
         amount === undefined ||
         unit === undefined ||
         start < from ||
-        /\w/.test(text[end] ?? "")
+        /\w/.test(text[end] ?? "") ||
+        !standsAlone(text, offset + amount[0])
       ) {
         continue;
       }
@@ -72,6 +73,20 @@ export function radiusWordings(text: string, from = 0, to = text.length): Radius
     }
   }
   return found;
+}
+
+/**
+ * Whether the amount at `at` is a number of its own, read in the whole text, not in
+ * the search: not inside a word or a number, and not after another number and
+ * spaces or a tab (`1  005 NM`), however far back that number stands.
+ */
+function standsAlone(text: string, at: number): boolean {
+  let k = at;
+  while (k > 0 && (text[k - 1] === " " || text[k - 1] === "\t")) {
+    k -= 1;
+  }
+  const before = text[k - 1] ?? "";
+  return k === at ? !/[\w.,]/.test(before) : !/\d/.test(before);
 }
 
 /** Where the amount and unit of each radius wording in `text` stand, from the amount to the unit's end. */

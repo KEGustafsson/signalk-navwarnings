@@ -258,7 +258,8 @@ the span of text it read, so every coordinate can be shown beside its source.
   clock is behind does not date a warning to the year before and end it at once. One case needs
   an anchor, the page's own "Latest Update" time or else the clock: a warning numbered in the
   new year can be issued late on 31 December UTC, and that group is put in the year before when
-  the identifier's year would put it more than a day after the anchor. A group that is no date
+  the identifier's year would put it more than a day after the anchor. The "Latest Update" time
+  is read as written, also a year under 100 and 29 February of year 0000. A group that is no date
   in the identifier's year takes the year that puts it before the anchor, with a day of slack.
   An end time without a year takes the year that puts it at or after the issue: an end time
   written as an hour before the issue is read as that time a year later, never as one that ends
@@ -295,13 +296,15 @@ E01059.5` with degrees and minutes together, and parted by `-`, `°`, a tab or u
   problem of its own.
 - **Shape.** Positions with only separators, `AND`, `TO`, `PSN` and list numbers or letters
   (`2.`, `3)`, `(4)`, `B.`) between them are one list; the Polish warnings glue the number to the
-  longitude before it (`014-27.88E2.`). Numbers that each stand before one position number the
+  longitude before it (`014-27.88E2.`), and a number or letter closed by a bracket may be glued
+  to the latitude after it (`2)55-05.0N`, `(2)55-05.0N`, `B)55-05.0N`). Numbers that each stand before one position number the
   corners of one list when two or more of them do, also when the first corner has none
   (`PSN: a 2. b 3. c 4. d`) or is repeated after the last without one (`1. a 2. b 3. c 4. d a`).
   One alone numbers only its own position: in `A. WITHIN 9 NM OF PSN a B. b 5 NM RADIUS` only `b`
   has its letter right before it, and `a` and `b` are two circles. Numbered or lettered single
-  positions with a radius stated among them, before the first (as far back as the circle reader
-  looks for its radius), between them, after the last or
+  positions with a radius stated among them, before the first (in any wording the circle reader
+  reads, as far back as it looks: `WITHIN 5 NM CENTRED ON PSN a B. b C. c`), between them, after
+  the last in its sentence or
   for the next item (`A. WITHIN 9 NM OF PSN a B. b C. c 5 NM RADIUS`, `a B. b C. c D. WITHIN 5
 NM OF PSN d`), are centres and points, each a shape of its own, not corners. Numbers or letters before more than one position number lists of their
   own (`1. <four corners> 2. <four corners>`, also `1. PSN <corner>`), each read with the words
@@ -361,13 +364,16 @@ first> B. <four corners>`) belongs to a list with no position read and breaks no
   sentence ends at a full stop that is not a decimal point (one between two digits) and does not
   end `POS.`, `PSN.` or `APPROX.`, not at a line break. A number is read whole, so `1000.5 NM AROUND` is not a radius of 5 NM, and
   a number whose first digits lie before the stretch searched is not read (`150000 M` is not
-  `50000 M`), nor the end of a number written with spaces or a tab in it (`1  005 NM RADIUS`). A radius
+  `50000 M`), nor the end of a number written with spaces or a tab in it (`1  005 NM RADIUS`),
+  wherever the look for a radius starts. A radius
   that a position took is not taken again by the next one, and a radius followed straight away by
   a centre (`RADIUS OF 2 NM FROM CENTRE PSN`, `2 NM RADIUS CENTRED ON`) belongs to the position
   after it in the same sentence. So does a radius with nothing but `OF PSN`, `FROM POS.`, `FROM APPROX.` or the
   like between it and the next position, so in `WITHIN 9 NM OF PSN a AND WITHIN 5 NM OF PSN b`
-  each position keeps its own. A radius in a clause after `AND` with a comma and `PSN` before
-  the next position (`... AND AREA WITH RADIUS: 5 NM, PSN b`, also `, PSN APPROX. b`) is that position's too; without
+  each position keeps its own. A radius in a clause after `AND` with a comma or a position word
+  before the next position (`... AND AREA WITH RADIUS: 5 NM, PSN b`, `... AND RADIUS 5 NM PSN b`,
+  also `, PSN APPROX. b`) is that position's too, and so is one after the next item's number or
+  letter with words between (`B. AREA WITH RADIUS: 5 NM, PSN b`); without
   `AND` (`PSN a, RADIUS 2 NM, PSN b`) it stays with the one before, unless the next item's number
   or letter stands before it (`a (B) RADIUS 3 NM PSN b`). `POSITION.` introduces a position as
   `POS.` does: its stop ends no sentence. A radius stated after a position and before

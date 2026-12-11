@@ -160,3 +160,14 @@ C. c 5 NM RADIUS`) were joined into one area through the centres, their radii lo
   radius of its own. It is not.
 - A radius after a list that lost a member was taken by the position after the list. It is kept
   back, as for a lone position.
+- Lettered centres with a radius before the first in other words (`WITHIN 5 NM CENTRED ON PSN a`,
+  `AREA WITH RADIUS: 5 NM, PSN a`) were joined into one area. Any wording the circle reader
+  reads before the first centre now makes them centres.
+- `WITHIN 9 NM OF PSN a AND RADIUS 5 NM PSN b` gave `a` the 5 NM circle and left `b` a point.
+  The radius after `AND` goes to `b` when a position word follows it.
+- The end of a number written with spaces in it was still read as a radius when the look for a
+  radius started inside those spaces.
+- Corners numbered `1)`, `(1)` or `A)` with no space before the latitude (`2)55-05.0N`) were
+  points. They are the corners of one area.
+- Sjöfartsverket's "Latest Update" time for a year under 100 read as 19xx, and 29 February of
+  year 0000 was refused. It is read as written.

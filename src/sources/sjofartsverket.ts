@@ -5,7 +5,7 @@ import type {
   WarningKind,
   WarningObservation
 } from "../foundation/model";
-import { MINUTE_MS, toIso } from "../foundation/time";
+import { MINUTE_MS, parseIso, toIso } from "../foundation/time";
 import {
   dateTimeGroupIn,
   dateTimeGroupMs,
@@ -227,18 +227,10 @@ export function latestUpdateMs(html: string): number | undefined {
   if (m === null) {
     return undefined;
   }
-  const [year, month, day, hour, minute] = m.slice(1).map(Number) as [
-    number,
-    number,
-    number,
-    number,
-    number
-  ];
-  const ms = Date.UTC(year, month - 1, day, hour, minute);
-  const d = new Date(ms);
-  return d.getUTCMonth() === month - 1 && d.getUTCDate() === day && hour <= 23 && minute <= 59
-    ? ms
-    : undefined;
+  // parseIso keeps a year under 100 as written (Date.UTC reads 0050 as 1950) and
+  // refuses a date that is not in the calendar.
+  const [, year, month, day, hour, minute] = m;
+  return parseIso(`${year}-${month}-${day}T${hour}:${minute}Z`);
 }
 
 /**

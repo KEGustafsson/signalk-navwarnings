@@ -177,12 +177,16 @@ const LEADS_ON = new RegExp(String.raw`^\s*(?:OF|FROM|AROUND)\s+${POSITION_WORDS
  * A comma and one or two position words, `AREA WITH RADIUS: 5 NM, PSN` or
  * `..., PSN APPROX.`: the position
  * after it is the centre when the radius starts a clause of its own, after
- * `AND`. Without `AND`, `PSN a, RADIUS 2 NM, PSN b`, it stays with the one before.
+ * `AND`; so is one after position words alone (`... AND RADIUS 5 NM PSN b`).
+ * Without `AND`, `PSN a, RADIUS 2 NM, PSN b`, it stays with the one before.
  */
 const COMMA_LEADS_ON = new RegExp(String.raw`^\s*,\s*(?:THE\s+)?(?:${INTRODUCER}){1,2}$`);
 const CLAUSE = /\bAND\b/;
-/** Only the next item's number or letter between a position and a radius: `a B. RADIUS 3 NM PSN b`. */
-const NEXT_ITEM = /^[\s,;]*\(?(?:[1-9]\d?|[A-Z])[.):]\s*$/;
+/**
+ * The next item's number or letter between a position and a radius, maybe with words
+ * but no number after it: `a B. RADIUS 3 NM PSN b`, `a (B) AREA WITH RADIUS: 3 NM, PSN b`.
+ */
+const NEXT_ITEM = /^[\s,;]*\(?(?:[1-9]\d?|[A-Z])[.):]\s*(?:[A-Z]+[\s,:]+)*$/;
 const POSITION_WORD = new RegExp(String.raw`^\s*${POSITION_WORDS}$`);
 
 /**
@@ -224,7 +228,8 @@ function sentenceAfter(text: string, end: number, to: number): string {
  * the next position's, at `to` in the same sentence: the words straight after
  * it name a centre, or nothing but `OF PSN` or the like stands between it and
  * that position (`WITHIN 9 NM OF PSN a AND WITHIN 5 NM OF PSN b`), or, in a
- * clause after `AND`, a comma and `PSN` (`... AND AREA WITH RADIUS: 5 NM, PSN b`),
+ * clause after `AND`, position words, maybe after a comma (`... AND AREA WITH RADIUS:
+ * 5 NM, PSN b`, `... AND RADIUS 5 NM PSN b`),
  * or the next item's number or letter before it and position words after it
  * (`a B. RADIUS 3 NM PSN b`). Then a radius stated before that one is this position's.
  */
@@ -238,14 +243,12 @@ function forward(text: string, after: string, offset: number, to: number): Radiu
     return radius;
   }
   const around = text.slice(radius.start, radius.end).endsWith("AROUND");
-  const clause = CLAUSE.test(text.slice(offset, radius.start)) && COMMA_LEADS_ON.test(rest);
+  const clause = CLAUSE.test(text.slice(offset, radius.start));
   const earlier = radiusIn(text, offset, radius.start);
   const item = NEXT_ITEM.test(text.slice(earlier?.end ?? offset, radius.start));
+  const leadsOn = POSITION_WORD.test(rest) || COMMA_LEADS_ON.test(rest);
   const nextOnes =
-    CENTRE.test(rest) ||
-    LEADS_ON.test(rest) ||
-    clause ||
-    ((around || item) && POSITION_WORD.test(rest));
+    CENTRE.test(rest) || LEADS_ON.test(rest) || ((clause || around || item) && leadsOn);
   // Only the radius just before the next position is its own; one before that
   // is still this position's (`PSN a RADIUS 2 NM AND WITHIN 5 NM OF PSN b`).
   return nextOnes ? earlier : radius;
