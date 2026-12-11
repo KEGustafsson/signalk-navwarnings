@@ -36,9 +36,8 @@ were written (A1 by `6b750e8`), so check each against `main` first.
 - Stryker mutation testing as a dev dependency.
 - Drawing points instead of a guessed circle when a radius cannot be tied to one position.
 
-## Jetson Node version
+## Node version on the boat
 
-`package.json` requires Node 22 or later. The official Node 22 Linux arm64 build needs glibc
-2.28. The original Jetson Nano's JetPack 4 is Ubuntu 18.04 with glibc 2.27, so that build will
-not run there. A Jetson Orin Nano on JetPack 5 or 6 (Ubuntu 20.04 or 22.04) runs it. Check with
-`ldd --version` before installing.
+Signal K runs in a container with Node 26, so the host's glibc does not matter. `package.json`
+allows it (Node 22 or later), but CI tests Node 22 and 24 only. Add 26 to the matrices in
+`.github/workflows/ci.yml` and `plugin-test.yml` so CI covers what the boat runs.
