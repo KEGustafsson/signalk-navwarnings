@@ -373,7 +373,8 @@ first> B. <four corners>`) belongs to a list with no position read and breaks no
   each position keeps its own. A radius in a clause after `AND` with a comma or a position word
   before the next position (`... AND AREA WITH RADIUS: 5 NM, PSN b`, `... AND RADIUS 5 NM PSN b`,
   also `, PSN APPROX. b`) is that position's too, and so is one after the next item's number or
-  letter with words between (`B. AREA WITH RADIUS: 5 NM, PSN b`); without
+  letter with words between, no number among them and no sentence end, so `APPROX.` may stand
+  there (`B. AREA WITH RADIUS: 5 NM, PSN b`, `(B) AREA WITH APPROX. RADIUS: 5 NM, PSN b`); without
   `AND` (`PSN a, RADIUS 2 NM, PSN b`) it stays with the one before, unless the next item's number
   or letter stands before it (`a (B) RADIUS 3 NM PSN b`). `POSITION.` introduces a position as
   `POS.` does: its stop ends no sentence. A radius stated after a position and before

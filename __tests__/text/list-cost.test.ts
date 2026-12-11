@@ -107,3 +107,24 @@ test("a long run of any one character in a word is read in time linear in its le
   }
   expect(slow).toEqual([]);
 });
+
+/**
+ * Positions written hemisphere first, glued into one long word. The word is scanned once,
+ * from its first match; each later match inside it is skipped before its own scan.
+ */
+test("one long word of positions written hemisphere first is named in time linear in it", () => {
+  const units = ["N5500E02000'", "N5500E02000", "S5500.5W02000.5′", "N55-00 E020-00."];
+  const slow: string[] = [];
+  for (const unit of units) {
+    const text = `PSN ${unit.repeat(16000)} END`;
+    const started = performance.now();
+    const { problems } = readPositions(text);
+    const ms = performance.now() - started;
+    // Before the fix, the first and third took 1.7 s and 3.1 s: each match scanned the rest
+    // of the word before it was found to lie inside the word of the first.
+    if (ms > 300 || problems.length === 0) {
+      slow.push(`${unit}: ${Math.round(ms)} ms, ${problems.length} problems`);
+    }
+  }
+  expect(slow).toEqual([]);
+});

@@ -1,7 +1,14 @@
 import { EARTH_RADIUS_M, type Position, type WarningShape } from "../foundation/geometry";
 import { lists, subLists, widened, type ListPart, type Run, type Span } from "./lists";
 import type { PositionProblem, ReadPosition } from "./position";
-import { INTRODUCING, SENTENCE_END, lastEnd, leadStart, radiusWordings } from "./radius";
+import {
+  INTRODUCING,
+  SENTENCE_END,
+  lastEnd,
+  leadStart,
+  nextItemWords,
+  radiusWordings
+} from "./radius";
 
 /** A shape read from text, with the stretch of text it was read from. */
 export interface ReadShape {
@@ -182,11 +189,6 @@ const LEADS_ON = new RegExp(String.raw`^\s*(?:OF|FROM|AROUND)\s+${POSITION_WORDS
  */
 const COMMA_LEADS_ON = new RegExp(String.raw`^\s*,\s*(?:THE\s+)?(?:${INTRODUCER}){1,2}$`);
 const CLAUSE = /\bAND\b/;
-/**
- * The next item's number or letter between a position and a radius, maybe with words
- * but no number after it: `a B. RADIUS 3 NM PSN b`, `a (B) AREA WITH RADIUS: 3 NM, PSN b`.
- */
-const NEXT_ITEM = /^[\s,;]*\(?(?:[1-9]\d?|[A-Z])[.):]\s*(?:[A-Z]+[\s,:]+)*$/;
 const POSITION_WORD = new RegExp(String.raw`^\s*${POSITION_WORDS}$`);
 
 /**
@@ -245,7 +247,9 @@ function forward(text: string, after: string, offset: number, to: number): Radiu
   const around = text.slice(radius.start, radius.end).endsWith("AROUND");
   const clause = CLAUSE.test(text.slice(offset, radius.start));
   const earlier = radiusIn(text, offset, radius.start);
-  const item = NEXT_ITEM.test(text.slice(earlier?.end ?? offset, radius.start));
+  // The next item's number or letter, maybe with words after it, as the lists read it:
+  // `a B. RADIUS 3 NM PSN b`, `a (B) AREA WITH APPROX. RADIUS: 3 NM, PSN b`.
+  const item = nextItemWords(text.slice(earlier?.end ?? offset, radius.start), true);
   const leadsOn = POSITION_WORD.test(rest) || COMMA_LEADS_ON.test(rest);
   const nextOnes =
     CENTRE.test(rest) || LEADS_ON.test(rest) || ((clause || around || item) && leadsOn);

@@ -1,5 +1,5 @@
 import type { PositionProblem, ReadPosition } from "./position";
-import { SENTENCE_END, leadStart, radiusWordings } from "./radius";
+import { leadStart, nextItemWords, radiusWordings } from "./radius";
 
 /** A list number or letter: `2.`, `3)`, `(4)`, `B.`. */
 const MARKER = /\(?(?:\d{1,2}|\b[A-Z])[.)]/g;
@@ -389,8 +389,6 @@ function numbersCorners(
 
 /** How far after the last position a radius stated with the positions is looked for. */
 const RADIUS_REACH = 60;
-/** The next item's number or letter at the start of the text after the last position. */
-const NEXT_MARK = /^[\s,;]*\(?(?:[1-9]\d?|[A-Z])[.):]/;
 
 /**
  * Whether a radius wording that starts after the last position, at `start`, is
@@ -400,8 +398,7 @@ const NEXT_MARK = /^[\s,;]*\(?(?:[1-9]\d?|[A-Z])[.):]/;
  * OF PSN d`, `c D. AREA WITH RADIUS: 5 NM, PSN d`).
  */
 function leadsToRadius(text: string, from: number, start: number): boolean {
-  const gap = text.slice(from, start).replace(NEXT_MARK, " ");
-  return !/\d/.test(gap) && gap.search(SENTENCE_END) === -1;
+  return nextItemWords(text.slice(from, start), false);
 }
 
 /**

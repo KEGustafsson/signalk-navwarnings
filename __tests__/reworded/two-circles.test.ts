@@ -383,3 +383,47 @@ test("a radius in a clause after AND keeps to the centre that follows it", () =>
   expect(read(`PSN ${a}, RADIUS 2 NM, PSN ${b}`, centres)).toEqual(["circle 2.0 NM", "Point"]);
   expect(wrong).toEqual([]);
 });
+
+test("a radius after the next item's number or letter and words keeps to that item's centre", () => {
+  // `WITHIN 9 NM OF PSN a (B) AREA WITH APPROX. RADIUS: 5 NM, PSN b`: before the fix, 144 of
+  // these 378 gave a the 5 NM and left b a point. The stop of `APPROX.`, which ends no
+  // sentence, was not allowed among the words after the letter.
+  const a = "55-00.0N 020-00.0E";
+  const b = "56-00.0N 021-00.0E";
+  const centres: Position[] = [
+    [20, 55],
+    [21, 56]
+  ];
+  const firsts = [`WITHIN 9 NM OF PSN ${a}`, `PSN ${a} 9 NM RADIUS`, `RADIUS 9 NM PSN ${a}`];
+  const marks = ["B.", "(B)", "B)", "2.", "(2)", "2)"];
+  const words = [
+    "",
+    "AREA WITH",
+    "AREA WITH APPROX.",
+    "APPROX.",
+    "POS. AREA WITH",
+    "DANGER AREA,",
+    "AREA WITH POSN."
+  ];
+  const radii = ["RADIUS: 5 NM, PSN", "RADIUS 5 NM PSN", "RADIUS OF 5 NM, PSN APPROX."];
+  const wrong: string[] = [];
+  for (const first of firsts) {
+    for (const mark of marks) {
+      for (const word of words) {
+        for (const radius of radii) {
+          const text = `${first} ${mark} ${word} ${radius} ${b}`.replace(/ +/g, " ");
+          const got = read(text, centres);
+          if (got.join() !== "circle 9.0 NM,circle 5.0 NM") {
+            wrong.push(`${text}: ${got.join()}`);
+          }
+        }
+      }
+    }
+  }
+  // With no number or letter and no AND, the radius stays with the position before it.
+  expect(read(`PSN ${a} AREA WITH APPROX. RADIUS: 5 NM, PSN ${b}`, centres)).toEqual([
+    "circle 5.0 NM",
+    "Point"
+  ]);
+  expect(wrong).toEqual([]);
+});

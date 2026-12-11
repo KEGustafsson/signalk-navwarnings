@@ -116,6 +116,20 @@ export const SENTENCE_END = new RegExp(
   "g"
 );
 
+/** The next item's number or letter at the start of a gap: `B.`, `(B)`, `4)`, `2:`. */
+export const NEXT_MARK = /^[\s,;]*\(?(?:[1-9]\d?|[A-Z])[.):]/;
+
+/**
+ * Whether `gap`, the text between a position and a radius wording, is the next item's
+ * number or letter with words after it but no number and no end of a sentence, read as
+ * SENTENCE_END reads one, so `APPROX.` ends none: `a (B) AREA WITH APPROX. RADIUS: 5 NM`.
+ * With `marked` false the number or letter may be left out.
+ */
+export function nextItemWords(gap: string, marked: boolean): boolean {
+  const words = gap.replace(NEXT_MARK, " ");
+  return (!marked || words !== gap) && !/\d/.test(words) && words.search(SENTENCE_END) === -1;
+}
+
 /** How far before a position a radius stated for it is looked for. */
 const LEAD = 120;
 
