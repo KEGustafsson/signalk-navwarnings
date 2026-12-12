@@ -804,6 +804,12 @@ Raspberry Pi 4 is the reference, as for `signalk-underkeel`.
   On 2026-12-10, 130 000 positions or 130 000 positions written hemisphere first in one text
   took under 0.5 s, and 104 kB of half positions with no space between them (`N5500,E02000;`
   8 000 times) 160 ms, where it took 52 s before the look for pieces was indexed.
+- **Cost tests.** A test of how a read's time grows compares the shortest of three runs at two
+  sizes (`__tests__/helpers/growth.ts`), not a time in milliseconds: four times the input takes
+  about four times as long when the work is linear and sixteen times when it is quadratic, on
+  any machine. Grouping 4 000 copies of one warning on a Sjöfartsverket page took 400–480 ms on
+  the arm64 test host on 2026-12-12 against a bound of 400 ms set on a faster machine; it grows
+  about 4 times from 1 000 copies to 4 000 there.
 
 ## 11. Testing
 
