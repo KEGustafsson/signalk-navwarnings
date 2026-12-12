@@ -1,0 +1,433 @@
+import { warningKey } from "../foundation/key";
+import type {
+  ReadFailure,
+  SourceDescriptor,
+  SourceRead,
+  WarningKind,
+  WarningObservation
+} from "../foundation/model";
+import { MINUTE_MS, toIso } from "../foundation/time";
+import { locateText, readTextEnd } from "../text/warning-text";
+import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
+import { fetchText, type FetchLimits } from "./bounded-fetch";
+import {
+  readJcgCancels,
+  readList,
+  readTextPage,
+  zuluAsUtc,
+  type JcgText,
+  type ListMember
+} from "./jcg-pages";
+
+/**
+ * The Japan Coast Guard's warnings in force (plan §2.2), as its NAVAREA XI and NAVTEX pages
+ * read them: one list a year (`warnings.cgi`, the form the page posts) and the texts
+ * (`disp_warnings.cgi`). Read on 2026-12-12; `fixtures/jcg-navarea-xi/` and `fixtures/jcg-navtex/`
+ * hold that read.
+ *
+ * A year's list holds the warnings of that year still in force: on 2026-12-12 the NAVAREA XI
+ * list of 2026 held 0538/26 and not 0531/26, which 0538/26 cancels, and the lists of 2012 to
+ * 2025 held 16 older warnings; the service's page of older years is headed "Navigational
+ * warnings in force before 2016". So every year is read, not only the current one: on 1
+ * January the warnings of the year before stay in its list.
+ */
+const BASE = "https://www1.kaiho.mlit.go.jp/TUHO/keiho";
+export const JCG_LIST_URL = `${BASE}/cgi/warnings.cgi`;
+export const JCG_TEXT_URL = `${BASE}/cgi/disp_warnings.cgi`;
+
+/**
+ * The JHOD terms (`copyright.html`, set 2016-01-27 under the Government of Japan Standard
+ * Terms of Use 2.0) ask for the source to be named with the page's address, and for content
+ * that is edited to say so apart from the source, and never to pass as the government's own.
+ */
+const ATTRIBUTION_EDITED =
+  "positions, shapes, end times and cancellations read from the text are this plugin's, not the Coast Guard's";
+const LICENCE =
+  "JHOD terms of use (Government of Japan Standard Terms of Use 2.0): free use, commercial included, with the source named and edits marked as edits";
+const LICENCE_URL = "https://www1.kaiho.mlit.go.jp/copyright.html";
+
+export const JCG_NAVAREA_XI: SourceDescriptor = {
+  id: "jcg-navarea-xi",
+  name: "Japan Coast Guard NAVAREA XI",
+  area: "NAVAREA XI: the north-west Pacific and the seas of East and South-East Asia, from the Java Sea to Japan",
+  serviceArea: [90, -15, 180, 50],
+  attribution: `Source: Japan Coast Guard, Hydrographic and Oceanographic Department, ${BASE}/navarea11_en.html; ${ATTRIBUTION_EDITED}`,
+  licence: LICENCE,
+  licenceUrl: LICENCE_URL,
+  defaultIntervalMs: 30 * MINUTE_MS
+};
+
+export const JCG_NAVTEX: SourceDescriptor = {
+  id: "jcg-navtex",
+  name: "Japan Coast Guard NAVTEX",
+  area: "Japanese coastal waters and their approaches: the Coast Guard's NAVTEX warnings",
+  serviceArea: [118, 20, 150, 48],
+  attribution: `Source: Japan Coast Guard, Hydrographic and Oceanographic Department, ${BASE}/navtex_en.html; ${ATTRIBUTION_EDITED}`,
+  licence: LICENCE,
+  licenceUrl: LICENCE_URL,
+  defaultIntervalMs: 30 * MINUTE_MS
+};
+
+/** One of the service's two lists. */
+export interface JcgSeries {
+  readonly descriptor: SourceDescriptor;
+  /** The service's `TYPE`. */
+  readonly type: "NAVAREA11" | "NAVTEX";
+  /** The text page's `<H1>`, which also heads each identifier. */
+  readonly heading: string;
+  /** The authority in the warning's key. */
+  readonly authority: string;
+  readonly kind: WarningKind;
+}
+
+export const NAVAREA_XI_SERIES: JcgSeries = {
+  descriptor: JCG_NAVAREA_XI,
+  type: "NAVAREA11",
+  heading: "NAVAREA XI",
+  authority: "NAVAREA XI",
+  kind: "navarea"
+};
+
+export const NAVTEX_SERIES: JcgSeries = {
+  descriptor: JCG_NAVTEX,
+  type: "NAVTEX",
+  heading: "NAVTEX",
+  authority: "JCG NAVTEX",
+  kind: "coastal"
+};
+
+/**
+ * The first year read. On 2026-12-12 the lists of 2000 to 2011 were empty for both series, and
+ * the oldest warnings in force were NAVAREA XI 0262/12 and NAVTEX 1721/15. A year's list only
+ * loses warnings once the year is over, since a number is given in its own year, so a year
+ * empty then stays empty.
+ */
+export const FIRST_YEAR = 2012;
+/** The year this adapter was written: a clock before it is wrong, and every year up to the
+ *  year after it is read whatever the clock says. */
+const WRITTEN_YEAR = 2026;
+/** Years read past the year after the clock's while each lists warnings: a clock behind. */
+const MAX_EXTRA_YEARS = 5;
+const PARALLEL = 4;
+/** Texts asked for in one request, as the page's form asks for the ones ticked. */
+const TEXTS_PER_REQUEST = 100;
+/** On 2026-12-12 the largest list was 10.8 kB and the 60 NAVTEX texts 18.9 kB. */
+const LIMITS: FetchLimits = { timeoutMs: 30_000, maxBytes: 1024 * 1024 };
+const MAX_MEMBERS = 5_000;
+
+export const listForm = (series: JcgSeries, year: number): string =>
+  `YEAR=${year}&TYPE=${series.type}&LANG=EG`;
+export const textForm = (series: JcgSeries, tanas: readonly string[]): string =>
+  `TYPE=${series.type}&TANA=${tanas.map((t) => `${t}:`).join("")}&LANG=EG`;
+/** The page of one text: the link the service's own list gives. */
+export const textLink = (series: JcgSeries, tana: string): string =>
+  `${JCG_TEXT_URL}?TYPE=${series.type}&TANA=${tana}&LANG=EG`;
+
+/** One listed warning and its text as an observation. */
+export function observe(
+  series: JcgSeries,
+  member: ListMember,
+  text: JcgText,
+  nowMs: number
+): WarningObservation | string {
+  const key = warningKey({ authority: series.authority, number: member.number, year: member.year });
+  if (key === undefined) {
+    return `${series.heading} ${member.tana} has no usable number`;
+  }
+  const yy = member.tana.slice(0, 2);
+  const id = {
+    authority: series.authority,
+    number: member.number,
+    year: member.year,
+    key
+  };
+  // The service writes `141200Z DEC`; the end grammar reads `141200 UTC DEC`. Only the ends
+  // are read from this copy: positions and their spans come from the text as written.
+  const forEnds = zuluAsUtc(text.text);
+  // No issue time is stated: the page's "Date" is when the text was put on the site. An end
+  // without a year is the first such time after it, or after the read when there is none.
+  const end = readTextEnd(forEnds, id, text.postedMs, nowMs);
+  const cancels = new Set([...end.cancels, ...readJcgCancels(text.text, series.authority, key)]);
+  const location = locateText(text.text, "en", series.descriptor.serviceArea);
+  return {
+    key,
+    authority: series.authority,
+    identifier: `${series.heading} NO.${yy}-${member.tana.slice(2)}`,
+    kind: series.kind,
+    ...(member.category === undefined ? {} : { hazard: member.category }),
+    text: { en: text.text },
+    ...(end.validUntil === undefined ? {} : { validUntil: end.validUntil }),
+    cancels: [...cancels],
+    geometry: location.geometry,
+    ...(location.unlocatedReason === undefined
+      ? {}
+      : { unlocatedReason: location.unlocatedReason }),
+    ...(series.kind === "navarea" ? { area: series.heading } : {}),
+    link: textLink(series, member.tana)
+  };
+}
+
+/** Runs `job` over `items`, `PARALLEL` at a time; the first failure stands. */
+async function eachLimited<T>(
+  items: readonly T[],
+  job: (item: T) => Promise<ReadFailure | undefined>
+): Promise<ReadFailure | undefined> {
+  let next = 0;
+  let failure: ReadFailure | undefined;
+  const worker = async (): Promise<void> => {
+    while (failure === undefined && next < items.length) {
+      const f = await job(items[next++] as T);
+      failure ??= f;
+    }
+  };
+  await Promise.all(Array.from({ length: PARALLEL }, worker));
+  return failure;
+}
+
+interface Lists {
+  /** Members by year, for each year read. */
+  readonly byYear: Map<number, ListMember[]>;
+  readonly failure?: ReadFailure;
+}
+
+/** The years to read: `FIRST_YEAR` to the year after the clock's, and at least to 2027. */
+export function yearsToRead(nowMs: number, newestHeld: number): number[] {
+  const last = Math.max(new Date(nowMs).getUTCFullYear(), WRITTEN_YEAR, newestHeld) + 1;
+  return Array.from({ length: last - FIRST_YEAR + 1 }, (_, i) => FIRST_YEAR + i);
+}
+
+async function readYear(
+  ctx: ReadContext,
+  series: JcgSeries,
+  year: number,
+  byYear: Map<number, ListMember[]>
+): Promise<ReadFailure | undefined> {
+  const label = `the ${series.heading} list of ${year}`;
+  const fetched = await fetchText(JCG_LIST_URL, ctx, label, LIMITS, {
+    form: listForm(series, year)
+  });
+  if (!fetched.ok) {
+    return fetched.failure;
+  }
+  const list = readList(fetched.body, year, label);
+  if (!list.ok) {
+    return list.failure;
+  }
+  byYear.set(year, list.value);
+  return undefined;
+}
+
+/**
+ * Every year's list. A year that fails does not stop the others, so the warnings they list
+ * are still reported. A clock a year or more behind would leave the newest year unread, so
+ * while the last year read lists warnings the next is read too.
+ */
+async function readLists(ctx: ReadContext, series: JcgSeries, newestHeld: number): Promise<Lists> {
+  const byYear = new Map<number, ListMember[]>();
+  const years = yearsToRead(ctx.now(), newestHeld);
+  let failure: ReadFailure | undefined;
+  await eachLimited(years, async (y) => {
+    // Awaited first: `failure ??= await ...` reads `failure` before the fetch and would put
+    // back `undefined` over a failure another year gave meanwhile.
+    const f = await readYear(ctx, series, y, byYear);
+    failure ??= f;
+    return undefined;
+  });
+  if (failure !== undefined) {
+    return { byYear, failure };
+  }
+  let last = years[years.length - 1] ?? FIRST_YEAR;
+  for (let extra = 0; (byYear.get(last)?.length ?? 0) > 0; extra += 1) {
+    if (extra === MAX_EXTRA_YEARS) {
+      return {
+        byYear,
+        failure: {
+          kind: "completenessMarker",
+          detail: `the ${series.heading} lists go on past ${last}; the clock may be wrong`
+        }
+      };
+    }
+    last += 1;
+    const f = await readYear(ctx, series, last, byYear);
+    if (f !== undefined) {
+      return { byYear, failure: f };
+    }
+  }
+  return { byYear };
+}
+
+/**
+ * Why the lists are not the whole list in force, or undefined when they are. The service
+ * answers an empty list to a request it does not understand, so lists that hold no warning at
+ * all, or a year that held warnings on the read before and holds none now, are not taken as
+ * all cancelled: the second only when the next read agrees.
+ */
+function listsFailure(
+  series: JcgSeries,
+  members: readonly ListMember[],
+  emptied: readonly number[]
+): ReadFailure | undefined {
+  if (members.length === 0) {
+    return {
+      kind: "completenessMarker",
+      detail: `the ${series.heading} lists hold no warning in any year; the service answers so to a request it does not understand`
+    };
+  }
+  if (members.length > MAX_MEMBERS) {
+    return {
+      kind: "completenessMarker",
+      detail: `the ${series.heading} lists hold ${members.length} warnings, more than ${MAX_MEMBERS}`
+    };
+  }
+  if (new Set(members.map((m) => m.tana)).size !== members.length) {
+    return {
+      kind: "completenessMarker",
+      detail: `a ${series.heading} warning is listed twice; the lists changed while read`
+    };
+  }
+  const year = emptied[0];
+  return year === undefined
+    ? undefined
+    : {
+        kind: "completenessMarker",
+        detail: `the ${series.heading} list of ${year} held warnings on the read before and holds none now; it is taken as empty when the next read agrees`
+      };
+}
+
+interface Held {
+  readonly title: string;
+  readonly text: JcgText;
+}
+
+/** Fetches the texts of `wanted`, as many per request as the page's form asks for. */
+function fetchTexts(
+  ctx: ReadContext,
+  series: JcgSeries,
+  wanted: readonly ListMember[],
+  held: Map<string, Held>
+): Promise<ReadFailure | undefined> {
+  const batches: ListMember[][] = [];
+  for (let i = 0; i < wanted.length; i += TEXTS_PER_REQUEST) {
+    batches.push(wanted.slice(i, i + TEXTS_PER_REQUEST));
+  }
+  return eachLimited(batches, async (batch) => {
+    const label = `the ${series.heading} texts`;
+    const fetched = await fetchText(JCG_TEXT_URL, ctx, label, LIMITS, {
+      form: textForm(
+        series,
+        batch.map((m) => m.tana)
+      )
+    });
+    if (!fetched.ok) {
+      return fetched.failure;
+    }
+    const page = readTextPage(fetched.body, series.heading);
+    if (!page.ok) {
+      return page.failure;
+    }
+    const asked = new Map(batch.map((m) => [m.tana, m]));
+    for (const text of page.value) {
+      const member = asked.get(text.tana);
+      if (member === undefined) {
+        return {
+          kind: "parse",
+          detail: `${label}: the service gave ${text.tana}, which was not asked for or was given twice`
+        };
+      }
+      asked.delete(text.tana);
+      held.set(text.tana, { title: member.title, text });
+    }
+    const missing = [...asked.keys()][0];
+    return missing === undefined
+      ? undefined
+      : {
+          kind: "completenessMarker",
+          detail: `${label}: the service gave no text for ${missing}`
+        };
+  });
+}
+
+/** Each listed warning whose text is held, as an observation, and the first that is not. */
+function observeAll(
+  series: JcgSeries,
+  members: readonly ListMember[],
+  held: ReadonlyMap<string, Held>,
+  nowMs: number
+): { warnings: WarningObservation[]; failure?: ReadFailure } {
+  const warnings: WarningObservation[] = [];
+  let failure: ReadFailure | undefined;
+  for (const member of members) {
+    const text = held.get(member.tana);
+    if (text?.title !== member.title) {
+      failure ??= {
+        kind: "completenessMarker",
+        detail: `the text of ${series.heading} ${member.tana} was not read`
+      };
+      continue;
+    }
+    const seen = observe(series, member, text.text, nowMs);
+    if (typeof seen === "string") {
+      failure ??= { kind: "unmappedItems", detail: seen };
+    } else {
+      warnings.push(seen);
+    }
+  }
+  return failure === undefined ? { warnings } : { warnings, failure };
+}
+
+/** The years whose list held warnings on the read before and holds none now. */
+function emptiedYears(
+  byYear: ReadonlyMap<number, readonly ListMember[]>,
+  counts: ReadonlyMap<number, number>
+): number[] {
+  return [...byYear.entries()]
+    .filter(([y, list]) => list.length === 0 && (counts.get(y) ?? 0) > 0)
+    .map(([y]) => y);
+}
+
+/**
+ * The adapter of one series. It keeps each text it has read under its key and title, so a
+ * read after the first fetches only the texts of warnings new to the lists, and the count of
+ * each year's list, to tell a year emptied on two reads from one failed answer.
+ */
+export function makeJcg(series: JcgSeries): SourceAdapter {
+  const held = new Map<string, Held>();
+  const counts = new Map<number, number>();
+  const id = series.descriptor.id;
+
+  async function read(ctx: ReadContext): Promise<SourceRead> {
+    const newest = [...counts.entries()]
+      .filter(([, n]) => n > 0)
+      .reduce((a, [y]) => Math.max(a, y), FIRST_YEAR);
+    const lists = await readLists(ctx, series, newest);
+    const members = [...lists.byYear.keys()]
+      .sort((a, b) => b - a)
+      .flatMap((y) => lists.byYear.get(y) ?? []);
+    const emptied = emptiedYears(lists.byYear, counts);
+    for (const [y, list] of lists.byYear) {
+      counts.set(y, list.length);
+    }
+    if (lists.failure === undefined) {
+      const listed = new Set(members.map((m) => m.tana));
+      for (const tana of [...held.keys()].filter((t) => !listed.has(t))) {
+        held.delete(tana);
+      }
+    }
+    // Texts are fetched for every warning listed, also when the lists are not whole, so a new
+    // warning is shown from the first read that names it.
+    const wanted = members.filter((m) => held.get(m.tana)?.title !== m.title);
+    const textFailure = await fetchTexts(ctx, series, wanted, held);
+    const nowMs = ctx.now();
+    const seen = observeAll(series, members, held, nowMs);
+    const failure =
+      lists.failure ?? listsFailure(series, members, emptied) ?? textFailure ?? seen.failure;
+    return failure === undefined
+      ? { outcome: "complete", sourceId: id, at: toIso(nowMs), warnings: seen.warnings }
+      : incomplete(id, nowMs, failure, seen.warnings);
+  }
+
+  return { descriptor: series.descriptor, read };
+}
+
+export const jcgNavareaXi: SourceAdapter = makeJcg(NAVAREA_XI_SERIES);
+export const jcgNavtex: SourceAdapter = makeJcg(NAVTEX_SERIES);
