@@ -46,6 +46,17 @@ export function readSettings(
   });
 }
 
+/**
+ * The saved settings with one source switched on or off. Everything else, the source's
+ * interval included, is kept as saved.
+ */
+export function withSource(config: unknown, id: string, enabled: boolean): Record<string, unknown> {
+  const base = isObject(config) ? config : {};
+  const sources = isObject(base.sources) ? base.sources : {};
+  const entry = isObject(sources[id]) ? sources[id] : {};
+  return { ...base, sources: { ...sources, [id]: { ...entry, enabled } } };
+}
+
 const NM = 1852;
 export const DEFAULT_ALERT_NM = 1;
 export const DEFAULT_LOOK_AHEAD_MIN = 30;

@@ -705,6 +705,12 @@ warnings it holds that are not shown (§6.5), also when no source is enabled. RE
   and one that states why a shape its source gave is missing, matches every `bbox`.
 - `GET /warnings/{key}`: one warning with the reports of the sources that are read.
 - `GET /sources`: each source's state, last complete read, counts, attribution.
+- `PUT /sources/{id}` with `{"enabled": true}` or `{"enabled": false}`: switches a source in the
+  saved settings (`savePluginOptions`) and restarts the reading with them; the store is kept, so
+  a source switched off and on again shows what it held at once, and nothing is withdrawn by the
+  switch (invariant 1). It is on the plugin's router itself, so only an administrator may; the
+  read routes above are opened to read-only users where the server can. A body that is not
+  exactly one of the two is refused (400), an unknown source is 404, a stopped plugin 503.
 
 ### 7.4 Plotter extension
 
@@ -743,7 +749,12 @@ force are drawn without that step in a chart plotter that speaks the Plotter Ext
     text, its sources and a link to each source's page, and to "Show on chart", which centres a
     point or fits a shape (`map.center`, `map.fitBounds`) and selects its area;
   - the warnings without a position, with the reason, in every view (invariant 4);
-  - each source with its state, reason, last complete read and counts;
+  - on a second tab, **Sources**, each source with a switch, its state, area, reason, last
+    complete read, counts, attribution and terms; the switch calls `PUT /sources/{id}` and the
+    tab reads the list again to show what the plugin did. Without an administrator login the
+    panel says that only an administrator can switch sources, and nothing changes. The tab
+    shows how many are on; the alert for a source that is not current stays above both tabs
+    (invariant 2). The tab last shown is kept in the browser;
   - the notice that the list is not a substitute for the official broadcasts.
 
   **Range.** The user picks what is shown:

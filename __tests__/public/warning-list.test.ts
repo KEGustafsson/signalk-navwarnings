@@ -13,6 +13,7 @@ import {
   regionBox,
   regionIdsFor,
   rowOf,
+  switchMessage,
   textOf
 } from "../../public/plotterext/warning-list.js";
 
@@ -284,5 +285,64 @@ test("the areas drawn are those in range; one whose shape cannot be read is kept
   ]).toEqual([
     ["hanko", "broken"],
     ["hanko", "saimaa", "broken"]
+  ]);
+});
+
+test("the Sources tab: each source's switch state, area and terms; only a web address is a link", () => {
+  const coverage = [
+    {
+      sourceId: "a",
+      name: "A",
+      state: "current",
+      area: "test water",
+      attribution: "A authority",
+      licence: "open",
+      licenceUrl: "https://example.invalid/terms"
+    },
+    { sourceId: "b", name: "B", state: "off", licenceUrl: "javascript:alert(1)" },
+    { sourceId: "c", state: "failing", reason: "HTTP 503" }
+  ];
+  const view = listView({ warnings: [], coverage }, {}, undefined, []);
+  expect(view?.sources).toEqual([
+    {
+      id: "a",
+      name: "A",
+      state: "current",
+      located: 0,
+      unlocated: 0,
+      attribution: "A authority",
+      area: "test water",
+      licence: "open",
+      licenceUrl: "https://example.invalid/terms",
+      on: true
+    },
+    {
+      id: "b",
+      name: "B",
+      state: "off",
+      located: 0,
+      unlocated: 0,
+      attribution: "",
+      area: "",
+      licence: "",
+      on: false
+    },
+    expect.objectContaining({ id: "c", state: "failing", reason: "HTTP 503", on: true })
+  ]);
+});
+
+test("what the panel says after asking to switch a source", () => {
+  expect([
+    switchMessage(200),
+    switchMessage(401),
+    switchMessage(403, "forbidden"),
+    switchMessage(404, "no source x"),
+    switchMessage(500)
+  ]).toEqual([
+    undefined,
+    "Only an administrator can switch sources: log in to Signal K as one.",
+    "Only an administrator can switch sources: log in to Signal K as one.",
+    "The source was not switched (HTTP 404: no source x).",
+    "The source was not switched (HTTP 500)."
   ]);
 });

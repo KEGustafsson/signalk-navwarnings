@@ -1,6 +1,11 @@
 import { parseQuery, selectWarnings } from "../../src/api/query";
 import { registerRoutes, type RouterLike } from "../../src/api/routes";
-import { readNotificationSettings, readSettings, settingsSchema } from "../../src/api/settings";
+import {
+  readNotificationSettings,
+  readSettings,
+  settingsSchema,
+  withSource
+} from "../../src/api/settings";
 import { statusLine } from "../../src/api/status";
 import { NO_SOURCES, NOT_A_SUBSTITUTE } from "../../src/foundation/ids";
 import type { SourceCoverage, WarningsAnswer } from "../../src/foundation/model";
@@ -52,6 +57,26 @@ describe("settings", () => {
       ["a", false],
       ["b", true]
     ]);
+  });
+
+  test("switching a source keeps every other setting as saved", () => {
+    const saved = {
+      notifications: { alertDistanceNm: 2 },
+      sources: { a: { enabled: false, intervalMinutes: 30 }, b: { enabled: true } }
+    };
+    expect([
+      withSource(saved, "a", true),
+      withSource(undefined, "b", true),
+      withSource({ sources: [] }, "a", false)
+    ]).toEqual([
+      {
+        notifications: { alertDistanceNm: 2 },
+        sources: { a: { enabled: true, intervalMinutes: 30 }, b: { enabled: true } }
+      },
+      { sources: { b: { enabled: true } } },
+      { sources: { a: { enabled: false } } }
+    ]);
+    expect(saved.sources.a.enabled).toBe(false);
   });
 
   test("the interval is the saved minutes within 5 to 720, else the source's default", () => {
@@ -307,6 +332,54 @@ describe("REST routes (plan §7.3)", () => {
     });
     expect(answer.coverage[0]).toMatchObject({ state: "failing", reason: "HTTP 503 from test" });
     expect(NOT_A_SUBSTITUTE).toContain("does not mean the water is clear");
+  });
+
+  test("a source is switched only on the admin router, with a body of exactly on or off", async () => {
+    const readonly: string[] = [];
+    const admin = new Map<string, Handler>();
+    const asked: [string, boolean][] = [];
+    const router = {
+      get: () => undefined,
+      put: (p: string, h: Handler) => admin.set(p, h),
+      access: () => ({ get: (p: string) => readonly.push(p) })
+    };
+    registerRoutes(router as unknown as RouterLike, {
+      answer: () => answer,
+      setSource: (id, enabled) => {
+        asked.push([id, enabled]);
+        return Promise.resolve(
+          id === "nope" ? { ok: false, status: 404, error: "no source nope" } : { ok: true }
+        );
+      }
+    });
+    const put = (id: string, body: unknown) =>
+      new Promise<{ status: number; body: unknown }>((resolve) => {
+        let status = 200;
+        const res = {
+          status: (code: number) => {
+            status = code;
+            return res;
+          },
+          json: (b: unknown) => resolve({ status, body: b })
+        };
+        admin.get("/v1/sources/:id")?.({ params: { id }, body }, res);
+      });
+    expect([...admin.keys(), readonly.includes("/v1/sources/:id")]).toEqual([
+      "/v1/sources/:id",
+      false
+    ]);
+    const refused = await Promise.all(
+      [undefined, null, {}, { enabled: "true" }, { enabled: 1 }].map((b) => put("a", b))
+    );
+    expect(refused.map((r) => r.status)).toEqual([400, 400, 400, 400, 400]);
+    expect([await put("a", { enabled: true }), await put("nope", { enabled: false })]).toEqual([
+      { status: 200, body: { sources: answer.coverage } },
+      { status: 404, body: { error: "no source nope" } }
+    ]);
+    expect(asked).toEqual([
+      ["a", true],
+      ["nope", false]
+    ]);
   });
 
   test("a query that cannot be read is refused, not ignored", () => {

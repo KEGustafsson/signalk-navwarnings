@@ -37,6 +37,10 @@
  * @property {number} located
  * @property {number} unlocated
  * @property {string} attribution
+ * @property {string} area
+ * @property {string} licence
+ * @property {string} [licenceUrl]  only an http or https address
+ * @property {boolean} on         switched on in the plugin's settings
  *
  * @typedef {object} ListView
  * @property {Row[]} located
@@ -47,6 +51,23 @@
  * @property {boolean} degraded   a source that is switched on is not current
  * @property {string} notice
  */
+
+/**
+ * What the panel says after it asked the plugin to switch a source, from the HTTP status
+ * and the error the plugin gave.
+ * @param {number} status
+ * @param {string} [error]
+ * @returns {string | undefined}  undefined when the switch was made
+ */
+export function switchMessage(status, error) {
+  if (status >= 200 && status < 300) {
+    return undefined;
+  }
+  if (status === 401 || status === 403) {
+    return "Only an administrator can switch sources: log in to Signal K as one.";
+  }
+  return `The source was not switched (HTTP ${status}${error ? `: ${error}` : ""}).`;
+}
 
 const NOTICE =
   "Not a substitute for the official broadcasts. No warning listed here does not mean the water is clear.";
@@ -310,7 +331,11 @@ export function listView(answer, filter, view, langs) {
     ...(str(c?.lastCompleteRead) ? { lastCompleteRead: str(c?.lastCompleteRead) } : {}),
     located: Number(c?.located) || 0,
     unlocated: Number(c?.unlocated) || 0,
-    attribution: str(c?.attribution) ?? ""
+    attribution: str(c?.attribution) ?? "",
+    area: str(c?.area) ?? "",
+    licence: str(c?.licence) ?? "",
+    ...(/^https?:\/\//i.test(str(c?.licenceUrl) ?? "") ? { licenceUrl: str(c?.licenceUrl) } : {}),
+    on: str(c?.state) !== "off"
   }));
   const names = new Map(sources.map((s) => [s.id, s.name]));
   const rows = a.warnings.map((/** @type {any} */ w) => rowOf(w, langs, names));

@@ -14,8 +14,17 @@
       <label id="areas-label" class="switch" hidden
         ><input id="areas" type="checkbox" checked /> Areas on the chart</label
       >
+      <nav class="tabs" role="tablist">
+        <button id="tab-warnings" type="button" role="tab" aria-controls="page-warnings">
+          Warnings
+        </button>
+        <button id="tab-sources" type="button" role="tab" aria-controls="page-sources">
+          Sources
+        </button>
+      </nav>
     </header>
     <section id="sources-alert" class="alert" hidden></section>
+    <div id="page-warnings" role="tabpanel" aria-labelledby="tab-warnings">
     <form id="filter" autocomplete="off">
       <input
         id="query"
@@ -56,10 +65,15 @@
       <ol id="unlocated" class="rows"></ol>
     </section>
     <p id="hidden" class="hint" hidden></p>
-    <section>
-      <h2>Sources</h2>
+    </div>
+    <div id="page-sources" role="tabpanel" aria-labelledby="tab-sources" hidden>
+      <p class="hint">
+        The services the plugin reads, on the server, for every chart plotter. A source switched
+        off is not read and its warnings are not shown. Switching needs an administrator login.
+      </p>
+      <p id="switch-error" class="alert" role="alert" hidden></p>
       <ul id="sources" class="sources"></ul>
-    </section>
+    </div>
     <footer><p id="notice"></p></footer>
   </body>
 </html>

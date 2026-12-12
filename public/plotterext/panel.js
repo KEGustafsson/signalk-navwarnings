@@ -1,6 +1,6 @@
 // The warnings panel of the plugin's plotter extension (plan §7.4): the
-// warnings in force, those without a position with the reason, and the state of
-// each source. Pressing a warning shows its text; "Show on chart" moves the chart
+// warnings in force and those without a position with the reason; on its
+// Sources tab, each source with its state and a switch. Pressing a warning shows its text; "Show on chart" moves the chart
 // to it and selects its area. What is listed is decided in warning-list.js.
 //
 // The page draws only with textContent: warning text is fetched content and is
@@ -15,11 +15,14 @@ import {
   listView,
   rangeNm,
   rangeOf,
-  regionIdsFor
+  regionIdsFor,
+  switchMessage
 } from "./warning-list.js";
 
 const PLUGIN = "signalk-navwarnings";
 const WARNINGS = `/plugins/${PLUGIN}/v1/warnings`;
+const SOURCE = `/plugins/${PLUGIN}/v1/sources/`;
+const TAB_KEY = `${PLUGIN}.tab`;
 const REGIONS = "/signalk/v2/api/resources/regions";
 const POSITION = "/signalk/v1/api/vessels/self/navigation/position/value";
 const RANGE_CHANGED = "navwarnings.range.changed";
@@ -33,8 +36,12 @@ const CONNECT_MS = 5_000;
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
 const langs = [...new Set((navigator.languages ?? [navigator.language]).map((l) => l.slice(0, 2)))];
 
-/** @type {{ answer?: unknown, at?: Date, error?: string, view?: any, boat?: [number, number], range: string, open: Set<string>, areasOn?: boolean }} */
-const page = { open: new Set(), range: localStorage.getItem(RANGE_KEY) ?? DEFAULT_RANGE };
+/** @type {{ answer?: unknown, at?: Date, error?: string, view?: any, boat?: [number, number], range: string, open: Set<string>, areasOn?: boolean, switching: Set<string> }} */
+const page = {
+  open: new Set(),
+  range: localStorage.getItem(RANGE_KEY) ?? DEFAULT_RANGE,
+  switching: new Set()
+};
 /** @type {any} */
 let client;
 
@@ -194,23 +201,81 @@ function draw() {
   $("hidden").hidden = view.hidden === 0;
   $("hidden").textContent = `${view.hidden} more in force, outside the range or the filter.`;
 
+  drawSources(view.sources);
+  $("notice").textContent = view.notice;
+}
+
+/** The Sources tab: each source with its switch, state, area, counts and terms. */
+function drawSources(/** @type {any[]} */ sources) {
+  const on = sources.filter((s) => s.on).length;
+  $("tab-sources").textContent = `Sources (${on} of ${sources.length} on)`;
   $("sources").replaceChildren(
-    ...view.sources.map((s) => {
+    ...sources.map((s) => {
       const li = el("li");
-      li.append(el("span", "title", s.name), el("span", `badge state-${s.state}`, s.state));
+      const label = el("label", "source");
+      const box = /** @type {HTMLInputElement} */ (el("input"));
+      box.type = "checkbox";
+      box.checked = s.on;
+      box.disabled = page.switching.has(s.id);
+      box.addEventListener("change", () => switchSource(s.id, box.checked));
+      label.append(box, el("span", "title", s.name), el("span", `badge state-${s.state}`, s.state));
+      li.append(label);
+      const about = el("div", "about");
+      about.append(el("div", "meta", s.area));
       const counts =
         s.state === "off"
           ? "not read"
           : `${s.located} located, ${s.unlocated} unlocated, last complete read ${time(s.lastCompleteRead)}`;
-      li.append(el("div", "meta", counts));
+      about.append(el("div", "meta", counts));
       if (s.reason) {
-        li.append(el("div", "meta", s.reason));
+        about.append(el("div", "reason", s.reason));
       }
-      li.append(el("div", "meta", s.attribution));
+      const terms = el("div", "meta", `${s.attribution}; ${s.licence}`);
+      if (s.licenceUrl) {
+        const a = /** @type {HTMLAnchorElement} */ (el("a", "", "terms"));
+        a.href = s.licenceUrl;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        terms.append(" (", a, ")");
+      }
+      about.append(terms);
+      li.append(about);
       return li;
     })
   );
-  $("notice").textContent = view.notice;
+}
+
+/** Asks the plugin to switch a source, then reads the list again to show what it did. */
+async function switchSource(/** @type {string} */ id, /** @type {boolean} */ enabled) {
+  page.switching.add(id);
+  draw();
+  let message;
+  try {
+    const res = await fetch(SOURCE + encodeURIComponent(id), {
+      method: "PUT",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled }),
+      signal: AbortSignal.timeout(TIMEOUT_MS)
+    });
+    const body = await res.json().catch(() => undefined);
+    message = switchMessage(res.status, typeof body?.error === "string" ? body.error : undefined);
+  } catch (e) {
+    message = `The source was not switched (${e instanceof Error ? e.message : String(e)}).`;
+  }
+  $("switch-error").textContent = message ?? "";
+  $("switch-error").hidden = message === undefined;
+  page.switching.delete(id);
+  await refresh();
+}
+
+/** Shows one tab and keeps the choice for the next time the panel opens. */
+function showTab(/** @type {string} */ name) {
+  for (const tab of ["warnings", "sources"]) {
+    $(`tab-${tab}`).setAttribute("aria-selected", String(tab === name));
+    $(`page-${tab}`).hidden = tab !== name;
+  }
+  localStorage.setItem(TAB_KEY, name);
 }
 
 async function refresh() {
@@ -289,6 +354,9 @@ function takeRange() {
 }
 
 showRange();
+showTab(localStorage.getItem(TAB_KEY) === "sources" ? "sources" : "warnings");
+$("tab-warnings").addEventListener("click", () => showTab("warnings"));
+$("tab-sources").addEventListener("click", () => showTab("sources"));
 mode.addEventListener("change", takeRange);
 nmInput.addEventListener("input", takeRange);
 for (const id of ["query", "source"]) {

@@ -150,8 +150,48 @@ select {
   margin: 0;
 }
 .sources li {
-  padding: 3px 0;
+  padding: 6px 0;
   border-bottom: 1px solid var(--line);
+}
+.sources label.source {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+}
+.sources label.source input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex: none;
+}
+.sources .about {
+  margin-left: 26px;
+}
+.sources a {
+  color: var(--accent);
+}
+.tabs {
+  display: flex;
+  gap: 0;
+  margin: 8px 0 0;
+  border-bottom: 1px solid var(--line);
+}
+.tabs button {
+  all: unset;
+  padding: 6px 12px;
+  cursor: pointer;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+.tabs button[aria-selected="true"] {
+  color: var(--fg);
+  font-weight: 600;
+  border-bottom-color: var(--accent);
+}
+.tabs button:focus-visible {
+  outline: 2px solid var(--accent);
 }
 .badge {
   font-size: 11px;
