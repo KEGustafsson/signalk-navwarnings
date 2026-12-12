@@ -63,3 +63,9 @@ are on that page. The `metadata.json` files hold the coded values of `status`, `
 `warning_output` and Estonia's `area_eng`.
 
 The NAVAREA XIX page of 2026-12-12 holds 4 warnings, 145/26, 144/26, 142/26 and 114/26. 145/26 is the in-force bulletin and lists `2026 SERIES: 114, 142, 144, 145.`; its `__VIEWSTATE` states `_!ItemCount` 4. The coastal page holds 15 warnings, 427/2026 to 490/2026, each with Norwegian and English text and one position; its `__VIEWSTATE` states 15. 144/26 has an area with corners lettered `A:` to `E:`.
+
+The AMSA page, stamped "current at 121107 UTC Dec 26", lists 20 messages: 1 sea safety message,
+5 NAVAREA X warnings and 14 AUSCOAST warnings under areas C, D, E, G and H; A, B and F are nil. Its
+CRLF line ends are kept. NAVAREA X 129/26 and AUSCOAST WARNING 347/26 write the minute mark as a
+grave accent (`12-24.93` S`); AUSCOAST WARNING 389/26 writes a longitude without its dash
+(`15149.00 E`).
