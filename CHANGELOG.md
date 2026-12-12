@@ -39,6 +39,9 @@ All notable changes to signalk-navwarnings are documented here.
   `globalThis[Symbol.for("signalk-navwarnings.warnings")]` while the plugin runs: `query(area,
 from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 - `scripts/live-read.js`: reads every source once from the network and prints what it got.
+- A plotter extension (plan §7.4): in Freeboard-SK 3.5.0 and later the warning areas in force are
+  selected for display, and released when they end, with a toolbar button that counts them,
+  turns them off and on, and warns when a source is not current.
 
 ### Changed
 

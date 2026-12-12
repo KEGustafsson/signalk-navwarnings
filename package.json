@@ -99,6 +99,13 @@
           "tsconfig": "tsconfig.jest.json",
           "diagnostics": false
         }
+      ],
+      "^.+/public/plotterext/.+\\.js$": [
+        "ts-jest",
+        {
+          "tsconfig": "tsconfig.jest.json",
+          "diagnostics": false
+        }
       ]
     },
     "moduleFileExtensions": [

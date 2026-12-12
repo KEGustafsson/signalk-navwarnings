@@ -506,7 +506,7 @@ describe("plugin with Traficom enabled", () => {
     const plugin = navWarnings(f.app as never);
     const get = routesOf(plugin);
     plugin.start(config, () => undefined);
-    expect(f.providers.map((p) => p.type)).toEqual(["notes", "regions"]);
+    expect(f.providers.map((p) => p.type)).toEqual(["notes", "regions", "plotterExtensions"]);
     const [notes, regions] = f.providers;
     await expect(notes?.methods.listResources({})).resolves.toEqual({});
     expect(f.deltas).toEqual([]);
@@ -562,8 +562,15 @@ describe("plugin with Traficom enabled", () => {
 
     // The server drops a plugin's providers at stop, so each start registers them again.
     plugin.start(config, () => undefined);
-    expect(f.providers.map((p) => p.type)).toEqual(["notes", "regions", "notes", "regions"]);
-    await expect(f.providers[2]?.methods.listResources({})).resolves.not.toEqual({});
+    expect(f.providers.map((p) => p.type)).toEqual([
+      "notes",
+      "regions",
+      "plotterExtensions",
+      "notes",
+      "regions",
+      "plotterExtensions"
+    ]);
+    await expect(f.providers[3]?.methods.listResources({})).resolves.not.toEqual({});
     expect(f.deltas[2]?.values.map((v) => v.path)).toEqual(announced);
     plugin.stop();
   });
@@ -669,7 +676,8 @@ describe("plugin with Traficom enabled", () => {
         new Date(Date.now() + 86_400_000)
       );
     const resources = async (): Promise<string[]> => {
-      const [notes, regions] = f.providers.slice(-2);
+      const latest = (type: string) => [...f.providers].reverse().find((p) => p.type === type);
+      const [notes, regions] = [latest("notes"), latest("regions")];
       return Object.keys({
         ...(await notes?.methods.listResources({})),
         ...(await regions?.methods.listResources({}))

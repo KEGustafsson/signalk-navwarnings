@@ -1,5 +1,7 @@
+import fs from "fs";
 import path from "path";
 import type { Delta, Plugin, ServerAPI, SKVersion } from "@signalk/server-api";
+import { extensionProvider, serveExtensionAssets, type AssetRouter } from "./api/plotter-extension";
 import { registerRoutes, type RouterLike } from "./api/routes";
 import { registerService, warningsService } from "./api/service";
 import { readNotificationSettings, readSettings, settingsSchema } from "./api/settings";
@@ -112,6 +114,34 @@ function registerResources(
     }
   } catch (e) {
     problems.set("resources", `warnings are not on the chart: ${describe(e)}`);
+  }
+  registerExtension(app, () => answer() !== undefined);
+}
+
+/** The package version, which the plotter extension's manifest gives. */
+function packageVersion(): string {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8"));
+    return typeof pkg?.version === "string" ? pkg.version : "0.0.0";
+  } catch {
+    return "0.0.0";
+  }
+}
+
+/**
+ * The plotter extension (plan §7.4): its manifest while the plugin runs, and its
+ * pages. A server without either still has the warnings as notes and regions;
+ * a chart plotter then shows an area only once the user selects it.
+ */
+function registerExtension(app: ServerAPI, running: () => boolean): void {
+  const router = app as unknown as Partial<AssetRouter>;
+  try {
+    if (typeof router.get === "function") {
+      serveExtensionAssets(router as AssetRouter, path.join(__dirname, "..", "public"));
+    }
+    app.registerResourceProvider(extensionProvider(packageVersion(), running));
+  } catch (e) {
+    app.error(`plotter extension: ${describe(e)}`);
   }
 }
 
