@@ -2,6 +2,7 @@ import type { SourceRead } from "../../src/foundation/model";
 import { CCG_S124, ccgS124, makeCcgS124 } from "../../src/sources/ccg-s124";
 import { ADAPTERS } from "../../src/sources/registry";
 import { context, fixture } from "../helpers/make";
+import { makeSigner } from "../helpers/secom-signer";
 
 /**
  * Plan §2.9, against a SECOM server made of the summary and datasets recorded on
@@ -9,7 +10,7 @@ import { context, fixture } from "../helpers/make";
  */
 
 type Item = { dataReference: string; info_identifier: string; info_lastModifiedDate: string };
-type Obj = { data: string };
+type Obj = { data: string; exchangeMetadata?: unknown };
 
 const READ_AT = Date.UTC(2026, 11, 12, 10);
 const SUMMARY = JSON.parse(fixture("ccg-s124/2026-12-12/summary.json")) as {
@@ -64,6 +65,17 @@ function fetchFrom(s: Server): typeof fetch {
         : [s.objects.get(ref)].filter(Boolean);
     return Response.json({ dataResponseObject: objects, pagination });
   }) as typeof fetch;
+}
+
+const TEST_MRN = "urn:mrn:mcp:org:mcc:test";
+const TEST_SIGNER = makeSigner(TEST_MRN);
+const xmlOf = (o: Obj): string => Buffer.from(o.data, "base64").toString("utf8");
+
+/** Signs every dataset again with the test signer, so a test can serve a dataset of its own. */
+function resign(s: Server): void {
+  for (const [ref, o] of s.objects) {
+    s.objects.set(ref, TEST_SIGNER.object(xmlOf(o)));
+  }
 }
 
 const readOnce = (adapter: ReturnType<typeof makeCcgS124>, s: Server): Promise<SourceRead> =>
@@ -206,8 +218,9 @@ describe("invariant 1: a read that is not whole withdraws nothing", () => {
 
   test("one failing fetch among parallel ones fails the read, whichever ends last", async () => {
     const s = server();
-    s.objects.set(s.items[0]!.dataReference, { data: Buffer.from("<x>").toString("base64") });
-    const r = await readOnce(makeCcgS124(), s);
+    resign(s);
+    s.objects.set(s.items[0]!.dataReference, TEST_SIGNER.object("<x>"));
+    const r = await readOnce(makeCcgS124({ signer: TEST_MRN }), s);
     expect(outcome(r)).toMatch(
       /^parse: a CCG S-124 dataset is not XML it reads: unclosed element x/
     );
@@ -224,10 +237,59 @@ describe("invariant 1: a read that is not whole withdraws nothing", () => {
 
   test("a dataset that is not XML it reads", async () => {
     const s = server();
-    s.objects.set(s.items[0]!.dataReference, {
-      data: Buffer.from("<!DOCTYPE x><x/>").toString("base64")
-    });
-    const r = await readOnce(makeCcgS124(), s);
+    resign(s);
+    s.objects.set(s.items[0]!.dataReference, TEST_SIGNER.object("<!DOCTYPE x><x/>"));
+    const r = await readOnce(makeCcgS124({ signer: TEST_MRN }), s);
     expect(outcome(r)).toMatch(/^parse: a CCG S-124 dataset is not XML it reads: a document type/);
+  });
+});
+
+describe("invariant 1: a dataset whose signature does not check is refused and withdraws nothing", () => {
+  /** The first dataset with one byte of its text changed after it was signed. */
+  function altered(s: Server): Item {
+    const [item] = s.items;
+    const o = s.objects.get(item!.dataReference)!;
+    const xml = xmlOf(o).replace("<S124:warningNumber>", "<S124:warningNumber> ");
+    s.objects.set(item!.dataReference, { ...o, data: Buffer.from(xml).toString("base64") });
+    return item!;
+  }
+
+  test("a changed dataset that was altered keeps the version read before", async () => {
+    const s = server();
+    const adapter = makeCcgS124();
+    const first = await readOnce(adapter, s);
+    const item = altered(s);
+    item.info_lastModifiedDate = "20261212T120000Z";
+    const r = await readOnce(adapter, s);
+    expect([outcome(r), keys(r)]).toEqual([
+      `parse: a dataset of CCG S-124 ${item.info_identifier} has a signature that does not match it`,
+      keys(first)
+    ]);
+  });
+
+  test("an altered dataset in the full list leaves the first read incomplete", async () => {
+    const s = server();
+    altered(s);
+    const r = await readOnce(makeCcgS124({ oneByOne: 0 }), s);
+    expect(outcome(r)).toBe(
+      "parse: a dataset of the CCG S-124 list has a signature that does not match it"
+    );
+  });
+
+  test("a dataset signed by another organisation, or not signed", async () => {
+    const s = server();
+    const [a, b] = s.items;
+    s.objects.set(a!.dataReference, TEST_SIGNER.object(xmlOf(s.objects.get(a!.dataReference)!)));
+    s.objects.set(b!.dataReference, { data: s.objects.get(b!.dataReference)!.data });
+    const one = async (item: Item): Promise<string> => {
+      const t = server();
+      t.items = [item];
+      t.objects = s.objects;
+      return outcome(await readOnce(makeCcgS124(), t));
+    };
+    expect([await one(a!), await one(b!)]).toEqual([
+      `parse: a dataset of CCG S-124 ${a!.info_identifier} is signed for ${TEST_MRN}, not urn:mrn:mcp:org:mcc:ccg`,
+      `parse: a dataset of CCG S-124 ${b!.info_identifier} is not signed`
+    ]);
   });
 });

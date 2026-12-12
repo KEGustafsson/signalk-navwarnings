@@ -262,8 +262,16 @@ The service implements SECOM 1.0.0 for `dataProductType=S124` (`/v1/capability`)
   Canadian Coast Guard's Open Information Licence covers its publications on its website and the
   Notices to Mariners; whether it covers this trial is not stated (§13). The source is off until
   the user switches it on, and its area says it is a trial, not an official service.
-- The signature in `exchangeMetadata` (ECDSA P-384, SHA-384, with the signing certificate) is not
-  checked yet (§13).
+- **Signature.** Each dataset's `exchangeMetadata` carries an ECDSA P-384 signature
+  (`ecdsa-384-sha2`, hex DER) over the decoded bytes of `data`, the signing certificate, and the
+  thumbprint of the MCP root. All 1 547 were signed by one certificate issued by the MCP
+  Identity Registry to `UID=urn:mrn:mcp:org:mcc:ccg`, valid 2025-11-05 to 2026-05-05, so
+  expired when read. The adapter (`src/sources/secom.ts`) refuses a dataset that is not signed,
+  whose certificate names another MRN, or whose signature does not match its bytes; it is then a
+  dataset not read: the read is incomplete with the reason and keeps every warning it held
+  (invariant 1). A one-byte change anywhere in a recorded dataset is refused. It does not check
+  the certificate's chain to the MCP root (§13), or its dates: checking them would refuse every
+  dataset of the trial. A check costs 2 ms on an ARMv8 board, 3 s for a first read of all.
 
 ## 3. Architecture
 
@@ -952,8 +960,9 @@ Freeboard-SK 3.5.0 bundle as read from the published packages.
   `fixtures/`: the service states none, and the CCG Open Information Licence names publications on
   its website and the Notices to Mariners (§2.9). The fixture holds 8 of the 1 547 warnings, and
   the adapter is off until the user switches it on.
-- Whether to check the SECOM signature of each S-124 dataset against the MCP certificate chain,
-  so that a dataset altered on the way is refused (§2.9).
+- Whether to check the S-124 signing certificate's chain to a pinned MCP root, and its dates:
+  the signature and the signer's MRN are checked, but the certificate itself is taken as sent,
+  and the trial's expired on 2026-05-05 (§2.9).
 - Whether an S-124 time without an offset is UTC, as the trial's times suggest; ends are read
   late until the specification or the service says (§2.9).
 - The data source behind Transpordiamet's warning map.

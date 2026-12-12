@@ -9,6 +9,7 @@ import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
 import { fetchText } from "./bounded-fetch";
 import { isObject } from "./geojson";
 import { readS124 } from "./s124";
+import { signedData } from "./secom";
 import { XmlError } from "./xml";
 
 /**
@@ -34,6 +35,9 @@ export const CCG_S124: SourceDescriptor = {
     "https://www.canada.ca/en/canadian-coast-guard/corporate/publications/open-information-licence.html",
   defaultIntervalMs: 30 * MINUTE_MS
 };
+
+/** The MCP MRN the Canadian Coast Guard's signing certificate is issued to. */
+export const CCG_SIGNER = "urn:mrn:mcp:org:mcc:ccg";
 
 export const CCG_BASE = "https://s124.ccg-gcc.gc.ca/api/secom/v1";
 const PAGE_SIZE = 2000;
@@ -185,16 +189,17 @@ export async function readSummary(ctx: ReadContext): Promise<Step<SummaryItem[]>
   return { ok: true, value: items };
 }
 
-/** The base64 datasets of an object answer, or undefined when it holds anything else. */
-function datasets(list: readonly unknown[]): string[] | undefined {
+/** The S-124 datasets of an object answer, each after its signature checks (plan §2.9). */
+function datasets(list: readonly unknown[], label: string, signer: string): Step<string[]> {
   const out: string[] = [];
   for (const o of list) {
-    if (!isObject(o) || typeof o.data !== "string") {
-      return undefined;
+    const signed = signedData(o, signer);
+    if (!signed.ok) {
+      return fail("parse", `a dataset of ${label} ${signed.reason}`);
     }
-    out.push(Buffer.from(o.data, "base64").toString("utf8"));
+    out.push(signed.bytes.toString("utf8"));
   }
-  return out;
+  return { ok: true, value: out };
 }
 
 /** `NW-C-5079-26`, as the summary names a warning, from a dataset's own identifier. */
@@ -225,7 +230,8 @@ type Held = Map<
 async function oneByOne(
   held: Held,
   changed: readonly SummaryItem[],
-  ctx: ReadContext
+  ctx: ReadContext,
+  signer: string
 ): Promise<ReadFailure | undefined> {
   let next = 0;
   let failure: ReadFailure | undefined;
@@ -236,11 +242,16 @@ async function oneByOne(
       return got.failure;
     }
     const list = got.value.dataResponseObject;
-    const xml = Array.isArray(list) ? datasets(list) : undefined;
-    if (xml?.length !== 1) {
+    const xml = Array.isArray(list)
+      ? datasets(list, `CCG S-124 ${item.identifier}`, signer)
+      : undefined;
+    if (xml !== undefined && !xml.ok) {
+      return xml.failure;
+    }
+    if (xml?.value.length !== 1) {
       return { kind: "parse", detail: `CCG S-124 ${item.identifier} has no dataset` };
     }
-    const parsed = parse(xml[0] as string, url);
+    const parsed = parse(xml.value[0] as string, url);
     if (!parsed.ok) {
       return parsed.failure;
     }
@@ -262,18 +273,16 @@ async function oneByOne(
 function byPages(
   held: Held,
   items: readonly SummaryItem[],
-  ctx: ReadContext
+  ctx: ReadContext,
+  signer: string
 ): Promise<ReadFailure | undefined> {
   const wanted = new Map(items.map((i) => [i.identifier, i]));
   return readPages(ctx, bulkUrl, "the CCG S-124 list", "dataResponseObject", (list) => {
-    const xml = datasets(list);
-    if (xml === undefined) {
-      return {
-        kind: "parse",
-        detail: "a page of the CCG S-124 list holds something other than datasets"
-      };
+    const xml = datasets(list, "the CCG S-124 list", signer);
+    if (!xml.ok) {
+      return xml.failure;
     }
-    for (const dataset of xml) {
+    for (const dataset of xml.value) {
       const parsed = parse(dataset, "");
       if (!parsed.ok) {
         return parsed.failure;
@@ -292,9 +301,16 @@ function byPages(
   });
 }
 
-/** `oneByOne`: the most changed datasets fetched one by one; more are fetched by pages. */
-export function makeCcgS124(options: { readonly oneByOne?: number } = {}): SourceAdapter {
+/**
+ * `oneByOne`: the most changed datasets fetched one by one; more are fetched by pages.
+ * `signer`: the MRN each dataset's signing certificate must be issued to; tests sign with
+ * their own. There is no way to read a dataset without a signature that checks.
+ */
+export function makeCcgS124(
+  options: { readonly oneByOne?: number; readonly signer?: string } = {}
+): SourceAdapter {
   const limit = options.oneByOne ?? ONE_BY_ONE;
+  const signer = options.signer ?? CCG_SIGNER;
   const held: Held = new Map();
   const heldFor = (items: readonly SummaryItem[]): WarningObservation[] =>
     items.flatMap((i) => held.get(i.dataReference)?.warnings ?? []);
@@ -317,8 +333,8 @@ export function makeCcgS124(options: { readonly oneByOne?: number } = {}): Sourc
       changed.length === 0
         ? undefined
         : changed.length <= limit
-          ? await oneByOne(held, changed, ctx)
-          : await byPages(held, items, ctx);
+          ? await oneByOne(held, changed, ctx, signer)
+          : await byPages(held, items, ctx, signer);
     const missing = stale();
     if (failure === undefined && missing.length === 0) {
       return {
