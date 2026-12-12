@@ -1,0 +1,164 @@
+:root {
+  color-scheme: light;
+  --bg: #fff;
+  --fg: #1b1f23;
+  --muted: #5c6670;
+  --line: #d8dde2;
+  --hover: #eef3f7;
+  --warn-bg: #fff4d6;
+  --warn-fg: #6b4a00;
+  --bad-bg: #fde3e1;
+  --bad-fg: #8a1c12;
+  --accent: #1565c0;
+  font:
+    14px/1.4 system-ui,
+    sans-serif;
+}
+body.night {
+  color-scheme: dark;
+  --bg: #000;
+  --fg: #c33;
+  --muted: #922;
+  --line: #400;
+  --hover: #200;
+  --warn-bg: #200;
+  --warn-fg: #e44;
+  --bad-bg: #300;
+  --bad-fg: #f55;
+  --accent: #e44;
+}
+body {
+  margin: 0;
+  padding: 8px 10px 16px;
+  background: var(--bg);
+  color: var(--fg);
+}
+h1 {
+  font-size: 16px;
+  margin: 0 0 2px;
+}
+h2 {
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin: 14px 0 4px;
+}
+.hint,
+#state,
+footer {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 2px 0;
+}
+.alert {
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--bad-bg);
+  color: var(--bad-fg);
+  margin: 6px 0;
+}
+.alert p {
+  margin: 2px 0;
+}
+form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+  margin: 8px 0;
+}
+input[type="search"] {
+  flex: 1 1 100%;
+  padding: 5px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+}
+select {
+  padding: 3px;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--line);
+}
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rows li {
+  border-bottom: 1px solid var(--line);
+}
+.rows button.head {
+  all: unset;
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  padding: 6px 4px;
+  cursor: pointer;
+}
+.rows button.head:hover,
+.rows button.head:focus-visible {
+  background: var(--hover);
+}
+.title {
+  font-weight: 600;
+}
+.meta {
+  color: var(--muted);
+  font-size: 12px;
+}
+.reason {
+  color: var(--warn-fg);
+  background: var(--warn-bg);
+  font-size: 12px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  display: inline-block;
+  margin-top: 2px;
+}
+.detail {
+  padding: 0 4px 8px;
+}
+.detail pre {
+  white-space: pre-wrap;
+  font: inherit;
+  margin: 4px 0;
+}
+.detail a {
+  color: var(--accent);
+}
+.detail .actions button {
+  margin-right: 6px;
+}
+.sources {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.sources li {
+  padding: 3px 0;
+  border-bottom: 1px solid var(--line);
+}
+.badge {
+  font-size: 11px;
+  padding: 0 5px;
+  border-radius: 8px;
+  margin-left: 4px;
+  border: 1px solid currentColor;
+}
+.state-current {
+  color: #2e7d32;
+}
+.state-off {
+  color: var(--muted);
+}
+.state-stale,
+.state-failing,
+.state-unknown {
+  color: var(--bad-fg);
+}
+body.night .state-current {
+  color: var(--fg);
+}

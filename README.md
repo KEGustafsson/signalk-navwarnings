@@ -46,8 +46,11 @@ does not mean that the sources were read: the plugin status says whether they we
 Freeboard-SK draws a region only once it is selected in its region list. In Freeboard-SK 3.5.0
 and later, the plugin selects the warning areas in force itself, over the Plotter Extensions bus,
 and releases each one when its warning ends. A toolbar button counts them and turns them off and
-on; it turns to a warning when a source that is switched on is not current. An area you hide in
-the region list stays hidden.
+on with one press; it turns to a warning when a source that is switched on is not current. An
+area you hide in the region list stays hidden. A second button opens the warnings panel: the
+warnings in force nearest the chart's centre first, those without a position with the reason,
+and each source's state. Filter by words, by source or by the chart's view; pressing a warning
+shows its text and a link to its source, and "Show on chart" moves the chart to it.
 
 Positions in a text warning, such as those on the Sjöfartsverket pages, are read by the plugin.
 Each one keeps the stretch of text it was read from, and the warning says so beside its text;

@@ -8,7 +8,10 @@ import { afterRead, decoration, initialAreas, toggled, warningAreaIds } from "./
 
 const PLUGIN = "signalk-navwarnings";
 const BUTTON = "navwarnings-areas";
+const LIST_BUTTON = "navwarnings-list";
 const TOGGLE = "navwarnings.areas.toggle";
+const AREAS_STATE = "navwarnings.areas.state";
+const AREAS_QUERY = "navwarnings.areas.query";
 const REGIONS = "/signalk/v2/api/resources/regions";
 const SOURCES = `/plugins/${PLUGIN}/v1/sources`;
 const EVERY_MS = 60_000;
@@ -45,11 +48,20 @@ async function apply(step) {
 }
 
 async function decorate() {
+  if (client.hasCapability("events.publish")) {
+    // The panel's areas switch follows this.
+    await client.publish(AREAS_STATE, { on: state.on, count: state.seen.size }, "extension");
+  }
   if (!client.hasCapability("buttons.decorations")) {
     return;
   }
   const { style, badge } = decoration(state, sources);
   await client.call("buttons.decorate", { ids: [BUTTON], style, badge });
+  // The list button warns too: a source that is not current is named in the list.
+  await client.call("buttons.decorate", {
+    ids: [LIST_BUTTON],
+    style: style === "warning" ? "warning" : "normal"
+  });
 }
 
 /** One read: a listing that cannot be read changes no selection (invariant 1). */
@@ -75,6 +87,7 @@ if (client.hasCapability("events.publish")) {
       await decorate();
     })
   );
+  await client.subscribe([AREAS_QUERY], () => queue(decorate));
 }
 await queue(refresh);
 setInterval(() => queue(refresh), EVERY_MS);

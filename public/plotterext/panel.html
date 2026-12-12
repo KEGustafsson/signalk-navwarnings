@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Navigational warnings</title>
+    <link rel="stylesheet" href="./panel.css" />
+    <script type="module" src="./panel.js"></script>
+  </head>
+  <body>
+    <header>
+      <h1>Navigational warnings</h1>
+      <p id="state" role="status">Reading the warnings…</p>
+    </header>
+    <section id="sources-alert" class="alert" hidden></section>
+    <form id="filter" autocomplete="off">
+      <input
+        id="query"
+        type="search"
+        placeholder="Filter: words in the text, area, number"
+        aria-label="Filter"
+      />
+      <select id="source" aria-label="Source">
+        <option value="">All sources</option>
+      </select>
+      <label><input id="in-view" type="checkbox" /> In the chart view</label>
+      <label id="areas-label" hidden
+        ><input id="areas" type="checkbox" checked /> Areas on the chart</label
+      >
+    </form>
+    <section>
+      <h2 id="located-title">Warnings</h2>
+      <ol id="located" class="rows"></ol>
+    </section>
+    <section id="unlocated-section" hidden>
+      <h2 id="unlocated-title">Without a position</h2>
+      <p class="hint">Their position could not be read. Read the text.</p>
+      <ol id="unlocated" class="rows"></ol>
+    </section>
+    <p id="hidden" class="hint" hidden></p>
+    <section>
+      <h2>Sources</h2>
+      <ul id="sources" class="sources"></ul>
+    </section>
+    <footer><p id="notice"></p></footer>
+  </body>
+</html>

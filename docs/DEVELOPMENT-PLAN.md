@@ -732,6 +732,24 @@ force are drawn without that step in a chart plotter that speaks the Plotter Ext
   does not read as clear water (invariants 2 and 3). Pressing it publishes
   `navwarnings.areas.toggle` to the extension's own pages: off releases every area the page
   selected, on selects every area listed.
+- **Warnings panel** (`public/plotterext/panel.js`, the rules in `warning-list.js`), opened by a
+  second toolbar button, `navwarnings-list`, which also turns to `warning` when a source is not
+  current. It reads `/v1/warnings` once a minute while open and lists:
+  - the warnings with a position, nearest the chart's centre first, each opening to its own
+    text, its sources and a link to each source's page, and to "Show on chart", which centres a
+    point or fits a shape (`map.center`, `map.fitBounds`) and selects its area;
+  - the warnings without a position, with the reason, in every view (invariant 4);
+  - each source with its state, reason, last complete read and counts;
+  - the notice that the list is not a substitute for the official broadcasts.
+
+  A filter by words, by source and by the chart's view (`map.view`) hides rows, and the panel
+  says how many warnings in force it hides, so a filter never reads as no warnings (invariant
+  3). A read that fails keeps the last list on screen and says when it was read (invariants 1
+  and 2). The areas switch in the panel follows the areas button: the background page
+  publishes `navwarnings.areas.state` after each change and when the panel asks with
+  `navwarnings.areas.query`. Warning text is drawn as text, never as markup, and only `http`
+  and `https` links are made. The panel follows the host's night mode.
+
 - Notes are not selected one by one in Freeboard-SK: it draws those within 37 km of the map
   centre. Points and lines stay notes (§7.1).
 
@@ -876,8 +894,15 @@ Status on 2026-12-12: W8 has its first part ahead of the rest, because the W1 tr
 no warning area is drawn in Freeboard-SK until the user selects it: the plotter extension of
 §7.4 selects the areas in force and counts them on a toolbar button. Its background page was run
 in headless Firefox under the bus's own host against the regions of the test host's server.
-The list, filter and unlocated-warning panel of W8 is open, and so is the live Freeboard-SK
-trial of its exit criterion.
+The warnings panel of §7.4 has the list, the filter, the unlocated warnings and the sources.
+Live Freeboard-SK trial on the test host, Freeboard-SK 3.5.0 with the plugin built from this
+branch, Traficom the only source switched on:
+
+- with no region selected by hand, the five Traficom areas (LC 652, VV 1, VV 121, VV 139, VV 146)
+  were selected and LC 652/2026 was drawn at 59.82–59.88N 023.23–023.30E;
+- the panel listed the nine warnings in force;
+- "Show on chart" on LC 652/2026 moved the chart to 59.849N 023.263E;
+- one press of the areas button released the five areas, and the panel's switch followed it.
 
 Status on 2026-12-07: W5 has the warnings service v1 of §8.1, with its contract tests in this
 repository (`__tests__/api/service.test.ts`); the pull requests in `signalk-underkeel` and

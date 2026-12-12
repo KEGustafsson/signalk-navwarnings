@@ -42,6 +42,9 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 - A plotter extension (plan §7.4): in Freeboard-SK 3.5.0 and later the warning areas in force are
   selected for display, and released when they end, with a toolbar button that counts them,
   turns them off and on, and warns when a source is not current.
+- A warnings panel in the plotter extension (plan §7.4), opened by a second toolbar button: the
+  warnings in force, those without a position with the reason, and the sources, with a filter by
+  words, source and chart view, and "Show on chart" for each warning.
 
 ### Changed
 
