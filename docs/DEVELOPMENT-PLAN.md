@@ -706,6 +706,35 @@ warnings it holds that are not shown (§6.5), also when no source is enabled. RE
 - `GET /warnings/{key}`: one warning with the reports of the sources that are read.
 - `GET /sources`: each source's state, last complete read, counts, attribution.
 
+### 7.4 Plotter extension
+
+Freeboard-SK draws a region only once the user selects it in its region list, and starts with
+none selected (§12, W1). The plugin also serves a plotter extension, so that the warning areas in
+force are drawn without that step in a chart plotter that speaks the Plotter Extensions bus
+(`plotterExt/1`; Freeboard-SK 3.5.0 does).
+
+- **Manifest.** A read-only `plotterExtensions` resource, `signalk-navwarnings`, listed while the
+  plugin runs. It requires `background.iframe` and `resources.display`, and uses `buttons`,
+  `buttons.decorations` and `events.publish` when the host has them.
+- **Pages.** Served from `public/` at fixed paths under `/plotterext/signalk-navwarnings/`, one
+  route per file, so no path from a request reaches the file system; not under `/plugins/`,
+  which the server keeps for administrators. The bus client is vendored into `public/vendor/`
+  at build.
+- **Background page** (`public/plotterext/areas.js`, the rules in `area-display.js`). Once a
+  minute it reads the `regions` the server lists and the plugin's `/v1/sources`. Each warning
+  area, a region with `navWarning`, is selected with `resources.show` when it is first listed;
+  one it selected is released with `resources.hide` once it is no longer listed. An area is
+  selected once while it stays listed, so an area the user hides stays hidden. A read that
+  fails changes no selection (invariant 1).
+- **Toolbar button.** Counts the warning areas in force. It is `active` while areas are shown,
+  `normal` when the user has turned them off with it, and `warning` when a source that is
+  switched on is not current or the sources cannot be read, so a chart with no areas drawn
+  does not read as clear water (invariants 2 and 3). Pressing it publishes
+  `navwarnings.areas.toggle` to the extension's own pages: off releases every area the page
+  selected, on selects every area listed.
+- Notes are not selected one by one in Freeboard-SK: it draws those within 37 km of the map
+  centre. Points and lines stay notes (§7.1).
+
 ## 8. Use in signalk-underkeel and signalk-route-planner
 
 ### 8.1 Warnings service v1
@@ -842,6 +871,13 @@ Raspberry Pi 4 is the reference, as for `signalk-underkeel`.
 | W6  | NAVTEX receiver adapter                                                                                                        | a recorded receiver log yields the same warnings as the page of the same day                                                    |
 | W7  | BarentsWatch, NGA, Portugal, USCG and PING adapters; S-124 reader on the Canadian trial, then Traficom and DEMA when published | per source, as W1                                                                                                               |
 | W8  | Freeboard-SK panel over the Plotter Extensions bus: list, filter, unlocated warnings, sources                                  | live Freeboard-SK trial                                                                                                         |
+
+Status on 2026-12-12: W8 has its first part ahead of the rest, because the W1 trial showed that
+no warning area is drawn in Freeboard-SK until the user selects it: the plotter extension of
+§7.4 selects the areas in force and counts them on a toolbar button. Its background page was run
+in headless Firefox under the bus's own host against the regions of the test host's server.
+The list, filter and unlocated-warning panel of W8 is open, and so is the live Freeboard-SK
+trial of its exit criterion.
 
 Status on 2026-12-07: W5 has the warnings service v1 of §8.1, with its contract tests in this
 repository (`__tests__/api/service.test.ts`); the pull requests in `signalk-underkeel` and
