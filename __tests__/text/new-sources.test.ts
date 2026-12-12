@@ -60,7 +60,7 @@ describe("1. an extent the shapes do not show is said", () => {
     expect(located(AUSCOAST_372)).toMatchObject({
       shapes: ["LineString(9)"],
       reason:
-        'the shapes do not show all the text states: "5NM EITHER SIDE OF CENTRE LINE" is a width that is not drawn'
+        'the shapes do not show all the text states: "5NM EITHER SIDE OF CENTRE LINE" is a width that is not drawn, and 1 more'
     });
   });
 
@@ -199,11 +199,38 @@ describe("1. an extent the shapes do not show is said", () => {
     expect(located("LIGHT BUOY 55-00.0N 020-00.0E 5 NM RADIUS.").reason).toBeUndefined();
   });
 
-  test("a distance to keep clear is left a point, as plan §5 has it, and not named", () => {
-    // AMSA AUSCOAST 364/26: the clearance is advice; a decision to name it is open (report).
+  test("a distance to keep clear is left a point, as plan §5 has it, and named", () => {
+    // AMSA AUSCOAST 364/26: a rig drawn as a point, 2.5 NM to keep clear of it.
     expect(
       located("DRILL RIG IN POSITION 38-48.00S 142-52.10E\n2.5 NM CLEARANCE REQUESTED.")
-    ).toMatchObject({ shapes: ["Point(1)"], reason: undefined });
+    ).toMatchObject({
+      shapes: ["Point(1)"],
+      reason:
+        'the shapes do not show all the text states: "2.5 NM CLEARANCE" is a distance to keep clear, which is not drawn'
+    });
+  });
+
+  test.each([
+    ["10 MN RECEIPT REQUESTED", "10 MN RECEIPT"],
+    ["2 MN OF BERTH IS REQUIRED", "2 MN OF BERTH"],
+    ["10 NM. WIDE BERTH", "10 NM. WIDE BERTH"],
+    ["KEEP A 5-CABLE BERTH", "5-CABLE BERTH"],
+    ["1 NM SECURITY BERTH", "1 NM SECURITY BERTH"],
+    ["500 METRE SAFETY ZONE", "500 METRE SAFETY ZONE"],
+    ["GIVE A WIDE BERTH 1.0NM", "WIDE BERTH 1.0NM"],
+    ["MAINTAIN A SAFE DISTANCE OF 500 METERS", "SAFE DISTANCE OF 500 METERS"],
+    ["KEEP A SAFETY DISTANCE OF 0,5 NM", "SAFETY DISTANCE OF 0,5 NM"],
+    ["6 NM FROM THE STERN", "6 NM FROM THE STERN"]
+  ])("a distance to keep clear, %s, is named", (wording, phrase) => {
+    expect(located(`PLATFORM 42-08.43N 030-11.00E. ${wording}.`).reason).toBe(
+      `the shapes do not show all the text states: "${phrase}" is a distance to keep clear, which is not drawn`
+    );
+  });
+
+  test("a berth with no distance names nothing", () => {
+    expect(
+      located("PLATFORM 42-08.43N 030-11.00E. WIDE RECEIPT IS REQUESTED.").reason
+    ).toBeUndefined();
   });
 
   test("with positions not read too, both are said", () => {
@@ -380,9 +407,10 @@ describe("3. a box written by its sides", () => {
     // Before: no position, `"39-36.00 S" is a latitude with no longitude, and 3 more`.
     const r = located(text);
     const span = spans(text, r.geometry)[0] ?? "";
+    const clearance = text.slice(text.indexOf("\n") + 1, text.indexOf(" REQUESTED"));
     expect([r.shapes, r.reason, r.geometry[0]?.shape.coordinates, span]).toEqual([
       ["Polygon(5)"],
-      undefined,
+      `the shapes do not show all the text states: "${clearance}" is a distance to keep clear, which is not drawn`,
       [
         [
           [w, s],
@@ -422,7 +450,12 @@ describe("4 and 9. MN and MILES are nautical miles after a number", () => {
       "10 MN RECEIPT REQUESTED"
     ].join("\n");
     // Before: four points and `"10 MN" is text next to a position that was not read as one`.
-    expect(located(text)).toMatchObject({ shapes: ["Polygon(5)"], reason: undefined });
+    // Now the platform's box, and the 10 NM to keep clear of it named as not drawn.
+    expect(located(text)).toMatchObject({
+      shapes: ["Polygon(5)"],
+      reason:
+        'the shapes do not show all the text states: "10 MN RECEIPT" is a distance to keep clear, which is not drawn'
+    });
   });
 
   test("`2 MN OF BERTH` after a dotted line (NAVAREA III 0171/26) leaves the line whole", () => {
@@ -632,7 +665,7 @@ describe("6. a grave accent is a minute mark", () => {
     const r = located(text);
     expect([r.shapes, r.reason, spans(text, r.geometry)]).toEqual([
       ["LineString(2)"],
-      undefined,
+      'the shapes do not show all the text states: "2.0NM CLEARANCE" is a distance to keep clear, which is not drawn',
       ["12-24.93` S 148-41.98` E TO 17-08.43` S 153-12.03` E"]
     ]);
   });

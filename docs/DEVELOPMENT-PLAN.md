@@ -506,7 +506,8 @@ LINES A. WITHIN 9 NM OF PSN a B. b c d` is a circle and a line, and with no head
   it: `WITHIN 9 NM OF PSN a AND WITHIN 5 NM OF PSN N56-00.0 E021-00.0` leaves `a` 9 NM. It
   bounds no search for an area word, so a list that lost its first corner is still an area, and
   so is a list after it (`IN AREAS A. WITHIN 9 NM OF PSN N56-00.0 E021-00.0 B. <four corners>`). `CENTERED` without a radius and `A SAFETY DISTANCE OF n NM` stay
-  points. Any other list of positions is a set of points.
+  points; a distance to keep clear (`10 MN BERTH REQUESTED`, `500 METRE SAFETY ZONE`) is not drawn
+  and is named in the reason, as other extents the shapes do not show are. Any other list of positions is a set of points.
 - **Cancellations.** `CANCEL NAV WARN nnn/yy`, also with an authority (`CANCEL LITHUANIAN NAV
 WARN 074(T)/26`) and with several numbers; a warning never cancels itself. A date-time group after
   `CANCEL THIS MSG`, `CANCEL THIS MESSAGE`, `CANCEL MESSAGE`, `CANCEL ... ON` or `CANCEL` sets

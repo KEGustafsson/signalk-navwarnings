@@ -3,8 +3,8 @@
  * either side of a line, the sea on one side of a line, a coast that closes an area, a radius no
  * circle took. locateText names each one in the reason, also when shapes are drawn, so the chart
  * never shows less than the warning covers without saying so (invariants 3, 4). A distance to
- * keep clear (`2.5 NM CLEARANCE REQUESTED`, `A SAFETY DISTANCE OF 0,5 NM`) is not one: plan §5
- * leaves a safety distance a point.
+ * keep clear (`2.5 NM CLEARANCE REQUESTED`, `A SAFETY DISTANCE OF 0,5 NM`) is not drawn either
+ * (plan §5), so it is named too: the shape is a platform's box and the berth asked is wider.
  */
 
 /** A distance: an amount and its unit, maybe parted by a hyphen (`5-CABLE`, `450-METRE`). */
@@ -43,6 +43,32 @@ const EXTENTS: readonly (readonly [pattern: RegExp, what: string])[] = [
   [
     /\b(?:AND|BY)\s+(?:THE\s+)?COAST(?:LINE)?\b(?!\s+GUARD)/g,
     "a coast that bounds the area, which is not drawn"
+  ],
+  // A distance to keep clear: `10 MN RECEIPT REQUESTED` round a platform's box (IHM NAVAREA III
+  // 0170/26), `2 MN OF BERTH`, `10 NM. WIDE BERTH`, `5-CABLE BERTH`, `1 NM SECURITY BERTH`,
+  // `500 METRE SAFETY ZONE`, `2.5 NM CLEARANCE REQUESTED`.
+  [
+    new RegExp(
+      String.raw`${DISTANCE}\.?\s+(?:OF\s+)?(?:(?:WIDE|SECURITY|SAFETY)\s+)?(?:BERTH|RECEIPT|CLEARANCE|SAFETY\s+ZONE)\b`,
+      "g"
+    ),
+    "a distance to keep clear, which is not drawn"
+  ],
+  // `WIDE BERTH 1.0NM`, `A SAFETY DISTANCE OF 0,5 NM`, `SAFE DISTANCE OF 500 METERS`.
+  [
+    new RegExp(
+      String.raw`\b(?:(?:WIDE\s+)?BERTH|SAFE(?:TY)?\s+DISTANCE)\s+(?:OF\s+)?${DISTANCE}`,
+      "g"
+    ),
+    "a distance to keep clear, which is not drawn"
+  ],
+  // `6 NM FROM THE STERN, 4 NM FROM THE BOW AND 3 NM FROM BOTH SIDES` (SHN R-0234/26).
+  [
+    new RegExp(
+      String.raw`${DISTANCE}\s+FROM\s+(?:THE\s+|BOTH\s+|EITHER\s+)?(?:STERN|BOW|SIDES?)\b`,
+      "g"
+    ),
+    "a distance to keep clear, which is not drawn"
   ]
 ];
 
