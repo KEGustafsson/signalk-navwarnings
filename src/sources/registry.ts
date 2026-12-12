@@ -4,6 +4,7 @@ import { niord } from "./niord";
 import { sjofartsverketNavtex, sjofartsverketVhf } from "./sjofartsverket";
 import { ihmNavarea3 } from "./ihm-navarea3";
 import { ltsaLt, transpordiametEe } from "./baltic-arcgis";
+import { kystverketNavareaXix, kystverketCoastal } from "./kystverket";
 import { traficom } from "./traficom";
 
 /**
@@ -19,5 +20,7 @@ export const ADAPTERS: readonly SourceAdapter[] = [
   ccgS124,
   ihmNavarea3,
   ltsaLt,
-  transpordiametEe
+  transpordiametEe,
+  kystverketNavareaXix,
+  kystverketCoastal
 ];
