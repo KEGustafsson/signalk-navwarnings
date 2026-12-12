@@ -227,7 +227,8 @@ function drawSources(/** @type {any[]} */ sources) {
           ? "not read"
           : `${s.located} located, ${s.unlocated} unlocated, last complete read ${time(s.lastCompleteRead)}`;
       about.append(el("div", "meta", counts));
-      if (s.reason) {
+      // An off source's reason only repeats its badge; a reason is shown for one that is read.
+      if (s.reason && s.on) {
         about.append(el("div", "reason", s.reason));
       }
       const terms = el("div", "meta", `${s.attribution}; ${s.licence}`);
