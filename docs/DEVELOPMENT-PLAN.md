@@ -36,7 +36,9 @@ or lets another plugin check a route against warnings. This plan does:
 ## 2. Sources
 
 Checked on 2026-12-06. "Not read" means the planning environment could not open it; the
-milestone that adds the source reads it first.
+milestone that adds the source reads it first. A wider survey of the NAVAREA coordinators and
+national services, checked on 2026-12-12, is in `docs/source-survey.md`, with what is read and
+what is not, and why.
 
 ### 2.1 Structured
 
@@ -77,13 +79,14 @@ adapters it gives the whole Baltic.
 - ELWIS-Abo: email or SMS with an optional XML attachment; no API.
 - EuRIS: 13 countries' inland waterway notices; no open API found.
 - UKHO (`msi.admiralty.co.uk`): NAVAREA I and UK coastal warnings as web pages; no feed found.
-- Transpordiamet (Estonia): a map viewer at `gis.transpordiamet.ee/navhoiatused/en.html` whose
-  data source was not read.
+  The survey of 2026-12-12 takes the pages up again (`docs/source-survey.md`).
+- Transpordiamet (Estonia): a map viewer at `gis.transpordiamet.ee/navhoiatused/en.html`. Its
+  data is an ArcGIS REST service, found on 2026-12-12 (`docs/source-survey.md`).
 
 ### 2.4 Announced, not published
 
-- Traficom S-124 distribution: announced for early 2026, to be announced separately; no address
-  found on 2026-12-06.
+- Traficom S-124 distribution: Fintraffic says it started on 2026-09-25; no address or terms
+  are public (checked 2026-12-12, `docs/source-survey.md`).
 - Danish S-124 service: announced by DEMA for 2026.
 - Sjöfartsverket: S-101 and S-102 from 2026, S-104 and S-111 from about 2028; no S-124 date
   found.
@@ -857,6 +860,10 @@ Raspberry Pi 4 is the reference, as for `signalk-underkeel`.
 - **Live reads.** A script (W1) reads every enabled source once and prints counts, unlocated
   warnings and parse failures. It needs network, so it is not part of `npm test`; each adapter
   pull request records its output.
+- **Freeboard-SK trial.** `scripts/freeboard-view.js` opens Freeboard-SK on a running server in
+  headless Firefox, driven over WebDriver BiDi with Node's own WebSocket, at a position and zoom
+  with chosen warning regions selected. It saves a screenshot and prints the notes and regions
+  requests Freeboard-SK made. It needs a server and Firefox, so it is not part of `npm test`.
 
 ## 12. Milestones
 
@@ -892,9 +899,16 @@ and the Sjöfartsverket NAVTEX and VHF adapters. On the pages recorded that day 
 located, or unlocated with its reason (one, `BALTIC SEA NAV WARN 030/26`, gives no position), and
 every parsed shape reads back from its span of text (`__tests__/sources/sjofartsverket.test.ts`). W1
 has the model, store, lifecycle, persistence, Traficom adapter, status, REST routes, live-read
-script and resources. Its exit criterion is open: the resources have not been tried in a running
-Freeboard-SK. They were written against the Resources API of signalk-server 2.38.0 and the
-Freeboard-SK 3.5.0 bundle as read from the published packages.
+script and resources. Its exit criterion was tried on 2026-12-12 in Freeboard-SK 3.5.0 on
+signalk-server 2.38.0, with the Traficom warnings in force that day, through
+`scripts/freeboard-view.js`. A point warning is a note marker at its position without any step:
+`LC` 656/2026 at 61-07.90N 021-26.27E. Freeboard-SK asks for notes within 37 km of the map
+centre (`notes?position=…&distance=37000`), so a point farther from the view is not shown. An
+area is drawn only once it is selected in Freeboard-SK's region list: its settings start with
+`selections.regions` as an empty list, which selects none, and an absent list is reset to an
+empty one when it loads. Selected, `LC` 652/2026 is drawn along the fairway south of Syndalen,
+59.82–59.88N 023.23–023.30E, as Traficom gives it. Until W8 selects them, a user who does not
+select the warning areas sees none, and the plugin status cannot tell.
 
 ## 13. Open questions
 
@@ -921,12 +935,13 @@ Freeboard-SK 3.5.0 bundle as read from the published packages.
   their own, such as the message id (§2.8). They are not read today.
 - Whether a Niord message refers to the warning it cancels in a field of its own. None of the
   messages of 2026-12-07 had one; a cancellation is read only from the text (§5).
-- The data source behind Transpordiamet's warning map.
 - Which NMEA 0183 sentence the NAVTEX receivers on hand send, or whether they send raw text.
 - The hold time for a NAVTEX warning that is no longer received.
-- Whether `regions` and `notes` from a read-only provider show in Freeboard-SK next to the user's
-  own, or whether a resource type of its own works better. Not tried in a running Freeboard-SK
-  yet (§12).
+- How warning areas are shown in Freeboard-SK without the user selecting each one (§12). Its
+  Plotter Extensions bus has calls that select and release regions by id, `resources.show` and
+  `resources.hide` with `type: "regions"`, under the capability `resources.display` in the 3.5.0
+  bundle; a W8 panel could select the warning areas in force with `resources.show` and release
+  those that end with `resources.hide`.
 - Whether an unlocated warning filed under the NAVTEX area the boat is in raises a notification.
   W4 raises none for an unlocated warning (§7.2).
 - Whether a track recorded on board past a warning in force should replace the synthetic track of
