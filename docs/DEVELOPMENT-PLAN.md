@@ -36,7 +36,9 @@ or lets another plugin check a route against warnings. This plan does:
 ## 2. Sources
 
 Checked on 2026-12-06. "Not read" means the planning environment could not open it; the
-milestone that adds the source reads it first.
+milestone that adds the source reads it first. A wider survey of the NAVAREA coordinators and
+national services, checked on 2026-12-12, is in `docs/source-survey.md`, with what is read and
+what is not, and why.
 
 ### 2.1 Structured
 
@@ -77,13 +79,14 @@ adapters it gives the whole Baltic.
 - ELWIS-Abo: email or SMS with an optional XML attachment; no API.
 - EuRIS: 13 countries' inland waterway notices; no open API found.
 - UKHO (`msi.admiralty.co.uk`): NAVAREA I and UK coastal warnings as web pages; no feed found.
-- Transpordiamet (Estonia): a map viewer at `gis.transpordiamet.ee/navhoiatused/en.html` whose
-  data source was not read.
+  The survey of 2026-12-12 takes the pages up again (`docs/source-survey.md`).
+- Transpordiamet (Estonia): a map viewer at `gis.transpordiamet.ee/navhoiatused/en.html`. Its
+  data is an ArcGIS REST service, found on 2026-12-12 (`docs/source-survey.md`).
 
 ### 2.4 Announced, not published
 
-- Traficom S-124 distribution: announced for early 2026, to be announced separately; no address
-  found on 2026-12-06.
+- Traficom S-124 distribution: Fintraffic says it started on 2026-09-25; no address or terms
+  are public (checked 2026-12-12, `docs/source-survey.md`).
 - Danish S-124 service: announced by DEMA for 2026.
 - Sjöfartsverket: S-101 and S-102 from 2026, S-104 and S-111 from about 2028; no S-124 date
   found.
@@ -879,7 +882,6 @@ Freeboard-SK 3.5.0 bundle as read from the published packages.
   their own, such as the message id (§2.8). They are not read today.
 - Whether a Niord message refers to the warning it cancels in a field of its own. None of the
   messages of 2026-12-07 had one; a cancellation is read only from the text (§5).
-- The data source behind Transpordiamet's warning map.
 - Which NMEA 0183 sentence the NAVTEX receivers on hand send, or whether they send raw text.
 - The hold time for a NAVTEX warning that is no longer received.
 - Whether `regions` and `notes` from a read-only provider show in Freeboard-SK next to the user's
