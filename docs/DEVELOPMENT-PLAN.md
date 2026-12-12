@@ -40,15 +40,15 @@ milestone that adds the source reads it first.
 
 ### 2.1 Structured
 
-| Source                           | Area                         | Address                                                                                                     | Form                                                                                                                                                                                     | Access                           | Licence and terms                                    |
-| -------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | ---------------------------------------------------- |
-| Traficom open WFS                | Finland                      | `https://julkinen.traficom.fi/inspirepalvelu/avoin/wfs`, layers `avoin:navigational_warnings_p`, `_l`, `_a` | WFS 2.0.0; answers `outputFormat=application/json` with `numberMatched` and pages with `count` and `startIndex`; S-124 field names (§2.6); no end time, no cancellation field, no `ETag` | none                             | Traficom open data, CC BY 4.0                        |
-| Niord public API (Denmark)       | Danish waters                | `https://niord.dma.dk/rest/public/v1/messages?mainType=NW&lang=en` (§2.8)                                   | JSON; each message part's geometry is a GeoJSON FeatureCollection; filters `areaId`, `wkt`; `dateFormat=ISO_8601`; no paging                                                             | none; no CORS (server-side only) | CC BY 4.0, Danish Emergency Management Agency (§2.8) |
-| BarentsWatch FishInfo API        | Norway                       | paths in the FishInfo documentation, not read                                                               | JSON                                                                                                                                                                                     | OpenID Connect app registration  | NLOD                                                 |
-| Instituto Hidrográfico           | Portugal                     | `https://api-features.hidrografico.pt/collections/nav_warning_local`                                        | OGC API Features, GeoJSON, local warnings in force                                                                                                                                       | none                             | linked from the collection, not read                 |
-| PING (SHOM, DGAMPA)              | France and NAVAREA II        | WFS, address in signalk-avurnav, not read                                                                   | WFS                                                                                                                                                                                      | none                             | not read                                             |
-| USCG NAVCEN MSI                  | USA                          | GeoJSON files under `https://navcen.uscg.gov/sites/default/files/msi/`; no index found                      | GeoJSON with `BEGIN_DATE`, `END_DATE`, `MSI_UID`                                                                                                                                         | none                             | not read                                             |
-| Canadian Coast Guard S-124 trial | St. Lawrence; all Canada set | `https://s124.ccg-gcc.gc.ca/api/secom/v1/object`                                                            | S-124 v2.0.0 exchange sets over SECOM; a trial, not official                                                                                                                             | SECOM                            | not read                                             |
+| Source                           | Area                  | Address                                                                                                     | Form                                                                                                                                                                                     | Access                           | Licence and terms                                       |
+| -------------------------------- | --------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | ------------------------------------------------------- |
+| Traficom open WFS                | Finland               | `https://julkinen.traficom.fi/inspirepalvelu/avoin/wfs`, layers `avoin:navigational_warnings_p`, `_l`, `_a` | WFS 2.0.0; answers `outputFormat=application/json` with `numberMatched` and pages with `count` and `startIndex`; S-124 field names (§2.6); no end time, no cancellation field, no `ETag` | none                             | Traficom open data, CC BY 4.0                           |
+| Niord public API (Denmark)       | Danish waters         | `https://niord.dma.dk/rest/public/v1/messages?mainType=NW&lang=en` (§2.8)                                   | JSON; each message part's geometry is a GeoJSON FeatureCollection; filters `areaId`, `wkt`; `dateFormat=ISO_8601`; no paging                                                             | none; no CORS (server-side only) | CC BY 4.0, Danish Emergency Management Agency (§2.8)    |
+| BarentsWatch FishInfo API        | Norway                | paths in the FishInfo documentation, not read                                                               | JSON                                                                                                                                                                                     | OpenID Connect app registration  | NLOD                                                    |
+| Instituto Hidrográfico           | Portugal              | `https://api-features.hidrografico.pt/collections/nav_warning_local`                                        | OGC API Features, GeoJSON, local warnings in force                                                                                                                                       | none                             | linked from the collection, not read                    |
+| PING (SHOM, DGAMPA)              | France and NAVAREA II | WFS, address in signalk-avurnav, not read                                                                   | WFS                                                                                                                                                                                      | none                             | not read                                                |
+| USCG NAVCEN MSI                  | USA                   | GeoJSON files under `https://navcen.uscg.gov/sites/default/files/msi/`; no index found                      | GeoJSON with `BEGIN_DATE`, `END_DATE`, `MSI_UID`                                                                                                                                         | none                             | not read                                                |
+| Canadian Coast Guard S-124 trial | Canadian waters       | `https://s124.ccg-gcc.gc.ca/api/secom/v1/object` and `/object/summary` (§2.9, read 2026-12-12)              | S-124 v2.0.0 datasets over SECOM 1.0.0, 1 547 local warnings; a trial, not official                                                                                                      | none                             | not stated; CCG Open Information Licence closest (§2.9) |
 
 The Traficom server is the one `signalk-underkeel` already reads for depths, in the same form:
 `outputFormat=application/json`. §2.6 says how the adapter reads the warning layers.
@@ -201,6 +201,77 @@ series `dma-nw`, 18 in `dma-nw-local` and 9 in `dma-fe`.
   February 2025) §6.3 says the agency publishes the warnings for Danish waters; safety of
   navigation passed to it from the DMA. Each Niord report is attributed to the agency. The adapter
   is off until the user switches it on.
+
+### 2.9 Canadian Coast Guard S-124 trial as read
+
+Read on 2026-12-12 from 09:55 UTC; 8 of its warnings are recorded in `fixtures/ccg-s124/2026-12-12/`.
+The service implements SECOM 1.0.0 for `dataProductType=S124` (`/v1/capability`): `get` and
+`getSummary`, no subscription, no upload. It needs no account.
+
+- **Size.** `/v1/object/summary` lists 1 547 warnings, each with its `dataReference`,
+  `info_identifier` (`NW-C-5079-26`), `info_status` (all `PUBLISHED`) and
+  `info_lastModifiedDate`. It is 0.8 MB and answers in 3 s. `/v1/object` gives the datasets, one
+  base64 S-124 v2.0.0 GML document each, with a signature in `exchangeMetadata`. All 1 547 are
+  15 MB, and the answer takes 50 to 80 s, past the limits of §10.
+- **Paging.** Pages count from 1 (`page=0` is empty). `pagination.totalItems` gives the total.
+  The server gives at most 1 000 per page whatever `pageSize` asks: the first adapter, which
+  took one page of 2 000 as the whole summary, read 1 000 of 1 547 as complete in the live read
+  and would have withdrawn the rest. Both lists are now read page by page until the items
+  counted equal the stated total; a short or overlong count is incomplete (invariant 1).
+- **Reads.** The adapter reads the summary every time; it is the list in force for invariant 1.
+  It keeps each dataset it has parsed under its `dataReference` and change time, and fetches
+  only those that are new or changed:
+  - up to 40 one by one (`?dataReference=`), four at a time, 0.5 s each;
+  - more, as at the first read, by pages of 200 of the full list (2 MB, 4 s each). Datasets are
+    matched to the summary by identifier, since the object answer does not carry the reference.
+
+  A summary item whose dataset was not read makes the read incomplete. The first live read took
+  10 requests and 21 s; the next took the 2 summary pages and 3 s.
+
+- **Datasets.** Each dataset holds one `NavwarnPreamble`, its `NavwarnPart`s and, for 473 of
+  them, `References`.
+  - Key: `agencyResponsibleForProduction`, `nameOfSeries`, `warningNumber` and `year`
+    (`CANADIANCOASTGUARD-C-5079-2026`). The identifier is `interoperabilityIdentifier`.
+  - Kind: `warningType`; all were `Local Navigational Warning`.
+  - Hazard: `navwarnTypeGeneral` and `navwarnTypeDetails`.
+  - Text: `navwarnTitle`, each part's `information`, and the `atoNNumber` of an aid it names,
+    by language (`eng` as `en`, `fra` as `fr`).
+  - Area and locality: `generalArea` and `locality`.
+  - Cancels: a `References` with `referenceCategory` `Warning Cancellation` names a cancelled
+    warning.
+- **Times** carry no offset (`2026-12-12T01:46:18.234`, `2027-01-01T00:00:00`, dates alone).
+  Issue and start times are read as UTC; they are only shown. An end time is read as the
+  latest instant it can mean, at UTC-12, and a date as the end of its day, so a warning is not
+  taken as ended while it may be in force wherever it was written (invariant 1). The end is the
+  latest of the preamble's `cancellationDate` and the parts' `dateEnd`, when the preamble or
+  every part has one; 73 had one.
+- **Geometry** is EPSG:4326 with latitude first, as GML writes it:
+  - `pointProperty` (1 875), `curveProperty` with `LineStringSegment` (25), `surfaceProperty`
+    with `PolygonPatch` rings (415);
+  - 12 rings are an `S100_CircleByCenterPoint` with a radius in `NM`, drawn as a 36-point ring.
+
+  Another CRS, a position list that does not read, or a shape outside the service area
+  `[-145, 38, -40, 90]` leaves the warning unlocated with the reason; an area that excluded the
+  Grand Banks moorings east to 46.9W left 13 of them unlocated, so it reaches 40W. Of the 1 547,
+  1 546 were located; one on the Mackenzie River has no geometry.
+
+- **XML.** The datasets are read by the plugin's own reader (`src/sources/xml.ts`), so no
+  dependency is added. It refuses a document type declaration, so no entity is expanded, and
+  bounds depth (64) and elements (200 000); one dataset is at most 31 kB.
+- **Licence.** The service states no terms; `https://s124.ccg-gcc.gc.ca/` answers 404. The
+  Canadian Coast Guard's Open Information Licence covers its publications on its website and the
+  Notices to Mariners; whether it covers this trial is not stated (§13). The source is off until
+  the user switches it on, and its area says it is a trial, not an official service.
+- **Signature.** Each dataset's `exchangeMetadata` carries an ECDSA P-384 signature
+  (`ecdsa-384-sha2`, hex DER) over the decoded bytes of `data`, the signing certificate, and the
+  thumbprint of the MCP root. All 1 547 were signed by one certificate issued by the MCP
+  Identity Registry to `UID=urn:mrn:mcp:org:mcc:ccg`, valid 2025-11-05 to 2026-05-05, so
+  expired when read. The adapter (`src/sources/secom.ts`) refuses a dataset that is not signed,
+  whose certificate names another MRN, or whose signature does not match its bytes; it is then a
+  dataset not read: the read is incomplete with the reason and keeps every warning it held
+  (invariant 1). A one-byte change anywhere in a recorded dataset is refused. It does not check
+  the certificate's chain to the MCP root (§13), or its dates: checking them would refuse every
+  dataset of the trial. A check costs 2 ms on an ARMv8 board, 3 s for a first read of all.
 
 ## 3. Architecture
 
@@ -885,6 +956,15 @@ Freeboard-SK 3.5.0 bundle as read from the published packages.
   their own, such as the message id (§2.8). They are not read today.
 - Whether a Niord message refers to the warning it cancels in a field of its own. None of the
   messages of 2026-12-07 had one; a cancellation is read only from the text (§5).
+- Under which terms the Canadian Coast Guard's S-124 trial may be read and its datasets kept in
+  `fixtures/`: the service states none, and the CCG Open Information Licence names publications on
+  its website and the Notices to Mariners (§2.9). The fixture holds 8 of the 1 547 warnings, and
+  the adapter is off until the user switches it on.
+- Whether to check the S-124 signing certificate's chain to a pinned MCP root, and its dates:
+  the signature and the signer's MRN are checked, but the certificate itself is taken as sent,
+  and the trial's expired on 2026-05-05 (§2.9).
+- Whether an S-124 time without an offset is UTC, as the trial's times suggest; ends are read
+  late until the specification or the service says (§2.9).
 - The data source behind Transpordiamet's warning map.
 - Which NMEA 0183 sentence the NAVTEX receivers on hand send, or whether they send raw text.
 - The hold time for a NAVTEX warning that is no longer received.

@@ -39,6 +39,11 @@ All notable changes to signalk-navwarnings are documented here.
   `globalThis[Symbol.for("signalk-navwarnings.warnings")]` while the plugin runs: `query(area,
 from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 - `scripts/live-read.js`: reads every source once from the network and prints what it got.
+- Canadian Coast Guard S-124 trial adapter (`sources.ccg-s124.enabled`, off by default, every 30
+  minutes): S-124 v2.0.0 datasets over SECOM, read with the plugin's own XML reader. After the
+  first read, each read fetches the summary and only the datasets that changed. Each dataset's
+  SECOM signature must match its bytes and name the Canadian Coast Guard as signer; one that
+  does not is refused and withdraws nothing (plan §2.9).
 
 ### Changed
 
