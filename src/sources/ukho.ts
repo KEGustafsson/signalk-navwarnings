@@ -15,7 +15,7 @@ import { fetchText } from "./bounded-fetch";
 import { decodeHtml, elements, type Slice } from "./html";
 
 /**
- * The UK Hydrographic Office's page of radio navigational warnings in force (plan §2.10):
+ * The UK Hydrographic Office's page of radio navigational warnings in force (plan §2.14):
  * NAVAREA I warnings and UK coastal warnings (WZ), one table, newest first. Markup as read on
  * 2026-12-12; `fixtures/ukho-rnw/` holds that read. The "NAVAREA 1" and "UK Coastal" tabs filter
  * the one table in the browser; the page has no other view and no download.
@@ -325,7 +325,7 @@ function newestBulletin(warnings: readonly WarningObservation[]): WarningObserva
 
 /**
  * Why the NAVAREA I warnings of the read are not all those in force, or `undefined` (plan
- * §2.10): the newest NAVAREA I bulletin on the page lists the numbers in force, and each is on
+ * §2.14): the newest NAVAREA I bulletin on the page lists the numbers in force, and each is on
  * the page or cancelled by a warning on it. The table is newest first and the oldest NAVAREA I
  * warning in force is its last row on 2026-12-12, so a table cut short loses it.
  */
@@ -381,7 +381,7 @@ function failureOf(
  * The page is the whole list in force when its "in force at" time reads, its table ends, every
  * row pair reads as a warning, no warning is listed twice, and the NAVAREA I bulletin's list
  * is on the page (`navareaCheck`). The WZ series has no bulletin on the page: its
- * completeness rests on the table (plan §2.10).
+ * completeness rests on the table (plan §2.14).
  */
 async function read(ctx: ReadContext): Promise<SourceRead> {
   const fetched = await fetchText(UKHO_PAGE, ctx, "the UKHO page");
