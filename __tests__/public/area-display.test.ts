@@ -57,6 +57,8 @@ test("warning areas: each shown once when it appears, the user's hide kept, rele
       let state = initialAreas();
       const selected = new Set<string>();
       const userHidden = new Set<string>();
+      // Areas the runtime asked the host to select and has not had a release of answered.
+      const asked = new Set<string>();
       for (const e of events) {
         if (e.kind === "userHides") {
           selected.delete(e.id);
@@ -82,7 +84,11 @@ test("warning areas: each shown once when it appears, the user's hide kept, rele
           }
         }
         const released = !o.startsWith("hide");
+        for (const id of released ? step.hide : []) {
+          asked.delete(id);
+        }
         for (const id of released ? step.show : []) {
+          asked.add(id);
           if (e.kind === "read" && userHidden.has(id) && before.seen.has(id)) {
             wrong.push(`selected ${id} again after the user hid it`);
           }
@@ -94,6 +100,9 @@ test("warning areas: each shown once when it appears, the user's hide kept, rele
         state = o === "ok" ? step.state : failed(before, step, released);
         if ([...selected].some((id) => !state.shown.has(id))) {
           wrong.push("an area is selected that the runtime does not hold");
+        }
+        if ([...state.shown].some((id) => !asked.has(id))) {
+          wrong.push("the runtime holds an area it never asked to select");
         }
         if (e.kind === "read" && state.listed.size !== new Set(e.listed).size) {
           wrong.push("the count is not that of the last listing");

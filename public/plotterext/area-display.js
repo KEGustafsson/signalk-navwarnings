@@ -60,8 +60,9 @@ export function afterRead(state, listed) {
  * whether it was answered. A call that timed out may still have reached the host:
  * Freeboard-SK 3.5.0 selects the ids before it refreshes its regions, and the bus does
  * not cancel that on a timeout. So:
- * - the areas the step selected are held as shown, so that turning off or their end
- *   releases them, and stay out of `seen`, so that the next read selects them again;
+ * - the areas the step asked to select are held as shown, so that turning off or their
+ *   end releases them, and stay out of `seen`, so that the next read selects them again;
+ *   when the release failed, the selection was not asked for, and none is held;
  * - the areas it released, or tried to, leave `seen`, so that one listed again is
  *   selected again; they leave `shown` only when the release was answered;
  * - the listing is the step's, so the count is that of the areas in force.
@@ -77,7 +78,7 @@ export function failed(state, step, released) {
     on: state.on,
     listed: step.state.listed,
     seen: new Set([...state.seen].filter((id) => !hidden.has(id))),
-    shown: new Set([...shown, ...step.show])
+    shown: new Set(released ? [...shown, ...step.show] : shown)
   };
 }
 
