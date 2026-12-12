@@ -95,33 +95,38 @@ describe("DHN Peru NAVAREA XVI on the recorded page", () => {
     expect([w.issued, w.validUntil, w.cancels]).toEqual([undefined, undefined, []]);
   });
 
-  test("positions in degrees, minutes and seconds leave the warning unlocated, with the reason", async () => {
+  test("a position in degrees, minutes and seconds is read, with its span", async () => {
     const read = await readPage(PAGE);
-    expect(read.warnings.map((w) => [w.key, w.geometry.length, w.unlocatedReason])).toEqual([
-      [
-        "NAVAREAXVI-110-2026",
-        0,
-        'no position could be read from the text: "12-02-55.0S" is in degrees, minutes and seconds, which are not read, and 1 more'
-      ]
+    const w = warning(read, "NAVAREAXVI-110-2026");
+    const g = w.geometry[0];
+    expect([
+      w.geometry.length,
+      w.unlocatedReason,
+      g?.shape,
+      g?.provenance === "parsed" ? (w.text.en ?? "").slice(g.span.start, g.span.end) : undefined
+    ]).toEqual([
+      1,
+      undefined,
+      { type: "Point", coordinates: [-(77 + 9 / 60 + 37.5 / 3600), -(12 + 2 / 60 + 55 / 3600)] },
+      "12-02-55.0S 077-09-37.5W"
     ]);
   });
 
-  test("bulletin 690-2026 of the day before: two warnings, a gunnery area in seconds unlocated, its DIC end not read", async () => {
+  test("bulletin 690-2026 of the day before: two warnings, a gunnery area in seconds, its DIC end read", async () => {
     const read = await readPage(WITHOUT_NEWEST, Date.UTC(2026, 11, 11, 18));
     expect([read.outcome, read.warnings.map((w) => w.key)]).toEqual([
       "complete",
       ["NAVAREAXVI-108-2026", "NAVAREAXVI-110-2026"]
     ]);
     const gunnery = warning(read, "NAVAREAXVI-108-2026");
-    expect([gunnery.locality, gunnery.geometry, gunnery.unlocatedReason]).toEqual([
-      "PERU, WEST PUNTA SALINAS",
-      [],
-      'no position could be read from the text: "11-00-00S" is in degrees, minutes and seconds, which are not read, and 7 more'
-    ]);
-    // `CANCEL THIS MESSAGE 120100 UTC DIC 26`: the Spanish month is not read, so the end
-    // is not set and the warning stays until a bulletin no longer names it (invariant 1).
+    expect([
+      gunnery.locality,
+      gunnery.geometry.map((g) => g.shape.type),
+      gunnery.unlocatedReason
+    ]).toEqual(["PERU, WEST PUNTA SALINAS", ["Polygon"], undefined]);
+    // `CANCEL THIS MESSAGE 120100 UTC DIC 26`: the Spanish month is read.
     expect(gunnery.text.en?.endsWith("CANCEL THIS MESSAGE 120100 UTC DIC 26")).toBe(true);
-    expect(gunnery.validUntil).toBeUndefined();
+    expect(gunnery.validUntil).toBe("2026-12-12T01:00:00.000Z");
   });
 
   test("a southern and western position in degrees and decimal minutes reads south and west", async () => {
@@ -142,7 +147,7 @@ describe("DHN Peru NAVAREA XVI on the recorded page", () => {
     ]);
   });
 
-  test("a shape read next to a position in seconds is not used", async () => {
+  test("a position in decimal minutes next to one in seconds: both are read", async () => {
     const body = withWarnings("110", [
       "NAVAREA XVI 110/26",
       "PERU",
@@ -153,8 +158,11 @@ describe("DHN Peru NAVAREA XVI on the recorded page", () => {
     ]);
     const w = warning(await readPage(body), "NAVAREAXVI-110-2026");
     expect([w.geometry.map((g) => shapePositions(g.shape)), w.unlocatedReason]).toEqual([
-      [[[-(77 + 9.6 / 60), -(12 + 2.9 / 60)]]],
-      'part of the text was not read as a position: "12-02-55.0S" is in degrees, minutes and seconds, which are not read, and 1 more'
+      [
+        [[-(77 + 9.6 / 60), -(12 + 2.9 / 60)]],
+        [[-(77 + 9 / 60 + 37.5 / 3600), -(12 + 2 / 60 + 55 / 3600)]]
+      ],
+      undefined
     ]);
   });
 });
@@ -339,8 +347,9 @@ describe("DHN Peru NAVAREA XVI reads that are not the whole list", () => {
     const later = await readPage(PAGE);
     expect(later.outcome).toBe("complete");
     state = applyRead(state, later, DHN_NAVAREA_XVI);
+    // 108/26 ended at 01:00 by its own text, before the next bulletin dropped it.
     expect(projectAll(state, READ_AT).map((w) => [w.key, w.state.status])).toEqual([
-      ["NAVAREAXVI-108-2026", "cancelled"],
+      ["NAVAREAXVI-108-2026", "expired"],
       ["NAVAREAXVI-110-2026", "inForce"]
     ]);
   });
@@ -405,7 +414,7 @@ describe("DHN Peru NAVAREA XVI grammar", () => {
     expect(wrong).toEqual([]);
   });
 
-  test("a position in degrees, minutes and seconds is never put on the chart", async () => {
+  test("a position in degrees, minutes and seconds reads back as the point it writes", async () => {
     const wrong: string[] = [];
     const two = (n: number): string => String(n).padStart(2, "0");
     await fc.assert(
@@ -431,10 +440,16 @@ describe("DHN Peru NAVAREA XVI grammar", () => {
             ])
           );
           const w = read.warnings[0];
+          const shape = w?.geometry[0]?.shape;
+          const want = [-(lonD + lonM / 60 + lonS / 36_000), -(latD + latM / 60 + latS / 36_000)];
+          const at = shape?.type === "Point" ? shape.coordinates : undefined;
           if (
             read.outcome !== "complete" ||
-            w?.geometry.length !== 0 ||
-            !(w.unlocatedReason ?? "").includes(`"${lat}" is in degrees, minutes and seconds`)
+            w?.geometry.length !== 1 ||
+            w.unlocatedReason !== undefined ||
+            at === undefined ||
+            Math.abs((at[0] ?? NaN) - (want[0] ?? NaN)) > 1e-9 ||
+            Math.abs((at[1] ?? NaN) - (want[1] ?? NaN)) > 1e-9
           ) {
             wrong.push(
               `${before}${lat} ${lon}: ${JSON.stringify([read.outcome, w?.geometry, w?.unlocatedReason])}`

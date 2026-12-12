@@ -7,7 +7,7 @@ import type {
 } from "../foundation/model";
 import { HOUR_MS, MINUTE_MS, toIso } from "../foundation/time";
 import type { NavWarnIdentifier } from "../text/identifier";
-import { locateText, readTextEnd, type TextLocation } from "../text/warning-text";
+import { locateText, readTextEnd } from "../text/warning-text";
 import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
 import { fetchText } from "./bounded-fetch";
 import { decodeHtml, slices } from "./html";
@@ -284,38 +284,6 @@ function mismatch(list: InForce): string | undefined {
   return undefined;
 }
 
-/** A position in degrees, minutes and seconds, `12-02-55.0S`, as NAVAREA XVI writes them. */
-const DMS = /(?<![\d-])\d{1,3}-\d{2}-\d{2}(?:[.,]\d+)?\s?[NSEW](?![A-Z])/gi;
-
-/**
- * The shapes in the text (plan §5). The parser reads degrees and decimal minutes, and on
- * 2026-12-12 every position of NAVAREA XVI was in degrees, minutes and seconds. Those are
- * named in the reason, and a shape whose span touches one is not used, so a part of one
- * is never put on the chart as a position of its own (invariant 4).
- */
-function locate(text: string): TextLocation {
-  const location = locateText(text, "en", DHN_NAVAREA_XVI.serviceArea);
-  const dms = [...text.matchAll(DMS)];
-  const first = dms[0];
-  if (first === undefined) {
-    return location;
-  }
-  const touches = (start: number, end: number): boolean =>
-    dms.some((m) => m.index < end && start < m.index + m[0].length);
-  const geometry = location.geometry.filter(
-    (g) => g.provenance !== "parsed" || !touches(g.span.start, g.span.end)
-  );
-  const what =
-    geometry.length > 0
-      ? "part of the text was not read as a position"
-      : "no position could be read from the text";
-  const more = dms.length > 1 ? `, and ${dms.length - 1} more` : "";
-  return {
-    geometry,
-    unlocatedReason: `${what}: "${first[0]}" is in degrees, minutes and seconds, which are not read${more}`
-  };
-}
-
 /** The lines between the heading and the chart numbers (`HIDRONAV-2235`): `PERU, CALLAO PORT`. */
 function localityOf(text: string): string | undefined {
   const lines = text.split("\n").slice(1);
@@ -347,7 +315,7 @@ export function mapListed(
     return `${identifier} has no text`;
   }
   const id: NavWarnIdentifier = { ...named, key };
-  const location = locate(warning.text);
+  const location = locateText(warning.text, "en", DHN_NAVAREA_XVI.serviceArea);
   const end = readTextEnd(warning.text, id, undefined, nowMs);
   const locality = localityOf(warning.text);
   return {
