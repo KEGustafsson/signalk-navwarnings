@@ -46,22 +46,31 @@ function options(argv) {
     }
     o[key] = value;
   }
-  o.zoom = Number(o.zoom);
-  o.wait = Number(o.wait);
+  const [zoom, wait] = [o.zoom, o.wait];
+  o.zoom = number(zoom);
+  o.wait = number(wait);
   if (!Number.isFinite(o.zoom)) {
-    throw new Error(`--zoom takes a number: ${o.zoom}`);
+    throw new Error(`--zoom takes a number: "${zoom}"`);
   }
   if (!Number.isFinite(o.wait) || o.wait < 0) {
-    throw new Error(`--wait takes seconds, 0 or more: ${o.wait}`);
+    throw new Error(`--wait takes seconds, 0 or more: "${wait}"`);
   }
   if (o.at !== undefined) {
-    const [lat, lon] = o.at.split(",").map(Number);
+    const [lat, lon] = o.at.split(",").map(number);
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
       throw new Error(`--at takes LAT,LON: ${o.at}`);
     }
     o.at = { lat, lon };
   }
   return o;
+}
+
+/** A number written out; a blank operand is not 0, as `Number` would make it. */
+function number(text) {
+  if (typeof text === "number") {
+    return text;
+  }
+  return typeof text === "string" && text.trim() !== "" ? Number(text) : NaN;
 }
 
 /** The most a server answer may hold; the plugin's regions are a few hundred kB. */
