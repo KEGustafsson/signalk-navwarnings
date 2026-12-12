@@ -122,17 +122,47 @@ async function centre(o) {
   return { lat: p.latitude, lon: p.longitude };
 }
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Waits `ms`, or less when `signal` aborts. */
+const sleep = (ms, signal) =>
+  new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal?.addEventListener("abort", done, { once: true });
+  });
 
-/** A BiDi session: `send` resolves with the result of one command, `events` collects the rest. */
-async function connect() {
+/**
+ * A BiDi session: `send` resolves with the result of one command, `events` collects the rest.
+ * Tries until 30 s have passed or `signal` aborts; either closes the socket being opened.
+ */
+async function connect(signal) {
   const deadline = Date.now() + 30000;
   for (;;) {
+    signal.throwIfAborted();
     try {
       const ws = new WebSocket(`ws://127.0.0.1:${PORT}/session`);
       await new Promise((resolve, reject) => {
-        ws.onopen = resolve;
-        ws.onerror = reject;
+        const settle = (f, value) => {
+          clearTimeout(timer);
+          signal.removeEventListener("abort", abort);
+          f(value);
+        };
+        const giveUp = (error) => {
+          ws.close();
+          settle(reject, error);
+        };
+        const abort = () => giveUp(signal.reason);
+        // A port that takes the connection and never answers stops at the deadline too.
+        const timer = setTimeout(
+          () => giveUp(new Error("no WebSocket handshake")),
+          Math.max(0, deadline - Date.now())
+        );
+        signal.addEventListener("abort", abort, { once: true });
+        ws.onopen = () => settle(resolve);
+        ws.onerror = (e) => settle(reject, e);
       });
       let next = 0;
       /** Commands sent and not yet answered, each with its settle function. */
@@ -172,10 +202,11 @@ async function connect() {
         });
       return { ws, send, events };
     } catch (e) {
-      if (Date.now() > deadline) {
+      signal.throwIfAborted();
+      if (Date.now() >= deadline) {
         throw new Error("Firefox did not open its remote port", { cause: e });
       }
-      await sleep(500);
+      await sleep(500, signal);
     }
   }
 }
@@ -199,12 +230,13 @@ async function main() {
       ],
       { stdio: "ignore" }
     );
-    // A browser that cannot start (a missing executable) fails here, inside the cleanup scope.
-    const failed = new Promise((_resolve, reject) => {
-      firefox.once("error", (e) => reject(new Error(`Firefox did not start: ${e.message}`)));
-    });
-    failed.catch(() => undefined);
-    session = await Promise.race([connect(), failed]);
+    // A browser that cannot start (a missing executable) stops the connection attempts, so the
+    // failure reaches the cleanup at once.
+    const startFailed = new AbortController();
+    firefox.once("error", (e) =>
+      startFailed.abort(new Error(`Firefox did not start: ${e.message}`))
+    );
+    session = await connect(startFailed.signal);
     const { send, events } = session;
     await send("session.new", { capabilities: {} });
     await send("session.subscribe", { events: ["network.responseCompleted"] });
