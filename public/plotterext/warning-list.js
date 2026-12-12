@@ -9,7 +9,9 @@
 
 /**
  * @typedef {[number, number, number, number]} Box  `[west, south, east, north]`; west > east crosses 180°
- * @typedef {{ query?: string, source?: string, inView?: boolean }} Filter
+ * @typedef {{ near: [number, number], nm: number } | { bounds: Box }} Range
+ *   within `nm` nautical miles of `near` (the boat), or inside the chart's view
+ * @typedef {{ query?: string, source?: string, range?: Range }} Filter
  * @typedef {{ center: [number, number], bounds: Box }} View
  *
  * @typedef {object} Row
@@ -116,6 +118,38 @@ export function meets(a, b) {
   return split(a).some((p) =>
     split(b).some((q) => p[0] <= q[2] && q[0] <= p[2] && p[1] <= q[3] && q[1] <= p[3])
   );
+}
+
+/** Nautical miles per radian of great circle. */
+const NM_PER_RAD = (180 / Math.PI) * 60;
+
+/**
+ * Distance in nautical miles from `p` to the nearest point of `box`: 0 inside it.
+ * A box holds every shape it was made from, so this is never more than the
+ * distance to the shape, and a range filter never leaves out a warning in range.
+ * @param {Box} box
+ * @param {[number, number]} p
+ */
+export function nmToBox(box, p) {
+  return Math.min(
+    ...split(box).map((b) => {
+      const lat = Math.min(Math.max(p[1], b[1]), b[3]);
+      const lon = Math.min(Math.max(p[0], b[0]), b[2]);
+      return angle(p, [lon, lat]) * NM_PER_RAD;
+    })
+  );
+}
+
+/**
+ * Whether a box is in a range; no range is everything.
+ * @param {Box} box
+ * @param {Range | undefined} range
+ */
+export function inRange(box, range) {
+  if (range === undefined) {
+    return true;
+  }
+  return "bounds" in range ? meets(box, range.bounds) : nmToBox(box, range.near) <= range.nm;
 }
 
 /** Great-circle angle between two positions, radians. @param {number[]} a @param {number[]} b */
@@ -291,9 +325,8 @@ export function listView(answer, filter, view, langs) {
     const kept = matchesWords(row, filter) && bySource(row, a.warnings[i]);
     // A warning with a reason has a place in every view (plan §7.3), as one with no shape.
     const listedUnlocated = row.box === undefined || row.reason !== undefined;
-    const inView =
-      listedUnlocated || !filter.inView || view === undefined || meets(row.box, view.bounds);
-    if (!kept || !inView) {
+    const near = listedUnlocated || inRange(/** @type {Box} */ (row.box), filter.range);
+    if (!kept || !near) {
       hidden += 1;
     } else if (row.box === undefined) {
       unlocated.push(row);
@@ -319,4 +352,61 @@ export function listView(answer, filter, view, langs) {
     degraded: sources.some((s) => s.state !== "current" && s.state !== "off"),
     notice: str(a.notice) ?? NOTICE
   };
+}
+
+/** Where the panel keeps the range, read by the background page too (same origin). */
+export const RANGE_KEY = "signalk-navwarnings.range";
+/** Nautical miles of the boat, `view` for the chart's view, or `all`. */
+export const RANGE_CHOICES = ["10", "25", "50", "100", "250", "view", "all"];
+export const DEFAULT_RANGE = "50";
+
+/**
+ * The boat's position from `navigation.position.value`, longitude first.
+ * @param {unknown} value
+ * @returns {[number, number] | undefined}
+ */
+export function boatPosition(value) {
+  const v = /** @type {any} */ (value);
+  const p = [Number(v?.longitude), Number(v?.latitude)];
+  return isPosition(p) ? /** @type {[number, number]} */ (p) : undefined;
+}
+
+/**
+ * The range a choice means now, and what to say when it cannot be applied: with no
+ * position of the boat, or no chart view, every warning is listed, saying why.
+ * @param {string | null | undefined} choice
+ * @param {[number, number] | undefined} boat
+ * @param {View | undefined} view
+ * @returns {{ range?: Range, note?: string }}
+ */
+export function rangeOf(choice, boat, view) {
+  const c = RANGE_CHOICES.includes(choice ?? "") ? /** @type {string} */ (choice) : DEFAULT_RANGE;
+  if (c === "all") {
+    return {};
+  }
+  if (c === "view") {
+    return view
+      ? { range: { bounds: view.bounds } }
+      : { note: "The chart's view is not known: all warnings are listed." };
+  }
+  return boat
+    ? { range: { near: boat, nm: Number(c) } }
+    : { note: "No position of the boat: all warnings are listed." };
+}
+
+/**
+ * The box around a region of the Resources API, from its feature's geometry.
+ * @param {unknown} region
+ * @returns {Box | undefined}
+ */
+export function regionBox(region) {
+  const g = /** @type {any} */ (region)?.feature?.geometry;
+  if (g?.type === "MultiPolygon" && Array.isArray(g.coordinates)) {
+    return boxOf({
+      geometry: g.coordinates.map((/** @type {unknown} */ c) => ({
+        shape: { type: "Polygon", coordinates: c }
+      }))
+    });
+  }
+  return boxOf({ geometry: [{ shape: g }] });
 }

@@ -1,9 +1,15 @@
 import fc from "fast-check";
+import { areaIdsInRange } from "../../public/plotterext/area-display.js";
 import {
+  boatPosition,
   boxOf,
   goTo,
+  inRange,
   listView,
   meets,
+  nmToBox,
+  rangeOf,
+  regionBox,
   regionIdsFor,
   rowOf,
   textOf
@@ -52,10 +58,16 @@ const view = fc.record({ center: point, bounds: fc.tuple(lon, lat, lon, lat) }).
   bounds: [v.bounds[0], Math.min(v.bounds[1], v.bounds[3]), v.bounds[2], Math.max(v.bounds[1], v.bounds[3])] as Box
 }));
 
+const range = fc.oneof(
+  fc.constant(undefined),
+  fc.record({ near: point, nm: fc.constantFrom(10, 50, 250) }),
+  view.map((v) => ({ bounds: v.bounds }))
+);
+
 const filter = fc.record({
   query: fc.constantFrom("", "dredging", "buoy 1", "nothing-matches"),
   source: fc.constantFrom("", "traficom", "niord"),
-  inView: fc.boolean()
+  range
 });
 
 /**
@@ -63,7 +75,7 @@ const filter = fc.record({
  * by the filter, once; one without a position is listed whatever the view; a filter or view
  * that leaves nothing listed still says how many are in force.
  */
-test("warnings panel: every warning in force is listed or counted hidden, once; no position is never out of view", () => {
+test("warnings panel: every warning in force is listed or counted hidden, once; no position is never out of range", () => {
   const wrong: string[] = [];
   fc.assert(
     fc.property(
@@ -82,9 +94,15 @@ test("warnings panel: every warning in force is listed or counted hidden, once; 
           wrong.push(`${keys.length} listed + ${out.hidden} hidden != ${warnings.length}`);
         }
         const noPosition = warnings.filter((w) => w.geometry.length === 0).map((w) => w.key);
-        const plain = listView({ warnings, coverage }, { inView: true }, v, ["en"]);
+        const plain = listView({ warnings, coverage }, { range: f.range }, v, ["en"]);
         for (const key of noPosition) {
           if (!plain?.unlocated.some((r) => r.key === key)) {wrong.push(`${key} with no position out of view`);}
+        }
+        const r = f.range;
+        for (const row of plain?.located ?? []) {
+          if (r && "near" in r && row.box && !row.reason && nmToBox(row.box, r.near) > r.nm + 1e-9) {
+            wrong.push(`${row.key} listed outside ${r.nm} NM`);
+          }
         }
         if (out.located.some((r) => r.box === undefined) || out.unlocated.some((r) => r.box !== undefined)) {
           wrong.push("a row in the wrong section");
@@ -196,4 +214,68 @@ test("located rows are ordered by distance from the chart's centre", () => {
     []
   );
   expect(out?.located.map((r) => r.key)).toEqual(["A-2-2026", "A-3-2026", "A-1-2026"]);
+});
+
+test("the distance to a box is 0 inside it, the distance to its nearest edge outside, and crosses 180°", () => {
+  const nm = (box: Box, p: [number, number]) => Math.round(nmToBox(box, p) * 10) / 10;
+  expect([
+    nm([23, 59, 24, 60], [23.5, 59.5]),
+    nm([23, 59, 24, 60], [23.5, 58]),
+    nm([23, 59, 24, 60], [23.5, 61]),
+    nm([179, -1, -179, 1], [-179.5, 0]),
+    nm([179, -1, -179, 1], [178, 0])
+  ]).toEqual([0, 60, 60, 0, 60]);
+  expect([
+    inRange([23, 59, 24, 60], { near: [23.5, 58.2], nm: 50 }),
+    inRange([23, 59, 24, 60], { near: [23.5, 58], nm: 50 }),
+    inRange([23, 59, 24, 60], { bounds: [0, 0, 1, 1] }),
+    inRange([23, 59, 24, 60], undefined)
+  ]).toEqual([true, false, false, true]);
+});
+
+test("the range needs the boat's position or the chart's view, and says so when it lists all", () => {
+  const boat: [number, number] = [22.29, 60.28];
+  const v = { center: boat, bounds: [20, 59, 24, 61] as Box };
+  expect([
+    rangeOf("25", boat, v),
+    rangeOf("25", undefined, v),
+    rangeOf("view", boat, v),
+    rangeOf("view", boat, undefined),
+    rangeOf("all", boat, v),
+    rangeOf("nonsense", boat, v),
+    rangeOf(null, boat, v)
+  ]).toEqual([
+    { range: { near: boat, nm: 25 } },
+    { note: "No position of the boat: all warnings are listed." },
+    { range: { bounds: v.bounds } },
+    { note: "The chart's view is not known: all warnings are listed." },
+    {},
+    { range: { near: boat, nm: 50 } },
+    { range: { near: boat, nm: 50 } }
+  ]);
+  expect([boatPosition({ latitude: 60.28, longitude: 22.29 }), boatPosition({ latitude: 91, longitude: 0 }), boatPosition(null)]).toEqual([
+    [22.29, 60.28],
+    undefined,
+    undefined
+  ]);
+});
+
+test("the areas drawn are those in range; one whose shape cannot be read is kept", () => {
+  const area = (coordinates: unknown, type = "Polygon") => ({
+    feature: { geometry: { type, coordinates }, properties: { navWarning: { key: "K" } } }
+  });
+  const regions = {
+    hanko: area([[[22.9, 59.8], [23.0, 59.8], [23.0, 59.9], [22.9, 59.8]]]),
+    saimaa: area([[[[28.1, 61.0], [28.2, 61.0], [28.2, 61.1], [28.1, 61.0]]]], "MultiPolygon"),
+    broken: area("x"),
+    other: { feature: { geometry: { type: "Polygon", coordinates: [] }, properties: {} } }
+  };
+  expect(regionBox(regions.saimaa)).toEqual([28.1, 61, 28.2, 61.1]);
+  expect([
+    areaIdsInRange(regions, { near: [22.29, 60.28], nm: 50 }),
+    areaIdsInRange(regions, undefined)
+  ]).toEqual([
+    ["hanko", "broken"],
+    ["hanko", "saimaa", "broken"]
+  ]);
 });

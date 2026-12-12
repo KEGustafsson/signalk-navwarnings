@@ -7,11 +7,13 @@
 // never read as markup.
 
 import { connectExtension } from "../vendor/plotterext-bus/extension.js";
-import { goTo, listView, regionIdsFor } from "./warning-list.js";
+import { RANGE_KEY, boatPosition, goTo, listView, rangeOf, regionIdsFor } from "./warning-list.js";
 
 const PLUGIN = "signalk-navwarnings";
 const WARNINGS = `/plugins/${PLUGIN}/v1/warnings`;
 const REGIONS = "/signalk/v2/api/resources/regions";
+const POSITION = "/signalk/v1/api/vessels/self/navigation/position/value";
+const RANGE_CHANGED = "navwarnings.range.changed";
 const TOGGLE = "navwarnings.areas.toggle";
 const AREAS_STATE = "navwarnings.areas.state";
 const AREAS_QUERY = "navwarnings.areas.query";
@@ -22,7 +24,7 @@ const CONNECT_MS = 5_000;
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
 const langs = [...new Set((navigator.languages ?? [navigator.language]).map((l) => l.slice(0, 2)))];
 
-/** @type {{ answer?: unknown, at?: Date, error?: string, view?: any, open: Set<string>, areasOn?: boolean }} */
+/** @type {{ answer?: unknown, at?: Date, error?: string, view?: any, boat?: [number, number], open: Set<string>, areasOn?: boolean }} */
 const page = { open: new Set() };
 /** @type {any} */
 let client;
@@ -133,10 +135,15 @@ function rowItem(/** @type {any} */ row) {
 }
 
 function draw() {
+  const { range, note } = rangeOf(
+    /** @type {HTMLSelectElement} */ ($("range")).value,
+    page.boat,
+    page.view
+  );
   const filter = {
     query: /** @type {HTMLInputElement} */ ($("query")).value,
     source: /** @type {HTMLSelectElement} */ ($("source")).value,
-    inView: /** @type {HTMLInputElement} */ ($("in-view")).checked
+    range
   };
   const view = listView(page.answer, filter, page.view, langs);
   const failed = page.error ? `Could not read the warnings (${page.error}). ` : "";
@@ -146,7 +153,8 @@ function draw() {
   }
   $("state").textContent =
     `${failed}${view.total} in force, read ${time(page.at)}.` +
-    (page.error ? " The list is the one read then." : "");
+    (page.error ? " The list is the one read then." : "") +
+    (note ? ` ${note}` : "");
 
   const select = /** @type {HTMLSelectElement} */ ($("source"));
   const chosen = select.value;
@@ -179,7 +187,7 @@ function draw() {
   $("unlocated-title").textContent = `Without a position (${view.unlocated.length})`;
   $("unlocated").replaceChildren(...view.unlocated.map(rowItem));
   $("hidden").hidden = view.hidden === 0;
-  $("hidden").textContent = `${view.hidden} more in force, not listed because of the filter.`;
+  $("hidden").textContent = `${view.hidden} more in force, outside the range or the filter.`;
 
   $("sources").replaceChildren(
     ...view.sources.map((s) => {
@@ -201,7 +209,9 @@ function draw() {
 }
 
 async function refresh() {
-  const answer = await read(WARNINGS);
+  const [answer, position] = await Promise.all([read(WARNINGS), read(POSITION)]);
+  // No position leaves the last one: a gap in the fix does not widen the list at once.
+  page.boat = boatPosition(position instanceof Error ? undefined : position) ?? page.boat;
   if (answer instanceof Error) {
     // A read that fails keeps the last list on screen, saying so (invariants 1 and 2).
     page.error = answer.message;
@@ -246,7 +256,17 @@ async function connect() {
   draw();
 }
 
-for (const id of ["query", "source", "in-view"]) {
+const rangeSelect = /** @type {HTMLSelectElement} */ ($("range"));
+rangeSelect.value = localStorage.getItem(RANGE_KEY) ?? rangeSelect.value;
+if (rangeSelect.selectedIndex < 0 || !rangeSelect.value) {
+  rangeSelect.value = "50";
+}
+rangeSelect.addEventListener("change", () => {
+  localStorage.setItem(RANGE_KEY, rangeSelect.value);
+  // The background page draws the areas in the same range.
+  client?.publish(RANGE_CHANGED, {}, "extension").catch(() => undefined);
+});
+for (const id of ["query", "source", "range"]) {
   $(id).addEventListener("input", draw);
 }
 $("filter").addEventListener("submit", (e) => e.preventDefault());

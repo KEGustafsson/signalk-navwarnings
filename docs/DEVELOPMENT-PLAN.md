@@ -722,11 +722,14 @@ force are drawn without that step in a chart plotter that speaks the Plotter Ext
   at build.
 - **Background page** (`public/plotterext/areas.js`, the rules in `area-display.js`). Once a
   minute it reads the `regions` the server lists and the plugin's `/v1/sources`. Each warning
-  area, a region with `navWarning`, is selected with `resources.show` when it is first listed;
-  one it selected is released with `resources.hide` once it is no longer listed. An area is
+  area, a region with `navWarning`, that is in the panel's range (below) is selected with
+  `resources.show` when it is first listed in range; one it selected is released with
+  `resources.hide` once it is no longer listed or leaves the range. An area whose shape cannot
+  be read is kept in every range. The last position of the boat and the last listing are kept
+  when a read fails. An area is
   selected once while it stays listed, so an area the user hides stays hidden. A read that
   fails changes no selection (invariant 1).
-- **Toolbar button.** Counts the warning areas in force. It is `active` while areas are shown,
+- **Toolbar button.** Counts the warning areas in force in the range. It is `active` while areas are shown,
   `normal` when the user has turned them off with it, and `warning` when a source that is
   switched on is not current or the sources cannot be read, so a chart with no areas drawn
   does not read as clear water (invariants 2 and 3). Pressing it publishes
@@ -742,9 +745,17 @@ force are drawn without that step in a chart plotter that speaks the Plotter Ext
   - each source with its state, reason, last complete read and counts;
   - the notice that the list is not a substitute for the official broadcasts.
 
-  A filter by words, by source and by the chart's view (`map.view`) hides rows, and the panel
-  says how many warnings in force it hides, so a filter never reads as no warnings (invariant
-  3). A read that fails keeps the last list on screen and says when it was read (invariants 1
+  **Range.** The user picks what is shown:
+  - within 10, 25, 50 (the default), 100 or 250 NM of the boat, measured to the nearest point
+    of the box around the warning's shapes, which is never farther than the shapes themselves;
+  - the chart's view (`map.view`);
+  - all warnings.
+
+  The choice is kept in the browser and applies to the areas drawn too. With no position of
+  the boat, or no chart view, every warning is listed and the panel says why. A warning
+  without a position, or with a reason, is in every range (§7.3). Filters by words and by
+  source hide rows too. The panel says how many warnings in force the range and the filter
+  hide, so neither reads as no warnings (invariant 3). A read that fails keeps the last list on screen and says when it was read (invariants 1
   and 2). The areas switch in the panel follows the areas button: the background page
   publishes `navwarnings.areas.state` after each change and when the panel asks with
   `navwarnings.areas.query`. Warning text is drawn as text, never as markup, and only `http`
@@ -903,6 +914,9 @@ branch, Traficom the only source switched on:
 - the panel listed the nine warnings in force;
 - "Show on chart" on LC 652/2026 moved the chart to 59.849N 023.263E;
 - one press of the areas button released the five areas, and the panel's switch followed it.
+- with the range at 50 NM of the boat (60.28N 022.29E), the panel listed LC 652/2026 and
+  VV 146/2026 and counted 7 more outside the range; Freeboard-SK's selection held those two
+  areas only, and the button's badge read 2.
 
 Status on 2026-12-07: W5 has the warnings service v1 of §8.1, with its contract tests in this
 repository (`__tests__/api/service.test.ts`); the pull requests in `signalk-underkeel` and

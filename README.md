@@ -49,7 +49,9 @@ and releases each one when its warning ends. A toolbar button counts them and tu
 on with one press; it turns to a warning when a source that is switched on is not current. An
 area you hide in the region list stays hidden. A second button opens the warnings panel: the
 warnings in force nearest the chart's centre first, those without a position with the reason,
-and each source's state. Filter by words, by source or by the chart's view; pressing a warning
+and each source's state. "Show" sets the range: within 10 to 250 NM of the boat (50 by
+default), the chart's view, or all; the areas drawn follow it, and the panel counts the warnings
+outside it. Filter by words or by source; pressing a warning
 shows its text and a link to its source, and "Show on chart" moves the chart to it.
 
 Positions in a text warning, such as those on the Sjöfartsverket pages, are read by the plugin.
