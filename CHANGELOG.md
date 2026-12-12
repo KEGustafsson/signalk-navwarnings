@@ -67,6 +67,7 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 - DHN Peru source `dhn-navarea-xvi`: NAVAREA XVI warnings from the newest "MESSAGE IN FORCE" bulletin, complete when its warnings are exactly the numbers its SERIE line names. Its positions are written in degrees, minutes and seconds. Off by default.
 - `ccg-navarea`: the Canadian Coast Guard's NAVAREA XVII and XVIII warnings in force, read from its NIS search page and checked against each NAVAREA's in-force bulletin. Off by default.
 - Japan Coast Guard sources `jcg-navarea-xi` and `jcg-navtex`: the NAVAREA XI and Japanese NAVTEX warnings in force, every year's list from 2012 and their texts, with positions, end times and cancellations read from the text (plan §2.19). Off by default.
+- USCG NAVCEN MSI source (`uscg-navcen`), off by default: the Coast Guard's Local Notice to Mariners notices in U.S. waters from the GeoJSON files `navcen.uscg.gov/msi` loads, complete only when every file its index counts has been read and the index has not changed during the read.
 
 ### Changed
 
