@@ -100,6 +100,23 @@ const WARNING =
   /^\s*(\d{6} UTC [A-Z]{3})\s*<br\s*\/?>\s*<b>([^<]*)<\/b>\s*<span style="white-space: pre-line">([^<]*)<\/span>\s*$/;
 const NO_WARNINGS = "No current warnings in the area";
 
+/**
+ * The warning's identifier. A heading without its year, as `DANISH NAV WARN 482` over a text
+ * that opens with `DANISH NAV WARN 482/26` on the NAVTEX page of 2026-12-12, takes the
+ * identifier of the text's first line when that line is one and names the same warning with
+ * the heading's authority, number and series. Otherwise the heading stays as written, and a
+ * heading that is no identifier makes the read incomplete: the year is never guessed.
+ */
+function identifierOf(heading: string, text: string): string {
+  if (readIdentifier(heading) !== undefined) {
+    return heading;
+  }
+  const first = (text.split("\n", 1)[0] ?? "").replace(/\s+/g, " ").trim();
+  const id = readIdentifier(first);
+  const same = id === undefined ? undefined : readIdentifier(`${heading}/${id.year}`);
+  return id !== undefined && same?.key === id.key ? first : heading;
+}
+
 /** `html` without the stretches of `taken`, which are in order and do not overlap. */
 function without(html: string, taken: readonly Slice[]): string {
   let rest = "";
@@ -134,12 +151,13 @@ function areaBlocks(html: string): AreaBlock[] {
     for (const p of paragraphs) {
       const m = /^<p>/.test(body.slice(p.start, p.start + 3)) ? WARNING.exec(p.inner) : null;
       if (m !== null) {
+        const text = decodeHtml(m[3] ?? "")
+          .replace(/\r\n?/g, "\n")
+          .trim();
         warnings.push({
           dtg: m[1] ?? "",
-          identifier: words(m[2] ?? ""),
-          text: decodeHtml(m[3] ?? "")
-            .replace(/\r\n?/g, "\n")
-            .trim()
+          identifier: identifierOf(words(m[2] ?? ""), text),
+          text
         });
       } else if (words(p.inner) !== NO_WARNINGS) {
         unread.push(`${quote(p.inner)} in ${name || "an area"}`);
@@ -311,9 +329,12 @@ function copyOf(w: PageWarning): string {
 function byWarning(blocks: readonly AreaBlock[]): Map<string, Listed> {
   const listed = new Map<string, Listed>();
   const seen = new Map<string, { copies: Set<string>; headings: Set<string> }>();
+  // Copies of one warning share their identifier: each identifier is read once.
+  const groups = new Map<string, string>();
   for (const block of blocks) {
     for (const warning of block.warnings) {
-      const group = groupOf(warning);
+      const group = groups.get(warning.identifier) ?? groupOf(warning);
+      groups.set(warning.identifier, group);
       const entry = listed.get(group) ?? { copies: [], headings: [] };
       const had = seen.get(group) ?? { copies: new Set<string>(), headings: new Set<string>() };
       listed.set(group, entry);

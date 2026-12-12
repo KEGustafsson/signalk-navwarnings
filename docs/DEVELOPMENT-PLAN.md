@@ -136,7 +136,11 @@ Navigational Warnings: 2026-12-06 20:18".
   A paragraph, with or without attributes, that is neither a warning nor the "no warnings"
   line, anything else in a block besides its heading and paragraphs, or an identifier that is
   not `<AUTHORITY> NAV WARN nnn/yy` makes the read incomplete (§6.1): a message from the page in
-  another form never reads as an empty area.
+  another form never reads as an empty area. One bold identifier without its year is read: on
+  the NAVTEX page of 2026-12-12 Kattegat lists `DANISH NAV WARN 482` over a text whose first line
+  is `DANISH NAV WARN 482/26`. When the text's first line is an identifier with the bold one's
+  authority, number and series, that line is the identifier. Otherwise the year is not guessed,
+  and the read is incomplete.
 - A warning listed under several areas is one warning, filed under all of their headings in page
   order. Identifiers written differently that give one key (`030/26`, `30/26`) are one warning.
   Each different copy is read: a copy that cannot be read makes the read incomplete, and the first

@@ -465,3 +465,67 @@ describe("Sjöfartsverket adapters: incomplete reads (invariant 1)", () => {
     ]);
   });
 });
+
+describe("Sjöfartsverket NAVTEX page of 2026-12-12: a heading without its year", () => {
+  /** Read on 2026-12-12 08:39 UTC; Kattegat lists `DANISH NAV WARN 482` with `482/26` in its text. */
+  const PAGE = fixture("sjofartsverket/2026-12-12/Navtex.html");
+  const AT = Date.UTC(2026, 11, 12, 8, 39);
+  const HEADING = /(<b>\s*DANISH NAV WARN\s+)482(\s*<\/b>)/;
+
+  test("takes the identifier its text opens with, and the read is complete", async () => {
+    const read = await readPage(sjofartsverketNavtex, PAGE, AT);
+    expect([read.outcome, read.warnings.length]).toEqual(["complete", 27]);
+    const w = warning(read, "DANISHNAVWARN-482-2026");
+    expect([w.identifier, w.issued, w.area, w.geometry[0]?.provenance]).toEqual([
+      "DANISH NAV WARN 482/26",
+      "2026-12-11T16:20:00.000Z",
+      "Kattegat",
+      "parsed"
+    ]);
+    expect(w.text.en).toBe(
+      "DANISH NAV WARN 482/26\nDENMARK. KATTEGAT. SJÆLLANDS REV.\n" +
+        "SECTOR LIGHT SJÆLLANDS REV N 56-06.1N 011-12.1E UNLIT."
+    );
+  });
+
+  test.each([
+    ["another number", "483"],
+    ["another authority", "GERMAN NAV WARN 482"],
+    ["another series", "482(T)"]
+  ])(
+    "a heading that names %s than its text's identifier is not read, and the read is incomplete",
+    async (_name, heading) => {
+      const page = PAGE.replace(HEADING, (_m, head: string, tail: string) =>
+        heading.includes("NAV WARN") ? `<b>${heading}${tail}` : `${head}${heading}${tail}`
+      );
+      expect(page).not.toBe(PAGE);
+      const read = await readPage(sjofartsverketNavtex, page, AT);
+      expect(read.outcome === "incomplete" && read.failure).toEqual({
+        kind: "unmappedItems",
+        detail: `the NAVTEX page: 1 items not understood, first: "${heading.includes("NAV WARN") ? heading : `DANISH NAV WARN ${heading}`}" is not a warning identifier`
+      });
+      expect(read.warnings).toHaveLength(26);
+    }
+  );
+
+  test("a heading without its year over a text that names no warning is not read", async () => {
+    const page = PAGE.replace("DANISH NAV WARN 482/26&#xD;&#xA;", "");
+    expect(page).not.toBe(PAGE);
+    const read = await readPage(sjofartsverketNavtex, page, AT);
+    expect(read.outcome === "incomplete" && read.failure.detail).toBe(
+      'the NAVTEX page: 1 items not understood, first: "DANISH NAV WARN 482" is not a warning identifier'
+    );
+    expect(read.warnings.map((w) => w.key)).not.toContain("DANISHNAVWARN-482-2026");
+  });
+
+  test("an identifier in the text does not replace a heading that has its year", async () => {
+    const page = PAGE.replace(
+      "DANISH NAV WARN 482/26&#xD;&#xA;",
+      "DANISH NAV WARN 483/26&#xD;&#xA;"
+    ).replace(HEADING, "$1482/26$2");
+    const read = await readPage(sjofartsverketNavtex, page, AT);
+    expect(read.outcome).toBe("complete");
+    expect(warning(read, "DANISHNAVWARN-482-2026").identifier).toBe("DANISH NAV WARN 482/26");
+    expect(read.warnings.map((w) => w.key)).not.toContain("DANISHNAVWARN-483-2026");
+  });
+});
