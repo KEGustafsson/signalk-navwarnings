@@ -7,7 +7,7 @@ import { statusLine } from "./api/status";
 import { NOT_A_SUBSTITUTE, PLUGIN_ID } from "./foundation/ids";
 import type { WarningsAnswer } from "./foundation/model";
 import { MINUTE_MS } from "./foundation/time";
-import { ResourceAnnouncer } from "./publish/resource-changes";
+import { heldResourcePaths, ResourceAnnouncer } from "./publish/resource-changes";
 import { warningResourceProviders } from "./publish/resource-provider";
 import { warningResources } from "./publish/resources";
 import { vesselPosition } from "./publish/vessel";
@@ -204,6 +204,13 @@ function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
   };
 
   const { announcer } = held;
+  // What the server still holds from an earlier run is withdrawn by the first announcement
+  // unless it is served now.
+  try {
+    announcer.adopt(heldResourcePaths((p) => app.getSelfPath(p)));
+  } catch (e) {
+    app.error(`resources: ${describe(e)}`);
+  }
   const announce = (): void => {
     try {
       announcer.update(warningResources(answer()));

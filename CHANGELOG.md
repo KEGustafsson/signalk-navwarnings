@@ -47,6 +47,10 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 
 ### Fixed
 
+- A server that restores its values across a restart kept warning `notes` and `regions` in its
+  data tree that an earlier run had announced, such as Danish warnings after their sources were
+  switched off: the Data Browser showed them, the Resources API did not. At start the plugin now
+  withdraws every warning resource the server holds from it that it does not serve (plan §7.1).
 - The Sjöfartsverket NAVTEX page of 2026-12-12 listed `DANISH NAV WARN 482` without its year, and
   every read of the page was incomplete while it was listed. A heading without its year now takes
   the identifier the warning's text opens with, `DANISH NAV WARN 482/26`, when that names the

@@ -568,6 +568,41 @@ describe("plugin with Traficom enabled", () => {
     plugin.stop();
   });
 
+  test("plan §7.1: at start, warning resources the server still holds from an earlier run are withdrawn", async () => {
+    globalThis.fetch = traficomFetch();
+    const f = fakeApp(dir);
+    // As a server with restoreOwnData holds them after a restart: two notes of Danish warnings
+    // this plugin announced before, a note of the user's own, and a region another plugin sent.
+    const tree: Record<string, unknown> = {
+      "resources.notes": {
+        "DANISHNAVWARN-390-2026-1": {
+          value: { name: "DANISH NAV WARN 390/2026" },
+          $source: PLUGIN_ID
+        },
+        "DANISHNAVWARN-448-2026-1": {
+          value: { name: "DANISH NAV WARN 448/2026" },
+          $source: "other",
+          values: { other: { value: {} }, [PLUGIN_ID]: { value: {} } }
+        },
+        mooring: { value: { name: "Mooring" }, $source: "resources-provider" }
+      },
+      "resources.regions": { area: { value: {}, $source: "other-plugin" } }
+    };
+    f.app.getSelfPath = (p: string): unknown => tree[p];
+    const plugin = navWarnings(f.app as never);
+    plugin.start(config, () => undefined);
+    expect(f.deltas[0]?.values).toEqual([
+      { path: "resources.notes.DANISHNAVWARN-390-2026-1", value: null },
+      { path: "resources.notes.DANISHNAVWARN-448-2026-1", value: null }
+    ]);
+    await settle();
+    // The read's warnings are announced; the held ones are not withdrawn again.
+    const paths = f.deltas.slice(1).flatMap((d) => d.values.map((v) => v.path));
+    expect(paths.length).toBeGreaterThanOrEqual(11);
+    expect(paths.filter((p) => p.includes("DANISH") || p.endsWith("mooring"))).toEqual([]);
+    plugin.stop();
+  });
+
   test("invariant 2: a server that takes no resource provider is named in the status", () => {
     const f = fakeApp(dir);
     f.app.registerResourceProvider = () => {

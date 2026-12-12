@@ -615,7 +615,12 @@ plugin's is left in the server when it stops.
   `resources.<type>.<id>` with the resource, or `null` when it is gone. A read that changes only
   `timestamp` announces nothing. On stop every announced resource is withdrawn with `null`. What
   was announced is kept across stop and start, so a withdrawal that failed at stop is made at
-  the next start for each resource that is gone by then.
+  the next start for each resource that is gone by then. At start the plugin also takes as
+  announced every `resources.notes.*` and `resources.regions.*` value of the server's data tree
+  sent by `signalk-navwarnings`, and withdraws those it does not serve. A server that restores
+  its values after a restart (`restoreOwnData` in the server build on this host, 2.38.0) held
+  `notes` of Danish warnings sent on 2026-12-11 after their sources were switched off: they
+  were in the Data Browser, not in the Resources API.
 - **A server that does not take the providers** is named in the plugin status: the warnings are
   then in the status and the REST API but not on the chart.
 
