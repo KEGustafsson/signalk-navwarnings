@@ -9,7 +9,12 @@ import { makeSigner } from "../helpers/secom-signer";
  * 2026-12-12 (fixtures/ccg-s124/): 8 of the 1547 warnings the trial listed.
  */
 
-type Item = { dataReference: string; info_identifier: string; info_lastModifiedDate: string };
+type Item = {
+  dataReference: string;
+  info_identifier: string;
+  info_lastModifiedDate: string;
+  info_status?: string;
+};
 type Obj = { data: string; exchangeMetadata?: unknown };
 
 const READ_AT = Date.UTC(2026, 11, 12, 10);
@@ -160,6 +165,102 @@ describe("invariant 1: a read that is not whole withdraws nothing", () => {
     expect([outcome(r), r.warnings.length]).toEqual([
       "completenessMarker: the CCG S-124 summary gave 7 items of the 8 it lists; the list changed while read",
       8
+    ]);
+  });
+
+  test("a total that changes between pages, as when a warning is withdrawn while the summary is read", async () => {
+    const s = server();
+    const adapter = makeCcgS124();
+    await readOnce(adapter, s);
+    // Pages of 3: once page 1 is served the first warning is withdrawn, so page 2 starts
+    // one later and the fifth warning, still listed, is on no page. 3 + 3 + 1 = 7, the new total.
+    s.cap = 3;
+    const f = fetchFrom(s);
+    const shifting = (async (input: Parameters<typeof fetch>[0]) => {
+      const res = await f(input);
+      if (String(input).includes("/object/summary") && String(input).includes("page=1&")) {
+        s.items.shift();
+      }
+      return res;
+    }) as typeof fetch;
+    const r = await adapter.read(context(shifting, READ_AT));
+    expect([outcome(r), r.warnings.length]).toEqual([
+      "completenessMarker: the CCG S-124 summary page 2 lists 7, page 1 listed 8; the list changed while read",
+      8
+    ]);
+  });
+
+  test("a summary item without a status keeps the warning held for it", async () => {
+    const s = server();
+    const adapter = makeCcgS124();
+    await readOnce(adapter, s);
+    delete s.items[0]!.info_status;
+    const r = await readOnce(adapter, s);
+    expect([outcome(r), r.warnings.length]).toEqual([
+      "parse: a CCG S-124 summary item has no reference, change time or status",
+      8
+    ]);
+  });
+
+  test("a changed dataset fetched by its reference that is another warning's, or no warning's, keeps the version read before", async () => {
+    const s = server();
+    resign(s);
+    const adapter = makeCcgS124({ signer: TEST_MRN });
+    const first = await readOnce(adapter, s);
+    const [a, b] = s.items;
+    const own = s.objects.get(a!.dataReference)!;
+    a!.info_lastModifiedDate = "20261212T120000Z";
+    s.objects.set(a!.dataReference, s.objects.get(b!.dataReference)!);
+    const other = await readOnce(adapter, s);
+    s.objects.set(
+      a!.dataReference,
+      TEST_SIGNER.object(xmlOf(own).replace(/<S124:members>[\s\S]*<\/S124:members>/, ""))
+    );
+    const none = await readOnce(adapter, s);
+    s.objects.set(a!.dataReference, own);
+    s.urls.length = 0;
+    const back = await readOnce(adapter, s);
+    expect([outcome(other), keys(other), outcome(none), keys(none)]).toEqual([
+      `parse: CCG S-124 ${a!.info_identifier} answered with a dataset for ${b!.info_identifier}`,
+      keys(first),
+      `parse: CCG S-124 ${a!.info_identifier} answered with a dataset for no warning`,
+      keys(first)
+    ]);
+    // Neither was held as current: the next read fetches the item again.
+    expect([outcome(back), keys(back), s.urls[1]]).toEqual([
+      "complete",
+      keys(first),
+      `/object?dataReference=${a!.dataReference}`
+    ]);
+  });
+
+  test("a dataset fetch that times out keeps every warning; the next read recovers", async () => {
+    const s = server();
+    const adapter = makeCcgS124();
+    const first = await readOnce(adapter, s);
+    s.items[0]!.info_lastModifiedDate = "20261212T120000Z";
+    const f = fetchFrom(s);
+    const hanging = ((input: Parameters<typeof fetch>[0], init?: RequestInit) =>
+      String(input).includes("dataReference=")
+        ? new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+          })
+        : f(input)) as typeof fetch;
+    jest.useFakeTimers();
+    let r: SourceRead;
+    try {
+      const pending = adapter.read(context(hanging, READ_AT));
+      await jest.advanceTimersByTimeAsync(30_000);
+      r = await pending;
+    } finally {
+      jest.useRealTimers();
+    }
+    const back = await readOnce(adapter, s);
+    expect([outcome(r), keys(r), outcome(back), keys(back)]).toEqual([
+      `timeout: CCG S-124 ${s.items[0]!.info_identifier} did not answer in 30 s`,
+      keys(first),
+      "complete",
+      keys(first)
     ]);
   });
 

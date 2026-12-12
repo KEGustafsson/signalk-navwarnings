@@ -90,7 +90,9 @@ async function json(
 /**
  * Reads a paged list to its end, handing each page's `field` to `onPage`. The server
  * may give fewer per page than asked (1000 for 2000 on 2026-12-12): the list is
- * whole only when the items counted equal the total it states (invariant 1).
+ * whole only when every page states the total the first did and the items counted
+ * equal it (invariant 1). A total that changes means the list changed between pages,
+ * and offset pages may then have skipped an item still listed.
  */
 async function readPages(
   ctx: ReadContext,
@@ -100,6 +102,7 @@ async function readPages(
   onPage: (list: readonly unknown[]) => ReadFailure | undefined
 ): Promise<ReadFailure | undefined> {
   let counted = 0;
+  let first: number | undefined;
   for (let page = 1; page <= MAX_ITEMS; page += 1) {
     const got = await json(urlOf(page), ctx, `${label} page ${page}`);
     if (!got.ok) {
@@ -116,6 +119,13 @@ async function readPages(
         detail: `${label} lists ${total}, more than ${MAX_ITEMS}`
       };
     }
+    if (first !== undefined && total !== first) {
+      return {
+        kind: "completenessMarker",
+        detail: `${label} page ${page} lists ${total}, page 1 listed ${first}; the list changed while read`
+      };
+    }
+    first = total;
     const failure = onPage(list);
     if (failure !== undefined) {
       return failure;
@@ -133,12 +143,17 @@ async function readPages(
   return { kind: "completenessMarker", detail: `${label} did not end` };
 }
 
-/** A summary item, `null` for one not published, or undefined when it does not read. */
+/**
+ * A summary item, `null` for one not published, or undefined when it does not read.
+ * An item without a status does not read: taken as not published, it would withdraw
+ * the warning held for it (invariant 1).
+ */
 function summaryItem(item: unknown): SummaryItem | null | undefined {
   if (
     !isObject(item) ||
     typeof item.dataReference !== "string" ||
-    typeof item.info_lastModifiedDate !== "string"
+    typeof item.info_lastModifiedDate !== "string" ||
+    typeof item.info_status !== "string"
   ) {
     return undefined;
   }
@@ -167,7 +182,7 @@ export async function readSummary(ctx: ReadContext): Promise<Step<SummaryItem[]>
         if (item === undefined) {
           return {
             kind: "parse",
-            detail: "a CCG S-124 summary item has no reference or change time"
+            detail: "a CCG S-124 summary item has no reference, change time or status"
           };
         }
         if (item !== null) {
@@ -207,6 +222,10 @@ export function summaryIdentifier(warning: WarningObservation): string | undefin
   const m = /\.([A-Z0-9]+)\.(\d+)\.(\d{2})(?:\d{2})?$/.exec(warning.identifier);
   return m === null ? undefined : `NW-${m[1]}-${m[2]}-${m[3]}`;
 }
+
+/** The summary's name for the warning of a parsed dataset; undefined when it has none. */
+const datasetIdentifier = (warnings: readonly WarningObservation[]): string | undefined =>
+  warnings[0] === undefined ? undefined : summaryIdentifier(warnings[0]);
 
 function parse(xml: string, link: string): Step<WarningObservation[]> {
   try {
@@ -255,6 +274,15 @@ async function oneByOne(
     if (!parsed.ok) {
       return parsed.failure;
     }
+    // Held under the reference only when it is that item's warning: an empty dataset or
+    // another warning's would mark the item current without it (invariant 1).
+    const id = datasetIdentifier(parsed.value);
+    if (id !== item.identifier) {
+      return {
+        kind: "parse",
+        detail: `CCG S-124 ${item.identifier} answered with a dataset for ${id ?? "no warning"}`
+      };
+    }
     held.set(item.dataReference, { modified: item.modified, warnings: parsed.value });
     return undefined;
   };
@@ -287,7 +315,7 @@ function byPages(
       if (!parsed.ok) {
         return parsed.failure;
       }
-      const id = parsed.value[0] === undefined ? undefined : summaryIdentifier(parsed.value[0]);
+      const id = datasetIdentifier(parsed.value);
       const item = id === undefined ? undefined : wanted.get(id);
       if (item !== undefined) {
         const link = objectUrl(item.dataReference);

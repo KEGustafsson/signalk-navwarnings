@@ -220,13 +220,19 @@ The service implements SECOM 1.0.0 for `dataProductType=S124` (`/v1/capability`)
   The server gives at most 1 000 per page whatever `pageSize` asks: the first adapter, which
   took one page of 2 000 as the whole summary, read 1 000 of 1 547 as complete in the live read
   and would have withdrawn the rest. Both lists are now read page by page until the items
-  counted equal the stated total; a short or overlong count is incomplete (invariant 1).
+  counted equal the stated total; a short or overlong count, or a total that changes from one
+  page to the next, is incomplete (invariant 1). A summary item without a reference, change
+  time or status does not read, and makes the summary incomplete.
 - **Reads.** The adapter reads the summary every time; it is the list in force for invariant 1.
   It keeps each dataset it has parsed under its `dataReference` and change time, and fetches
   only those that are new or changed:
-  - up to 40 one by one (`?dataReference=`), four at a time, 0.5 s each;
-  - more, as at the first read, by pages of 200 of the full list (2 MB, 4 s each). Datasets are
+  - a few one by one (`?dataReference=`), several at a time, about 0.5 s each. A dataset is held
+    under the reference only when its warning is the one the summary names there;
+  - more, as at the first read, by pages of the full list, about 4 s a page. Datasets are
     matched to the summary by identifier, since the object answer does not carry the reference.
+
+  How many count as a few, how many are fetched at a time and the page size are set in
+  `src/sources/ccg-s124.ts`.
 
   A summary item whose dataset was not read makes the read incomplete. The first live read took
   10 requests and 21 s; the next took the 2 summary pages and 3 s.
@@ -242,6 +248,8 @@ The service implements SECOM 1.0.0 for `dataProductType=S124` (`/v1/capability`)
   - Area and locality: `generalArea` and `locality`.
   - Cancels: a `References` with `referenceCategory` `Warning Cancellation` names a cancelled
     warning.
+  - A `theReferences` that points into the dataset (`#...`) at no member of it makes the dataset
+    unread, so the warning held before is kept rather than read without the part.
 - **Times** carry no offset (`2026-12-12T01:46:18.234`, `2027-01-01T00:00:00`, dates alone).
   Issue and start times are read as UTC; they are only shown. An end time is read as the
   latest instant it can mean, at UTC-12, and a date as the end of its day, so a warning is not
@@ -253,7 +261,7 @@ The service implements SECOM 1.0.0 for `dataProductType=S124` (`/v1/capability`)
     with `PolygonPatch` rings (415);
   - 12 rings are an `S100_CircleByCenterPoint` with a radius in `NM`, drawn as a 36-point ring.
 
-  Another CRS, a position list that does not read, or a shape outside the service area
+  Another CRS, on the shape or on its own `pos` or `posList`, a position list that does not read, or a shape outside the service area
   `[-145, 38, -40, 90]` leaves the warning unlocated with the reason; an area that excluded the
   Grand Banks moorings east to 46.9W left 13 of them unlocated, so it reaches 40W. Of the 1 547,
   1 546 were located; one on the Mackenzie River has no geometry.

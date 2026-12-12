@@ -81,6 +81,14 @@ function wgs84(el: XmlElement): boolean {
   return srs === undefined || /EPSG(?:\/0\/|::?)4326$/.test(srs);
 }
 
+/**
+ * The positions of a `pos` or `posList`, which may name its own CRS: one that is not
+ * EPSG:4326 is not read as latitude and longitude (invariant 4).
+ */
+function coords(el: XmlElement | undefined): Position[] | undefined {
+  return el === undefined || !wgs84(el) ? undefined : positions(el.text);
+}
+
 /** Metres per unit of an S-100 radius. */
 const UNIT_M: Readonly<Record<string, number>> = { NM: NM_M, m: 1, km: 1000 };
 
@@ -88,13 +96,10 @@ const UNIT_M: Readonly<Record<string, number>> = { NM: NM_M, m: 1, km: 1000 };
 function linearRing(linear: XmlElement): Position[] | undefined {
   const posList = find(linear, ["posList"]);
   if (posList !== undefined) {
-    return wgs84(posList) ? positions(posList.text) : undefined;
+    return coords(posList);
   }
-  return positions(
-    childrenNamed(linear, "pos")
-      .map((p) => p.text)
-      .join(" ")
-  );
+  const pos = childrenNamed(linear, "pos");
+  return pos.every(wgs84) ? positions(pos.map((p) => p.text).join(" ")) : undefined;
 }
 
 /** A `Ring` whose one curve member is a full `S100_CircleByCenterPoint`, as a closed ring. */
@@ -104,7 +109,7 @@ function circleRing(el: XmlElement): Position[] | undefined {
   if (descendants(el, "curveMember").length !== 1 || circles.length !== 1 || c === undefined) {
     return undefined;
   }
-  const centre = positions(textAt(c, "pos"))?.[0];
+  const centre = coords(find(c, ["pos"]))?.[0];
   const radius = find(c, ["radius"]);
   const metres = Number(radius?.text.trim()) * (UNIT_M[radius?.attrs.uom ?? "NM"] ?? NaN);
   const angle = Math.abs(Number(textAt(c, "angularDistance") ?? "360"));
@@ -123,13 +128,13 @@ function ring(el: XmlElement | undefined): Position[] | undefined {
 }
 
 function point(body: XmlElement): WarningShape[] | undefined {
-  const p = positions(textAt(body, "pos"))?.[0];
+  const p = coords(find(body, ["pos"]))?.[0];
   return p === undefined ? undefined : [{ type: "Point", coordinates: p }];
 }
 
 function curve(body: XmlElement): WarningShape[] | undefined {
   const segments = childrenNamed(find(body, ["segments"]) ?? body, "LineStringSegment");
-  const parts = segments.map((s) => positions(textAt(s, "posList")));
+  const parts = segments.map((s) => coords(find(s, ["posList"])));
   if (segments.length === 0 || parts.some((p) => p === undefined)) {
     return undefined;
   }
@@ -206,7 +211,12 @@ function textsOf(preamble: XmlElement, parts: readonly XmlElement[]): Record<str
     const text = textAt(holder, "text");
     if (text !== undefined) {
       const code = LANGS[lang] ?? lang;
-      lines.set(code, [...(lines.get(code) ?? []), text]);
+      const own = lines.get(code);
+      if (own === undefined) {
+        lines.set(code, [text]);
+      } else {
+        own.push(text);
+      }
     }
   };
   childrenNamed(preamble, "navwarnTitle").forEach(add);
@@ -217,8 +227,8 @@ function textsOf(preamble: XmlElement, parts: readonly XmlElement[]): Record<str
     for (const ref of childrenNamed(part, "featureReference")) {
       const aton = textAt(ref, "atoNNumber");
       if (aton !== undefined) {
-        for (const [code, ls] of lines) {
-          lines.set(code, [...ls, aton]);
+        for (const ls of lines.values()) {
+          ls.push(aton);
         }
       }
     }
@@ -238,34 +248,67 @@ function latest(times: readonly (string | undefined)[]): string | undefined {
   return ms.length === 0 ? undefined : toIso(ms.reduce((a, b) => Math.max(a, b)));
 }
 
-/** The members of a dataset, and the members a preamble links to or that name it as header. */
+/**
+ * The members of a dataset, and the members a preamble links to or that name it as header.
+ * Indexed once, so reading a dataset takes time in proportion to its members.
+ */
 class Members {
   readonly all: readonly XmlElement[];
   private readonly byId: ReadonlyMap<string, XmlElement>;
+  private readonly order: ReadonlyMap<XmlElement, number>;
+  /** The parts by the preamble their header names. */
+  private readonly byHeader = new Map<string | undefined, XmlElement[]>();
 
   constructor(root: XmlElement) {
     this.all = find(root, ["members"])?.children ?? [];
     this.byId = new Map(this.all.map((m) => [m.attrs["gml:id"] ?? "", m]));
+    this.order = new Map(this.all.map((m, i) => [m, i]));
+    for (const m of this.all.filter(isPart)) {
+      const header = Members.href(find(m, ["header"]));
+      const list = this.byHeader.get(header);
+      if (list === undefined) {
+        this.byHeader.set(header, [m]);
+      } else {
+        list.push(m);
+      }
+    }
   }
 
   private static href(el: XmlElement | undefined): string | undefined {
     return el?.attrs["xlink:href"]?.replace(/^#/, "");
   }
 
-  linked(preamble: XmlElement): XmlElement[] {
-    return childrenNamed(preamble, "theReferences")
-      .map((r) => this.byId.get(Members.href(r) ?? ""))
-      .filter((m): m is XmlElement => m !== undefined);
+  /**
+   * The members a preamble's `theReferences` name, or the first reference into the
+   * dataset that names none: a warning read without a part it refers to would lose
+   * that part's text and geometry with nothing said.
+   */
+  linked(preamble: XmlElement): XmlElement[] | string {
+    const out: XmlElement[] = [];
+    for (const r of childrenNamed(preamble, "theReferences")) {
+      const href = r.attrs["xlink:href"];
+      const m = this.byId.get(Members.href(r) ?? "");
+      if (m !== undefined) {
+        out.push(m);
+      } else if (href?.startsWith("#") === true) {
+        return href;
+      }
+    }
+    return out;
   }
 
+  /** The parts linked or naming the preamble as header, in document order. */
   parts(preamble: XmlElement, linked: readonly XmlElement[]): XmlElement[] {
-    const id = preamble.attrs["gml:id"];
-    return this.all.filter(
-      (m) =>
-        localName(m.name) === "NavwarnPart" &&
-        (linked.includes(m) || Members.href(find(m, ["header"])) === id)
-    );
+    const chosen = new Set(linked.filter(isPart));
+    for (const m of this.byHeader.get(preamble.attrs["gml:id"]) ?? []) {
+      chosen.add(m);
+    }
+    return [...chosen].sort((a, b) => (this.order.get(a) ?? 0) - (this.order.get(b) ?? 0));
   }
+}
+
+function isPart(m: XmlElement): boolean {
+  return localName(m.name) === "NavwarnPart";
 }
 
 function cancelsOf(linked: readonly XmlElement[]): WarningKey[] {
@@ -313,6 +356,9 @@ function warningOf(
     return id;
   }
   const linked = members.linked(preamble);
+  if (typeof linked === "string") {
+    return `${id.identifier} refers to ${linked}, which is not in the dataset`;
+  }
   const parts = members.parts(preamble, linked);
   const text = textsOf(preamble, parts);
   if (Object.keys(text).length === 0) {

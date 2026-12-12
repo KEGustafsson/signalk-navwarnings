@@ -3,6 +3,7 @@ import type { WarningObservation } from "../../src/foundation/model";
 import { CCG_S124 } from "../../src/sources/ccg-s124";
 import { readS124, s124Time } from "../../src/sources/s124";
 import { XmlError } from "../../src/sources/xml";
+import { growth } from "../helpers/growth";
 import { fixture } from "../helpers/make";
 
 /** Plan §2.9, against the S-124 datasets of the Canadian trial read on 2026-12-12, in fixtures/ccg-s124/. */
@@ -204,6 +205,99 @@ test("invariant 4: axes swapped, another CRS or a broken position list leaves th
     [0, "the source's geometry could not be read", true],
     [0, "the source's geometry could not be read", true]
   ]);
+});
+
+test("invariant 4: a pos or posList in another CRS leaves its warning unlocated, though its shape names EPSG:4326", () => {
+  // Every pos and posList of the recorded read, in points, lines, polygons and the circle.
+  const moved = DATASETS.map((xml) =>
+    xml.replace(
+      /(<gml:pos(?:List)? srsName=")[^"]+"/g,
+      '$1https://www.opengis.net/def/crs/EPSG/0/3857"'
+    )
+  );
+  const located = all().filter((w) => w.geometry.length > 0);
+  const after = moved.flatMap(read);
+  expect([
+    located.length,
+    after.length,
+    after.filter((w) => w.geometry.length > 0).map((w) => w.key),
+    after.every((w) => Object.keys(w.text).length > 0)
+  ]).toEqual([7, 8, [], true]);
+  expect(after.find((w) => w.key === "CANADIANCOASTGUARD-C-5079-2026")?.unlocatedReason).toBe(
+    "the source's geometry could not be read"
+  );
+});
+
+test("invariant 1: a reference into the dataset that names no member is a problem, not a warning without that part", () => {
+  const xml = dataset("C.5079.26").replace(
+    '<S124:theReferences xlink:href="#CCG.S124.CA01.C.5079.26.1"/>',
+    '<S124:theReferences xlink:href="#CCG.S124.CA01.C.5079.26.9"/>'
+  );
+  expect(readS124(xml, "x", AREA)).toEqual({
+    warnings: [],
+    problems: [
+      "urn:mrn:CCG.S124.CA01.C.5079.26 refers to #CCG.S124.CA01.C.5079.26.9, which is not in the dataset"
+    ]
+  });
+});
+
+describe("reading a dataset takes time in proportion to it", () => {
+  const ID = "CCG.S124.CA01.C.5079.26";
+  const BASE = dataset("C.5079.26");
+  const PART = /<S124:NavwarnPart [\s\S]*?<\/S124:NavwarnPart>/.exec(BASE)![0];
+  const MEMBERS = /<S124:members>([\s\S]*)<\/S124:members>/.exec(BASE)![1]!;
+
+  /**
+   * C.5079.26 with `n` more parts, each linked from the preamble and holding only text
+   * and an aid, so that the time is the reader's and not the XML parser's.
+   */
+  function manyParts(n: number): string {
+    const parts = Array.from(
+      { length: n },
+      (_, i) =>
+        `<S124:NavwarnPart gml:id="p${i}"><S124:warningInformation><S124:information><S124:language>eng</S124:language><S124:text>${i}</S124:text></S124:information></S124:warningInformation><S124:featureReference><S124:atoNNumber>a${i}</S124:atoNNumber></S124:featureReference></S124:NavwarnPart>`
+    ).join("");
+    const refs = Array.from(
+      { length: n },
+      (_, i) => `<S124:theReferences xlink:href="#p${i}"/>`
+    ).join("");
+    return BASE.replace(PART, PART + parts).replace(
+      `<S124:theReferences xlink:href="#${ID}.1"/>`,
+      `<S124:theReferences xlink:href="#${ID}.1"/>${refs}`
+    );
+  }
+
+  /** C.5079.26 as `n` warnings, each a preamble and its part. */
+  function manyWarnings(n: number): string {
+    const members = Array.from({ length: n }, (_, i) => MEMBERS.replaceAll(ID, `w${i}`)).join("");
+    return BASE.replace(MEMBERS, members);
+  }
+
+  test("the datasets read as they should", () => {
+    const parts = readS124(manyParts(3), "x", AREA);
+    const warnings = readS124(manyWarnings(3), "x", AREA);
+    expect([
+      parts.problems,
+      parts.warnings.map((w) => [w.text.en, w.geometry.length]),
+      warnings.problems,
+      warnings.warnings.map((w) => w.identifier)
+    ]).toEqual([
+      [],
+      [["Aids to Navigation\nUnlit\nLighted spar buoy C20 LL 50\n0\na0\n1\na1\n2\na2", 1]],
+      [],
+      ["urn:mrn:w0", "urn:mrn:w1", "urn:mrn:w2"]
+    ]);
+  });
+
+  // Linear grows by about 4 from n to 4n, quadratic by 16.
+  test.each([
+    ["one warning of many parts", manyParts, 2500],
+    ["many warnings of one part each", manyWarnings, 500]
+  ])("%s", async (_name, make, n) => {
+    const xml = new Map([n, 4 * n].map((k) => [k, make(k)]));
+    const g = await growth(async (k) => readS124(xml.get(k)!, "x", AREA), n, 4 * n);
+    expect(g).toBeLessThan(8);
+  });
 });
 
 test("a dataset that is not S-124, or not XML it reads, is said so", () => {
