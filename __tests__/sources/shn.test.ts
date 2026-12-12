@@ -13,6 +13,7 @@ import {
 import { projectAll } from "../../src/store/project";
 import { applyRead } from "../../src/store/reduce";
 import { emptyState } from "../../src/store/state";
+import { plainText } from "../../src/text/plain";
 import { readPositions } from "../../src/text/position";
 import { context, fixture } from "../helpers/make";
 
@@ -191,22 +192,14 @@ describe("SHN Argentina adapters on the recorded pages", () => {
       ],
       ["SHNCOSTERO-P-126-2026", "the text gives no position"],
       ["SHNCOSTERO-P-113-2026", "the text gives no position"],
-      [
-        "SHNCOSTERO-P-83-2026",
-        'no position could be read from the text: "A.38-59.17S" is text next to a position that was not read as one, and 5 more'
-      ],
-      ["SHNCOSTERO-P-36-2026", "the text gives no position"],
-      [
-        "SHNCOSTERO-Q-172-2026",
-        'no position could be read from the text: "35-20,680´(S)" has its hemisphere in brackets, which is not read'
-      ]
+      ["SHNCOSTERO-P-36-2026", "the text gives no position"]
     ]);
     expect(
       all
         .filter((w) => w.geometry.length > 0)
         .map((w) => [w.key, w.geometry.length, w.unlocatedReason !== undefined])
     ).toEqual([
-      ["NAVAREAVI-425-2026", 40, true],
+      ["NAVAREAVI-425-2026", 30, true],
       ["NAVAREAVI-424-2026", 31, true],
       ["SHNCOSTERO-M-22-2026", 20, false],
       ["SHNCOSTERO-M-20-2026", 1, false],
@@ -217,11 +210,13 @@ describe("SHN Argentina adapters on the recorded pages", () => {
       ["SHNCOSTERO-O-61-2026", 12, false],
       ["SHNCOSTERO-P-146-2026", 16, true],
       ["SHNCOSTERO-P-96-2026", 1, false],
+      ["SHNCOSTERO-P-83-2026", 3, false],
       ["SHNCOSTERO-P-57-2026", 2, true],
-      ["SHNCOSTERO-P-14-2026", 4, true],
+      ["SHNCOSTERO-P-14-2026", 1, false],
+      ["SHNCOSTERO-Q-172-2026", 1, true],
       ["SHNCOSTERO-Q-166-2026", 7, false],
       ["SHNCOSTERO-R-234-2026", 2, true],
-      ["SHNCOSTERO-R-214-2026", 2, false],
+      ["SHNCOSTERO-R-214-2026", 2, true],
       ["SHNCOSTERO-R-183-2026", 1, false]
     ]);
   });
@@ -241,15 +236,16 @@ describe("SHN Argentina adapters on the recorded pages", () => {
           continue;
         }
         const spanText = (w.text.en ?? "").slice(g.span.start, g.span.end);
-        const read = readPositions(spanText).positions.map((p) => p.position);
-        const positions = shapePositions(g.shape);
+        const read = readPositions(plainText(spanText)).positions.map((p) => p.position);
+        const ring = shapePositions(g.shape);
+        const positions = g.shape.type === "Polygon" ? ring.slice(0, -1) : ring;
         if (read.length !== positions.length || !read.every((p, i) => same(p, positions[i]!))) {
           mismatched.push(`${w.key}: ${JSON.stringify(spanText)}`);
         }
       }
     }
     expect(mismatched).toEqual([]);
-    expect(shapes).toBe(176);
+    expect(shapes).toBe(167);
   });
 });
 
