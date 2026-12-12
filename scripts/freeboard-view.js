@@ -48,6 +48,12 @@ function options(argv) {
   }
   o.zoom = Number(o.zoom);
   o.wait = Number(o.wait);
+  if (!Number.isFinite(o.zoom)) {
+    throw new Error(`--zoom takes a number: ${o.zoom}`);
+  }
+  if (!Number.isFinite(o.wait) || o.wait < 0) {
+    throw new Error(`--wait takes seconds, 0 or more: ${o.wait}`);
+  }
   if (o.at !== undefined) {
     const [lat, lon] = o.at.split(",").map(Number);
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
@@ -58,12 +64,31 @@ function options(argv) {
   return o;
 }
 
+/** The most a server answer may hold; the plugin's regions are a few hundred kB. */
+const MAX_BYTES = 16 * 1024 * 1024;
+
 async function getJson(url) {
   const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
   if (!res.ok) {
+    await res.body?.cancel().catch(() => undefined);
     throw new Error(`HTTP ${res.status} from ${url}`);
   }
-  return res.json();
+  const chunks = [];
+  let size = 0;
+  const reader = res.body?.getReader();
+  for (;;) {
+    const part = reader === undefined ? { done: true } : await reader.read();
+    if (part.done) {
+      break;
+    }
+    size += part.value.byteLength;
+    if (size > MAX_BYTES) {
+      await reader?.cancel().catch(() => undefined);
+      throw new Error(`${url} answered more than ${MAX_BYTES} bytes`);
+    }
+    chunks.push(part.value);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
 /** The ids of the regions to select: this plugin's, named, or none. */
@@ -150,21 +175,27 @@ async function main() {
   const o = options(process.argv.slice(2));
   const [at, ids] = await Promise.all([centre(o), regionIds(o)]);
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "freeboard-view-"));
-  const firefox = spawn(
-    o.firefox,
-    [
-      "--headless",
-      `--remote-debugging-port=${PORT}`,
-      "--profile",
-      profile,
-      "--width=1400",
-      "--height=900"
-    ],
-    { stdio: "ignore" }
-  );
+  let firefox;
   let session;
   try {
-    session = await connect();
+    firefox = spawn(
+      o.firefox,
+      [
+        "--headless",
+        `--remote-debugging-port=${PORT}`,
+        "--profile",
+        profile,
+        "--width=1400",
+        "--height=900"
+      ],
+      { stdio: "ignore" }
+    );
+    // A browser that cannot start (a missing executable) fails here, inside the cleanup scope.
+    const failed = new Promise((_resolve, reject) => {
+      firefox.once("error", (e) => reject(new Error(`Firefox did not start: ${e.message}`)));
+    });
+    failed.catch(() => undefined);
+    session = await Promise.race([connect(), failed]);
     const { send, events } = session;
     await send("session.new", { capabilities: {} });
     await send("session.subscribe", { events: ["network.responseCompleted"] });
@@ -229,7 +260,12 @@ async function main() {
     }
   } finally {
     session?.ws.close();
-    firefox.kill();
+    // Firefox writes to its profile while it exits, so the profile goes once it has.
+    if (firefox?.pid !== undefined && firefox.exitCode === null && firefox.signalCode === null) {
+      const exited = new Promise((resolve) => firefox.once("exit", resolve));
+      firefox.kill();
+      await Promise.race([exited, sleep(5000)]);
+    }
     fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 }
