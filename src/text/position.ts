@@ -30,18 +30,29 @@ export interface PositionsRead {
 // hemisphere letter must not start a word, so `9 NM` is not read. A coordinate
 // does not start inside a word or a number: not after a letter, a digit or a
 // decimal mark, nor after a comma that follows a digit (`54-31,5N`), but it
-// may follow a comma after a hemisphere letter (`55-31.1N,012-44.7E`).
-const START = String.raw`(?<![\w.]|\d,)`;
-const MINUTES = String.raw`(\d{2}(?:[.,]\d+)?)['′]?[ \t]?`;
+// may follow a comma after a hemisphere letter (`55-31.1N,012-44.7E`). Nor does it start after
+// a digit and a hyphen, so the minutes and seconds of `12-02-55.0S` are not read as a position
+// of their own. A list letter and its stop or hyphen may be glued to it: `A.38-59.17S` (SHN
+// P-0083/26), `A-57-00S` (SHN NAVAREA VI 0425/26).
+const START = String.raw`(?:(?<![\w.]|\d,|\d-)|(?<=(?<![\w.])[A-Z][.-]))`;
+const MINUTES = String.raw`(?<min>\d{2}(?:[.,]\d+)?)['′]?[ \t]?`;
 const SEPARATOR = String.raw`(?:-|°[ \t]?|[ \t]{1,3})`;
-const LATITUDE = new RegExp(
-  String.raw`${START}(?:(\d{1,2})${SEPARATOR}|(\d{2}))${MINUTES}([NS])(?![A-Za-z])`,
-  "g"
-);
-const LONGITUDE = new RegExp(
-  String.raw`${START}(?:(\d{2,3})${SEPARATOR}|(\d{3}))${MINUTES}([EW])(?![A-Za-z])`,
-  "g"
-);
+/**
+ * Degrees, minutes and seconds, all parted by hyphens: `12-02-55.0S` (DHN NAVAREA XVI). Only
+ * hyphens: `15 55-00.0N` is a count and a position, not 15°55′00″.
+ */
+const SECONDS = (degrees: string): string =>
+  String.raw`(?<dmsDeg>${degrees})-(?<dmsMin>\d{2})-(?<sec>\d{2}(?:[.,]\d+)?)['′"″]{0,2}[ \t]?`;
+/** The hemisphere, also in brackets, `(S)` (SHN Q-0172/26). */
+const HEMISPHERE = (letters: string): string =>
+  String.raw`(?:(?<hemi>[${letters}])|\((?<hemiB>[${letters}])\))(?![A-Za-z])`;
+const coordinate = (degrees: string, together: string, letters: string): RegExp =>
+  new RegExp(
+    String.raw`${START}(?:${SECONDS(degrees)}|(?:(?<sep>${degrees})${SEPARATOR}|(?<together>${together}))${MINUTES})${HEMISPHERE(letters)}`,
+    "g"
+  );
+const LATITUDE = coordinate(String.raw`\d{1,2}`, String.raw`\d{2}`, "NS");
+const LONGITUDE = coordinate(String.raw`\d{2,3}`, String.raw`\d{3}`, "EW");
 /** What may stand between the latitude and the longitude of one position:
  *  `55-31.1N 012-44.7E`, `55-31.1N,012-44.7E`, Niord's `55° 57.4'N - 010° 59.5'E`. */
 const BETWEEN = /^[ \t\r\n,;/-]{0,8}$/;
@@ -81,24 +92,38 @@ interface Coordinate {
 function coordinates(text: string, pattern: RegExp, maxDegrees: number): Coordinate[] {
   const found: Coordinate[] = [];
   for (const m of text.matchAll(pattern)) {
-    const degrees = Number(m[1] ?? m[2]);
-    const written = m[3] ?? "";
-    const minutes = Number(written.replace(",", "."));
-    const hemisphere = m[4] ?? "";
+    const g = m.groups ?? {};
+    const degrees = Number(g.dmsDeg ?? g.sep ?? g.together);
+    const written = g.dmsMin ?? g.min ?? "";
+    const seconds = g.sec ?? "";
+    const hemisphere = g.hemi ?? g.hemiB ?? "";
     const start = m.index;
     const end = start + m[0].length;
-    let value: number | string;
-    if (Number(written.slice(0, 2)) >= 60) {
-      value = "minutes are 60 or more";
-    } else if (degrees > maxDegrees || (degrees === maxDegrees && /[1-9]/.test(written))) {
-      value = `degrees are over ${maxDegrees}`;
-    } else {
-      const magnitude = degrees + minutes / 60;
-      value = hemisphere === "S" || hemisphere === "W" ? -magnitude : magnitude;
-    }
-    found.push({ start, end, value });
+    found.push({ start, end, value: value(degrees, written, seconds, maxDegrees, hemisphere) });
   }
   return found;
+}
+
+/** Signed degrees, or the reason the written degrees, minutes and seconds are not a coordinate. */
+function value(
+  degrees: number,
+  minutes: string,
+  seconds: string,
+  maxDegrees: number,
+  hemisphere: string
+): number | string {
+  if (Number(minutes.slice(0, 2)) >= 60) {
+    return "minutes are 60 or more";
+  }
+  if (seconds !== "" && Number(seconds.slice(0, 2)) >= 60) {
+    return "seconds are 60 or more";
+  }
+  if (degrees > maxDegrees || (degrees === maxDegrees && /[1-9]/.test(minutes + seconds))) {
+    return `degrees are over ${maxDegrees}`;
+  }
+  const fraction = (written: string): number => Number(written.replace(",", ".") || "0");
+  const magnitude = degrees + fraction(minutes) / 60 + fraction(seconds) / 3600;
+  return hemisphere === "S" || hemisphere === "W" ? -magnitude : magnitude;
 }
 
 /**
@@ -207,6 +232,23 @@ function covering(cluster: readonly PositionProblem[], found: PositionProblem): 
     upTo = Math.max(upTo, end);
     return start === p.start && end === p.end ? p : { ...p, start, end };
   });
+}
+
+/**
+ * The signed degrees `written` gives as one whole latitude or longitude, in any notation
+ * `readPositions` reads, or `undefined` when it is not one (box.ts reads the sides of a box).
+ */
+export function coordinateValue(written: string, axis: "lat" | "lon"): number | undefined {
+  const found =
+    axis === "lat" ? coordinates(written, LATITUDE, 90) : coordinates(written, LONGITUDE, 180);
+  const [one] = found;
+  return found.length === 1 &&
+    one !== undefined &&
+    one.start === 0 &&
+    one.end === written.length &&
+    typeof one.value === "number"
+    ? one.value
+    : undefined;
 }
 
 /**

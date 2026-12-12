@@ -1,5 +1,6 @@
 import { EARTH_RADIUS_M, type Position, type WarningShape } from "../foundation/geometry";
 import { lastMarker, lists, subLists, widened, type ListPart, type Run, type Span } from "./lists";
+import { SIDE_OF_LINE } from "./extent";
 import type { PositionProblem, ReadPosition } from "./position";
 import {
   INTRODUCING,
@@ -17,15 +18,23 @@ export interface ReadShape {
   readonly shape: WarningShape;
   readonly start: number;
   readonly end: number;
+  /** What the text states from `start` to `end` that the shape does not draw. */
+  readonly unshown?: { readonly what: string; readonly start: number; readonly end: number };
 }
 
 const AREA_WORDS = /\b(?:AREAS?|BOUNDED\s+BY|WITHIN)\b/g;
 /**
  * Words before a line. `CABLES` after a number is a distance (`WITHIN 5 CABLES`), not a cable,
- * unless the number is the cable's own after `NO` or `NR` (`NO. 2 CABLE`, `NR 12 CABLES`).
+ * unless the number is the cable's own after `NO` or `NR` (`NO. 2 CABLE`, `NR 12 CABLES`), and
+ * so is a length of cable (`110 METRES OF CABLE`, SHN P-0014/26). A centre line (`5NM EITHER
+ * SIDE OF CENTRE LINE`, AMSA AUSCOAST 372/26; `CENTERLINE COORDINATES`), a dotted line (IHM
+ * NAVAREA III 0169/26), the line one side of which is meant (`TO NORTHERN OF LINE`, IHM
+ * 0124/22) and an ice limit are lines: never closed into an area, which would be a smaller one.
  */
-const LINE_WORDS =
-  /\b(?:BETWEEN|ALONG|PIPELINE)S?\b|(?<!(?<!\b(?:NO|NR|NUMBER)\.?\s*)\b\d+(?:[.,]\d+)?\s*)\bCABLES?\b/g;
+const LINE_WORDS = new RegExp(
+  String.raw`\b(?:BETWEEN|ALONG|PIPELINE)S?\b|(?<!(?<!\b(?:NO|NR|NUMBER)\.?\s*)\b\d+(?:[.,]\d+)?\s*(?:(?:M|METRES?|METERS?|NM|KM)\s+OF\s+)?)\bCABLES?\b|\b(?:CENT(?:RE|ER)\s*|DOTTED\s+)LINES?\b|${SIDE_OF_LINE}`,
+  "g"
+);
 
 interface Radius {
   readonly metres: number;
@@ -279,8 +288,49 @@ function radiusOf(
 ): Radius | undefined {
   return (
     forward(text, sentenceAfter(text, p.end, to), p.end, to) ??
-    radiusIn(text, leadStart(text, p.start, from), p.start)
+    radiusIn(text, leadStart(text, p.start, from), p.start) ??
+    backReference(text, p.end, to)
   );
+}
+
+/** How far after a position a radius that names it again is looked for. */
+const BACK_REACH = 120;
+/** Words after a radius that name the position before it again, with no position after them. */
+const NAMES_POSITION_BEFORE =
+  /\s*(?:FROM|AROUND|OF)\s+(?:THE\s+)?(?:SAME\s+|ABOVE\s+|THIS\s+|THAT\s+|SAID\s+)?(?:POSITION|PSN|POSN?|POINT)\b(?!\s*[.:]?\s*\d)/y;
+
+/** Whether the words after a radius ending at `at` name the position before it again. */
+function namesPositionBefore(text: string, at: number): boolean {
+  // Read past `to` and to the end of the text: a position after the words is their own centre.
+  NAMES_POSITION_BEFORE.lastIndex = at;
+  return NAMES_POSITION_BEFORE.test(text);
+}
+
+/**
+ * Whether a list number or letter stands from `from` to `to`, words in brackets left out: the
+ * `84)` of `(WGS 84)` is no item's (HHI 437/26), the `D)` and `(D)` of an item are.
+ */
+function markedBetween(text: string, from: number, to: number): boolean {
+  const gap = text.slice(from, to).replace(/\([^()]*\s[^()]*\)/g, (b) => " ".repeat(b.length));
+  return lastMarker(gap, 0, gap.length) !== undefined;
+}
+
+/**
+ * A radius in the sentence after the position that names it again instead of giving a centre:
+ * `IN POSITION 45-03,7N 013-07,6E. NAVIGATION IN RADIUS 2 MILES FROM POSITION, PROHIBITED.` (HHI
+ * 436/26, 437/26). Only the first radius in reach, before `to` and before any other position,
+ * with no list number or letter between: after `D)` the radius is D's.
+ */
+function backReference(text: string, end: number, to: number): Radius | undefined {
+  const limit = Math.min(to, end + BACK_REACH);
+  const [w] = radiusWordings(text, end, limit).sort((a, b) => a.start - b.start);
+  const metres = w === undefined ? undefined : radiusMetres(w);
+  return w === undefined ||
+    metres === undefined ||
+    markedBetween(text, end, w.start) ||
+    !namesPositionBefore(text, w.end)
+    ? undefined
+    : { metres, start: w.start, end: w.end };
 }
 
 /** The text from `end` to the end of its sentence, `to` or 60 characters on, whichever is first. */
@@ -481,5 +531,15 @@ function listShape(part: readonly ReadPosition[], kind: number): ReadShape[] {
   if (kind < 0 && part.length >= 2) {
     return [{ shape: { type: "LineString", coordinates }, start: first.start, end: last.end }];
   }
-  return part.map(point);
+  const points = part.map(point);
+  // `IN THE AREA BOUNDED BY: a b` (SHN R-0214/26): an area the two points do not draw.
+  const [one] = points;
+  const unshown = {
+    what: "an area given by two positions, which is not drawn",
+    start: first.start,
+    end: last.end
+  };
+  return kind > 0 && part.length === 2 && one !== undefined
+    ? [{ ...one, unshown }, ...points.slice(1)]
+    : points;
 }

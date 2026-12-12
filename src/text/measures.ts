@@ -15,7 +15,7 @@ const MEASURES: readonly (readonly [unit: RegExp, number: RegExp])[] = [
   // Distance, depth, speed, bearing, frequency: up to five digits with no 0 before
   // them, three or fewer with one or two decimals, or a bearing of three digits.
   [
-    /^(?:NM|NAUTICAL|MILES?|M|METRES?|METERS?|KM|CABLES?|CBLS?|FT|FEET|FATHOMS?|YARDS?|KTS?|KN|KNOTS?|DEG|DEGS|DEGREES?|HZ|KHZ|MHZ)$/,
+    /^(?:NM|MN|NAUTICAL|MILES?|M|METRES?|METERS?|KM|CABLES?|CBLS?|FT|FEET|FATHOMS?|YARDS?|KTS?|KN|KNOTS?|DEG|DEGS|DEGREES?|HZ|KHZ|MHZ)$/,
     /^(?:[1-9]\d{0,4}|0|(?:[1-9]\d{0,2}|0)[.,]\d{1,2}|\d{3})$/
   ],
   // A clock time, a span of them, or a date-time group.

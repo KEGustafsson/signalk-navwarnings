@@ -9,7 +9,11 @@
 
 /** A number of up to five digits, with decimals or with a space before its thousands (`2 500`). */
 const AMOUNT = String.raw`(\d{1,2} \d{3}|\d{1,5}(?:[.,]\d{1,2})?)`;
-const UNIT = String.raw`(NM|NAUTICAL\s+MILES?|CABLES?|CBLS?|METRES|METERS|M)`;
+/**
+ * Nautical miles also as `MN` (IHM NAVAREA III 0170/26, `10 MN`) and `MILES` (HHI 436/26,
+ * `RADIUS 2 MILES`): a mile at sea is a nautical mile.
+ */
+const UNIT = String.raw`(NM|MN|NAUTICAL\s+MILES?|MILES?|CABLES?|CBLS?|METRES|METERS|M)`;
 
 /**
  * `WITHIN 2 NM OF`, `RADIUS OF 9 NM`, `RADIUS 9 NM`, `RADIUS: 5 NM`, `WITHIN 5
@@ -125,9 +129,9 @@ const NM_M = 1852;
 /** A radius over this is not a circle around one position but a misreading. */
 const MAX_RADIUS_M = 50 * NM_M;
 
-/** Nautical miles, cables (a tenth of a mile) or metres. */
+/** Nautical miles (`NM`, `MN`, `MILES`), cables (a tenth of a mile) or metres. */
 function unitMetres(unit: string): number {
-  if (unit.startsWith("N")) {
+  if (unit.startsWith("N") || unit === "MN" || unit.startsWith("MILE")) {
     return NM_M;
   }
   return unit.startsWith("C") ? NM_M / 10 : 1;
@@ -172,10 +176,12 @@ export const SENTENCE_END = new RegExp(
 );
 
 /**
- * The next item's number or letter at the start of a gap: `B.`, `(B)`, `4)`, `2:`, after white
- * space, `,`, `;` or a `/` no figure stands before (`a /B)`), as the lists read one.
+ * The next item's number or letter at the start of a gap: `B.`, `(B)`, `4)`, `2:`, `B-`, or a
+ * letter alone on its line, after white space, `,`, `;` or a `/` no figure stands before
+ * (`a /B)`), as the lists read one.
  */
-export const NEXT_MARK = /^(?:[\s,;]|(?<!\d)\/)*\(?(?:[1-9]\d?|[A-Z])[.):]/;
+export const NEXT_MARK =
+  /^(?:[\s,;]|(?<!\d)\/)*(?:\(?(?:[1-9]\d?|[A-Z])[.):]|\b[A-Z][ \t]?-(?![A-Z])|(?<=\n[ \t]*)[A-Z](?=[ \t]*\r?\n))/;
 
 /**
  * Whether `gap`, the text between a position and a radius wording, is the next item's

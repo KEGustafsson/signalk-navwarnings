@@ -1,5 +1,5 @@
 import { warningKey, type WarningKey } from "../foundation/key";
-import { DTG_SOURCE, groupFrom, type DateTimeGroup } from "./dtg";
+import { END_SOURCE, endGroupFrom, type DateTimeGroup } from "./dtg";
 
 /** `<AUTHORITY> NAV WARN nnn/yy`, as a coastal warning names itself (plan §5). */
 export interface NavWarnIdentifier {
@@ -70,17 +70,67 @@ export function readCancelledWarnings(text: string, own: NavWarnIdentifier): War
 }
 
 // `CANCEL THIS MSG 091100 UTC DEC`, `CANCEL THIS MSG ON 081300 UTC DEC`,
-// `CANCEL MESSAGE 312200 UTC DEC`, `CANCEL 071300 UTC DEC`.
+// `CANCEL MESSAGE 312200 UTC DEC`, `CANCEL 071300 UTC DEC`, and the forms of `END_SOURCE`:
+// `CANCEL THIS MESSAGE 122059Z JAN 27`, `CANCEL THIS MSG 152200 DEC 26 UTC`. `CANCELLED` is
+// no cancel word: HHI's "IS CANCELLED AFTER FIRST BROADCAST" names a time that has not come.
 const CANCEL_AT = new RegExp(
-  String.raw`\bCANCEL(?:\s+THIS)?(?:\s+(?:MSG|MESSAGE|WARNING))?(?:\s+(?:ON|AT))?\s+${DTG_SOURCE}`,
+  String.raw`\bCANCEL(?:\s+THIS)?(?:\s+(?:MSG|MESSAGE|WARNING))?(?:\s+(?:ON|AT))?\s+${END_SOURCE}`,
   "g"
 );
 
 /** The times at which `text` says it ends, in order. */
 export function readCancelTimes(text: string): DateTimeGroup[] {
   return [...text.matchAll(CANCEL_AT)].map((m) => {
-    const group = groupFrom(m, 1, m.index);
+    const group = endGroupFrom(m, 1, m.index);
     const offset = m[0].search(/\d{6}/);
     return { ...group, start: m.index + offset, end: m.index + m[0].length };
   });
+}
+
+/**
+ * The series a cancellation names without `NAV WARN`, each with the authority its keys are made
+ * from: `CANCEL NAVAREA III 0122/22` is `NAVAREAIII-122-2022`, `CANCEL AUSCOAST WARNING 380/26`
+ * `AUSCOASTWARNING-380-2026`, `CANCEL SEA SAFETY MESSAGE 038/26` `SEASAFETYMESSAGE-38-2026`,
+ * `CANCEL WZ 689/26` `WZ-689-2026`. The keys are those the adapters of these series make.
+ */
+const SERIES: readonly (readonly [written: string, authority: (m: RegExpMatchArray) => string])[] =
+  [
+    [String.raw`NAVAREA\s+([IVX]{1,5})`, (m) => `NAVAREA ${m[1] ?? ""}`],
+    [String.raw`AUSCOAST(?:\s+WARNINGS?)?`, () => "AUSCOAST WARNING"],
+    [String.raw`SEA\s+SAFETY\s+MESSAGES?`, () => "SEA SAFETY MESSAGE"],
+    [String.raw`WZ`, () => "WZ"]
+  ];
+const SERIES_NUMBER = String.raw`(\d{1,4})\/(\d{4}|\d{2})(?!\d)`;
+const SERIES_NUMBERS = new RegExp(SERIES_NUMBER, "g");
+const CANCEL_SERIES = SERIES.map(
+  ([written, authority]) =>
+    [
+      new RegExp(
+        String.raw`\bCANCEL\s+${written}\s+(?<numbers>(?:${SERIES_NUMBER}(?:\s*(?:,|AND|&)\s*)?)+)`,
+        "g"
+      ),
+      authority
+    ] as const
+);
+
+/**
+ * The keys of the warnings `text` cancels by series (`CANCEL NAVAREA XIX 143/26`, `CANCEL
+ * AUSCOAST WARNING 380/26 AND 381/26`, `CANCEL WZ 689/26`), never `own`: a warning does not
+ * cancel itself. `text` is read in upper case; `CANCELLED` is no cancel word.
+ */
+export function readSeriesCancellations(text: string, own: WarningKey): WarningKey[] {
+  const keys = new Set<WarningKey>();
+  const upper = text.toUpperCase();
+  for (const [pattern, authority] of CANCEL_SERIES) {
+    for (const m of upper.matchAll(pattern)) {
+      for (const n of (m.groups?.numbers ?? "").matchAll(SERIES_NUMBERS)) {
+        const year = (n[2] ?? "").length === 2 ? 2000 + Number(n[2]) : Number(n[2]);
+        const key = warningKey({ authority: authority(m), number: Number(n[1]), year });
+        if (key !== undefined && key !== own) {
+          keys.add(key);
+        }
+      }
+    }
+  }
+  return [...keys];
 }
