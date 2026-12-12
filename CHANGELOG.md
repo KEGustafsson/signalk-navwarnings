@@ -44,6 +44,11 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
   first read, each read fetches the summary and only the datasets that changed. Each dataset's
   SECOM signature must match its bytes and name the Canadian Coast Guard as signer; one that
   does not is refused and withdraws nothing (plan §2.9).
+- A plotter extension (plan §7.4): in Freeboard-SK 3.5.0 and later the warning areas in force are
+  selected for display, and released when they end, with a toolbar button that counts them,
+  turns them off and on, and warns when a source is not current.
+- `scripts/freeboard-view.js`: opens Freeboard-SK on a running server in headless Firefox at a
+  position and zoom, with chosen warning regions selected, and saves a screenshot.
 
 ### Changed
 
