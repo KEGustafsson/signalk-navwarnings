@@ -72,7 +72,7 @@ export function extensionManifest(version: string): ExtensionManifest {
     buttons: [
       {
         id: "navwarnings-list",
-        title: "Navigational warnings: list, and areas on or off",
+        title: "Navigational warnings",
         slot: "mapToolbar",
         icon: "report",
         action: { type: "togglePanel", panel: PANEL_ID }
