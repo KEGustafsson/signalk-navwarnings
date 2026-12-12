@@ -416,12 +416,12 @@ Read on 2026-12-12 11:07 UTC and recorded in `fixtures/kystverket-navarea-xix/20
 
 - **Ids.** NAVAREA: `NAVAREA XIX 145/26`, key `NAVAREAXIX-145-2026`, kind `navarea`. The text's first line, when it is `NAVAREA XIX nnn/yy`, must name the row's number, or the row is not read. Coastal: authority `Kystverket`, identifier `490/2026`, key `KYSTVERKET-490-2026`, kind `coastal`.
 - **Text.** The cell's text with `<br>` as a line break, markup dropped and references decoded. Coastal text is kept as `en` and `no`; positions are read from `en`, or from `no` when there is no `en`.
-- **Times.** NAVAREA `Date:` (`120630 UTC dec 26`, month in lower case) is the issue time. 114/26 is dated 9 December although it is numbered before 142/26 of 2 December, so the field may be a time of last change. Coastal `Kunngjort` is UTC. Both times carry their zone. An end time comes only from `CANCEL THIS MSG <DDHHMM UTC MON>`; 144/26 writes `152200 DEC 26 UTC`, which is not read, so it has no end time.
+- **Times.** NAVAREA `Date:` (`120630 UTC dec 26`, month in lower case) is the issue time. 114/26 is dated 9 December although it is numbered before 142/26 of 2 December, so the field may be a time of last change. Coastal `Kunngjort` is UTC. Both times carry their zone. An end time comes only from `CANCEL THIS MSG <DDHHMM UTC MON>`; 144/26 writes `152200 DEC 26 UTC`, the zone after the year, and ends 2026-12-15 22:00 UTC (§5).
 - **Cancels.** `CANCEL NAVAREA XIX 143/26` is read in the adapter: 145/26 cancels 143/26, 142/26 cancels 138/26, 114/26 cancels 45/26. Only cancellations of the warning's own authority are kept.
 - **Geometry.** All from text, through `locateText`. The service areas are `[-45, 60, 45, 90]` for NAVAREA XIX and `[-10, 57, 35, 82]` for the coast.
   - The 15 coastal warnings are one point each.
-  - 142/26 is five rigs as points, with `"5W"` named as text not read.
-  - 144/26's area (`AREA BOUNDED BY:`, corners `A:` to `E:`) reads as five points, since list letters with `:` are not read (§5).
+  - 142/26 is five rigs as points, with `"5W"` named as text not read and the `500 METRE SAFETY ZONE` round each named as not drawn.
+  - 144/26's area (`AREA BOUNDED BY:`, corners `A:` to `E:`) is one polygon (§5).
   - 145/26 and 114/26 give no position.
 - **Licence.** Neither page states a licence or terms of use. Both sources are off until the user switches them on.
 
@@ -1292,5 +1292,4 @@ select the warning areas sees none, and the plugin status cannot tell.
 - How Norwegian coastal warnings are named on NAVTEX, so `KYSTVERKET-nnn-yyyy` merges with a receiver's copy.
 - Whether the coastal page lists every coastal warning in force or only part of them.
 - What the NAVAREA `Date:` field is (issue or last change); see 114/26.
-- Whether list letters with a colon (`A:`) read as corners (144/26), and whether `DDHHMM MON YY UTC` reads as an end time.
 - Where the NAVAREA identifier and cancellation grammar should live in `src/text` for all NAVAREA sources.

@@ -154,9 +154,10 @@ describe("Kystverket adapters on the pages recorded on 2026-12-12", () => {
           w.link !== KYSTVERKET_NAVAREA_XIX.licenceUrl
       )
     ).toEqual([]);
-    // `CANCEL THIS MSG 152200 DEC 26 UTC` writes UTC after the year: no end time is read
-    // from it, so 144/26 stays in force until the page stops listing it.
-    expect(read.warnings.filter((w) => w.validUntil !== undefined)).toEqual([]);
+    // `CANCEL THIS MSG 152200 DEC 26 UTC` writes UTC after the year: 144/26 ends then.
+    expect(
+      read.warnings.filter((w) => w.validUntil !== undefined).map((w) => [w.key, w.validUntil])
+    ).toEqual([["NAVAREAXIX-144-2026", "2026-12-15T22:00:00.000Z"]]);
   });
 
   test("the text is the cell's, with its line breaks and no markup", async () => {
@@ -181,13 +182,12 @@ describe("Kystverket adapters on the pages recorded on 2026-12-12", () => {
       read.warnings.map((w) => [w.key, w.geometry.map((g) => g.shape.type), w.unlocatedReason])
     ).toEqual([
       ["NAVAREAXIX-145-2026", [], "the text gives no position"],
-      // `AREA BOUNDED BY:` and corners lettered `A:` to `E:`: the parser reads list letters
-      // with `.` or `)`, not `:`, so the area is five points (a parser finding, not fixed here).
-      ["NAVAREAXIX-144-2026", ["Point", "Point", "Point", "Point", "Point"], undefined],
+      // `AREA BOUNDED BY:` and corners lettered `A:` to `E:`: one area.
+      ["NAVAREAXIX-144-2026", ["Polygon"], undefined],
       [
         "NAVAREAXIX-142-2026",
         ["Point", "Point", "Point", "Point", "Point"],
-        'part of the text was not read as a position: "5W" is text next to a position that was not read as one'
+        'part of the text was not read as a position: "5W" is text next to a position that was not read as one; the shapes do not show all the text states: "500 METRE SAFETY ZONE" is a distance to keep clear, which is not drawn'
       ],
       ["NAVAREAXIX-114-2026", [], "the text gives no position"]
     ]);
@@ -251,7 +251,7 @@ describe("Kystverket adapters on the pages recorded on 2026-12-12", () => {
         }
       }
     }
-    expect([mismatched, shapes]).toEqual([[], 25]);
+    expect([mismatched, shapes]).toEqual([[], 21]);
   });
 });
 
