@@ -751,7 +751,10 @@ force are drawn without that step in a chart plotter that speaks the Plotter Ext
   - the warnings without a position, with the reason, in every view (invariant 4);
   - on a second tab, **Sources**, each source with a switch, its state, area, reason, last
     complete read, counts, attribution and terms; the switch calls `PUT /sources/{id}` and the
-    tab reads the list again to show what the plugin did. Without an administrator login the
+    tab reads the list again to show what the plugin did. A source switched on is read at once,
+    and its first read takes seconds to a minute: the tab reads the list every 3 s, for up to
+    2 minutes, until the source has been read, and shows it meanwhile as "not read yet", which
+    the service calls `stale` (it is not current). Without an administrator login the
     panel says that only an administrator can switch sources, and nothing changes. The tab
     shows how many are on; the alert for a source that is not current stays above both tabs
     (invariant 2). The tab last shown is kept in the browser;

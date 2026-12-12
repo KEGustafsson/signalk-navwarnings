@@ -300,7 +300,15 @@ test("the Sources tab: each source's switch state, area and terms; only a web ad
       licenceUrl: "https://example.invalid/terms"
     },
     { sourceId: "b", name: "B", state: "off", licenceUrl: "javascript:alert(1)" },
-    { sourceId: "c", state: "failing", reason: "HTTP 503" }
+    { sourceId: "c", state: "failing", reason: "HTTP 503" },
+    // Switched on and not yet read, then read once with no complete read: both stale.
+    { sourceId: "d", state: "stale", reason: "not read yet" },
+    {
+      sourceId: "e",
+      state: "stale",
+      reason: "no complete read yet",
+      lastAttempt: "2026-12-12T12:00:00.000Z"
+    }
   ];
   const view = listView({ warnings: [], coverage }, {}, undefined, []);
   expect(view?.sources).toEqual([
@@ -308,6 +316,7 @@ test("the Sources tab: each source's switch state, area and terms; only a web ad
       id: "a",
       name: "A",
       state: "current",
+      badge: "current",
       located: 0,
       unlocated: 0,
       attribution: "A authority",
@@ -320,6 +329,7 @@ test("the Sources tab: each source's switch state, area and terms; only a web ad
       id: "b",
       name: "B",
       state: "off",
+      badge: "off",
       located: 0,
       unlocated: 0,
       attribution: "",
@@ -327,8 +337,12 @@ test("the Sources tab: each source's switch state, area and terms; only a web ad
       licence: "",
       on: false
     },
-    expect.objectContaining({ id: "c", state: "failing", reason: "HTTP 503", on: true })
+    expect.objectContaining({ id: "c", state: "failing", reason: "HTTP 503", on: true }),
+    expect.objectContaining({ id: "d", state: "stale", badge: "not read yet", on: true }),
+    expect.objectContaining({ id: "e", state: "stale", badge: "stale", on: true })
   ]);
+  // Not yet read is still not current: the list says the sources are degraded (invariant 2).
+  expect(view?.degraded).toBe(true);
 });
 
 test("what the panel says after asking to switch a source", () => {

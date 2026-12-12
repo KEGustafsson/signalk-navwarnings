@@ -32,6 +32,8 @@
  * @property {string} id
  * @property {string} name
  * @property {string} state       current, stale, failing or off
+ * @property {string} badge       what the state reads as: "not read yet" for a source switched
+ *                                on and not yet read, which the service calls stale
  * @property {string} [reason]
  * @property {string} [lastCompleteRead]
  * @property {number} located
@@ -327,6 +329,7 @@ export function listView(answer, filter, view, langs) {
     id: String(c?.sourceId ?? ""),
     name: str(c?.name) ?? String(c?.sourceId ?? ""),
     state: str(c?.state) ?? "unknown",
+    badge: str(c?.state) === "stale" && !str(c?.lastAttempt) ? "not read yet" : (str(c?.state) ?? "unknown"),
     ...(str(c?.reason) ? { reason: str(c?.reason) } : {}),
     ...(str(c?.lastCompleteRead) ? { lastCompleteRead: str(c?.lastCompleteRead) } : {}),
     located: Number(c?.located) || 0,

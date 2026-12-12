@@ -47,7 +47,8 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
   around the boat that the user types (10 NM by default), the chart's view or all, which the drawn areas
   follow, a filter by words and source, and "Show on chart" for each warning. A Sources tab
   lists each source with its state and a switch, through `PUT /v1/sources/{id}`, which only an
-  administrator may call.
+  administrator may call. A source just switched on shows "not read yet" and the tab follows it
+  every 3 s until it has been read.
 
 ### Changed
 

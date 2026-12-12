@@ -30,6 +30,9 @@ const TOGGLE = "navwarnings.areas.toggle";
 const AREAS_STATE = "navwarnings.areas.state";
 const AREAS_QUERY = "navwarnings.areas.query";
 const EVERY_MS = 60_000;
+/** After switching a source on, the list is read this often until the source has been read. */
+const FOLLOW_EVERY_MS = 3_000;
+const FOLLOW_MS = 120_000;
 const TIMEOUT_MS = 20_000;
 const CONNECT_MS = 5_000;
 
@@ -218,7 +221,7 @@ function drawSources(/** @type {any[]} */ sources) {
       box.checked = s.on;
       box.disabled = page.switching.has(s.id);
       box.addEventListener("change", () => switchSource(s.id, box.checked));
-      label.append(box, el("span", "title", s.name), el("span", `badge state-${s.state}`, s.state));
+      label.append(box, el("span", "title", s.name), el("span", `badge state-${s.state}`, s.badge));
       li.append(label);
       const about = el("div", "about");
       about.append(el("div", "meta", s.area));
@@ -228,7 +231,7 @@ function drawSources(/** @type {any[]} */ sources) {
           : `${s.located} located, ${s.unlocated} unlocated, last complete read ${time(s.lastCompleteRead)}`;
       about.append(el("div", "meta", counts));
       // An off source's reason only repeats its badge; a reason is shown for one that is read.
-      if (s.reason && s.on) {
+      if (s.reason && s.on && s.reason !== s.badge) {
         about.append(el("div", "reason", s.reason));
       }
       const terms = el("div", "meta", `${s.attribution}; ${s.licence}`);
@@ -268,6 +271,20 @@ async function switchSource(/** @type {string} */ id, /** @type {boolean} */ ena
   $("switch-error").hidden = message === undefined;
   page.switching.delete(id);
   await refresh();
+  // The plugin reads a source it has just switched on at once, but its first read takes seconds
+  // to a minute: ask again often until it has been read, not only once a minute.
+  const deadline = Date.now() + FOLLOW_MS;
+  while (enabled && message === undefined && Date.now() < deadline && notReadYet(id)) {
+    await new Promise((resolve) => setTimeout(resolve, FOLLOW_EVERY_MS));
+    await refresh();
+  }
+}
+
+/** Whether the last list read has `id` switched on and not yet read. */
+function notReadYet(/** @type {string} */ id) {
+  const coverage = /** @type {any} */ (page.answer)?.coverage;
+  const c = Array.isArray(coverage) ? coverage.find((x) => x?.sourceId === id) : undefined;
+  return c === undefined || (c.state === "stale" && !c.lastAttempt);
 }
 
 /** Shows one tab and keeps the choice for the next time the panel opens. */
