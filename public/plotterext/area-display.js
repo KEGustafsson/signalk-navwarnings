@@ -83,7 +83,8 @@ export function failed(state, step, released) {
 
 /**
  * The step when the user turns the warning areas off or on: off releases every
- * area this runtime selected; on selects every area of the last complete listing.
+ * area this runtime selected; on selects every area of the last complete listing,
+ * and releases any it still holds that are not listed.
  * @param {AreaState} state
  * @returns {AreaStep}
  */
@@ -95,9 +96,10 @@ export function toggled(state) {
       state: { on: false, listed: state.listed, seen: state.seen, shown: new Set() }
     };
   }
+  // A failed call may have left areas held that are no longer listed: released here.
   return {
     show: [...state.listed],
-    hide: [],
+    hide: [...state.shown].filter((id) => !state.listed.has(id)),
     state: { on: true, listed: state.listed, seen: state.listed, shown: new Set(state.listed) }
   };
 }

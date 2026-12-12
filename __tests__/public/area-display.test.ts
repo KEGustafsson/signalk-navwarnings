@@ -119,7 +119,7 @@ test("warning areas: each shown once when it appears, the user's hide kept, rele
         }
       }
     }),
-    { numRuns: 1000 }
+    { numRuns: 50000 }
   );
   expect([...new Set(wrong)]).toEqual([]);
 });
@@ -143,6 +143,17 @@ test("an area released before a selection failed is selected again when it comes
   expect([read.hide, read.show]).toEqual([["A-1"], ["B-1"]]);
   const after = failed(s, read, true);
   expect(afterRead(after, ["A-1", "B-1"]).show.sort()).toEqual(["A-1", "B-1"]);
+});
+
+test("turning on releases areas a failed call left held that are no longer listed", () => {
+  // Turned off; turning on fails after the host selected A-1; a read of [B-1] while off
+  // cannot release A-1. Turning on then selects B-1 and releases A-1.
+  const off = toggled(afterRead(initialAreas(), ["A-1"]).state).state;
+  const on = toggled(off);
+  const held = afterRead(failed(off, on, true), ["B-1"]);
+  expect(held.hide).toEqual(["A-1"]);
+  const after = failed(failed(off, on, true), held, false);
+  expect([toggled(after).show, toggled(after).hide]).toEqual([["B-1"], ["A-1"]]);
 });
 
 test("an area that ends and comes back is selected again", () => {

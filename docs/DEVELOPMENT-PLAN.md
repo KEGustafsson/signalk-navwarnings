@@ -740,7 +740,8 @@ force are drawn without that step in a chart plotter that speaks the Plotter Ext
   switched on is not current or the sources cannot be read, so a chart with no areas drawn
   does not read as clear water (invariants 2 and 3). Pressing it publishes
   `navwarnings.areas.toggle` to the extension's own pages: off releases every area the page
-  selected, on selects every area listed.
+  selected, on selects every area listed and releases any a failed call left held that are
+  no longer listed.
 - Notes are not selected one by one in Freeboard-SK: it draws those within 37 km of the map
   centre. Points and lines stay notes (§7.1).
 
