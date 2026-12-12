@@ -403,9 +403,14 @@ async function read(ctx: ReadContext): Promise<SourceRead> {
   const mapped = mapAll(items, nowMs, unmapped);
   const warnings = mapped.map((m) => m.warning);
   const failure = failureOf(completeness(root, mapped, nowMs), unmapped);
-  return failure === undefined
-    ? { outcome: "complete", sourceId: id, at: toIso(nowMs), warnings }
-    : incomplete(id, nowMs, failure, warnings);
+  if (failure === undefined) {
+    return { outcome: "complete", sourceId: id, at: toIso(nowMs), warnings };
+  }
+  // A file with no date that reads, or older than STALE_AFTER_MS, adds nothing as well as
+  // withdrawing nothing: it could bring back warnings a later file had ended.
+  const fileMs = fileDateMs(root.attrs.fecha);
+  const stale = fileMs === undefined || nowMs - fileMs > STALE_AFTER_MS;
+  return incomplete(id, nowMs, failure, stale ? [] : warnings);
 }
 
 export const ihmNavarea3: SourceAdapter = { descriptor: IHM_NAVAREA_III, read };

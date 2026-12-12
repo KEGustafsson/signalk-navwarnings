@@ -261,8 +261,9 @@ describe("IHM NAVAREA III completeness", () => {
       "completenessMarker",
       "the NAVAREA III file: the file is dated 30/01/2026, 316 days before the read"
     ]);
-    // An incomplete read keeps what it got; it withdraws nothing.
-    expect(read.warnings.length).toBe(12);
+    // A stale file withdraws nothing and adds nothing: it could bring back warnings a later
+    // file had ended. A current file with a stale bulletin still adds its warnings (below).
+    expect(read.warnings.length).toBe(0);
     // Read on its own date it was complete: its bulletin lists 0011/26 and cancels it itself.
     const then = await readFile(STALE, Date.UTC(2026, 0, 30, 12));
     expect([then.outcome, then.warnings.length]).toEqual(["complete", 12]);
@@ -279,10 +280,16 @@ describe("IHM NAVAREA III completeness", () => {
         "the NAVAREA III file: the in-force bulletin is of 2026-12-08T06:00:00.000Z, 14 days before the read"
       ]
     ]);
+    // A current file whose bulletin is late still adds its warnings.
+    expect(past.warnings.length).toBe(15);
     const oldFile = FILE.replace("fecha='11/12/2026'", "fecha='27/11/2026'");
-    expect(failureOf(await readFile(oldFile))).toEqual([
-      "completenessMarker",
-      "the NAVAREA III file: the file is dated 27/11/2026, 15 days before the read"
+    const old = await readFile(oldFile);
+    expect([failureOf(old), old.warnings.length]).toEqual([
+      [
+        "completenessMarker",
+        "the NAVAREA III file: the file is dated 27/11/2026, 15 days before the read"
+      ],
+      0
     ]);
   });
 
