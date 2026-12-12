@@ -9,7 +9,11 @@ import {
   type WarningShape
 } from "../../src/foundation/geometry";
 import type { WarningsAnswer } from "../../src/foundation/model";
-import { ResourceAnnouncer, type ResourceChange } from "../../src/publish/resource-changes";
+import {
+  heldResourcePaths,
+  ResourceAnnouncer,
+  type ResourceChange
+} from "../../src/publish/resource-changes";
 import { warningResourceProviders } from "../../src/publish/resource-provider";
 import { filterResources, readResourceFilter } from "../../src/publish/resource-query";
 import { warningResources } from "../../src/publish/resources";
@@ -456,6 +460,46 @@ describe("the change deltas", () => {
     failing = false;
     a.clear();
     expect(paths(sent[1])).toEqual([[`resources.notes.${key(1)}-1`, null]]);
+  });
+
+  test("adopted paths are withdrawn by the next update unless served, and served ones sent again", () => {
+    const a = announcer();
+    const resources = warningResources(ANSWER);
+    a.announcer.adopt([`resources.notes.${key(1)}-1`, "resources.notes.GONE-1"]);
+    a.announcer.update(resources);
+    expect(paths(a.sent[0])).toEqual([
+      [`resources.notes.${key(1)}-1`, "value"],
+      [`resources.notes.${key(2)}-1`, "value"],
+      [`resources.notes.${key(3)}-1`, "value"],
+      [`resources.notes.${key(4)}-1-1`, "value"],
+      [`resources.notes.${key(4)}-1-2`, "value"],
+      [`resources.regions.${key(5)}-1`, "value"],
+      ["resources.notes.GONE-1", null]
+    ]);
+    // Adopting what is announced already changes nothing.
+    a.announcer.adopt([`resources.notes.${key(1)}-1`]);
+    a.announcer.update(resources);
+    expect(a.sent).toHaveLength(1);
+  });
+
+  test("the held paths are this plugin's warning notes and regions, alone or among other sources", () => {
+    const tree: Record<string, unknown> = {
+      "resources.notes": {
+        a: { value: {}, $source: "signalk-navwarnings" },
+        b: { value: {}, $source: "x", values: { "signalk-navwarnings": {}, x: {} } },
+        c: { value: {}, $source: "resources-provider" },
+        d: null,
+        e: "text"
+      },
+      "resources.regions": { f: { value: {}, $source: "signalk-navwarnings" } },
+      "resources.routes": { g: { value: {}, $source: "signalk-navwarnings" } }
+    };
+    expect(heldResourcePaths((p) => tree[p])).toEqual([
+      "resources.notes.a",
+      "resources.notes.b",
+      "resources.regions.f"
+    ]);
+    expect(heldResourcePaths(() => undefined)).toEqual([]);
   });
 
   test("clear withdraws everything announced, once", () => {

@@ -8,6 +8,7 @@ body, decoded from JSON and stored as it was sent.
 | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | --------------------------------------------------------------------------------------------------------------- |
 | `traficom/2026-12-06/navigational_warnings_{p,l,a}.json`      | Traficom open WFS, `https://julkinen.traficom.fi/inspirepalvelu/avoin/wfs?service=WFS&version=2.0.0&request=GetFeature&typeNames=avoin:<layer>&outputFormat=application/json&srsName=EPSG:4326`, one file per layer | 2026-12-06 10:05 UTC | Finnish Transport and Communications Agency Traficom, CC BY 4.0 (<https://creativecommons.org/licenses/by/4.0/>) |
 | `sjofartsverket/2026-12-06/Navtex.html`, `VHF.html` | Sjöfartsverket, `https://navvarn.sjofartsverket.se/en/Navigationsvarningar/Navtex` and `/VHF` | 2026-12-06 21:36 UTC | Swedish Maritime Administration (Sjöfartsverket). The pages state no licence or terms of use; the agency's rights-of-use page (last updated 2024-01-19) covers chart and maritime geographic information and does not name navigational warnings (plan §13) |
+| `sjofartsverket/2026-12-12/Navtex.html` | Sjöfartsverket, `https://navvarn.sjofartsverket.se/en/Navigationsvarningar/Navtex` | 2026-12-12 08:39 UTC | The same as the pages of 2026-12-06: Swedish Maritime Administration (Sjöfartsverket), no licence or terms of use stated (plan §13) |
 | `niord/2026-12-07/messages.json` | Niord at the Danish Maritime Authority's address, `https://niord.dma.dk/rest/public/v1/messages?mainType=NW&lang=en&dateFormat=ISO_8601` | 2026-12-07 01:43 UTC | Danish Emergency Management Agency (Beredskabsstyrelsen), CC BY 4.0 (<https://creativecommons.org/licenses/by/4.0/>), as the EU data portal's record of the Niord API states, read 2026-12-11 (plan §2.8) |
 | `niord/2026-12-09/NW-474-26.details.html` | Niord, the same request: the value of `parts[0].descs[0].details` of message `NW-474-26`, an excerpt, not the whole body | 2026-12-09 18:47 UTC | The same as the list above: Danish Emergency Management Agency (Beredskabsstyrelsen), CC BY 4.0 (<https://creativecommons.org/licenses/by/4.0/>), as the EU data portal's record of the Niord API states, read 2026-12-11 (plan §2.8) |
 
@@ -17,6 +18,10 @@ force.
 The Sjöfartsverket NAVTEX page lists 25 warnings in force under 18 areas, its "Latest Update"
 stamp 2026-12-06 20:18; the VHF page lists 12 under 15 areas. `BALTIC SEA NAV WARN 030/26` is on
 both and under several areas of each.
+
+The Sjöfartsverket NAVTEX page of 2026-12-12 lists 27 warnings in force under 18 areas, its
+"Latest Update" stamp 2026-12-12 07:07. Kattegat lists `DANISH NAV WARN 482` in bold without its
+year; the warning's text opens with `DANISH NAV WARN 482/26`.
 
 The Niord list holds 35 messages: 8 navigational warnings (`dma-nw`), 18 local warnings
 (`dma-nw-local`) and 9 firing exercises (`dma-fe`). `NW-469-26` and `NW-473-26` are also on the

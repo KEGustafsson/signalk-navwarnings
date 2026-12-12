@@ -1,5 +1,6 @@
 import { createHash } from "crypto";
-import type { WarningResource } from "./resources";
+import { PLUGIN_ID } from "../foundation/ids";
+import { WARNING_RESOURCE_TYPES, type WarningResource } from "./resources";
 
 /** One entry of a Signal K delta: `value` is `null` for a resource that is gone. */
 export interface ResourceChange {
@@ -57,8 +58,56 @@ export class ResourceAnnouncer {
     this.announced = next;
   }
 
+  /**
+   * Counts `paths` as announced with a content no resource has, so that the next update
+   * withdraws each of them that is not served and sends the others again.
+   */
+  adopt(paths: Iterable<string>): void {
+    const announced = new Map(this.announced);
+    for (const path of paths) {
+      if (!announced.has(path)) {
+        announced.set(path, "");
+      }
+    }
+    this.announced = announced;
+  }
+
   /** Withdraws everything announced. */
   clear(): void {
     this.update([]);
   }
+}
+
+/** Whether a value of the server's data tree was sent by this plugin, alone or among others. */
+function fromPlugin(entry: unknown): boolean {
+  if (typeof entry !== "object" || entry === null) {
+    return false;
+  }
+  const { $source, values } = entry as { $source?: unknown; values?: unknown };
+  return (
+    $source === PLUGIN_ID ||
+    (typeof values === "object" && values !== null && Object.hasOwn(values, PLUGIN_ID))
+  );
+}
+
+/**
+ * The paths of warning resources that the server's data tree holds from this plugin:
+ * `read` is `getSelfPath`. A server that keeps its values across a restart, such as one
+ * with `restoreOwnData`, still holds what an earlier run announced, and that run's
+ * withdrawals are not sent again (plan §7.1).
+ */
+export function heldResourcePaths(read: (path: string) => unknown): string[] {
+  const paths: string[] = [];
+  for (const type of WARNING_RESOURCE_TYPES) {
+    const held = read(`resources.${type}`);
+    if (typeof held !== "object" || held === null) {
+      continue;
+    }
+    for (const [id, entry] of Object.entries(held)) {
+      if (fromPlugin(entry)) {
+        paths.push(`resources.${type}.${id}`);
+      }
+    }
+  }
+  return paths;
 }
