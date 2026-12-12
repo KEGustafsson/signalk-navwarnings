@@ -65,6 +65,7 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 - Source `hhi-hr`: Croatian radio navigational warnings in force from the Hydrographic Institute's page, which says it is not official information. An empty table, or a bulletin warning missing from the page, makes the read incomplete. Off by default.
 - SHN Argentina sources `shn-navarea-vi` and `shn-coastal`: the English and Spanish lists of NAVAREA VI and coastal warnings in force, complete when both lists are stamped within 2 days, close, and name the same warnings. Off by default.
 - DHN Peru source `dhn-navarea-xvi`: NAVAREA XVI warnings from the newest "MESSAGE IN FORCE" bulletin, complete when its warnings are exactly the numbers its SERIE line names. Its positions are written in degrees, minutes and seconds. Off by default.
+- `ccg-navarea`: the Canadian Coast Guard's NAVAREA XVII and XVIII warnings in force, read from its NIS search page and checked against each NAVAREA's in-force bulletin. Off by default.
 
 ### Changed
 

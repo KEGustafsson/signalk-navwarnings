@@ -10,6 +10,7 @@ import { ukhoRnw } from "./ukho";
 import { hhiHr } from "./hhi";
 import { shnNavareaVi, shnCoastal } from "./shn";
 import { dhnNavareaXvi } from "./dhn";
+import { ccgNavarea } from "./ccg-nis";
 import { traficom } from "./traficom";
 
 /**
@@ -33,5 +34,6 @@ export const ADAPTERS: readonly SourceAdapter[] = [
   hhiHr,
   shnNavareaVi,
   shnCoastal,
-  dhnNavareaXvi
+  dhnNavareaXvi,
+  ccgNavarea
 ];
