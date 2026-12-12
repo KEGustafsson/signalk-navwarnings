@@ -1,5 +1,5 @@
 import path from "path";
-import type { Delta, Plugin, ServerAPI, SKVersion } from "@signalk/server-api";
+import type { Delta, Plugin, ServerAPI } from "@signalk/server-api";
 import { registerRoutes, type RouterLike } from "./api/routes";
 import { registerService, warningsService } from "./api/service";
 import { readNotificationSettings, readSettings, settingsSchema } from "./api/settings";
@@ -7,11 +7,10 @@ import { statusLine } from "./api/status";
 import { NOT_A_SUBSTITUTE, PLUGIN_ID } from "./foundation/ids";
 import type { WarningsAnswer } from "./foundation/model";
 import { MINUTE_MS } from "./foundation/time";
-import { heldResourcePaths, ResourceAnnouncer } from "./publish/resource-changes";
 import { warningResourceProviders } from "./publish/resource-provider";
-import { warningResources } from "./publish/resources";
 import { vesselPosition } from "./publish/vessel";
-import { Notifier, type PathValue } from "./publish/notifications";
+import { Notifier } from "./publish/notifications";
+import { OwnValues } from "./publish/own-values";
 import { startWatch, type Watch } from "./publish/watch";
 import { startPolling } from "./sources/poller";
 import { ADAPTERS } from "./sources/registry";
@@ -29,9 +28,8 @@ interface Held {
   readonly problems: Map<string, string>;
   /** `refresh` shows the status again; set while the plugin runs. */
   readonly shown: { refresh: (() => void) | undefined };
-  /** What clients were told of the resources. Kept across stop and start, so that a
-   *  withdrawal that failed at stop is sent at the next start. */
-  readonly announcer: ResourceAnnouncer;
+  /** The notifications the plugin holds in the server's data tree. */
+  readonly own: OwnValues;
   /** What notifications were sent. Kept across stop and start, so that a removal that
    *  failed at stop is sent at the next start. */
   readonly notifier: Notifier;
@@ -74,20 +72,19 @@ function openStore(app: ServerAPI): Held {
   );
   const store = new WarningStore(restored, (e) => app.error(`listener: ${describe(e)}`));
   store.onChange(() => file.save(store.snapshot()));
-  // Clients that follow resource deltas show a new warning and drop a cancelled one at once.
-  const announcer = new ResourceAnnouncer((changes) =>
-    app.handleMessage(
-      PLUGIN_ID,
-      { updates: [{ values: changes }] } as unknown as Partial<Delta>,
-      "v2" as SKVersion
-    )
+  // Warning notes and regions are served by the providers only, never sent as deltas: the
+  // server would keep each one in its data tree, and a withdrawn one as `null` (plan §7.1).
+  const own = new OwnValues(
+    app,
+    (values) =>
+      app.handleMessage(PLUGIN_ID, { updates: [{ values }] } as unknown as Partial<Delta>),
+    (e) => app.error(`own values: ${describe(e)}`)
   );
-  const notifier = new Notifier((values) => sendNotifications(app, values));
-  return { store, problems, shown, announcer, notifier };
-}
-
-function sendNotifications(app: ServerAPI, values: PathValue[]): void {
-  app.handleMessage(PLUGIN_ID, { updates: [{ values }] } as unknown as Partial<Delta>);
+  // A server that keeps its values across a restart still holds what an earlier run sent:
+  // notes, regions and notifications that ended since. They are removed, not overwritten.
+  own.removeAll();
+  const notifier = new Notifier((values) => own.update(values));
+  return { store, problems, shown, own, notifier };
 }
 
 /**
@@ -131,7 +128,7 @@ function startNotifications(app: ServerAPI, config: unknown, held: Held, isRead:
         typeof resources?.getResource === "function"
           ? (id) => resources.getResource("routes", id)
           : undefined,
-      send: (values) => sendNotifications(app, values),
+      send: (values) => held.own.update(values),
       problem: (text) => {
         const before = problems.get("notifications");
         if (text === before) {
@@ -203,25 +200,9 @@ function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
     }
   };
 
-  const { announcer } = held;
-  // What the server still holds from an earlier run is withdrawn by the first announcement
-  // unless it is served now.
-  try {
-    announcer.adopt(heldResourcePaths((p) => app.getSelfPath(p)));
-  } catch (e) {
-    app.error(`resources: ${describe(e)}`);
-  }
-  const announce = (): void => {
-    try {
-      announcer.update(warningResources(answer()));
-    } catch (e) {
-      app.error(`resources: ${describe(e)}`);
-    }
-  };
   const watch = startNotifications(app, config, held, isRead);
   const changed = (): void => {
     showStatus();
-    announce();
     watch.evaluate();
   };
 
@@ -256,11 +237,6 @@ function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
       unsubscribe();
       held.shown.refresh = undefined;
       watch.stop();
-      try {
-        announcer.clear();
-      } catch (e) {
-        app.error(`resources: ${describe(e)}`);
-      }
     }
   };
 }

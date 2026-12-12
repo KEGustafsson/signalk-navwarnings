@@ -611,16 +611,16 @@ plugin's is left in the server when it stops.
   other id is rejected as not found, so the server sends the user's own resources to the provider
   that holds them. When no other provider for the type is running, the server sends a new note or
   region to this one, which refuses it.
-- **Changes are announced** as the Resources API announces writes: a delta at
-  `resources.<type>.<id>` with the resource, or `null` when it is gone. A read that changes only
-  `timestamp` announces nothing. On stop every announced resource is withdrawn with `null`. What
-  was announced is kept across stop and start, so a withdrawal that failed at stop is made at
-  the next start for each resource that is gone by then. At start the plugin also takes as
-  announced every `resources.notes.*` and `resources.regions.*` value of the server's data tree
-  sent by `signalk-navwarnings`, and withdraws those it does not serve. A server that restores
-  its values after a restart (`restoreOwnData` in the server build on this host, 2.38.0) held
-  `notes` of Danish warnings sent on 2026-12-11 after their sources were switched off: they
-  were in the Data Browser, not in the Resources API.
+- **Nothing is sent as a value.** The warnings are only served through the Resources API; no
+  delta at `resources.<type>.<id>` is sent. The server keeps every value it is sent in its data
+  tree, including `null`, and a server that restores its values after a restart
+  (`restoreOwnData` in the server build on this host, 2.38.0) keeps them across restarts: on
+  2026-12-12 the Data Browser held 1 680 `resources.notes` and `resources.regions` paths from
+  this plugin, 1 671 of them `null`, from earlier runs announcing and withdrawing warnings. A
+  client reads the resources when it asks for them: Freeboard-SK reads the notes when the map
+  moves, and the plugin's own map extension reads the regions it shows. At start the plugin
+  removes every value the server holds from it (`deltaCache.removeSource("signalk-navwarnings")`,
+  which also tells the Admin UI to drop them), so what earlier runs left is gone.
 - **A server that does not take the providers** is named in the plugin status: the warnings are
   then in the status and the REST API but not on the chart.
 
@@ -686,7 +686,10 @@ identifier and the first line of the text. `data` holds the key, authority, iden
 reporting source with its attribution, in source id order (invariant 6), so a source that stops
 listing a warning another still lists does not send the notice again. The message carries no distance, so it does
 not change, and sound again, at each fix. An `alert` has the methods `visual` and `sound`; a
-`warn` has `visual`. At stop each path the plugin set is set to `null`. The plugin keeps what it
+`warn` has `visual`. At stop each path the plugin set is set to `null`. A notification that
+ends leaves no path behind: its end (`null` or `normal`) is sent so that clients see it, then the
+plugin removes its values from the server (§7.1) and sends again the notifications still raised.
+A server without that removal keeps the end it was sent. The plugin keeps what it
 sent across a stop and start, so when the server refuses that removal, the next start ends what
 is no longer raised and sends again what is still raised, since the removal may have reached the
 server. Without a vessel position it ends only what is no longer in force and sends again, as
@@ -789,10 +792,9 @@ Raspberry Pi 4 is the reference, as for `signalk-underkeel`.
   store is sized for 5 000 warnings under 20 MB.
 - **Relevance.** Under 5 ms per evaluation for 5 000 warnings, with an R-tree over their bounding
   boxes.
-- **Resources.** Made on each request, and compared with what was last announced on each store
-  change and once a minute; the announcer keeps a digest per resource, not the resource. With
+- **Resources.** Made on each request and not kept. With
   5 000 warnings of 1 200 characters each, on the development container on 2026-12-06: 30 ms to
-  make the resources and 75 ms to make and compare them. A line of 10 000 positions gives 25 notes,
+  make the resources. A line of 10 000 positions gives 25 notes,
   89 kB in all. Not measured on a Pi 4.
 
 - **Text.** Reading positions, shapes and cancellations takes time in proportion to the text: on
