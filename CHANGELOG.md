@@ -44,6 +44,8 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
   first read, each read fetches the summary and only the datasets that changed. Each dataset's
   SECOM signature must match its bytes and name the Canadian Coast Guard as signer; one that
   does not is refused and withdraws nothing (plan §2.9).
+- Text parsing reads the forms of the new sources: degrees, minutes and seconds; boxes written by their sides; list letters with a colon, alone on a line, hyphenated or glued; `MN` and `MILES` as nautical miles; end times with the zone elsewhere or missing (read at UTC-12) and Spanish months; grave and acute accents as minute marks (plan §5).
+- The reason names an extent the shapes do not draw, also when shapes are drawn: a width either side of a line, the sea on one side of a line, a coast that closes an area, a radius no circle took and a distance to keep clear (plan §5).
 
 ### Changed
 
