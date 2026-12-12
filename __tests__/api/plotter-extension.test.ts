@@ -50,7 +50,7 @@ function router() {
 }
 
 describe("plan §7.4: the plotter extension", () => {
-  test("the manifest asks for a background page and region display; one button turns the areas off and on, one opens the list", () => {
+  test("the manifest asks for a background page and region display; one button opens the panel", () => {
     const m = extensionManifest("1.2.3");
     expect(m).toMatchObject({
       apiVersion: "1",
@@ -60,17 +60,13 @@ describe("plan §7.4: the plotter extension", () => {
       panels: [{ id: PANEL_ID, type: "iframe", url: `${EXTENSION_BASE}/plotterext/panel.html` }],
       buttons: [
         {
-          id: "navwarnings-areas",
-          slot: "mapToolbar",
-          action: { type: "publish", topic: AREAS_TOGGLE, scope: "extension" }
-        },
-        {
           id: "navwarnings-list",
           slot: "mapToolbar",
           action: { type: "togglePanel", panel: PANEL_ID }
         }
       ]
     });
+    expect(m.buttons).toHaveLength(1);
     // The panel and the map moves are extras: without them the areas are still drawn.
     expect(m.optional).toEqual(expect.arrayContaining(["panels.iframe", "map", "nightMode"]));
     expect(m.description).toContain("Not a substitute for the official broadcasts");
@@ -109,6 +105,16 @@ describe("plan §7.4: the plotter extension", () => {
     expect(
       assets.every((a) => /^(plotterext|vendor\/plotterext-bus)\/[\w.-]+\.(html|css|js)$/.test(a))
     ).toBe(true);
+  });
+
+  test("the panel's areas switch and the background page use the same topic", () => {
+    const page = (name: string): string =>
+      fs.readFileSync(path.join(PUBLIC, "plotterext", name), "utf8");
+    const declared = `const TOGGLE = "${AREAS_TOGGLE}";`;
+    expect([
+      page("panel.js").includes(declared) && page("panel.js").includes("client.publish(TOGGLE"),
+      page("areas.js").includes(declared) && page("areas.js").includes("client.subscribe([TOGGLE]")
+    ]).toEqual([true, true]);
   });
 
   test("each page is served at its fixed path with its type, once per server", () => {

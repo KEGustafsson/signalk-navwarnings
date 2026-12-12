@@ -45,10 +45,10 @@ does not mean that the sources were read: the plugin status says whether they we
 
 Freeboard-SK draws a region only once it is selected in its region list. In Freeboard-SK 3.5.0
 and later, the plugin selects the warning areas in force itself, over the Plotter Extensions bus,
-and releases each one when its warning ends. A toolbar button counts them and turns them off and
-on with one press; it turns to a warning when a source that is switched on is not current. An
-area you hide in the region list stays hidden. A second button opens the warnings panel: the
-warnings in force nearest the chart's centre first, those without a position with the reason,
+and releases each one when its warning ends. One toolbar button counts them, turns to a
+warning when a source that is switched on is not current, and opens the warnings panel. "Areas
+on the chart" at the top of the panel turns them off and on. An area you hide in the region
+list stays hidden. The panel lists the warnings in force nearest the chart's centre first, those without a position with the reason,
 and each source's state. "Show" sets the range: within any distance of the boat that you
 type in nautical miles (10 by default), the chart's view, or all; the areas drawn follow it,
 and the panel counts the warnings outside it. Filter by words or by source; pressing a warning

@@ -40,10 +40,10 @@ All notable changes to signalk-navwarnings are documented here.
 from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 - `scripts/live-read.js`: reads every source once from the network and prints what it got.
 - A plotter extension (plan §7.4): in Freeboard-SK 3.5.0 and later the warning areas in force are
-  selected for display, and released when they end, with a toolbar button that counts them,
-  turns them off and on, and warns when a source is not current.
-- A warnings panel in the plotter extension (plan §7.4), opened by a second toolbar button: the
-  warnings in force, those without a position with the reason, and the sources, with a range
+  selected for display, and released when they end. One toolbar button counts them, warns when
+  a source is not current, and opens the warnings panel.
+- A warnings panel in the plotter extension (plan §7.4), with the switch that turns the areas
+  off and on at its top: the warnings in force, those without a position with the reason, and the sources, with a range
   around the boat that the user types (10 NM by default), the chart's view or all, which the drawn areas
   follow, a filter by words and source, and "Show on chart" for each warning.
 

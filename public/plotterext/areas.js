@@ -1,6 +1,6 @@
 // Background runtime of the plugin's plotter extension (plan §7.4): selects the
 // warning areas in force in the chart plotter and releases those that end, and
-// keeps the toolbar button's count and state. Loaded by the host in a hidden
+// keeps the count and state of the toolbar button, which opens the panel. Loaded by the host in a hidden
 // iframe while the plugin runs.
 
 import { connectExtension } from "../vendor/plotterext-bus/extension.js";
@@ -8,8 +8,7 @@ import { afterRead, areaIdsInRange, decoration, initialAreas, toggled } from "./
 import { RANGE_KEY, boatPosition, rangeOf } from "./warning-list.js";
 
 const PLUGIN = "signalk-navwarnings";
-const BUTTON = "navwarnings-areas";
-const LIST_BUTTON = "navwarnings-list";
+const BUTTON = "navwarnings-list";
 const TOGGLE = "navwarnings.areas.toggle";
 const AREAS_STATE = "navwarnings.areas.state";
 const AREAS_QUERY = "navwarnings.areas.query";
@@ -63,11 +62,6 @@ async function decorate() {
   }
   const { style, badge } = decoration(state, sources);
   await client.call("buttons.decorate", { ids: [BUTTON], style, badge });
-  // The list button warns too: a source that is not current is named in the list.
-  await client.call("buttons.decorate", {
-    ids: [LIST_BUTTON],
-    style: style === "warning" ? "warning" : "normal"
-  });
 }
 
 /** One read: a listing that cannot be read changes no selection (invariant 1). */

@@ -729,15 +729,16 @@ force are drawn without that step in a chart plotter that speaks the Plotter Ext
   when a read fails. An area is
   selected once while it stays listed, so an area the user hides stays hidden. A read that
   fails changes no selection (invariant 1).
-- **Toolbar button.** Counts the warning areas in force in the range. It is `active` while areas are shown,
-  `normal` when the user has turned them off with it, and `warning` when a source that is
-  switched on is not current or the sources cannot be read, so a chart with no areas drawn
-  does not read as clear water (invariants 2 and 3). Pressing it publishes
-  `navwarnings.areas.toggle` to the extension's own pages: off releases every area the page
-  selected, on selects every area listed.
-- **Warnings panel** (`public/plotterext/panel.js`, the rules in `warning-list.js`), opened by a
-  second toolbar button, `navwarnings-list`, which also turns to `warning` when a source is not
-  current. It reads `/v1/warnings` once a minute while open and lists:
+- **Toolbar button.** One, `navwarnings-list`, so the extension takes one place in the
+  toolbar. It counts the warning areas in force in the range and opens the warnings panel. It
+  is `active` while areas are shown, `normal` when the user has turned them off, and
+  `warning` when a source that is switched on is not current or the sources cannot be read,
+  so a chart with no areas drawn does not read as clear water (invariants 2 and 3).
+- **Areas switch.** "Areas on the chart", at the top of the panel, publishes
+  `navwarnings.areas.toggle` to the extension's own pages: off releases every area the
+  background page selected, on selects every area listed. The first trial had it as a second
+  toolbar button; the user asked for one item in the toolbar.
+- **Warnings panel** (`public/plotterext/panel.js`, the rules in `warning-list.js`). It reads `/v1/warnings` once a minute while open and lists:
   - the warnings with a position, nearest the chart's centre first, each opening to its own
     text, its sources and a link to each source's page, and to "Show on chart", which centres a
     point or fits a shape (`map.center`, `map.fitBounds`) and selects its area;
@@ -758,7 +759,7 @@ force are drawn without that step in a chart plotter that speaks the Plotter Ext
   without a position, or with a reason, is in every range (§7.3). Filters by words and by
   source hide rows too. The panel says how many warnings in force the range and the filter
   hide, so neither reads as no warnings (invariant 3). A read that fails keeps the last list on screen and says when it was read (invariants 1
-  and 2). The areas switch in the panel follows the areas button: the background page
+  and 2). The areas switch shows the background page's state: the background page
   publishes `navwarnings.areas.state` after each change and when the panel asks with
   `navwarnings.areas.query`. Warning text is drawn as text, never as markup, and only `http`
   and `https` links are made. The panel follows the host's night mode.

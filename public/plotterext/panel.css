@@ -51,6 +51,18 @@ footer {
   font-size: 12px;
   margin: 2px 0;
 }
+.switch {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 6px 0 2px;
+  font-weight: 600;
+}
+.switch input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
 .alert {
   padding: 6px 8px;
   border-radius: 4px;

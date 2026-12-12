@@ -9,15 +9,15 @@ import { PLUGIN_ID } from "../foundation/ids";
  * `/plotterext/signalk-navwarnings/` as files of `public/`. A chart plotter that
  * speaks the Plotter Extensions bus, such as Freeboard-SK 3.5.0, runs the
  * background page while the plugin runs: it selects the warning areas in force
- * and counts them on a toolbar button that turns them off and on with one press;
- * a second button opens the warnings panel.
+ * and counts them on one toolbar button, which opens the warnings panel; the
+ * panel turns the areas off and on.
  */
 export const EXTENSION_BASE = `/plotterext/${PLUGIN_ID}`;
 
-/** The topic the areas button and the panel publish to turn the areas off or on; the background page follows it. */
+/** The topic the panel publishes to turn the areas off or on; the background page follows it. */
 export const AREAS_TOGGLE = "navwarnings.areas.toggle";
 
-/** The panel the list button opens. */
+/** The panel the toolbar button opens. */
 export const PANEL_ID = "warnings";
 
 export interface ExtensionManifest {
@@ -36,10 +36,10 @@ export function extensionManifest(version: string): ExtensionManifest {
   return {
     name: "Navigational Warnings",
     description:
-      "Shows the navigational warning areas in force on the chart and counts them on a " +
-      "toolbar button that turns them off and on, which turns to a warning when a warning " +
-      "source is not current. A second button opens a panel listing the warnings, those " +
-      "without a position and the sources. " +
+      "Shows the navigational warning areas in force on the chart. One toolbar button " +
+      "counts them, turns to a warning when a warning source is not current, and opens a " +
+      "panel that lists the warnings, those without a position and the sources, and turns " +
+      "the areas off and on. " +
       "Not a substitute for the official broadcasts.",
     version,
     apiVersion: "1",
@@ -71,17 +71,10 @@ export function extensionManifest(version: string): ExtensionManifest {
     ],
     buttons: [
       {
-        id: "navwarnings-areas",
-        title: "Navigational warning areas on or off",
+        id: "navwarnings-list",
+        title: "Navigational warnings: list, and areas on or off",
         slot: "mapToolbar",
         icon: "report",
-        action: { type: "publish", topic: AREAS_TOGGLE, scope: "extension" }
-      },
-      {
-        id: "navwarnings-list",
-        title: "Navigational warnings list",
-        slot: "mapToolbar",
-        icon: "list_alt",
         action: { type: "togglePanel", panel: PANEL_ID }
       }
     ]
