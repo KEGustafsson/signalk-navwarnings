@@ -66,6 +66,7 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 - SHN Argentina sources `shn-navarea-vi` and `shn-coastal`: the English and Spanish lists of NAVAREA VI and coastal warnings in force, complete when both lists are stamped within 2 days, close, and name the same warnings. Off by default.
 - DHN Peru source `dhn-navarea-xvi`: NAVAREA XVI warnings from the newest "MESSAGE IN FORCE" bulletin, complete when its warnings are exactly the numbers its SERIE line names. Its positions are written in degrees, minutes and seconds. Off by default.
 - `ccg-navarea`: the Canadian Coast Guard's NAVAREA XVII and XVIII warnings in force, read from its NIS search page and checked against each NAVAREA's in-force bulletin. Off by default.
+- Japan Coast Guard sources `jcg-navarea-xi` and `jcg-navtex`: the NAVAREA XI and Japanese NAVTEX warnings in force, every year's list from 2012 and their texts, with positions, end times and cancellations read from the text (plan §2.19). Off by default.
 
 ### Changed
 

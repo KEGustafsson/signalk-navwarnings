@@ -25,6 +25,7 @@ body, decoded from JSON and stored as it was sent.
 | `shn-coastal/2026-12-12/RadioavisosNauticos-op9.html` | Servicio de Hidrografía Naval, Argentina, coastal warnings in force, `https://www.hidro.gov.ar/nautica/RadioavisosNauticos.asp?op=9` | 2026-12-12 11:07 UTC | The same as the NAVAREA VI page (plan §13) |
 | `dhn-navarea-xvi/2026-12-12/radioavisos-warnings.html` | Dirección de Hidrografía y Navegación, Peru, NAVAREA XVI, `https://www.dhn.mil.pe/portal/navarea/radioavisos-warnings` | 2026-12-12 11:07 UTC | Dirección de Hidrografía y Navegación (DIHIDRONAV). The service states no terms (plan §13) |
 | `ccg-navarea/2026-12-12/search-navareas-page1.html`, `search-navareas-page2.html` | Canadian Coast Guard Navigational Warnings information system, `https://nis.ccg-gcc.gc.ca/public/rest/messages/en/search-navareas?page=<n>&maxHits=40`, pages 1 and 2 | 2026-12-12 11:10 UTC | Canadian Coast Guard. The site links the Government of Canada terms and conditions (<https://www.canada.ca/en/transparency/terms.html>, dated 2025-09-05): non-commercial reproduction with due diligence on accuracy, the title, the author and a note that it is a copy of the version at its address; commercial redistribution needs written permission |
+| `jcg-navarea-xi/2026-12-12/list-{2012..2027}.xml`, `texts.html`; `jcg-navtex/2026-12-12/` the same | Japan Coast Guard, Hydrographic and Oceanographic Department: `POST https://www1.kaiho.mlit.go.jp/TUHO/keiho/cgi/warnings.cgi` with `YEAR=<year>&TYPE=NAVAREA11&LANG=EG` (`TYPE=NAVTEX` for `jcg-navtex`), one file per year; `texts.html`: `POST .../cgi/disp_warnings.cgi` with `TYPE=<type>&TANA=<tana>:<tana>:...&LANG=EG`, every listed key in list order | 2026-12-12 11:21 UTC | JHOD terms of use, set 2016-01-27 under the Government of Japan Standard Terms of Use 2.0 (<https://www1.kaiho.mlit.go.jp/copyright.html>): free use, commercial included, with the source and the page's address named and edited content marked as edited (plan §2.19) |
 
 The Traficom read holds 6 point features, no line features and 5 area features: 11 warnings in
 force.
@@ -82,3 +83,9 @@ The SHN NAVAREA VI page lists 3 warnings in force, 0391, 0424 and 0425 of 2026, 
 The DHN page holds bulletins 680-2026 (DEC 06 1700 UTC) to 691-2026 (DEC 12 0500 UTC). 691 names `SERIE:110`: one warning, `NAVAREA XVI 110/26`. Bulletins 680 to 690 also give 103/26 and 108/26, in degrees, minutes and seconds: 103/26 one position, the Punta Thomas lighthouse, and 108/26 the four corners of an area.
 
 The NAVAREA list holds 69 warnings, 40 on page 1 and 29 on page 2, among them the in-force bulletins `NAVAREA XVII 155/2026` (25 numbers) and `NAVAREA XVIII 168/2026` (44 numbers); the 69 are exactly those numbers. Each page is about 1.1 MB, 0.93 MB of it the search form's option lists; no request gives a smaller page.
+
+The JCG NAVAREA XI read lists 33 warnings in force in 9 of the years 2012 to 2026, 17 of them of
+2026; the NAVTEX read lists 60 in 7 years, 50 of 2026. The other years' files are the 13 bytes
+`<opt></opt>\n`, the service's answer to an empty year and also to a request it does not
+understand. `texts.html` holds the texts in the order asked, parted by `<hr><br>`, each line ended
+by `\r\r<br>` and each text by a blank `\r<br>`. NAVTEX 2408/26 has no "Date" in its header.
