@@ -1,4 +1,5 @@
 import { sjofartsverketNavtex } from "../../src/sources/sjofartsverket";
+import { growth } from "../helpers/growth";
 import { context } from "../helpers/make";
 
 const READ_AT = Date.parse("2026-12-06T21:36:00Z");
@@ -20,22 +21,19 @@ function page(warnings: readonly (readonly [string, string])[]): string {
 
 /**
  * Copies of one warning with different texts: each copy is checked against the copies
- * already seen in a set, not against each of them in turn.
+ * already seen in a set, not against each of them in turn. Four times the copies take
+ * about four times as long; before the fix, sixteen times (940 ms for 4000 copies on the
+ * machine it was found on, and four times as long for each doubling).
  */
 test("many copies of one warning on a page are grouped in time linear in the page", async () => {
-  const timed = async (n: number): Promise<[number, number]> => {
+  const read = async (n: number): Promise<number> => {
     const shared = "Y".repeat(1000);
     const html = page(
       Array.from({ length: n }, (_, i) => ["BALTIC SEA NAV WARN 001/26", `${shared}${i}`])
     );
     const fetcher = (async () => new Response(html)) as unknown as typeof fetch;
-    const started = performance.now();
-    const read = await sjofartsverketNavtex.read(context(fetcher, READ_AT));
-    return [performance.now() - started, read.warnings.length];
+    return (await sjofartsverketNavtex.read(context(fetcher, READ_AT))).warnings.length;
   };
-  await timed(10);
-  const [ms, count] = await timed(4000);
-  expect(count).toBe(1);
-  // About 115 ms here. Before the fix: 940 ms, and four times as long for each doubling.
-  expect(ms).toBeLessThan(400);
+  expect(await read(4000)).toBe(1);
+  expect(await growth(read, 1000, 4000)).toBeLessThan(8);
 });
