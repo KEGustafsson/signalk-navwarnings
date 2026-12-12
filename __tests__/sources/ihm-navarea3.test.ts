@@ -143,44 +143,49 @@ describe("IHM NAVAREA III on the recorded file", () => {
     });
     expect(outcome).toEqual([
       ["0186/26", "", 0, "the text gives no position"],
-      ["0179/26", "Polygon", 1, ""],
-      ["0178/26", "Polygon", 1, ""],
+      [
+        "0179/26",
+        "Polygon",
+        1,
+        'the shapes do not show all the text states: "10 NM. WIDE BERTH" is a distance to keep clear, which is not drawn'
+      ],
+      [
+        "0178/26",
+        "Polygon",
+        1,
+        'the shapes do not show all the text states: "SAFETY DISTANCE OF 8 NM" is a distance to keep clear, which is not drawn, and 1 more'
+      ],
       ["0175/26", "", 0, "the text gives no position"],
       [
         "0171/26",
-        "Point",
-        21,
-        'part of the text was not read as a position: "2 MN" is text next to a position that was not read as one'
+        "LineString",
+        1,
+        'the shapes do not show all the text states: "2 MN OF BERTH" is a distance to keep clear, which is not drawn'
       ],
       [
         "0170/26",
-        "Point",
-        4,
-        'part of the text was not read as a position: "10 MN" is text next to a position that was not read as one'
+        "Polygon",
+        1,
+        'the shapes do not show all the text states: "10 MN RECEIPT" is a distance to keep clear, which is not drawn'
       ],
-      [
-        "0169/26",
-        "Point",
-        29,
-        'part of the text was not read as a position: "B" is text next to a position that was not read as one'
-      ],
+      ["0169/26", "LineString", 2, ""],
       [
         "0160/26",
-        "Point",
-        4,
-        'part of the text was not read as a position: "10 MN" is text next to a position that was not read as one'
+        "Polygon",
+        1,
+        'the shapes do not show all the text states: "10 MN RECEIPT" is a distance to keep clear, which is not drawn'
       ],
       [
         "0137/26",
         "Point",
         1,
-        'part of the text was not read as a position: "2" is text next to a position that was not read as one'
+        'part of the text was not read as a position: "2" is text next to a position that was not read as one; the shapes do not show all the text states: "SAFE DISTANCE OF 500 METERS" is a distance to keep clear, which is not drawn'
       ],
       [
         "0132/26",
-        "Point",
-        4,
-        'part of the text was not read as a position: "10 MN" is text next to a position that was not read as one'
+        "Polygon",
+        1,
+        'the shapes do not show all the text states: "10 MN BERTH" is a distance to keep clear, which is not drawn'
       ],
       ["0036/26", "", 0, "the text gives no position"],
       ["0113/24", "", 0, "the text gives no position"],
@@ -188,14 +193,19 @@ describe("IHM NAVAREA III on the recorded file", () => {
         "0034/24",
         "Point,Polygon",
         41,
-        'part of the text was not read as a position: "2.2.3" is text next to a position that was not read as one, and 3 more'
+        'part of the text was not read as a position: "2.2.3" is text next to a position that was not read as one, and 3 more; the shapes do not show all the text states: "WIDTH OF THE DOUBLE TRACK IS 3 NM" is a width that is not drawn, and 6 more'
       ],
-      ["0124/22", "Polygon", 1, ""],
+      [
+        "0124/22",
+        "LineString",
+        1,
+        'the shapes do not show all the text states: "TO NORTHERN OF LINE" is the sea on one side of a line, which is not drawn'
+      ],
       [
         "0092/22",
-        "Point",
-        40,
-        'part of the text was not read as a position: "B" is text next to a position that was not read as one, and 2 more'
+        "Polygon",
+        7,
+        'the shapes do not show all the text states: "AND COASTLINE" is a coast that bounds the area, which is not drawn, and 3 more'
       ]
     ]);
   });
@@ -226,7 +236,7 @@ describe("IHM NAVAREA III on the recorded file", () => {
       }
     }
     expect(mismatched).toEqual([]);
-    expect(shapes).toBe(147);
+    expect(shapes).toBe(58);
   });
 
   test("end times and cancellations from the text; an end not read leaves the warning open", async () => {
@@ -234,12 +244,12 @@ describe("IHM NAVAREA III on the recorded file", () => {
     const ends = read.warnings.map((w) => [w.identifier.slice(12), w.validUntil ?? "", w.cancels]);
     expect(ends).toEqual([
       ["0186/26", "2026-12-14T23:59:00.000Z", []],
-      // `122059Z JAN 27`, `072200 UTC JAN27` and `282059 JAN 27` are not read as times.
-      ["0179/26", "", []],
-      ["0178/26", "", []],
+      ["0179/26", "2027-01-12T20:59:00.000Z", []],
+      ["0178/26", "2027-01-07T22:00:00.000Z", []],
       ["0175/26", "", [keyOf(122, 2022)]],
       ["0171/26", "2027-03-06T22:00:00.000Z", []],
-      ["0170/26", "", [keyOf(122, 2026)]],
+      // `282059 JAN 27` has no zone: it is read at UTC-12, so it never ends the warning early.
+      ["0170/26", "2027-01-29T08:59:00.000Z", [keyOf(122, 2026)]],
       ["0169/26", "", []],
       ["0160/26", "2027-01-03T20:59:00.000Z", [keyOf(128, 2026)]],
       ["0137/26", "", []],

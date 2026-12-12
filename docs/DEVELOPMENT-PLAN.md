@@ -319,14 +319,16 @@ AT 0600 UTC`, then lines `2022:0092, 0124` (also `2022: 0092`, and lines that wr
   `loca`. Link: the file; the service has no page per warning.
 - **Times.** `fecha_emi` is a date with no time; `issued` is its start in UTC. Ends come only from
   the text's `CANCEL THIS MSG ddhhmm UTC MON yy`, placed after the end of the issue day, so read
-  late. `122059Z JAN 27`, `072200 UTC JAN27` and `282059 JAN 27` are not read: those warnings stay
-  open until the file drops them. Cancellations: `CANCEL NAVAREA III 0122/22 AND THIS PARAGRAPH`.
+  late; `122059Z JAN 27` and `072200 UTC JAN27` are read too, and `282059 JAN 27`, with no zone,
+  at UTC-12 so it never ends a warning early (§5). `CANCEL THIS PARAGRAPH <time>` ends a paragraph,
+  not the warning, and is not read. Cancellations: `CANCEL NAVAREA III 0122/22 AND THIS PARAGRAPH`.
 - **Geometry.** From the text only; service area `[-6, 30, 42, 48]`. 11 of 15 located, 4 with no
-  position (the bulletin, 0175/26, 0036/26, 0113/24); 147 shapes. `10 MN` and `2 MN` (Spanish
-  for nautical miles) are not read as amounts and break 0170, 0160, 0132 and 0171 into points;
-  sub-list letters alone on a line (`A`, `B` in 0169/26 and 0092/22) break lists into points.
-  0124/22, "WAR RISK AREA … TO NORTHERN OF LINE" and three positions, is drawn as a triangle: the
-  area meant, the sea north of the line, is larger (§13).
+  position (the bulletin, 0175/26, 0036/26, 0113/24); 58 shapes. `MN` after a number is nautical
+  miles, so the platform areas 0170, 0160 and 0132 are polygons and the cable route 0171 a line;
+  sub-list letters alone on a line part 0169/26 into two lines and 0092/22 into 7 areas. The reason
+  names what the shapes do not show (§5): the berth to keep (`10 MN RECEIPT REQUESTED` round
+  0170's box of about 3 NM), the coast that closes 0092/22's areas, and in 0124/22, "WAR RISK AREA
+  … TO NORTHERN OF LINE" and three positions, the sea north of the line, which is drawn as the line.
 - **Licence.** The service states no terms. The Armada's legal notice reserves all intellectual
   property rights and does not address reuse. The source is off until the user switches it on.
 
@@ -1187,5 +1189,4 @@ select the warning areas sees none, and the plugin status cannot tell.
   the W4 exit test.
 - Under which terms IHM's NAVAREA III file may be read and kept in `fixtures/` (legal notice reserves all rights).
 - A warning the bulletin lists that leaves the file by its own end time before the next bulletin makes every read incomplete up to ~7 days; accept, or also accept an absence explained by a passed end time?
-- How to read "TO NORTHERN OF LINE" (0124/22).
-- Whether `MN` should be read as nautical miles.
+- Whether to draw the sea on one side of a line ("TO NORTHERN OF LINE", 0124/22), now drawn as the line with the reason saying so.
