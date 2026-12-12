@@ -134,7 +134,7 @@ describe("UKHO adapter on the recorded page", () => {
       [
         "NAVAREAI-259-2026",
         41,
-        'part of the text was not read as a position: "55N" is text next to a position that was not read as one, and 6 more'
+        'part of the text was not read as a position: "55N" is text next to a position that was not read as one, and 6 more; the shapes do not show all the text states: "500 METRE SAFETY ZONE" is a distance to keep clear, which is not drawn'
       ],
       [
         "WZ-767-2026",
