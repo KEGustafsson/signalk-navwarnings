@@ -11,7 +11,8 @@
  * @typedef {object} AreaState
  * @property {boolean} on        whether warning areas are being shown
  * @property {ReadonlySet<string>} seen   areas listed at the last read
- * @property {ReadonlySet<string>} shown  areas this runtime selected and has not released
+ * @property {ReadonlySet<string>} shown  areas this runtime selected, or may have, and has not
+ *   released
  */
 
 /**
@@ -27,22 +28,39 @@ export function initialAreas() {
 }
 
 /**
- * The step after a complete read that lists `listed`: select the areas that are
- * new since the last read, while showing, and release those this runtime
- * selected that are no longer listed.
+ * The step after a complete read that lists `listed`: while showing, select the
+ * areas that are new since the last read and release those this runtime selected
+ * that are no longer listed; while turned off, release whatever it still holds.
  * @param {AreaState} state
  * @param {readonly string[]} listed
  * @returns {AreaStep}
  */
 export function afterRead(state, listed) {
   const now = new Set(listed);
-  const show = state.on ? [...now].filter((id) => !state.seen.has(id)) : [];
+  if (!state.on) {
+    return { show: [], hide: [...state.shown], state: { on: false, seen: now, shown: new Set() } };
+  }
+  const show = [...now].filter((id) => !state.seen.has(id));
   const hide = [...state.shown].filter((id) => !now.has(id));
   const shown = new Set([...state.shown].filter((id) => now.has(id)));
   for (const id of show) {
     shown.add(id);
   }
-  return { show, hide, state: { on: state.on, seen: now, shown } };
+  return { show, hide, state: { on: true, seen: now, shown } };
+}
+
+/**
+ * The state after `step`'s calls failed. A call that timed out may still have reached
+ * the host: Freeboard-SK 3.5.0 selects the ids before it refreshes its regions, and the
+ * bus does not cancel that on a timeout. The areas the step selected are therefore held
+ * as shown, so that turning off or their end releases them, and `seen` stays as it was,
+ * so that the next read selects them again.
+ * @param {AreaState} state  the state before the step
+ * @param {AreaStep} step
+ * @returns {AreaState}
+ */
+export function failed(state, step) {
+  return { on: state.on, seen: state.seen, shown: new Set([...state.shown, ...step.show]) };
 }
 
 /**

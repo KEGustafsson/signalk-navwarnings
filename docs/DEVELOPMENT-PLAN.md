@@ -728,7 +728,11 @@ force are drawn without that step in a chart plotter that speaks the Plotter Ext
   area, a region with `navWarning`, is selected with `resources.show` when it is first listed;
   one it selected is released with `resources.hide` once it is no longer listed. An area is
   selected once while it stays listed, so an area the user hides stays hidden. A read that
-  fails changes no selection (invariant 1).
+  fails changes no selection (invariant 1). A call that fails may still have reached
+  Freeboard-SK, which selects the ids before it refreshes its regions: the areas it asked to
+  select are then held as the page's, so turning off or their end releases them, and the next
+  read asks again. While the areas are turned off, a read releases any the page still holds.
+  The button's state is updated after every read and toggle, whether its calls failed or not.
 - **Toolbar button.** Counts the warning areas in force. It is `active` while areas are shown,
   `normal` when the user has turned them off with it, and `warning` when a source that is
   switched on is not current or the sources cannot be read, so a chart with no areas drawn

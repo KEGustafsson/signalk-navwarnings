@@ -11,8 +11,25 @@ import {
   type AssetRouter
 } from "../../src/api/plotter-extension";
 import { PLUGIN_ID } from "../../src/foundation/ids";
+const { vendorBus } = require("../../scripts/vendor-bus.js") as {
+  vendorBus: (publicDir: string) => number;
+};
 
-const PUBLIC = path.join(__dirname, "..", "..", "public");
+// The public folder as the build leaves it: the extension's pages, and the bus client that
+// `npm run build` vendors and git does not hold. Made here so that the tests need no build.
+let PUBLIC = "";
+beforeAll(() => {
+  PUBLIC = fs.mkdtempSync(path.join(os.tmpdir(), "navwarnings-public-"));
+  fs.cpSync(
+    path.join(__dirname, "..", "..", "public", "plotterext"),
+    path.join(PUBLIC, "plotterext"),
+    {
+      recursive: true
+    }
+  );
+  vendorBus(PUBLIC);
+});
+afterAll(() => fs.rmSync(PUBLIC, { recursive: true, force: true }));
 
 type Handler = Parameters<AssetRouter["get"]>[1];
 

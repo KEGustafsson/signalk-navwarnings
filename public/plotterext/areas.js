@@ -4,7 +4,14 @@
 // iframe while the plugin runs.
 
 import { connectExtension } from "../vendor/plotterext-bus/extension.js";
-import { afterRead, decoration, initialAreas, toggled, warningAreaIds } from "./area-display.js";
+import {
+  afterRead,
+  decoration,
+  failed,
+  initialAreas,
+  toggled,
+  warningAreaIds
+} from "./area-display.js";
 
 const PLUGIN = "signalk-navwarnings";
 const BUTTON = "navwarnings-areas";
@@ -33,15 +40,20 @@ let sources;
 let busy = Promise.resolve();
 
 async function apply(step) {
-  // A call that fails leaves the host's selection as it was; the next read tries
-  // the same areas again, since `state` only moves on with the calls made.
-  if (step.hide.length > 0) {
-    await client.call("resources.hide", { type: "regions", ids: step.hide });
+  // A call that fails may or may not have reached the host: `failed` keeps what it
+  // may have selected as this runtime's, and the next read tries the areas again.
+  try {
+    if (step.hide.length > 0) {
+      await client.call("resources.hide", { type: "regions", ids: step.hide });
+    }
+    if (step.show.length > 0) {
+      await client.call("resources.show", { type: "regions", ids: step.show });
+    }
+    state = step.state;
+  } catch (e) {
+    state = failed(state, step);
+    throw e;
   }
-  if (step.show.length > 0) {
-    await client.call("resources.show", { type: "regions", ids: step.show });
-  }
-  state = step.state;
 }
 
 async function decorate() {
@@ -56,10 +68,14 @@ async function decorate() {
 async function refresh() {
   const [regions, coverage] = await Promise.all([read(REGIONS), read(SOURCES)]);
   sources = Array.isArray(coverage?.sources) ? coverage.sources : undefined;
-  if (regions !== undefined) {
-    await apply(afterRead(state, warningAreaIds(regions)));
+  try {
+    if (regions !== undefined) {
+      await apply(afterRead(state, warningAreaIds(regions)));
+    }
+  } finally {
+    // The sources' health is shown even when the selection failed (invariant 2).
+    await decorate();
   }
-  await decorate();
 }
 
 /** Runs `work` after the work before it, so that a toggle and a read never interleave. */
@@ -71,8 +87,11 @@ function queue(work) {
 if (client.hasCapability("events.publish")) {
   await client.subscribe([TOGGLE], () =>
     queue(async () => {
-      await apply(toggled(state));
-      await decorate();
+      try {
+        await apply(toggled(state));
+      } finally {
+        await decorate();
+      }
     })
   );
 }
