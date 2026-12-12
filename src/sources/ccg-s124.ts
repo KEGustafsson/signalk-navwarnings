@@ -1,0 +1,345 @@
+import type {
+  ReadFailure,
+  SourceDescriptor,
+  SourceRead,
+  WarningObservation
+} from "../foundation/model";
+import { MINUTE_MS, toIso } from "../foundation/time";
+import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
+import { fetchText } from "./bounded-fetch";
+import { isObject } from "./geojson";
+import { readS124 } from "./s124";
+import { XmlError } from "./xml";
+
+/**
+ * The Canadian Coast Guard's S-124 trial over SECOM (plan §2.9): local navigational
+ * warnings in Canadian waters as S-124 v2.0.0 datasets. A trial, not an official
+ * service. Read on 2026-12-12; `fixtures/ccg-s124/` holds part of that read.
+ *
+ * The summary lists every warning the service holds with its `dataReference` and
+ * the time it last changed, in 0.8 MB; the datasets of all of them are 15 MB. So
+ * the summary is read every time and is the complete list (invariant 1 counts on
+ * it), and a dataset is fetched only when its reference is new or has changed:
+ * one by one when few have, by pages of the full list when many have, as at the
+ * first read.
+ */
+export const CCG_S124: SourceDescriptor = {
+  id: "ccg-s124",
+  name: "Canadian Coast Guard S-124 (trial)",
+  area: "Canadian waters: local warnings of the Canadian Coast Guard's S-124 trial, not an official service",
+  serviceArea: [-145, 38, -40, 90],
+  attribution: "Canadian Coast Guard",
+  licence: "terms not stated by the trial service; the CCG Open Information Licence is the closest",
+  licenceUrl:
+    "https://www.canada.ca/en/canadian-coast-guard/corporate/publications/open-information-licence.html",
+  defaultIntervalMs: 30 * MINUTE_MS
+};
+
+export const CCG_BASE = "https://s124.ccg-gcc.gc.ca/api/secom/v1";
+const PAGE_SIZE = 2000;
+const BULK_PAGE = 200;
+/** More changed datasets than this are fetched by pages of the full list. */
+const ONE_BY_ONE = 40;
+const PARALLEL = 4;
+/** A summary longer than this reads as incomplete. The read of 2026-12-12 had 1547. */
+const MAX_ITEMS = 10_000;
+
+export interface SummaryItem {
+  readonly dataReference: string;
+  readonly identifier: string;
+  readonly modified: string;
+}
+
+export const summaryUrl = (page: number): string =>
+  `${CCG_BASE}/object/summary?dataProductType=S124&page=${page}&pageSize=${PAGE_SIZE}`;
+export const objectUrl = (ref: string): string =>
+  `${CCG_BASE}/object?dataReference=${encodeURIComponent(ref)}`;
+export const bulkUrl = (page: number): string =>
+  `${CCG_BASE}/object?dataProductType=S124&page=${page}&pageSize=${BULK_PAGE}`;
+
+type Step<T> = { ok: true; value: T } | { ok: false; failure: ReadFailure };
+
+const fail = <T>(kind: ReadFailure["kind"], detail: string): Step<T> => ({
+  ok: false,
+  failure: { kind, detail }
+});
+
+async function json(
+  url: string,
+  ctx: ReadContext,
+  label: string
+): Promise<Step<Record<string, unknown>>> {
+  const fetched = await fetchText(url, ctx, label);
+  if (!fetched.ok) {
+    return { ok: false, failure: fetched.failure };
+  }
+  try {
+    const body: unknown = JSON.parse(fetched.body);
+    return isObject(body)
+      ? { ok: true, value: body }
+      : fail("parse", `${label} is not a JSON object`);
+  } catch {
+    return fail("parse", `${label} is not JSON`);
+  }
+}
+
+/**
+ * Reads a paged list to its end, handing each page's `field` to `onPage`. The server
+ * may give fewer per page than asked (1000 for 2000 on 2026-12-12): the list is
+ * whole only when the items counted equal the total it states (invariant 1).
+ */
+async function readPages(
+  ctx: ReadContext,
+  urlOf: (page: number) => string,
+  label: string,
+  field: string,
+  onPage: (list: readonly unknown[]) => ReadFailure | undefined
+): Promise<ReadFailure | undefined> {
+  let counted = 0;
+  for (let page = 1; page <= MAX_ITEMS; page += 1) {
+    const got = await json(urlOf(page), ctx, `${label} page ${page}`);
+    if (!got.ok) {
+      return got.failure;
+    }
+    const list = got.value[field];
+    const total = isObject(got.value.pagination) ? got.value.pagination.totalItems : undefined;
+    if (!Array.isArray(list) || typeof total !== "number" || !Number.isSafeInteger(total)) {
+      return { kind: "parse", detail: `${label} page ${page} has no list or no total` };
+    }
+    if (total > MAX_ITEMS) {
+      return {
+        kind: "completenessMarker",
+        detail: `${label} lists ${total}, more than ${MAX_ITEMS}`
+      };
+    }
+    const failure = onPage(list);
+    if (failure !== undefined) {
+      return failure;
+    }
+    counted += list.length;
+    if (counted >= total || list.length === 0) {
+      return counted === total
+        ? undefined
+        : {
+            kind: "completenessMarker",
+            detail: `${label} gave ${counted} items of the ${total} it lists; the list changed while read`
+          };
+    }
+  }
+  return { kind: "completenessMarker", detail: `${label} did not end` };
+}
+
+/** A summary item, `null` for one not published, or undefined when it does not read. */
+function summaryItem(item: unknown): SummaryItem | null | undefined {
+  if (
+    !isObject(item) ||
+    typeof item.dataReference !== "string" ||
+    typeof item.info_lastModifiedDate !== "string"
+  ) {
+    return undefined;
+  }
+  if (item.info_status !== "PUBLISHED") {
+    return null;
+  }
+  const id = typeof item.info_identifier === "string" ? item.info_identifier : item.dataReference;
+  return {
+    dataReference: item.dataReference,
+    identifier: id,
+    modified: item.info_lastModifiedDate
+  };
+}
+
+/** Every published item of the summary, or why the list is not whole. */
+export async function readSummary(ctx: ReadContext): Promise<Step<SummaryItem[]>> {
+  const items: SummaryItem[] = [];
+  const failure = await readPages(
+    ctx,
+    summaryUrl,
+    "the CCG S-124 summary",
+    "summaryObject",
+    (list) => {
+      for (const raw of list) {
+        const item = summaryItem(raw);
+        if (item === undefined) {
+          return {
+            kind: "parse",
+            detail: "a CCG S-124 summary item has no reference or change time"
+          };
+        }
+        if (item !== null) {
+          items.push(item);
+        }
+      }
+      return undefined;
+    }
+  );
+  if (failure !== undefined) {
+    return { ok: false, failure };
+  }
+  if (new Set(items.map((i) => i.dataReference)).size !== items.length) {
+    return fail(
+      "completenessMarker",
+      "a CCG S-124 item was listed twice; the list changed while read"
+    );
+  }
+  return { ok: true, value: items };
+}
+
+/** The base64 datasets of an object answer, or undefined when it holds anything else. */
+function datasets(list: readonly unknown[]): string[] | undefined {
+  const out: string[] = [];
+  for (const o of list) {
+    if (!isObject(o) || typeof o.data !== "string") {
+      return undefined;
+    }
+    out.push(Buffer.from(o.data, "base64").toString("utf8"));
+  }
+  return out;
+}
+
+/** `NW-C-5079-26`, as the summary names a warning, from a dataset's own identifier. */
+export function summaryIdentifier(warning: WarningObservation): string | undefined {
+  const m = /\.([A-Z0-9]+)\.(\d+)\.(\d{2})(?:\d{2})?$/.exec(warning.identifier);
+  return m === null ? undefined : `NW-${m[1]}-${m[2]}-${m[3]}`;
+}
+
+function parse(xml: string, link: string): Step<WarningObservation[]> {
+  try {
+    const { warnings, problems } = readS124(xml, link, CCG_S124.serviceArea);
+    return problems.length === 0
+      ? { ok: true, value: warnings }
+      : fail("unmappedItems", `a CCG S-124 dataset not understood: ${problems[0]}`);
+  } catch (e) {
+    const why = e instanceof XmlError ? e.message : String(e);
+    return fail("parse", `a CCG S-124 dataset is not XML it reads: ${why}`);
+  }
+}
+
+/** Parsed datasets by reference, kept between reads so only changes are fetched. */
+type Held = Map<
+  string,
+  { readonly modified: string; readonly warnings: readonly WarningObservation[] }
+>;
+
+/** Fetches each changed dataset by its reference, a few at a time. */
+async function oneByOne(
+  held: Held,
+  changed: readonly SummaryItem[],
+  ctx: ReadContext
+): Promise<ReadFailure | undefined> {
+  let next = 0;
+  let failure: ReadFailure | undefined;
+  const fetchOne = async (item: SummaryItem): Promise<ReadFailure | undefined> => {
+    const url = objectUrl(item.dataReference);
+    const got = await json(url, ctx, `CCG S-124 ${item.identifier}`);
+    if (!got.ok) {
+      return got.failure;
+    }
+    const list = got.value.dataResponseObject;
+    const xml = Array.isArray(list) ? datasets(list) : undefined;
+    if (xml?.length !== 1) {
+      return { kind: "parse", detail: `CCG S-124 ${item.identifier} has no dataset` };
+    }
+    const parsed = parse(xml[0] as string, url);
+    if (!parsed.ok) {
+      return parsed.failure;
+    }
+    held.set(item.dataReference, { modified: item.modified, warnings: parsed.value });
+    return undefined;
+  };
+  const worker = async (): Promise<void> => {
+    while (failure === undefined && next < changed.length) {
+      const f = await fetchOne(changed[next++] as SummaryItem);
+      // The first failure stands: a fetch that ends later does not clear it.
+      failure ??= f;
+    }
+  };
+  await Promise.all(Array.from({ length: PARALLEL }, worker));
+  return failure;
+}
+
+/** Fetches the full list by pages, keeping each dataset the summary names under its reference. */
+function byPages(
+  held: Held,
+  items: readonly SummaryItem[],
+  ctx: ReadContext
+): Promise<ReadFailure | undefined> {
+  const wanted = new Map(items.map((i) => [i.identifier, i]));
+  return readPages(ctx, bulkUrl, "the CCG S-124 list", "dataResponseObject", (list) => {
+    const xml = datasets(list);
+    if (xml === undefined) {
+      return {
+        kind: "parse",
+        detail: "a page of the CCG S-124 list holds something other than datasets"
+      };
+    }
+    for (const dataset of xml) {
+      const parsed = parse(dataset, "");
+      if (!parsed.ok) {
+        return parsed.failure;
+      }
+      const id = parsed.value[0] === undefined ? undefined : summaryIdentifier(parsed.value[0]);
+      const item = id === undefined ? undefined : wanted.get(id);
+      if (item !== undefined) {
+        const link = objectUrl(item.dataReference);
+        held.set(item.dataReference, {
+          modified: item.modified,
+          warnings: parsed.value.map((w) => ({ ...w, link }))
+        });
+      }
+    }
+    return undefined;
+  });
+}
+
+/** `oneByOne`: the most changed datasets fetched one by one; more are fetched by pages. */
+export function makeCcgS124(options: { readonly oneByOne?: number } = {}): SourceAdapter {
+  const limit = options.oneByOne ?? ONE_BY_ONE;
+  const held: Held = new Map();
+  const heldFor = (items: readonly SummaryItem[]): WarningObservation[] =>
+    items.flatMap((i) => held.get(i.dataReference)?.warnings ?? []);
+
+  async function read(ctx: ReadContext): Promise<SourceRead> {
+    const summary = await readSummary(ctx);
+    if (!summary.ok) {
+      const all = [...held.values()].flatMap((h) => h.warnings);
+      return incomplete(CCG_S124.id, ctx.now(), summary.failure, all);
+    }
+    const items = summary.value;
+    const listed = new Set(items.map((i) => i.dataReference));
+    for (const ref of [...held.keys()].filter((r) => !listed.has(r))) {
+      held.delete(ref);
+    }
+    const stale = (): SummaryItem[] =>
+      items.filter((i) => held.get(i.dataReference)?.modified !== i.modified);
+    const changed = stale();
+    const failure =
+      changed.length === 0
+        ? undefined
+        : changed.length <= limit
+          ? await oneByOne(held, changed, ctx)
+          : await byPages(held, items, ctx);
+    const missing = stale();
+    if (failure === undefined && missing.length === 0) {
+      return {
+        outcome: "complete",
+        sourceId: CCG_S124.id,
+        at: toIso(ctx.now()),
+        warnings: heldFor(items)
+      };
+    }
+    return incomplete(
+      CCG_S124.id,
+      ctx.now(),
+      failure ?? {
+        kind: "completenessMarker",
+        detail: `${missing.length} CCG S-124 warnings listed in the summary were not in its datasets, first ${missing[0]?.identifier}`
+      },
+      heldFor(items)
+    );
+  }
+
+  return { descriptor: CCG_S124, read };
+}
+
+export const ccgS124: SourceAdapter = makeCcgS124();

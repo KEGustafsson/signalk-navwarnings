@@ -36,11 +36,12 @@ async function removeWhenWritten(dir: string): Promise<void> {
   }
 }
 
-/** The status of the two Sjöfartsverket sources, which these tests leave off (invariant 2). */
+/** The status of the sources after Traficom, which these tests leave off (invariant 2). */
 const OTHERS_OFF =
   "; Niord (Denmark) OFF (not enabled): none held, last complete read never" +
   "; Sjöfartsverket NAVTEX OFF (not enabled): none held, last complete read never" +
-  "; Sjöfartsverket VHF OFF (not enabled): none held, last complete read never";
+  "; Sjöfartsverket VHF OFF (not enabled): none held, last complete read never" +
+  "; Canadian Coast Guard S-124 (trial) OFF (not enabled): none held, last complete read never";
 
 /** Plugin lifecycle: identity, settings schema, status, polling, storage and stop. */
 
@@ -140,7 +141,8 @@ describe("plugin lifecycle", () => {
             { sourceId: "traficom", state: "off", reason: "not enabled" },
             { sourceId: "niord-dk", state: "off", reason: "not enabled" },
             { sourceId: "sjofartsverket-navtex", state: "off", reason: "not enabled" },
-            { sourceId: "sjofartsverket-vhf", state: "off", reason: "not enabled" }
+            { sourceId: "sjofartsverket-vhf", state: "off", reason: "not enabled" },
+            { sourceId: "ccg-s124", state: "off", reason: "not enabled" }
           ]
         }
       });
@@ -256,7 +258,8 @@ describe("plugin with Traficom enabled", () => {
       { sourceId: "traficom", state: "current", located: 11 },
       { sourceId: "niord-dk", state: "off" },
       { sourceId: "sjofartsverket-navtex", state: "off" },
-      { sourceId: "sjofartsverket-vhf", state: "off" }
+      { sourceId: "sjofartsverket-vhf", state: "off" },
+      { sourceId: "ccg-s124", state: "off" }
     ]);
     const stored = JSON.parse(fs.readFileSync(path.join(dir, "warnings.json"), "utf8")) as {
       warnings: unknown[];
@@ -286,6 +289,7 @@ describe("plugin with Traficom enabled", () => {
     expect(body.warnings).toHaveLength(11);
     expect(body.coverage).toMatchObject([
       { state: "failing" },
+      { state: "off" },
       { state: "off" },
       { state: "off" },
       { state: "off" }
@@ -463,7 +467,8 @@ describe("plugin with Traficom enabled", () => {
       "traficom",
       "niord-dk",
       "sjofartsverket-navtex",
-      "sjofartsverket-vhf"
+      "sjofartsverket-vhf",
+      "ccg-s124"
     ]);
     expect(answer?.notice).toBe(NOT_A_SUBSTITUTE);
     const before = heard;

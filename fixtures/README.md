@@ -11,6 +11,7 @@ body, decoded from JSON and stored as it was sent.
 | `sjofartsverket/2026-12-12/Navtex.html` | Sjöfartsverket, `https://navvarn.sjofartsverket.se/en/Navigationsvarningar/Navtex` | 2026-12-12 08:39 UTC | The same as the pages of 2026-12-06: Swedish Maritime Administration (Sjöfartsverket), no licence or terms of use stated (plan §13) |
 | `niord/2026-12-07/messages.json` | Niord at the Danish Maritime Authority's address, `https://niord.dma.dk/rest/public/v1/messages?mainType=NW&lang=en&dateFormat=ISO_8601` | 2026-12-07 01:43 UTC | Danish Emergency Management Agency (Beredskabsstyrelsen), CC BY 4.0 (<https://creativecommons.org/licenses/by/4.0/>), as the EU data portal's record of the Niord API states, read 2026-12-11 (plan §2.8) |
 | `niord/2026-12-09/NW-474-26.details.html` | Niord, the same request: the value of `parts[0].descs[0].details` of message `NW-474-26`, an excerpt, not the whole body | 2026-12-09 18:47 UTC | The same as the list above: Danish Emergency Management Agency (Beredskabsstyrelsen), CC BY 4.0 (<https://creativecommons.org/licenses/by/4.0/>), as the EU data portal's record of the Niord API states, read 2026-12-11 (plan §2.8) |
+| `ccg-s124/2026-12-12/summary.json`, `objects.json` | Canadian Coast Guard S-124 trial over SECOM, `https://s124.ccg-gcc.gc.ca/api/secom/v1/object/summary?dataProductType=S124` and `/object?dataProductType=S124`: 8 of the 1547 summary items and their 8 datasets, each item and dataset object as sent, in a body cut down to them, with `pagination.totalItems` set to 8 | 2026-12-12 09:58 UTC | Canadian Coast Guard. The service states no terms; the CCG Open Information Licence (<https://www.canada.ca/en/canadian-coast-guard/corporate/publications/open-information-licence.html>) is the closest published one (plan §2.9, §13) |
 
 The Traficom read holds 6 point features, no line features and 5 area features: 11 warnings in
 force.
@@ -29,3 +30,13 @@ Sjöfartsverket NAVTEX page of 2026-12-06 as `DANISH NAV WARN 469/26` and `473/2
 
 `NW-474-26.details.html` holds Niord's `&raquo;` and `&laquo;` references, which no other recording
 has. A later read of the whole list could not be recorded: Niord answered HTTP 503 on 2026-12-10.
+
+The Canadian S-124 recording holds 8 warnings chosen for what they show:
+- `NW-C-5079-26`: a point with an aid's number in its text;
+- `NW-M-1802-26`: `cancellationDate` and `dateEnd`;
+- `NW-P-1695-26` and `NW-P-1675-26`: a `References` cancellation each, the second with an area and
+  a point;
+- `NW-N-0871-26`: a Grand Banks mooring at 47.7W;
+- `NW-C-4869-26`: a line;
+- `NW-P-1499-26`: a circle by centre point;
+- `NW-A-0083-23`: no geometry.

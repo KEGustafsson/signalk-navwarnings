@@ -1,0 +1,223 @@
+import { shapePositions, type Position } from "../../src/foundation/geometry";
+import type { WarningObservation } from "../../src/foundation/model";
+import { CCG_S124 } from "../../src/sources/ccg-s124";
+import { readS124, s124Time } from "../../src/sources/s124";
+import { XmlError } from "../../src/sources/xml";
+import { fixture } from "../helpers/make";
+
+/** Plan §2.9, against the S-124 datasets of the Canadian trial read on 2026-12-12, in fixtures/ccg-s124/. */
+
+const OBJECTS = JSON.parse(fixture("ccg-s124/2026-12-12/objects.json")) as {
+  dataResponseObject: { data: string }[];
+};
+const DATASETS = OBJECTS.dataResponseObject.map((o) =>
+  Buffer.from(o.data, "base64").toString("utf8")
+);
+const AREA = CCG_S124.serviceArea;
+
+function read(xml: string): WarningObservation[] {
+  const { warnings, problems } = readS124(xml, "https://example.org/x", AREA);
+  expect(problems).toEqual([]);
+  return warnings;
+}
+
+const all = (): WarningObservation[] => DATASETS.flatMap(read);
+
+function warning(key: string): WarningObservation {
+  const w = all().find((x) => x.key === key);
+  if (w === undefined) {
+    throw new Error(`${key} not in the fixture`);
+  }
+  return w;
+}
+
+/** The dataset whose identifier ends with `id`, e.g. `C.5079.26`. */
+function dataset(id: string): string {
+  const d = DATASETS.find((x) => x.includes(`gml:id="CCG.S124.CA01.${id}"`));
+  if (d === undefined) {
+    throw new Error(`${id} not in the fixture`);
+  }
+  return d;
+}
+
+test("each dataset of the recorded read is one warning, keyed by agency, series, number and year", () => {
+  expect(
+    all().map((w) => [
+      w.key,
+      w.identifier,
+      w.kind,
+      w.hazard,
+      w.geometry.map((g) => g.shape.type).join("+")
+    ])
+  ).toEqual([
+    [
+      "CANADIANCOASTGUARD-C-5079-2026",
+      "urn:mrn:CCG.S124.CA01.C.5079.26",
+      "local",
+      "Aids to Navigation Changes",
+      "Point"
+    ],
+    [
+      "CANADIANCOASTGUARD-M-1802-2026",
+      "urn:mrn:CCG.S124.CA01.M.1802.26",
+      "local",
+      "Scientific Instruments Change",
+      "Point"
+    ],
+    [
+      "CANADIANCOASTGUARD-P-1695-2026",
+      "urn:mrn:CCG.S124.CA01.P.1695.26",
+      "local",
+      "Newly Discovered Dangers",
+      "Point"
+    ],
+    [
+      "CANADIANCOASTGUARD-P-1675-2026",
+      "urn:mrn:CCG.S124.CA01.P.1675.26",
+      "local",
+      "Routeing Change",
+      "Polygon+Point"
+    ],
+    [
+      "CANADIANCOASTGUARD-N-871-2026",
+      "urn:mrn:CCG.S124.CA01.N.0871.26",
+      "local",
+      "Scientific Instruments Change",
+      "Point"
+    ],
+    [
+      "CANADIANCOASTGUARD-C-4869-2026",
+      "urn:mrn:CCG.S124.CA01.C.4869.26",
+      "local",
+      "Ice Information",
+      "LineString"
+    ],
+    [
+      "CANADIANCOASTGUARD-P-1499-2026",
+      "urn:mrn:CCG.S124.CA01.P.1499.26",
+      "local",
+      "Works",
+      "Point+Polygon"
+    ],
+    [
+      "CANADIANCOASTGUARD-A-83-2023",
+      "urn:mrn:CCG.S124.CA01.A.0083.23",
+      "local",
+      "Newly Discovered Dangers",
+      ""
+    ]
+  ]);
+});
+
+test("GML positions are latitude first; the model's are longitude first", () => {
+  expect(warning("CANADIANCOASTGUARD-C-5079-2026").geometry[0]?.shape).toEqual({
+    type: "Point",
+    coordinates: [-74.012722, 45.230167]
+  });
+  const line = warning("CANADIANCOASTGUARD-C-4869-2026").geometry[0]?.shape;
+  expect(line?.type === "LineString" ? line.coordinates[0] : undefined).toEqual([
+    -78.931711, 42.883716
+  ]);
+});
+
+test("a circle by centre point is a ring around its centre at its radius", () => {
+  const ring = warning("CANADIANCOASTGUARD-P-1499-2026").geometry.find(
+    (g) => g.shape.type === "Polygon"
+  );
+  const centre: Position = [-130.30535, 54.234967];
+  const metres = 0.269978 * 1852;
+  const off = shapePositions(ring!.shape).map((p) => {
+    const dLat = ((p[1] - centre[1]) * Math.PI) / 180;
+    const dLon = ((p[0] - centre[0]) * Math.PI * Math.cos((centre[1] * Math.PI) / 180)) / 180;
+    return Math.abs(Math.hypot(dLat, dLon) * 6_371_008.8 - metres);
+  });
+  expect([off.length > 30, Math.max(...off) < 2]).toEqual([true, true]);
+});
+
+test("the text, the area, the locality and the source's own references are kept", () => {
+  const w = warning("CANADIANCOASTGUARD-C-5079-2026");
+  expect([w.text, w.area, w.locality, w.link, w.issued, w.validFrom, w.validUntil]).toEqual([
+    { en: "Aids to Navigation\nUnlit\nLighted spar buoy C20 LL 50" },
+    "Cornwall to Montréal - west",
+    "Étang de Saint-Louis",
+    "https://example.org/x",
+    "2026-12-12T01:46:18.234Z",
+    "2026-12-12T00:00:00.000Z",
+    undefined
+  ]);
+});
+
+test("a References of category cancellation names the warning it cancels", () => {
+  expect([
+    warning("CANADIANCOASTGUARD-P-1695-2026").cancels,
+    warning("CANADIANCOASTGUARD-P-1675-2026").cancels,
+    warning("CANADIANCOASTGUARD-C-5079-2026").cancels
+  ]).toEqual([["CANADIANCOASTGUARD-P-1366-2026"], ["CANADIANCOASTGUARD-P-1666-2026"], []]);
+});
+
+test("invariant 1: an end without an offset is read as late as it can mean, a date to the end of its day", () => {
+  expect([
+    s124Time("2027-01-01T00:00:00", true),
+    s124Time("2027-01-01", true),
+    s124Time("2027-01-01T00:00:00Z", true),
+    s124Time("2027-01-01T00:00:00+02:00", true),
+    s124Time("2026-12-12T01:46:18.234", false),
+    s124Time("2027-02-30", true),
+    s124Time(undefined, true)
+  ]).toEqual([
+    "2027-01-01T12:00:00.000Z",
+    "2027-01-02T12:00:00.000Z",
+    "2027-01-01T00:00:00.000Z",
+    "2026-12-31T22:00:00.000Z",
+    "2026-12-12T01:46:18.234Z",
+    undefined,
+    undefined
+  ]);
+  // The latest of cancellationDate 2027-01-01T00:00:00 and dateEnd 2027-01-01.
+  expect(warning("CANADIANCOASTGUARD-M-1802-2026").validUntil).toBe("2027-01-02T12:00:00.000Z");
+});
+
+test("invariant 4: a warning with no geometry keeps its text and says why", () => {
+  const w = warning("CANADIANCOASTGUARD-A-83-2023");
+  expect([w.geometry, w.unlocatedReason, w.text.en?.startsWith("Waterway information")]).toEqual([
+    [],
+    "the source gives no geometry",
+    true
+  ]);
+});
+
+test("invariant 4: axes swapped, another CRS or a broken position list leaves the warning unlocated, never moved", () => {
+  const base = dataset("C.5079.26");
+  const swapped = base.replace(">45.230167 -74.012722<", ">-74.012722 45.230167<");
+  const otherCrs = base.replace(
+    /(<S100:Point [^>]*srsName=")[^"]+"/,
+    '$1https://www.opengis.net/def/crs/EPSG/0/3857"'
+  );
+  const broken = base.replace(">45.230167 -74.012722<", ">45.230167<");
+  expect(
+    [swapped, otherCrs, broken].map((xml) => {
+      const [w] = read(xml);
+      return [w?.geometry.length, w?.unlocatedReason, w?.text.en?.includes("Unlit")];
+    })
+  ).toEqual([
+    [0, "the source's geometry lies outside its service area and was not used", true],
+    [0, "the source's geometry could not be read", true],
+    [0, "the source's geometry could not be read", true]
+  ]);
+});
+
+test("a dataset that is not S-124, or not XML it reads, is said so", () => {
+  expect(readS124("<gml:Other/>", "x", AREA)).toEqual({
+    warnings: [],
+    problems: ["the root element is gml:Other, not an S-124 Dataset"]
+  });
+  expect(() => readS124("<S124:Dataset>", "x", AREA)).toThrow(XmlError);
+  const noNumber = dataset("C.5079.26").replace(
+    /<S124:warningNumber>\d+</,
+    "<S124:warningNumber><"
+  );
+  expect(readS124(noNumber, "x", AREA)).toEqual({
+    warnings: [],
+    problems: ["a warning without an agency, number or year"]
+  });
+});
