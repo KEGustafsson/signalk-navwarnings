@@ -8,12 +8,12 @@ import {
   AMSA_PAGE,
   amsa,
   mapMessage,
-  minuteMarks,
   readAmsaCancellations,
   readIssueTime,
   type PageMessage
 } from "../../src/sources/amsa";
 import { plainText } from "../../src/text/plain";
+import { readBoxes } from "../../src/text/box";
 import { readPositions } from "../../src/text/position";
 import { context, fixture } from "../helpers/make";
 
@@ -143,25 +143,25 @@ describe("AMSA adapter on the recorded page", () => {
     expect(shapes).toEqual({
       "SEASAFETYMESSAGE-38-2026": "Point",
       "NAVAREAX-126-2026": "",
-      // `12-24.93` S`: the adapter reads the grave accent as a minute mark (minuteMarks).
+      // `12-24.93` S`: the text layer reads the grave accent as a minute mark (plan §5).
       "NAVAREAX-129-2026": "LineString",
       "NAVAREAX-130-2026": "Point",
       "NAVAREAX-133-2026": "",
       "NAVAREAX-134-2026": "Polygon",
       "AUSCOASTWARNING-389-2026": "Polygon",
       "AUSCOASTWARNING-364-2026": "Point",
-      "AUSCOASTWARNING-387-2026": "",
+      "AUSCOASTWARNING-387-2026": "Polygon",
       "AUSCOASTWARNING-390-2026": "",
       "AUSCOASTWARNING-351-2026": "Point",
-      "AUSCOASTWARNING-120-2026": "",
+      "AUSCOASTWARNING-120-2026": "Polygon",
       "AUSCOASTWARNING-267-2026": "Point",
       "AUSCOASTWARNING-347-2026": "Point,Point",
-      "AUSCOASTWARNING-352-2026": "",
-      "AUSCOASTWARNING-369-2026": "",
+      "AUSCOASTWARNING-352-2026": "Polygon",
+      "AUSCOASTWARNING-369-2026": "Polygon",
       "AUSCOASTWARNING-384-2026": "Point",
       "AUSCOASTWARNING-386-2026": "Point",
-      "AUSCOASTWARNING-371-2026": "",
-      "AUSCOASTWARNING-372-2026": "Point,Point,Point,Point,Point,Point,Point,Point,Point"
+      "AUSCOASTWARNING-371-2026": "Polygon",
+      "AUSCOASTWARNING-372-2026": "LineString"
     });
     // `GHOST NET SIGHTED IN POSITION 11-18.67S 130-45.00E`.
     const ghostNet = warning(read, "SEASAFETYMESSAGE-38-2026").geometry[0]?.shape;
@@ -175,39 +175,63 @@ describe("AMSA adapter on the recorded page", () => {
       exercise !== undefined &&
         shapePositions(exercise).some((p) => same(p, [151 + 49 * MINUTE, -(36 + 47.5 * MINUTE)]))
     ).toBe(true);
-    // The box form `BOUNDED BY <lat> TO <lat> AND <lon> TO <lon>` is not read (plan §5): the
-    // warning keeps its text, has no guessed shape, and says why.
+    // The box form `BOUNDED BY <lat> TO <lat> AND <lon> TO <lon>` is a rectangle (plan §5); the
+    // clearance asked round a site is named as not drawn.
     expect(
       read.warnings
         .filter((w) => w.unlocatedReason !== undefined)
         .map((w) => [w.key, w.unlocatedReason])
     ).toEqual([
       ["NAVAREAX-126-2026", "the text gives no position"],
+      [
+        "NAVAREAX-129-2026",
+        'the shapes do not show all the text states: "2.0NM CLEARANCE" is a distance to keep clear, which is not drawn'
+      ],
       ["NAVAREAX-133-2026", "the text gives no position"],
       [
+        "AUSCOASTWARNING-364-2026",
+        'the shapes do not show all the text states: "2.5 NM CLEARANCE" is a distance to keep clear, which is not drawn'
+      ],
+      [
         "AUSCOASTWARNING-387-2026",
-        'no position could be read from the text: "39-36.00 S" is a latitude with no longitude, and 3 more'
+        'the shapes do not show all the text states: "1.0NM CLEARANCE" is a distance to keep clear, which is not drawn'
       ],
       ["AUSCOASTWARNING-390-2026", "the text gives no position"],
       [
         "AUSCOASTWARNING-120-2026",
-        'no position could be read from the text: "12-54.90S" is a latitude with no longitude, and 3 more'
+        'the shapes do not show all the text states: "2.5NM CLEARANCE" is a distance to keep clear, which is not drawn'
       ],
       [
         "AUSCOASTWARNING-267-2026",
-        'part of the text was not read as a position: "FCS/995031119 IN" is text next to a position that was not read as one'
+        'part of the text was not read as a position: "FCS/995031119 IN" is text next to a position that was not read as one; the shapes do not show all the text states: "2.5 NM CLEARANCE" is a distance to keep clear, which is not drawn'
+      ],
+      [
+        "AUSCOASTWARNING-347-2026",
+        'the shapes do not show all the text states: "500M CLEARANCE" is a distance to keep clear, which is not drawn'
       ],
       [
         "AUSCOASTWARNING-352-2026",
-        'no position could be read from the text: "19-38.85S" is a latitude with no longitude, and 3 more'
+        'the shapes do not show all the text states: "1.0NM CLEARANCE" is a distance to keep clear, which is not drawn'
       ],
       [
         "AUSCOASTWARNING-369-2026",
-        'no position could be read from the text: "21-19.53 S" is a latitude with no longitude, and 3 more'
+        'the shapes do not show all the text states: "1.0NM CLEARANCE" is a distance to keep clear, which is not drawn'
+      ],
+      [
+        "AUSCOASTWARNING-384-2026",
+        'the shapes do not show all the text states: "5.0NM CLEARANCE" is a distance to keep clear, which is not drawn'
+      ],
+      [
+        "AUSCOASTWARNING-386-2026",
+        'the shapes do not show all the text states: "1.0NM CLEARANCE" is a distance to keep clear, which is not drawn'
       ],
       [
         "AUSCOASTWARNING-371-2026",
-        'no position could be read from the text: "12-30S" is a latitude with no longitude, and 3 more'
+        'the shapes do not show all the text states: "1.0NM CLEARANCE" is a distance to keep clear, which is not drawn'
+      ],
+      [
+        "AUSCOASTWARNING-372-2026",
+        'the shapes do not show all the text states: "5NM EITHER SIDE OF CENTRE LINE" is a width that is not drawn, and 1 more'
       ]
     ]);
   });
@@ -224,9 +248,12 @@ describe("AMSA adapter on the recorded page", () => {
           continue;
         }
         const spanText = (w.text[g.span.lang] ?? "").slice(g.span.start, g.span.end);
-        const read = readPositions(plainText(minuteMarks(spanText))).positions.map(
-          (p) => p.position
-        );
+        const plain = plainText(spanText);
+        const boxes = readBoxes(plain);
+        const read =
+          boxes.length === 1
+            ? shapePositions(boxes[0]?.shape ?? g.shape).slice(0, -1)
+            : readPositions(plain).positions.map((p) => p.position);
         const positions = shapePositions(g.shape);
         const corners =
           g.shape.type === "Polygon" ? positions.slice(0, positions.length - 1) : positions;
@@ -237,7 +264,7 @@ describe("AMSA adapter on the recorded page", () => {
         }
       }
     }
-    expect([mismatched, shapes]).toEqual([[], 21]);
+    expect([mismatched, shapes]).toEqual([[], 18]);
   });
 });
 

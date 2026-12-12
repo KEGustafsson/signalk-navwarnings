@@ -458,10 +458,11 @@ Read on 2026-12-12 11:07 UTC and recorded in `fixtures/amsa/2026-12-12/`: 20 mes
 - **Cancellations.** `CANCEL NAVAREA X nnn/yy`, `CANCEL AUSCOAST [WARNING] nnn/yy`, with several
   numbers; none was on the page of 2026-12-12. The weekly in-force list is not used to cancel.
 - **Geometry** is read from the text (§5); a grave accent is read as a minute mark
-  (`12-24.93` S`). Service area `[90, -70, 175, 0]`. Of 20, 12 are located. Unlocated: 126, 133
-(no position), 390 (named places), and five AUSCOAST warnings in the box form
-`BOUNDED BY 39-36.00 S TO 41-00.00 S AND 146-36.00 E TO 146-57.00 E`, which §5 does not read.
-  AUSCOAST 372/26, "5NM EITHER SIDE OF CENTRE LINE" with 9 positions, is 9 points.
+  (`12-24.93` S`). Service area `[90, -70, 175, 0]`. Of 20, 17 are located. Unlocated: 126, 133
+(no position) and 390 (named places). Five AUSCOAST warnings in the box form
+`BOUNDED BY 39-36.00 S TO 41-00.00 S AND 146-36.00 E TO 146-57.00 E` are rectangles. AUSCOAST
+372/26, "5NM EITHER SIDE OF CENTRE LINE" with 9 positions, is a line whose reason names the width
+not drawn. The clearance asked round a site (`1.0NM CLEARANCE REQUESTED`) is named as not drawn.
 - **Licence.** Not read: `https://www.amsa.gov.au/copyright` answered HTTP 403 (CloudFront) to an
   automated GET on 2026-12-12 11:08 UTC. The source is off until the user switches it on.
 
@@ -1335,6 +1336,5 @@ select the warning areas sees none, and the plugin status cannot tell.
 - Where the NAVAREA identifier and cancellation grammar should live in `src/text` for all NAVAREA sources.
 - Under which terms AMSA's MSI page may be read and kept in `fixtures/`: its copyright page refused automated reads.
 - How AMSA's page writes a Part 1 with no safety message. It is read as none today.
-- Whether the box form `BOUNDED BY <lat> TO <lat> AND <lon> TO <lon>` is read as a rectangle, and `n NM EITHER SIDE OF CENTRE LINE` as a line with a width.
-- Whether the grave accent as a minute mark moves from the AMSA adapter into `plainText`.
+- Whether `n NM EITHER SIDE OF CENTRE LINE` should be drawn as a corridor; today it is the line, with the width named.
 - Whether the "current at" stamp (time served) says anything about freshness.

@@ -302,15 +302,6 @@ export function readAmsaCancellations(text: string, own: WarningKey): WarningKey
 }
 
 /**
- * `text` with each grave accent as a minute mark: NAVAREA X 129/26 writes 12-24.93` S, which
- * the text layer does not read (plan §5 names `'` and its look-alikes). One character for one,
- * so a span read from the result indexes the text as the page wrote it, which is what is kept.
- */
-export function minuteMarks(text: string): string {
-  return text.replace(/`/g, "'");
-}
-
-/**
  * One message as an observation, or why it cannot be one. `anchorMs` is the page's own time,
  * or the clock's when it gives none. All times on the page are UTC (`Z`, `UTC`).
  */
@@ -321,7 +312,7 @@ export function mapMessage(message: PageMessage, anchorMs: number): WarningObser
     return `${quote(lines[2] ?? "")} in ${message.area} is not a message identifier`;
   }
   const issuedMs = readIssueTime(lines[1] ?? "");
-  const location = locateText(minuteMarks(message.text), "en", AMSA.serviceArea);
+  const location = locateText(message.text, "en", AMSA.serviceArea);
   const end = readTextEnd(message.text, id, issuedMs, anchorMs);
   return {
     key: id.key,
