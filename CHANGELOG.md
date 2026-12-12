@@ -39,6 +39,8 @@ All notable changes to signalk-navwarnings are documented here.
   `globalThis[Symbol.for("signalk-navwarnings.warnings")]` while the plugin runs: `query(area,
 from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 - `scripts/live-read.js`: reads every source once from the network and prints what it got.
+- `scripts/freeboard-view.js`: opens Freeboard-SK on a running server in headless Firefox at a
+  position and zoom, with chosen warning regions selected, and saves a screenshot.
 
 ### Changed
 
