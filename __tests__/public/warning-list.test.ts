@@ -8,6 +8,7 @@ import {
   listView,
   meets,
   nmToBox,
+  rangeNm,
   rangeOf,
   regionBox,
   regionIdsFor,
@@ -233,7 +234,7 @@ test("the distance to a box is 0 inside it, the distance to its nearest edge out
   ]).toEqual([true, false, false, true]);
 });
 
-test("the range needs the boat's position or the chart's view, and says so when it lists all", () => {
+test("the range is any distance the user types, needs the boat's position or the chart's view, and says so when it lists all", () => {
   const boat: [number, number] = [22.29, 60.28];
   const v = { center: boat, bounds: [20, 59, 24, 61] as Box };
   expect([
@@ -243,15 +244,21 @@ test("the range needs the boat's position or the chart's view, and says so when 
     rangeOf("view", boat, undefined),
     rangeOf("all", boat, v),
     rangeOf("nonsense", boat, v),
-    rangeOf(null, boat, v)
+    rangeOf(null, boat, v),
+    rangeOf("7.5", boat, v)
   ]).toEqual([
     { range: { near: boat, nm: 25 } },
     { note: "No position of the boat: all warnings are listed." },
     { range: { bounds: v.bounds } },
     { note: "The chart's view is not known: all warnings are listed." },
     {},
-    { range: { near: boat, nm: 50 } },
-    { range: { near: boat, nm: 50 } }
+    { range: { near: boat, nm: 10 } },
+    { range: { near: boat, nm: 10 } },
+    { range: { near: boat, nm: 7.5 } }
+  ]);
+  // Any distance the user types, within half the Earth's circumference; a decimal comma reads as a point.
+  expect(["12", "0.5", "2,5", ".5", "10800", "0", "-3", "10801", "1e3", "abc", "", "5 NM"].map(rangeNm)).toEqual([
+    12, 0.5, 2.5, 0.5, 10800, undefined, undefined, undefined, undefined, undefined, undefined, undefined
   ]);
   expect([boatPosition({ latitude: 60.28, longitude: 22.29 }), boatPosition({ latitude: 91, longitude: 0 }), boatPosition(null)]).toEqual([
     [22.29, 60.28],

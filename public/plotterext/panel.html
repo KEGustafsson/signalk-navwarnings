@@ -23,18 +23,25 @@
       <select id="source" aria-label="Source">
         <option value="">All sources</option>
       </select>
-      <label
-        >Show
-        <select id="range" aria-label="Range">
-          <option value="10">within 10 NM of the boat</option>
-          <option value="25">within 25 NM of the boat</option>
-          <option value="50" selected>within 50 NM of the boat</option>
-          <option value="100">within 100 NM of the boat</option>
-          <option value="250">within 250 NM of the boat</option>
+      <span class="range">
+        <label for="range-mode">Show</label>
+        <select id="range-mode">
+          <option value="boat" selected>within</option>
           <option value="view">in the chart view</option>
           <option value="all">all</option>
-        </select></label
-      >
+        </select>
+        <span id="range-boat">
+          <input
+            id="range-nm"
+            type="text"
+            inputmode="decimal"
+            size="5"
+            value="10"
+            aria-label="Range in nautical miles"
+          />
+          NM of the boat
+        </span>
+      </span>
       <label id="areas-label" hidden
         ><input id="areas" type="checkbox" checked /> Areas on the chart</label
       >

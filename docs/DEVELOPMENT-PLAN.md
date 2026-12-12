@@ -746,8 +746,10 @@ force are drawn without that step in a chart plotter that speaks the Plotter Ext
   - the notice that the list is not a substitute for the official broadcasts.
 
   **Range.** The user picks what is shown:
-  - within 10, 25, 50 (the default), 100 or 250 NM of the boat, measured to the nearest point
-    of the box around the warning's shapes, which is never farther than the shapes themselves;
+  - within a distance of the boat that the user types, in nautical miles: any number over 0
+    up to 10 800, 10 by default. It is measured to the nearest point of the box around the
+    warning's shapes, which is never farther than the shapes themselves. A value that does not
+    read keeps the last range and marks the field;
   - the chart's view (`map.view`);
   - all warnings.
 
@@ -914,9 +916,10 @@ branch, Traficom the only source switched on:
 - the panel listed the nine warnings in force;
 - "Show on chart" on LC 652/2026 moved the chart to 59.849N 023.263E;
 - one press of the areas button released the five areas, and the panel's switch followed it.
-- with the range at 50 NM of the boat (60.28N 022.29E), the panel listed LC 652/2026 and
-  VV 146/2026 and counted 7 more outside the range; Freeboard-SK's selection held those two
-  areas only, and the button's badge read 2.
+- with the range at 10 NM of the boat (60.28N 022.29E), the default, the panel listed
+  VV 146/2026 and counted 8 more outside the range, and Freeboard-SK's selection held its area
+  only; with 60 typed in, the panel listed LC 652/2026, VV 146/2026 and LC 656/2026 (a point),
+  the selection held the two areas, and the range was kept as `60`.
 
 Status on 2026-12-07: W5 has the warnings service v1 of §8.1, with its contract tests in this
 repository (`__tests__/api/service.test.ts`); the pull requests in `signalk-underkeel` and

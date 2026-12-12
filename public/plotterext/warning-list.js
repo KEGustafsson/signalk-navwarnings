@@ -356,9 +356,24 @@ export function listView(answer, filter, view, langs) {
 
 /** Where the panel keeps the range, read by the background page too (same origin). */
 export const RANGE_KEY = "signalk-navwarnings.range";
-/** Nautical miles of the boat, `view` for the chart's view, or `all`. */
-export const RANGE_CHOICES = ["10", "25", "50", "100", "250", "view", "all"];
-export const DEFAULT_RANGE = "50";
+/** The range as kept: nautical miles of the boat, `view` for the chart's view, or `all`. */
+export const DEFAULT_RANGE = "10";
+/** Half the Earth's circumference: every point is within it. */
+export const MAX_RANGE_NM = 10_800;
+
+/**
+ * A distance the user typed, in nautical miles, or undefined when it is not one:
+ * over 0 and at most `MAX_RANGE_NM`; a decimal comma is read as a point.
+ * @param {unknown} text
+ * @returns {number | undefined}
+ */
+export function rangeNm(text) {
+  const t = String(text ?? "")
+    .trim()
+    .replace(",", ".");
+  const nm = /^\d+(\.\d+)?$|^\.\d+$/.test(t) ? Number(t) : NaN;
+  return nm > 0 && nm <= MAX_RANGE_NM ? nm : undefined;
+}
 
 /**
  * The boat's position from `navigation.position.value`, longitude first.
@@ -380,7 +395,8 @@ export function boatPosition(value) {
  * @returns {{ range?: Range, note?: string }}
  */
 export function rangeOf(choice, boat, view) {
-  const c = RANGE_CHOICES.includes(choice ?? "") ? /** @type {string} */ (choice) : DEFAULT_RANGE;
+  const c =
+    choice === "all" || choice === "view" || rangeNm(choice) !== undefined ? choice : DEFAULT_RANGE;
   if (c === "all") {
     return {};
   }
@@ -390,7 +406,7 @@ export function rangeOf(choice, boat, view) {
       : { note: "The chart's view is not known: all warnings are listed." };
   }
   return boat
-    ? { range: { near: boat, nm: Number(c) } }
+    ? { range: { near: boat, nm: /** @type {number} */ (rangeNm(c)) } }
     : { note: "No position of the boat: all warnings are listed." };
 }
 

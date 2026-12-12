@@ -44,7 +44,7 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
   turns them off and on, and warns when a source is not current.
 - A warnings panel in the plotter extension (plan §7.4), opened by a second toolbar button: the
   warnings in force, those without a position with the reason, and the sources, with a range
-  around the boat (10 to 250 NM, 50 by default), the chart's view or all, which the drawn areas
+  around the boat that the user types (10 NM by default), the chart's view or all, which the drawn areas
   follow, a filter by words and source, and "Show on chart" for each warning.
 
 ### Changed

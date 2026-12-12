@@ -7,7 +7,16 @@
 // never read as markup.
 
 import { connectExtension } from "../vendor/plotterext-bus/extension.js";
-import { RANGE_KEY, boatPosition, goTo, listView, rangeOf, regionIdsFor } from "./warning-list.js";
+import {
+  DEFAULT_RANGE,
+  RANGE_KEY,
+  boatPosition,
+  goTo,
+  listView,
+  rangeNm,
+  rangeOf,
+  regionIdsFor
+} from "./warning-list.js";
 
 const PLUGIN = "signalk-navwarnings";
 const WARNINGS = `/plugins/${PLUGIN}/v1/warnings`;
@@ -24,8 +33,8 @@ const CONNECT_MS = 5_000;
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
 const langs = [...new Set((navigator.languages ?? [navigator.language]).map((l) => l.slice(0, 2)))];
 
-/** @type {{ answer?: unknown, at?: Date, error?: string, view?: any, boat?: [number, number], open: Set<string>, areasOn?: boolean }} */
-const page = { open: new Set() };
+/** @type {{ answer?: unknown, at?: Date, error?: string, view?: any, boat?: [number, number], range: string, open: Set<string>, areasOn?: boolean }} */
+const page = { open: new Set(), range: localStorage.getItem(RANGE_KEY) ?? DEFAULT_RANGE };
 /** @type {any} */
 let client;
 
@@ -135,11 +144,7 @@ function rowItem(/** @type {any} */ row) {
 }
 
 function draw() {
-  const { range, note } = rangeOf(
-    /** @type {HTMLSelectElement} */ ($("range")).value,
-    page.boat,
-    page.view
-  );
+  const { range, note } = rangeOf(page.range, page.boat, page.view);
   const filter = {
     query: /** @type {HTMLInputElement} */ ($("query")).value,
     source: /** @type {HTMLSelectElement} */ ($("source")).value,
@@ -256,17 +261,37 @@ async function connect() {
   draw();
 }
 
-const rangeSelect = /** @type {HTMLSelectElement} */ ($("range"));
-rangeSelect.value = localStorage.getItem(RANGE_KEY) ?? rangeSelect.value;
-if (rangeSelect.selectedIndex < 0 || !rangeSelect.value) {
-  rangeSelect.value = "50";
+const mode = /** @type {HTMLSelectElement} */ ($("range-mode"));
+const nmInput = /** @type {HTMLInputElement} */ ($("range-nm"));
+
+/** Shows the kept range in the form. */
+function showRange() {
+  const nm = rangeNm(page.range);
+  mode.value = page.range === "view" || page.range === "all" ? page.range : "boat";
+  nmInput.value = String(nm ?? rangeNm(DEFAULT_RANGE));
+  $("range-boat").hidden = mode.value !== "boat";
 }
-rangeSelect.addEventListener("change", () => {
-  localStorage.setItem(RANGE_KEY, rangeSelect.value);
+
+/** Takes the range from the form; a distance that is not one keeps the last range. */
+function takeRange() {
+  $("range-boat").hidden = mode.value !== "boat";
+  const nm = rangeNm(nmInput.value);
+  nmInput.setAttribute("aria-invalid", String(mode.value === "boat" && nm === undefined));
+  const next = mode.value === "boat" ? (nm === undefined ? undefined : String(nm)) : mode.value;
+  if (next === undefined || next === page.range) {
+    return;
+  }
+  page.range = next;
+  localStorage.setItem(RANGE_KEY, next);
   // The background page draws the areas in the same range.
   client?.publish(RANGE_CHANGED, {}, "extension").catch(() => undefined);
-});
-for (const id of ["query", "source", "range"]) {
+  draw();
+}
+
+showRange();
+mode.addEventListener("change", takeRange);
+nmInput.addEventListener("input", takeRange);
+for (const id of ["query", "source"]) {
   $(id).addEventListener("input", draw);
 }
 $("filter").addEventListener("submit", (e) => e.preventDefault());
