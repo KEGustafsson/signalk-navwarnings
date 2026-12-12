@@ -62,6 +62,7 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 - Kystverket NAVAREA XIX and coastal warning pages as two sources, off by default. A read is complete only when the page's own row count matches the rows read, and for NAVAREA XIX when the in-force bulletin's numbers are all on the page.
 - AMSA source (`amsa`): NAVAREA X, AUSCOAST and sea safety messages from AMSA's Maritime Safety Information page, read complete only when its stamp, its three parts and all eight AUSCOAST areas are there. Off by default.
 - Source `ukho-rnw`: NAVAREA I and UK coastal (WZ) warnings in force from the UK Hydrographic Office's page. A read is complete only when every warning of the NAVAREA I in-force bulletin is on the page. Off by default.
+- Source `hhi-hr`: Croatian radio navigational warnings in force from the Hydrographic Institute's page, which says it is not official information. An empty table, or a bulletin warning missing from the page, makes the read incomplete. Off by default.
 
 ### Changed
 

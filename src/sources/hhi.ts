@@ -15,7 +15,7 @@ import { decodeHtml, elements, htmlText, slices, type Slice } from "./html";
 
 /**
  * The Hydrographic Institute of the Republic of Croatia's page of radio navigational warnings
- * in force (plan §2.11): one table, each row a warning's number and year, category, region,
+ * in force (plan §2.15): one table, each row a warning's number and year, category, region,
  * date and text. Markup as read on 2026-12-12; `fixtures/hhi-hr/` holds that read and a copy of
  * the page of 2026-06-18 from the Internet Archive. The page says its warnings "shall not be
  * considered as official information for the safety of navigation".
@@ -259,7 +259,7 @@ export function readBulletin(text: string): WarningKey[] | undefined {
 
 /**
  * When the page holds an in-force bulletin, the newest one's warnings must all be on it (plan
- * §2.11). The HHI puts one on the page now and then (2026-06-18), not always (2026-12-12).
+ * §2.15). The HHI puts one on the page now and then (2026-06-18), not always (2026-12-12).
  */
 export function bulletinCheck(warnings: readonly WarningObservation[]): string | undefined {
   let newest: WarningObservation | undefined;
@@ -319,7 +319,7 @@ function failureOf(
  * The page is the whole list in force when its heading's time reads, its table has its header
  * and ends in a page that ends, every row reads as a warning, no warning is listed twice, the
  * table is not empty, and a bulletin on the page has all its warnings on it. The page states
- * no count (plan §2.11).
+ * no count (plan §2.15).
  */
 async function read(ctx: ReadContext): Promise<SourceRead> {
   const fetched = await fetchText(HHI_PAGE, ctx, "the HHI page");
