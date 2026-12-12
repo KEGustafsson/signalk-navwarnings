@@ -135,9 +135,6 @@ const NAVAREA_UNLOCATED = [
   "NAVAREAXI-549-2026",
   "NAVAREAXI-547-2026",
   "NAVAREAXI-538-2026",
-  "NAVAREAXI-527-2026",
-  "NAVAREAXI-408-2026",
-  "NAVAREAXI-386-2026",
   "NAVAREAXI-412-2025"
 ];
 
@@ -214,7 +211,7 @@ describe("Japan Coast Guard adapters on the recorded read", () => {
       r.warnings.filter((w) => w.geometry.length === 0);
     expect(unlocated(navarea).map((w) => w.key)).toEqual(NAVAREA_UNLOCATED);
     expect([unlocated(navtex).length, navtex.warnings.length - unlocated(navtex).length]).toEqual([
-      27, 33
+      3, 57
     ]);
     const all = [...navarea.warnings, ...navtex.warnings];
     expect(
@@ -223,9 +220,20 @@ describe("Japan Coast Guard adapters on the recorded read", () => {
     expect(warning(navarea, "NAVAREAXI-549-2026").unlocatedReason).toBe(
       "the text gives no position"
     );
-    // Degrees, minutes and seconds (`28-15-15N 146-29-47E`) are not a notation the parser reads.
-    expect(warning(navarea, "NAVAREAXI-527-2026").unlocatedReason).toMatch(
-      /^no position could be read from the text: "28" is text next to a position that was not read as one/
+    // Degrees, minutes and seconds (`28-15-15N 146-29-47E`) are read.
+    expect(
+      [warning(navarea, "NAVAREAXI-527-2026"), warning(navtex, "JCGNAVTEX-2399-2026")].map((w) => [
+        w.geometry.map((g) => g.shape.type),
+        w.unlocatedReason
+      ])
+    ).toEqual([
+      [["Polygon"], undefined],
+      // `WITHIN 3 MILES OF`: a circle of 3 NM.
+      [["Polygon"], undefined]
+    ]);
+    // Latitudes and longitudes written apart (`AREA BETWEEN 31-47-12N 32-20-12N AND ...`).
+    expect(warning(navtex, "JCGNAVTEX-2324-2026").unlocatedReason).toBe(
+      'no position could be read from the text: "31-47-12N" is a latitude with no longitude, and 3 more'
     );
     const badSpans = all.flatMap((w) =>
       w.geometry

@@ -622,14 +622,13 @@ Japan Coast Guard's Hydrographic and Oceanographic Department (JHOD) coordinates
   never write `NAV WARN`.
 - **Geometry.** The service gives none; positions are read from the text (§5), within
   `[90, -15, 180, 50]` for NAVAREA XI (0539/26 runs to `180-00.0E`) and `[118, 20, 150, 48]` for
-  NAVTEX. Located: 26 of 33 NAVAREA XI and 33 of 60 NAVTEX warnings. Unlocated:
-  - 5 whose text gives no position (4 NAVAREA XI, 1 NAVTEX);
-  - 3 NAVAREA XI and 26 NAVTEX written in degrees, minutes and seconds (`34-41-04N 128-43-27E`) or
-    with latitudes and longitudes apart (`AREA BETWEEN 31-47-12N 32-20-12N AND 128-45-52E
-129-09-52E`), which §5 does not read.
+  NAVTEX. Located: 29 of 33 NAVAREA XI and 57 of 60 NAVTEX warnings, degrees, minutes and seconds
+  (`34-41-04N 128-43-27E`) included. Unlocated: 5 whose text gives no position (4 NAVAREA XI, 1
+  NAVTEX), and NAVTEX 2324/26 and 2267/26, written with latitudes and longitudes apart (`AREA BETWEEN
+31-47-12N 32-20-12N AND 128-45-52E 129-09-52E`), which §5 does not read.
 
-  `WITHIN 3 MILES OF` is not a radius in §5, so 2399/26, 2396/26 and 2379/26 are points without a
-  reason that says so. `LINE JOINING` is not a line word, so 1721/15 is four points.
+  `WITHIN 3 MILES OF` is a circle of 3 NM (§5): 2399/26, 2396/26 and 2379/26. `LINE JOINING` is not
+  a line word, so 1721/15 is four points.
 
 - **Licence.** `https://www1.kaiho.mlit.go.jp/copyright.html`, in Japanese, set 2016-01-27 under the
   Government of Japan Standard Terms of Use 2.0. Anyone may copy, transmit, translate and adapt the
@@ -1533,8 +1532,8 @@ select the warning areas sees none, and the plugin status cannot tell.
 - How a NAVAREA warning copied from a NAVWARN (`NAVAREA XVIII 155/2026` from `NW-A-0420-26`, which is in the S-124 trial) becomes one warning. The link is on each message page only (§2.18).
 - Whether the in-force bulletins, numbered warnings with no hazard, should be shown as warnings. Today they are kept, unlocated (all NAVAREA sources).
 - Whether the non-commercial Government of Canada terms cover a plugin that keeps and republishes the warnings, and whether the CCG Open Information Licence applies to NIS (§2.18).
-- **Degrees, minutes and seconds** (`34-41-04N 128-43-27E`) and latitude/longitude written apart are not in the §5 grammar. They leave 26 of 60 JCG NAVTEX warnings and 3 of 33 NAVAREA XI unlocated.
-- **`MILES` as a radius unit** (`WITHIN 5 MILES OF`) and **`LINE JOINING` as a line word** are not in the §5 grammar. Today such warnings become points, with no reason saying a radius or a line was not read.
+- **Latitudes and longitudes written apart** (`AREA BETWEEN 31-47-12N 32-20-12N AND 128-45-52E 129-09-52E`) are not in the §5 grammar. They leave JCG NAVTEX 2324/26 and 2267/26 unlocated.
+- **`LINE JOINING` as a line word** is not in the §5 grammar. Today JCG NAVTEX 1721/15 becomes four points, with no reason saying a line was not read.
 - **`JCG NAVTEX` authority:** whether it is the right key authority for the Coast Guard's NAVTEX numbers, and how a receiver's NAVTEX message maps to it.
 - **Remembering emptied years:** whether the count of each year's list should be stored in `warnings.json`, so the first read after a restart can also tell an emptied year from a failed answer.
 - **GeoJSON service:** whether the visual page's GeoJSON service gives source geometry for `visual=1` warnings.
