@@ -58,6 +58,7 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 - Text parsing reads the forms of the new sources: degrees, minutes and seconds; boxes written by their sides; list letters with a colon, alone on a line, hyphenated or glued; `MN` and `MILES` as nautical miles; end times with the zone elsewhere or missing (read at UTC-12) and Spanish months; grave and acute accents as minute marks (plan §5).
 - The reason names an extent the shapes do not draw, also when shapes are drawn: a width either side of a line, the sea on one side of a line, a coast that closes an area, a radius no circle took and a distance to keep clear (plan §5).
 - Source `ihm-navarea-iii`: the NAVAREA III warnings in force (Mediterranean, Black Sea, Sea of Azov) from the Instituto Hidrográfico de la Marina's XML file, complete only when the weekly in-force bulletin is at most 14 days old and every warning it lists is in the file.
+- Lithuanian (LTSA, `ltsa-lt`) and Estonian (Transpordiamet, `transpordiamet-ee`) warnings, read from their ArcGIS REST services with a count check on every query; off by default. Their keys match the same warnings on the Sjöfartsverket page.
 
 ### Changed
 
