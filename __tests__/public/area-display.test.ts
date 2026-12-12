@@ -9,10 +9,11 @@ import {
 } from "../../public/plotterext/area-display.js";
 
 /**
- * What became of a step's calls: answered, or failed after reaching the host (a timeout of
- * a call the host carried out), before reaching it, or with only the release reaching it.
+ * What became of a step's calls. The release is made first and the selection only after it
+ * is answered. A call that fails may have reached the host (a timeout of a call it carried
+ * out) or not.
  */
-type Outcome = "ok" | "reached" | "lost" | "hideOnly";
+type Outcome = "ok" | "hideReached" | "hideLost" | "showReached" | "showLost";
 
 type Event =
   | { kind: "read"; listed: string[]; outcome: Outcome }
@@ -22,7 +23,15 @@ type Event =
 const IDS = ["A-1", "B-1", "C-1", "D-1"];
 const outcome: fc.Arbitrary<Outcome> = fc.oneof(
   { weight: 6, arbitrary: fc.constant("ok" as const) },
-  { weight: 1, arbitrary: fc.constantFrom("reached" as const, "lost" as const, "hideOnly" as const) }
+  {
+    weight: 2,
+    arbitrary: fc.constantFrom(
+      "hideReached" as const,
+      "hideLost" as const,
+      "showReached" as const,
+      "showLost" as const
+    )
+  }
 );
 const event: fc.Arbitrary<Event> = fc.oneof(
   {
@@ -37,9 +46,9 @@ const event: fc.Arbitrary<Event> = fc.oneof(
 
 /**
  * Plan §7.4, against a host whose selection the steps change as Freeboard-SK's does, a user
- * who hides areas in its region list, and calls that fail with or without effect. The rules
- * are checked against the host's selection after every step whose calls were answered; the
- * violations are collected and asserted once.
+ * who hides areas in its region list, and calls that fail with or without effect, as
+ * `areas.js` makes them. The rules are checked against the host's selection after every step
+ * whose calls were answered; the violations are collected and asserted once.
  */
 test("warning areas: each shown once when it appears, the user's hide kept, released when it ends", () => {
   const wrong: string[] = [];
@@ -56,28 +65,40 @@ test("warning areas: each shown once when it appears, the user's hide kept, rele
         }
         const before = state;
         const step = e.kind === "read" ? afterRead(state, e.listed) : toggled(state);
+        // A failure is of the release when there is one, else of the selection.
+        let o = e.outcome;
+        if (step.hide.length === 0 && o.startsWith("hide")) {
+          o = o === "hideReached" ? "showReached" : "showLost";
+        }
+        if (step.show.length === 0 && o.startsWith("show")) {
+          o = "ok";
+        }
         for (const id of step.hide) {
           if (!before.shown.has(id)) {
             wrong.push(`released ${id}, which it did not select`);
           }
-          if (e.outcome !== "lost") {
+          if (o !== "hideLost") {
             selected.delete(id);
           }
         }
-        for (const id of step.show) {
+        const released = !o.startsWith("hide");
+        for (const id of released ? step.show : []) {
           if (e.kind === "read" && userHidden.has(id) && before.seen.has(id)) {
             wrong.push(`selected ${id} again after the user hid it`);
           }
-          if (e.outcome === "ok" || e.outcome === "reached") {
+          if (o === "ok" || o === "showReached") {
             selected.add(id);
             userHidden.delete(id);
           }
         }
-        state = e.outcome === "ok" ? step.state : failed(before, step);
+        state = o === "ok" ? step.state : failed(before, step, released);
         if ([...selected].some((id) => !state.shown.has(id))) {
           wrong.push("an area is selected that the runtime does not hold");
         }
-        if (e.outcome !== "ok") {
+        if (e.kind === "read" && state.listed.size !== new Set(e.listed).size) {
+          wrong.push("the count is not that of the last listing");
+        }
+        if (o !== "ok") {
           continue;
         }
         if (!state.on && (selected.size > 0 || state.shown.size > 0)) {
@@ -88,30 +109,40 @@ test("warning areas: each shown once when it appears, the user's hide kept, rele
           if (ended.length > 0) {
             wrong.push(`${ended.join(", ")} ended and is still selected`);
           }
-          if (before.on && e.listed.some((id) => !before.seen.has(id) && !selected.has(id))) {
-            wrong.push(`a new area of [${e.listed.join(", ")}] was not selected`);
+          const missing = e.listed.filter((id) => !selected.has(id) && !userHidden.has(id));
+          if (state.on && missing.length > 0) {
+            wrong.push(`${missing.join(", ")} is in force and not selected`);
           }
         }
-        if (e.kind === "toggle" && state.on && [...state.seen].some((id) => !selected.has(id))) {
+        if (e.kind === "toggle" && state.on && [...state.listed].some((id) => !selected.has(id))) {
           wrong.push("turning on did not select every listed area");
         }
       }
     }),
-    { numRuns: 500 }
+    { numRuns: 1000 }
   );
   expect([...new Set(wrong)]).toEqual([]);
 });
 
 test("an area whose selection timed out is released when the areas are turned off", () => {
-  // The review's case: the first read selects B-1, and the call times out after the host
-  // selected it.
+  // The first read selects B-1, and the call times out after the host selected it.
   const s = initialAreas();
   const read = afterRead(s, ["B-1"]);
-  const after = failed(s, read);
+  const after = failed(s, read, true);
   expect(after.shown).toEqual(new Set(["B-1"]));
   expect(toggled(after).hide).toEqual(["B-1"]);
-  // The next read selects it again, as it was not seen.
+  // The next read selects it again, and the button counts it meanwhile.
   expect(afterRead(after, ["B-1"]).show).toEqual(["B-1"]);
+  expect(decoration(after, []).badge).toBe(1);
+});
+
+test("an area released before a selection failed is selected again when it comes back", () => {
+  // A-1 is selected; a read lists only B-1: A-1 is released, then selecting B-1 fails.
+  const s = afterRead(initialAreas(), ["A-1"]).state;
+  const read = afterRead(s, ["B-1"]);
+  expect([read.hide, read.show]).toEqual([["A-1"], ["B-1"]]);
+  const after = failed(s, read, true);
+  expect(afterRead(after, ["A-1", "B-1"]).show.sort()).toEqual(["A-1", "B-1"]);
 });
 
 test("an area that ends and comes back is selected again", () => {

@@ -42,16 +42,18 @@ let busy = Promise.resolve();
 async function apply(step) {
   // A call that fails may or may not have reached the host: `failed` keeps what it
   // may have selected as this runtime's, and the next read tries the areas again.
+  let released = false;
   try {
     if (step.hide.length > 0) {
       await client.call("resources.hide", { type: "regions", ids: step.hide });
     }
+    released = true;
     if (step.show.length > 0) {
       await client.call("resources.show", { type: "regions", ids: step.show });
     }
     state = step.state;
   } catch (e) {
-    state = failed(state, step);
+    state = failed(state, step, released);
     throw e;
   }
 }

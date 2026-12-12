@@ -10,9 +10,11 @@
 /**
  * @typedef {object} AreaState
  * @property {boolean} on        whether warning areas are being shown
- * @property {ReadonlySet<string>} seen   areas listed at the last read
- * @property {ReadonlySet<string>} shown  areas this runtime selected, or may have, and has not
- *   released
+ * @property {ReadonlySet<string>} listed  the areas of the last complete listing
+ * @property {ReadonlySet<string>} seen    areas already selected, or turned away by the user,
+ *   that a read does not select again
+ * @property {ReadonlySet<string>} shown   areas this runtime selected, or may have, and has
+ *   not released
  */
 
 /**
@@ -24,7 +26,7 @@
 
 /** @returns {AreaState} */
 export function initialAreas() {
-  return { on: true, seen: new Set(), shown: new Set() };
+  return { on: true, listed: new Set(), seen: new Set(), shown: new Set() };
 }
 
 /**
@@ -38,7 +40,11 @@ export function initialAreas() {
 export function afterRead(state, listed) {
   const now = new Set(listed);
   if (!state.on) {
-    return { show: [], hide: [...state.shown], state: { on: false, seen: now, shown: new Set() } };
+    return {
+      show: [],
+      hide: [...state.shown],
+      state: { on: false, listed: now, seen: now, shown: new Set() }
+    };
   }
   const show = [...now].filter((id) => !state.seen.has(id));
   const hide = [...state.shown].filter((id) => !now.has(id));
@@ -46,26 +52,38 @@ export function afterRead(state, listed) {
   for (const id of show) {
     shown.add(id);
   }
-  return { show, hide, state: { on: true, seen: now, shown } };
+  return { show, hide, state: { on: true, listed: now, seen: now, shown } };
 }
 
 /**
- * The state after `step`'s calls failed. A call that timed out may still have reached
- * the host: Freeboard-SK 3.5.0 selects the ids before it refreshes its regions, and the
- * bus does not cancel that on a timeout. The areas the step selected are therefore held
- * as shown, so that turning off or their end releases them, and `seen` stays as it was,
- * so that the next read selects them again.
+ * The state after `step`'s calls failed. The release is made first; `released` says
+ * whether it was answered. A call that timed out may still have reached the host:
+ * Freeboard-SK 3.5.0 selects the ids before it refreshes its regions, and the bus does
+ * not cancel that on a timeout. So:
+ * - the areas the step selected are held as shown, so that turning off or their end
+ *   releases them, and stay out of `seen`, so that the next read selects them again;
+ * - the areas it released, or tried to, leave `seen`, so that one listed again is
+ *   selected again; they leave `shown` only when the release was answered;
+ * - the listing is the step's, so the count is that of the areas in force.
  * @param {AreaState} state  the state before the step
  * @param {AreaStep} step
+ * @param {boolean} released  whether the release, if any, was answered
  * @returns {AreaState}
  */
-export function failed(state, step) {
-  return { on: state.on, seen: state.seen, shown: new Set([...state.shown, ...step.show]) };
+export function failed(state, step, released) {
+  const hidden = new Set(step.hide);
+  const shown = released ? [...state.shown].filter((id) => !hidden.has(id)) : [...state.shown];
+  return {
+    on: state.on,
+    listed: step.state.listed,
+    seen: new Set([...state.seen].filter((id) => !hidden.has(id))),
+    shown: new Set([...shown, ...step.show])
+  };
 }
 
 /**
  * The step when the user turns the warning areas off or on: off releases every
- * area this runtime selected; on selects every area listed at the last read.
+ * area this runtime selected; on selects every area of the last complete listing.
  * @param {AreaState} state
  * @returns {AreaStep}
  */
@@ -74,13 +92,13 @@ export function toggled(state) {
     return {
       show: [],
       hide: [...state.shown],
-      state: { on: false, seen: state.seen, shown: new Set() }
+      state: { on: false, listed: state.listed, seen: state.seen, shown: new Set() }
     };
   }
   return {
-    show: [...state.seen],
+    show: [...state.listed],
     hide: [],
-    state: { on: true, seen: state.seen, shown: new Set(state.seen) }
+    state: { on: true, listed: state.listed, seen: state.listed, shown: new Set(state.listed) }
   };
 }
 
@@ -97,7 +115,7 @@ export function decoration(state, sources) {
     sources === undefined || sources.some((s) => s.state !== "current" && s.state !== "off");
   return {
     style: failing ? "warning" : state.on ? "active" : "normal",
-    badge: state.seen.size
+    badge: state.listed.size
   };
 }
 
