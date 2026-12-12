@@ -24,6 +24,9 @@ const os = require("os");
 const path = require("path");
 
 const PORT = 9333 + Math.floor(Math.random() * 500);
+/** Seconds to wait for an answer to one command, and for Freeboard-SK to write its settings. */
+const COMMAND_S = 60;
+const START_S = 60;
 
 function options(argv) {
   const o = {
@@ -98,23 +101,39 @@ async function connect() {
         ws.onerror = reject;
       });
       let next = 0;
+      /** Commands sent and not yet answered, each with its settle function. */
       const pending = new Map();
       const events = [];
       ws.onmessage = (m) => {
         const d = JSON.parse(String(m.data));
         if (d.id !== undefined && pending.has(d.id)) {
           pending.get(d.id)(d);
-          pending.delete(d.id);
         } else if (d.method !== undefined) {
           events.push(d);
+        }
+      };
+      // A command Firefox can no longer answer fails, so main reaches its cleanup.
+      ws.onclose = (c) => {
+        for (const settle of [...pending.values()]) {
+          settle({ type: "error", message: `connection closed (${c.code})` });
         }
       };
       const send = (method, params = {}) =>
         new Promise((resolve, reject) => {
           const id = ++next;
-          pending.set(id, (d) =>
-            d.type === "error" ? reject(new Error(`${method}: ${d.message}`)) : resolve(d.result)
+          const timer = setTimeout(
+            () => pending.get(id)?.({ type: "error", message: `no answer in ${COMMAND_S} s` }),
+            COMMAND_S * 1000
           );
+          pending.set(id, (d) => {
+            clearTimeout(timer);
+            pending.delete(id);
+            if (d.type === "error") {
+              reject(new Error(`${method}: ${d.message}`));
+            } else {
+              resolve(d.result);
+            }
+          });
           ws.send(JSON.stringify({ id, method, params }));
         });
       return { ws, send, events };
@@ -154,13 +173,27 @@ async function main() {
     const app = `${o.server}/@signalk/freeboard-sk/`;
     await send("browsingContext.navigate", { context, url: app, wait: "complete" });
     // Freeboard-SK writes its settings once it has started; they are changed after that.
-    await sleep(8000);
+    const started = Date.now() + START_S * 1000;
+    for (;;) {
+      const ready = await send("script.evaluate", {
+        expression: `localStorage.getItem("freeboard_config") !== null`,
+        target: { context },
+        awaitPromise: false
+      });
+      if (ready.result?.value === true) {
+        break;
+      }
+      if (Date.now() > started) {
+        throw new Error(`Freeboard-SK wrote no settings in ${START_S} s`);
+      }
+      await sleep(500);
+    }
     const settings = {
       center: [at.lon, at.lat],
       zoom: o.zoom,
       regions: ids
     };
-    await send("script.callFunction", {
+    const applied = await send("script.callFunction", {
       functionDeclaration: `(s) => {
         const c = JSON.parse(localStorage.getItem("freeboard_config"));
         c.map.center = s.center; c.map.zoomLevel = s.zoom; c.selections.regions = s.regions;
@@ -172,6 +205,9 @@ async function main() {
       target: { context },
       awaitPromise: false
     });
+    if (applied.type === "exception") {
+      throw new Error(`settings: ${applied.exceptionDetails?.text ?? "not applied"}`);
+    }
     events.length = 0;
     await send("browsingContext.reload", { context, wait: "complete" });
     await sleep(o.wait * 1000);

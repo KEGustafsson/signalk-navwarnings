@@ -894,9 +894,10 @@ select the warning areas sees none, and the plugin status cannot tell.
 - Which NMEA 0183 sentence the NAVTEX receivers on hand send, or whether they send raw text.
 - The hold time for a NAVTEX warning that is no longer received.
 - How warning areas are shown in Freeboard-SK without the user selecting each one (§12). Its
-  Plotter Extensions bus has a call that selects regions by id (`resources.display` with
-  `type: "regions"` in the 3.5.0 bundle); a W8 panel could select the warning areas in force and
-  release those that end.
+  Plotter Extensions bus has calls that select and release regions by id, `resources.show` and
+  `resources.hide` with `type: "regions"`, under the capability `resources.display` in the 3.5.0
+  bundle; a W8 panel could select the warning areas in force with `resources.show` and release
+  those that end with `resources.hide`.
 - Whether an unlocated warning filed under the NAVTEX area the boat is in raises a notification.
   W4 raises none for an unlocated warning (§7.2).
 - Whether a track recorded on board past a warning in force should replace the synthetic track of
