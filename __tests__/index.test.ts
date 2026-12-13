@@ -352,6 +352,59 @@ describe("plugin with Traficom enabled", () => {
     });
   });
 
+  test("switches made together are saved one after another, so each keeps the other's", async () => {
+    globalThis.fetch = traficomFetch();
+    const f = fakeApp(dir);
+    // The server saves later, as a file write does.
+    const pending: (() => void)[] = [];
+    f.app.savePluginOptions = (c, cb) => {
+      f.saved.push(c);
+      pending.push(() => cb(null));
+    };
+    const plugin = navWarnings(f.app as never);
+    const put = sourceSwitchOf(plugin);
+    plugin.start({}, () => undefined);
+    const both = Promise.all([put("traficom", true), put("niord-dk", true)]);
+    for (let i = 0; i < 20 && pending.length < 2; i++) {
+      await jest.advanceTimersByTimeAsync(0);
+      pending.shift()?.();
+    }
+    const answers = await both;
+    plugin.stop();
+    expect([answers.map((a) => a.status), f.saved.at(-1)]).toEqual([
+      [200, 200],
+      { sources: { traficom: { enabled: true }, "niord-dk": { enabled: true } } }
+    ]);
+  });
+
+  test("a switch saved while the plugin restarts leaves the restarted settings and says so", async () => {
+    globalThis.fetch = traficomFetch();
+    const f = fakeApp(dir);
+    const pending: (() => void)[] = [];
+    f.app.savePluginOptions = (c, cb) => {
+      f.saved.push(c);
+      pending.push(() => cb(null));
+    };
+    const plugin = navWarnings(f.app as never);
+    const get = routesOf(plugin);
+    const put = sourceSwitchOf(plugin);
+    plugin.start({}, () => undefined);
+    const asked = put("traficom", true);
+    await jest.advanceTimersByTimeAsync(0);
+    // The server restarts the plugin with settings of its own before the save ends.
+    plugin.stop();
+    plugin.start({ sources: { "niord-dk": { enabled: true } } }, () => undefined);
+    pending.shift()?.();
+    const answer = await asked;
+    const states = (
+      get("/v1/sources").body as { sources: { sourceId: string; state: string }[] }
+    ).sources
+      .filter((s) => s.state !== "off")
+      .map((s) => s.sourceId);
+    plugin.stop();
+    expect([answer.status, states]).toEqual([409, ["niord-dk"]]);
+  });
+
   test("invariants 1 and 2: a failing source is a plugin error and its warnings stay", async () => {
     let failing = false;
     globalThis.fetch = traficomFetch(() =>

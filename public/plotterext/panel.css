@@ -51,6 +51,10 @@ footer {
   font-size: 12px;
   margin: 2px 0;
 }
+/* An element's own display rule would otherwise show it while it is hidden. */
+[hidden] {
+  display: none !important;
+}
 .switch {
   display: flex;
   gap: 6px;

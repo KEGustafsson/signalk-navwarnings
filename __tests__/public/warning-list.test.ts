@@ -10,6 +10,7 @@ import {
   nmToBox,
   rangeNm,
   rangeOf,
+  readOrder,
   regionBox,
   regionIdsFor,
   rowOf,
@@ -235,6 +236,66 @@ test("the distance to a box is 0 inside it, the distance to its nearest edge out
   ]).toEqual([true, false, false, true]);
 });
 
+/** Great-circle distance in NM by the haversine formula, written apart from the panel's. */
+function haversineNm(a: [number, number], b: [number, number]): number {
+  const r = Math.PI / 180;
+  const h =
+    Math.sin(((b[1] - a[1]) * r) / 2) ** 2 +
+    Math.cos(a[1] * r) * Math.cos(b[1] * r) * Math.sin(((b[0] - a[0]) * r) / 2) ** 2;
+  return 2 * Math.asin(Math.min(1, Math.sqrt(h))) * (180 / Math.PI) * 60;
+}
+
+test("invariant 3: the distance to a box is never more than to any point in it, near the poles and across 180°", () => {
+  const fraction = fc.double({ min: 0, max: 1, noNaN: true });
+  const box = fc
+    .tuple(lon, lon, fc.double({ min: -89, max: 89, noNaN: true }), fc.double({ min: 0, max: 60, noNaN: true }))
+    .map(([w, e, s, h]): Box => [w, s, e, Math.min(89.9, s + h)]);
+  const failures: string[] = [];
+  fc.assert(
+    fc.property(box, fc.tuple(lon, fc.double({ min: -89.9, max: 89.9, noNaN: true })), fc.array(fc.tuple(fraction, fraction), { minLength: 1, maxLength: 40 }), (b, p: [number, number], at) => {
+      const d = nmToBox(b, p);
+      const width = b[0] <= b[2] ? b[2] - b[0] : 360 - b[0] + b[2];
+      for (const [fx, fy] of at) {
+        const q: [number, number] = [((b[0] + fx * width + 540) % 360) - 180, b[1] + fy * (b[3] - b[1])];
+        if (d > haversineNm(p, q) + 1e-3) {
+          failures.push(`${JSON.stringify(b)} from ${p}: ${d} > ${haversineNm(p, q)} to ${q}`);
+          return false;
+        }
+      }
+      return true;
+    }),
+    { numRuns: 5000 }
+  );
+  expect(failures.slice(0, 1)).toEqual([]);
+  // Reported: a boat at 179°E and a box from 179°W measured to its far edge, 660 NM, not 120.
+  // And near a pole the nearest point is not at the boat's latitude: 75°N, a box 60° east.
+  expect([
+    Math.round(nmToBox([-179, -1, -170, 1], [179, 0])),
+    Math.round(nmToBox([60, 60, 70, 85], [0, 75]))
+  ]).toEqual([120, Math.round(haversineNm([0, 75], [60, 82.4]))]);
+});
+
+test("a box around a ring longer than an engine takes as arguments", () => {
+  const ring = Array.from({ length: 300_001 }, (_, i) => [
+    20 + Math.cos((i / 300_000) * 2 * Math.PI),
+    60 + Math.sin((i / 300_000) * 2 * Math.PI)
+  ]);
+  const b = boxOf({ geometry: [{ shape: { type: "Polygon", coordinates: [ring] } }] });
+  expect(b?.map((x) => Math.round(x * 1e6) / 1e6)).toEqual([19, 59, 21, 61]);
+});
+
+test("an older read's answer never replaces a newer one", () => {
+  const reads = readOrder();
+  const [a, b] = [reads.take(), reads.take()];
+  const late = [reads.newest(b), reads.newest(a)];
+  const [c, d] = [reads.take(), reads.take()];
+  const inOrder = [reads.newest(c), reads.newest(d)];
+  expect([late, inOrder]).toEqual([
+    [true, false],
+    [true, true]
+  ]);
+});
+
 test("the range is any distance the user types, needs the boat's position or the chart's view, and says so when it lists all", () => {
   const boat: [number, number] = [22.29, 60.28];
   const v = { center: boat, bounds: [20, 59, 24, 61] as Box };
@@ -266,6 +327,15 @@ test("the range is any distance the user types, needs the boat's position or the
     undefined,
     undefined
   ]);
+  // A fix of nulls, as the server can hold, is no fix, not 0° 0° (Number(null) is 0).
+  expect(
+    [
+      { latitude: null, longitude: null },
+      { latitude: 60.28, longitude: null },
+      { latitude: "60.28", longitude: "22.29" },
+      { latitude: Infinity, longitude: 0 }
+    ].map(boatPosition)
+  ).toEqual([undefined, undefined, undefined, undefined]);
 });
 
 test("the areas drawn are those in range; one whose shape cannot be read is kept", () => {
@@ -351,12 +421,14 @@ test("what the panel says after asking to switch a source", () => {
     switchMessage(401),
     switchMessage(403, "forbidden"),
     switchMessage(404, "no source x"),
+    switchMessage(409, "restarted"),
     switchMessage(500)
   ]).toEqual([
     undefined,
     "Only an administrator can switch sources: log in to Signal K as one.",
     "Only an administrator can switch sources: log in to Signal K as one.",
     "The source was not switched (HTTP 404: no source x).",
+    "The plugin restarted while the switch was saved. The list below shows whether the source is on.",
     "The source was not switched (HTTP 500)."
   ]);
 });

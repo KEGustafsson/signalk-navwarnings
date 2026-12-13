@@ -68,6 +68,10 @@ export function switchMessage(status, error) {
   if (status === 401 || status === 403) {
     return "Only an administrator can switch sources: log in to Signal K as one.";
   }
+  if (status === 409) {
+    // Saved, perhaps, but the plugin restarted meanwhile: the list read next shows the state.
+    return "The plugin restarted while the switch was saved. The list below shows whether the source is on.";
+  }
   return `The source was not switched (HTTP ${status}${error ? `: ${error}` : ""}).`;
 }
 
@@ -117,9 +121,18 @@ export function boxOf(warning) {
   if (all.length === 0) {
     return undefined;
   }
-  const lons = all.map((p) => p[0]);
-  const lats = all.map((p) => p[1]);
-  return [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)];
+  // A loop, not Math.min(...all): an engine refuses that many arguments for a long ring.
+  let west = Infinity;
+  let south = Infinity;
+  let east = -Infinity;
+  let north = -Infinity;
+  for (const [lon, lat] of all) {
+    west = Math.min(west, lon);
+    south = Math.min(south, lat);
+    east = Math.max(east, lon);
+    north = Math.max(north, lat);
+  }
+  return [west, south, east, north];
 }
 
 /** A box as one or two boxes that do not cross 180°. @param {Box} b @returns {Box[]} */
@@ -146,21 +159,42 @@ export function meets(a, b) {
 /** Nautical miles per radian of great circle. */
 const NM_PER_RAD = (180 / Math.PI) * 60;
 
+/** Degrees between two longitudes, the short way round: 0 to 180. */
+function lonGap(/** @type {number} */ a, /** @type {number} */ b) {
+  return Math.abs(((((a - b) % 360) + 540) % 360) - 180);
+}
+
 /**
  * Distance in nautical miles from `p` to the nearest point of `box`: 0 inside it.
  * A box holds every shape it was made from, so this is never more than the
  * distance to the shape, and a range filter never leaves out a warning in range.
+ *
+ * On a parallel the distance grows with the longitude between, so the nearest
+ * point is on the box's meridian nearest the boat, the short way round 180°. On
+ * that meridian it is where the great circle from the boat meets it at a right
+ * angle if the box holds that point, else an end of the box: not at the boat's
+ * own latitude, which near a pole is far from it.
  * @param {Box} box
  * @param {[number, number]} p
  */
 export function nmToBox(box, p) {
-  return Math.min(
-    ...split(box).map((b) => {
-      const lat = Math.min(Math.max(p[1], b[1]), b[3]);
-      const lon = Math.min(Math.max(p[0], b[0]), b[2]);
-      return angle(p, [lon, lat]) * NM_PER_RAD;
-    })
-  );
+  const rad = Math.PI / 180;
+  const phi = p[1] * rad;
+  let nearest = Infinity;
+  for (const b of split(box)) {
+    const inside = p[0] >= b[0] && p[0] <= b[2];
+    const west = lonGap(p[0], b[0]);
+    const east = lonGap(p[0], b[2]);
+    const [lon, gap] = inside ? [p[0], 0] : west <= east ? [b[0], west] : [b[2], east];
+    // Along the meridian the distance has one least point, the foot of that great circle;
+    // on the box's part of it the least is the foot when it is there, else an end. The foot
+    // lies past a pole when the boat is more than 90° away, so it is not clamped.
+    const foot = Math.atan2(Math.sin(phi), Math.cos(phi) * Math.cos(gap * rad)) / rad;
+    for (const lat of foot >= b[1] && foot <= b[3] ? [foot, b[1], b[3]] : [b[1], b[3]]) {
+      nearest = Math.min(nearest, angle(p, [lon, lat]) * NM_PER_RAD);
+    }
+  }
+  return nearest;
 }
 
 /**
@@ -410,8 +444,31 @@ export function rangeNm(text) {
  */
 export function boatPosition(value) {
   const v = /** @type {any} */ (value);
-  const p = [Number(v?.longitude), Number(v?.latitude)];
-  return isPosition(p) ? /** @type {[number, number]} */ (p) : undefined;
+  // The raw values: Number(null) is 0, and a position of nulls is no fix, not 0° 0°.
+  const p = [v?.longitude, v?.latitude];
+  return p.every((x) => typeof x === "number" && Number.isFinite(x)) && isPosition(p)
+    ? /** @type {[number, number]} */ (p)
+    : undefined;
+}
+
+/**
+ * Tickets for reads that may end out of order: `take()` before a read, then
+ * `newest(ticket)` when it ends says whether its answer may be shown, which is
+ * false once an answer of a later read has been shown.
+ */
+export function readOrder() {
+  let taken = 0;
+  let shown = 0;
+  return {
+    take: () => ++taken,
+    newest: (/** @type {number} */ ticket) => {
+      if (ticket < shown) {
+        return false;
+      }
+      shown = ticket;
+      return true;
+    }
+  };
 }
 
 /**

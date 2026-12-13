@@ -15,6 +15,7 @@ import {
   listView,
   rangeNm,
   rangeOf,
+  readOrder,
   regionIdsFor,
   switchMessage
 } from "./warning-list.js";
@@ -106,6 +107,7 @@ function rowItem(/** @type {any} */ row) {
   const li = el("li");
   const head = el("button", "head");
   head.type = "button";
+  head.dataset.focus = `row ${row.key}`;
   head.setAttribute("aria-expanded", String(page.open.has(row.key)));
   head.append(el("div", "title", row.title));
   const meta = [row.hazard, row.place, row.validity].filter(Boolean).join(" · ");
@@ -144,6 +146,7 @@ function rowItem(/** @type {any} */ row) {
       const actions = el("div", "actions");
       const go = el("button", "", "Show on chart");
       go.type = "button";
+      go.dataset.focus = `go ${row.key}`;
       go.addEventListener("click", () => showOnChart(row));
       actions.append(go);
       detail.append(actions);
@@ -153,7 +156,22 @@ function rowItem(/** @type {any} */ row) {
   return li;
 }
 
+/**
+ * Draws the list, and gives the focus back to the control that had it: a redraw
+ * replaces the rows, and a keyboard user would lose their place in them.
+ */
 function draw() {
+  const focused = /** @type {HTMLElement | null} */ (document.activeElement)?.dataset?.focus;
+  drawAll();
+  if (focused !== undefined) {
+    const again = [...document.querySelectorAll("[data-focus]")].find(
+      (n) => /** @type {HTMLElement} */ (n).dataset.focus === focused
+    );
+    /** @type {HTMLElement | undefined} */ (again)?.focus();
+  }
+}
+
+function drawAll() {
   const { range, note } = rangeOf(page.range, page.boat, page.view);
   const filter = {
     query: /** @type {HTMLInputElement} */ ($("query")).value,
@@ -218,6 +236,7 @@ function drawSources(/** @type {any[]} */ sources) {
       const label = el("label", "source");
       const box = /** @type {HTMLInputElement} */ (el("input"));
       box.type = "checkbox";
+      box.dataset.focus = `source ${s.id}`;
       box.checked = s.on;
       box.disabled = page.switching.has(s.id);
       box.addEventListener("change", () => switchSource(s.id, box.checked));
@@ -296,8 +315,15 @@ function showTab(/** @type {string} */ name) {
   localStorage.setItem(TAB_KEY, name);
 }
 
+const reads = readOrder();
+
 async function refresh() {
+  const ticket = reads.take();
   const [answer, position] = await Promise.all([read(WARNINGS), read(POSITION)]);
+  // Reads overlap (the minute's, a switch's): an older answer never replaces a newer one.
+  if (!reads.newest(ticket)) {
+    return;
+  }
   // No position leaves the last one: a gap in the fix does not widen the list at once.
   page.boat = boatPosition(position instanceof Error ? undefined : position) ?? page.boat;
   if (answer instanceof Error) {

@@ -802,7 +802,11 @@ warnings it holds that are not shown (§6.5), also when no source is enabled. RE
   a source switched off and on again shows what it held at once, and nothing is withdrawn by the
   switch (invariant 1). It is on the plugin's router itself, so only an administrator may; the
   read routes above are opened to read-only users where the server can. A body that is not
-  exactly one of the two is refused (400), an unknown source is 404, a stopped plugin 503.
+  exactly one of the two, with no other field, is refused (400), an unknown source is 404, a
+  stopped plugin 503. Switches are made one at a time, each from the settings the one before
+  saved, so two made together both stand. A switch whose save ends after the plugin was stopped
+  or started again changes nothing in the running plugin and answers 409: the settings that start
+  read stand, and the panel reads the sources again to show what is on.
 
 ### 7.4 Plotter extension
 
@@ -824,7 +828,8 @@ force are drawn without that step in a chart plotter that speaks the Plotter Ext
   `resources.show` when it is first listed in range; one it selected is released with
   `resources.hide` once it is no longer listed or leaves the range. An area whose shape cannot
   be read is kept in every range. The last position of the boat and the last listing are kept
-  when a read fails. An area is
+  when a read fails; a listing that fails changes no selection, though the boat has moved, and
+  the button's state is still updated. A position of nulls is no position. An area is
   selected once while it stays listed, so an area the user hides stays hidden. A read that
   fails changes no selection (invariant 1). A call that fails may still have reached
   Freeboard-SK, which selects the ids before it refreshes its regions: the areas it asked to
@@ -861,9 +866,12 @@ force are drawn without that step in a chart plotter that speaks the Plotter Ext
 
   **Range.** The user picks what is shown:
   - within a distance of the boat that the user types, in nautical miles: any number over 0
-    up to 10 800, 10 by default. It is measured to the nearest point of the box around the
-    warning's shapes, which is never farther than the shapes themselves. A value that does not
-    read keeps the last range and marks the field;
+    up to 10 800, 10 by default. It is measured on the sphere to the nearest point of the box
+    around the warning's shapes, which is never farther than the shapes themselves: on the
+    box's meridian nearest the boat, the short way round 180°, where the great circle from the
+    boat meets it at a right angle, or at an end of the box. Not at the boat's own latitude,
+    which near a pole overstates the distance and would leave out a warning in range. A value
+    that does not read keeps the last range and marks the field;
   - the chart's view (`map.view`);
   - all warnings.
 

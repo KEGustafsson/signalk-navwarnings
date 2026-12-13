@@ -369,9 +369,19 @@ describe("REST routes (plan §7.3)", () => {
       false
     ]);
     const refused = await Promise.all(
-      [undefined, null, {}, { enabled: "true" }, { enabled: 1 }].map((b) => put("a", b))
+      [
+        undefined,
+        null,
+        {},
+        { enabled: "true" },
+        { enabled: 1 },
+        // Another field would be saved in the settings with it.
+        { enabled: true, unexpected: 1 },
+        [true],
+        Object.assign([true], { enabled: true })
+      ].map((b) => put("a", b))
     );
-    expect(refused.map((r) => r.status)).toEqual([400, 400, 400, 400, 400]);
+    expect(refused.map((r) => r.status)).toEqual([400, 400, 400, 400, 400, 400, 400, 400]);
     expect([await put("a", { enabled: true }), await put("nope", { enabled: false })]).toEqual([
       { status: 200, body: { sources: answer.coverage } },
       { status: 404, body: { error: "no source nope" } }

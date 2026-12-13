@@ -283,28 +283,46 @@ function navWarnings(app: ServerAPI): Plugin {
   let held: Held | undefined;
   let runtime: Runtime | undefined;
   let config: unknown;
+  /** Advanced by every start and stop, so a switch saved across one does not undo it. */
+  let lifecycle = 0;
+  /** The switches, one at a time: each builds its settings from those the one before saved. */
+  let switches: Promise<unknown> = Promise.resolve();
 
   /** Plan §7.4: a source switched from the warnings panel. The store is kept, so a source
    *  switched off and on again shows what it held at once. */
-  async function setSource(id: string, enabled: boolean): Promise<SourceSwitch> {
+  function setSource(id: string, enabled: boolean): Promise<SourceSwitch> {
+    const done = switches.then(() => switchSource(id, enabled));
+    // A switch that fails does not hold up the next.
+    switches = done.catch(() => undefined);
+    return done;
+  }
+
+  async function switchSource(id: string, enabled: boolean): Promise<SourceSwitch> {
     if (!ADAPTERS.some((a) => a.descriptor.id === id)) {
       return { ok: false, status: 404, error: `no source ${id}` };
     }
     if (held === undefined || runtime === undefined) {
       return { ok: false, status: 503, error: `${PLUGIN_ID} is not running` };
     }
+    const at = lifecycle;
     const next = withSource(config, id, enabled);
     try {
       await saveOptions(app, next);
     } catch (e) {
       return { ok: false, status: 500, error: `the settings could not be saved: ${describe(e)}` };
     }
-    // Stopped while saving: the next start reads the saved settings.
-    if (runtime !== undefined) {
-      config = next;
-      runtime.stop();
-      runtime = startRuntime(app, next, held);
+    if (lifecycle !== at) {
+      // Stopped or started while saving: the settings that start read stand, and the
+      // switch is said to be undecided rather than taken as done.
+      return {
+        ok: false,
+        status: 409,
+        error: `${PLUGIN_ID} was stopped or started while the switch was saved; read the sources again to see whether ${id} is on`
+      };
     }
+    config = next;
+    runtime.stop();
+    runtime = startRuntime(app, next, held);
     return { ok: true };
   }
 
@@ -314,6 +332,7 @@ function navWarnings(app: ServerAPI): Plugin {
     description: "Navigational warnings from official services and NAVTEX text",
     schema: () => settingsSchema(ADAPTERS),
     start: (saved: unknown) => {
+      lifecycle += 1;
       config = saved;
       runtime?.stop();
       if (held === undefined) {
@@ -326,6 +345,7 @@ function navWarnings(app: ServerAPI): Plugin {
       runtime = startRuntime(app, saved, held);
     },
     stop: () => {
+      lifecycle += 1;
       runtime?.stop();
       runtime = undefined;
     },

@@ -15,7 +15,8 @@ export interface RouterLike extends Routes {
   put?: (path: string, handler: Handler) => unknown;
 }
 
-export type SourceSwitch = { ok: true } | { ok: false; status: 404 | 500 | 503; error: string };
+export type SourceSwitch =
+  { ok: true } | { ok: false; status: 404 | 409 | 500 | 503; error: string };
 
 export interface RoutesHost {
   /** Every warning shown with the coverage, or `undefined` while the plugin is stopped. */
@@ -80,8 +81,14 @@ export function registerRoutes(router: RouterLike, host: RoutesHost): void {
   if (typeof router.put === "function" && setSource !== undefined) {
     router.put("/v1/sources/:id", (req, res) => {
       const body: unknown = req.body;
-      const enabled =
-        typeof body === "object" && body !== null && "enabled" in body ? body.enabled : undefined;
+      // Exactly {"enabled": boolean}: any other field would be saved in the settings too.
+      const only =
+        typeof body === "object" &&
+        body !== null &&
+        !Array.isArray(body) &&
+        Object.keys(body).length === 1 &&
+        "enabled" in body;
+      const enabled = only ? body.enabled : undefined;
       if (typeof enabled !== "boolean") {
         res.status(400).json({ error: 'the body must be {"enabled": true} or {"enabled": false}' });
         return;

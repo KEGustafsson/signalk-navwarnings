@@ -98,8 +98,14 @@ async function refresh() {
     read(POSITION)
   ]);
   sources = Array.isArray(coverage?.sources) ? coverage.sources : undefined;
-  // A listing that cannot be read keeps the last one (invariant 1); so does a position.
-  regions = listing ?? regions;
+  if (listing === undefined) {
+    // A read that fails changes no selection, though the boat has moved (invariant 1);
+    // the sources' health is still shown (invariant 2).
+    await decorate();
+    return;
+  }
+  regions = listing;
+  // A position that cannot be read keeps the last one.
   boat = boatPosition(position) ?? boat;
   await select();
 }
