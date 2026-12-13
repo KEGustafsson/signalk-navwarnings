@@ -42,15 +42,17 @@ what is not, and why.
 
 ### 2.1 Structured
 
-| Source                           | Area                  | Address                                                                                                     | Form                                                                                                                                                                                     | Access                           | Licence and terms                                       |
-| -------------------------------- | --------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | ------------------------------------------------------- |
-| Traficom open WFS                | Finland               | `https://julkinen.traficom.fi/inspirepalvelu/avoin/wfs`, layers `avoin:navigational_warnings_p`, `_l`, `_a` | WFS 2.0.0; answers `outputFormat=application/json` with `numberMatched` and pages with `count` and `startIndex`; S-124 field names (§2.6); no end time, no cancellation field, no `ETag` | none                             | Traficom open data, CC BY 4.0                           |
-| Niord public API (Denmark)       | Danish waters         | `https://niord.dma.dk/rest/public/v1/messages?mainType=NW&lang=en` (§2.8)                                   | JSON; each message part's geometry is a GeoJSON FeatureCollection; filters `areaId`, `wkt`; `dateFormat=ISO_8601`; no paging                                                             | none; no CORS (server-side only) | CC BY 4.0, Danish Emergency Management Agency (§2.8)    |
-| BarentsWatch FishInfo API        | Norway                | paths in the FishInfo documentation, not read                                                               | JSON                                                                                                                                                                                     | OpenID Connect app registration  | NLOD                                                    |
-| Instituto Hidrográfico           | Portugal              | `https://api-features.hidrografico.pt/collections/nav_warning_local`                                        | OGC API Features, GeoJSON, local warnings in force                                                                                                                                       | none                             | linked from the collection, not read                    |
-| PING (SHOM, DGAMPA)              | France and NAVAREA II | WFS, address in signalk-avurnav, not read                                                                   | WFS                                                                                                                                                                                      | none                             | not read                                                |
-| USCG NAVCEN MSI                  | USA                   | GeoJSON files under `https://navcen.uscg.gov/sites/default/files/msi/`; no index found                      | GeoJSON with `BEGIN_DATE`, `END_DATE`, `MSI_UID`                                                                                                                                         | none                             | not read                                                |
-| Canadian Coast Guard S-124 trial | Canadian waters       | `https://s124.ccg-gcc.gc.ca/api/secom/v1/object` and `/object/summary` (§2.9, read 2026-12-12)              | S-124 v2.0.0 datasets over SECOM 1.0.0, 1 547 local warnings; a trial, not official                                                                                                      | none                             | not stated; CCG Open Information Licence closest (§2.9) |
+| Source                           | Area                               | Address                                                                                                                                 | Form                                                                                                                                                                                     | Access                           | Licence and terms                                       |
+| -------------------------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | ------------------------------------------------------- |
+| Traficom open WFS                | Finland                            | `https://julkinen.traficom.fi/inspirepalvelu/avoin/wfs`, layers `avoin:navigational_warnings_p`, `_l`, `_a`                             | WFS 2.0.0; answers `outputFormat=application/json` with `numberMatched` and pages with `count` and `startIndex`; S-124 field names (§2.6); no end time, no cancellation field, no `ETag` | none                             | Traficom open data, CC BY 4.0                           |
+| Niord public API (Denmark)       | Danish waters                      | `https://niord.dma.dk/rest/public/v1/messages?mainType=NW&lang=en` (§2.8)                                                               | JSON; each message part's geometry is a GeoJSON FeatureCollection; filters `areaId`, `wkt`; `dateFormat=ISO_8601`; no paging                                                             | none; no CORS (server-side only) | CC BY 4.0, Danish Emergency Management Agency (§2.8)    |
+| BarentsWatch FishInfo API        | Norway                             | paths in the FishInfo documentation, not read                                                                                           | JSON                                                                                                                                                                                     | OpenID Connect app registration  | NLOD                                                    |
+| Instituto Hidrográfico           | Portugal                           | `https://api-features.hidrografico.pt/collections/nav_warning_local`                                                                    | OGC API Features, GeoJSON, local warnings in force                                                                                                                                       | none                             | linked from the collection, not read                    |
+| PING (SHOM, DGAMPA)              | France and NAVAREA II              | WFS, address in signalk-avurnav, not read                                                                                               | WFS                                                                                                                                                                                      | none                             | not read                                                |
+| USCG NAVCEN MSI                  | USA                                | GeoJSON files under `https://navcen.uscg.gov/sites/default/files/msi/`; no index found                                                  | GeoJSON with `BEGIN_DATE`, `END_DATE`, `MSI_UID`                                                                                                                                         | none                             | not read                                                |
+| Canadian Coast Guard S-124 trial | Canadian waters                    | `https://s124.ccg-gcc.gc.ca/api/secom/v1/object` and `/object/summary` (§2.9, read 2026-12-12)                                          | S-124 v2.0.0 datasets over SECOM 1.0.0, 1 547 local warnings; a trial, not official                                                                                                      | none                             | not stated; CCG Open Information Licence closest (§2.9) |
+| LTSA (Lithuania)                 | Lithuanian waters                  | `https://hydro.eltsa.lt/arcgis/rest/services/Hosted/MaritimeWarnings_LT/FeatureServer`, table 3, layers 0–2 (§2.11)                     | ArcGIS REST 11.5; JSON and GeoJSON; `returnCountOnly`; 288 rows, 10 in force (`status` 2)                                                                                                | none                             | not stated (§2.11)                                      |
+| Transpordiamet (Estonia)         | Estonian coastal and inland waters | `https://gis.transpordiamet.ee/arcgis/rest/services/navigatsioonihoiatused/nav_hoiatused_avalik/MapServer`, table 4, layers 0–2 (§2.11) | ArcGIS REST 12.1; table JSON, layers GeoJSON; `returnCountOnly`; 11 rows, all in force                                                                                                   | none                             | not stated (§2.11)                                      |
 
 The Traficom server is the one `signalk-underkeel` already reads for depths, in the same form:
 `outputFormat=application/json`. §2.6 says how the adapter reads the warning layers.
@@ -81,8 +83,8 @@ adapters it gives the whole Baltic.
 - EuRIS: 13 countries' inland waterway notices; no open API found.
 - UKHO (`msi.admiralty.co.uk`): NAVAREA I and UK coastal warnings as web pages; no feed found.
   The survey of 2026-12-12 takes the pages up again (`docs/source-survey.md`).
-- Transpordiamet (Estonia): a map viewer at `gis.transpordiamet.ee/navhoiatused/en.html`. Its
-  data is an ArcGIS REST service, found on 2026-12-12 (`docs/source-survey.md`).
+- Transpordiamet (Estonia): a map viewer at `gis.transpordiamet.ee/navhoiatused/en.html`; its
+  data is the ArcGIS service read since §2.11.
 
 ### 2.4 Announced, not published
 
@@ -334,6 +336,67 @@ AT 0600 UTC`, then lines `2022:0092, 0124` (also `2022: 0092`, and lines that wr
   … TO NORTHERN OF LINE" and three positions, the sea north of the line, which is drawn as the line.
 - **Licence.** The service states no terms. The Armada's legal notice reserves all intellectual
   property rights and does not address reuse. The source is off until the user switches it on.
+
+### 2.11 LTSA and Transpordiamet as read
+
+Read on 2026-12-12 11:18 UTC and recorded in `fixtures/ltsa-lt/2026-12-12/` and
+`fixtures/transpordiamet-ee/2026-12-12/`: 10 Lithuanian warnings in force, 11 Estonian.
+`src/sources/baltic-arcgis.ts` reads both; `src/sources/arcgis.ts` holds the queries.
+
+- **Services.** LTSA: `.../Hosted/MaritimeWarnings_LT/FeatureServer` (ArcGIS 11.5), table 3
+  `NavWarning`, layers 0 points, 1 lines, 2 areas, in Web Mercator. Transpordiamet:
+  `.../navigatsioonihoiatused/nav_hoiatused_avalik/MapServer` (ArcGIS 12.1), table 4, layers 0–2 in
+  EPSG:4326, and layers 7–9. Both state `maxRecordCount` 2000. Layers are asked
+  `outSR=4326&f=geojson`; Transpordiamet's table answers JSON only.
+- **Layers 7–9** hold the geometry of the warnings in table 4 joined to the table's fields (26
+  points, 0 lines, 4 areas, all `status` 2). Layers 0–2 hold all geometry, archived included (199,
+  26, 77); the same 30 belong to table 4. Transpordiamet's map (`gis.transpordiamet.ee/navhoiatused`)
+  reads 7, 8, 9 and 4 with `status = 2`. The adapter reads 0–2 for both services.
+- **In force.** Each table's description gives `status` the coded values 0 draft, 1 waiting for
+  publication, 2 in force (`Galioja`, `Kehtivad`), 3 archived. LTSA's table had 288 rows of 2021 to
+  2026, 10 with status 2; Transpordiamet's 11, all 2. The adapter asks `where=status=2`.
+- **Completeness.** Each query is asked as `returnCountOnly=true`, then its rows ordered by
+  `objectid`, 1 000 a page, each page after the last `objectid` read. A full page says
+  `exceededTransferLimit`, as the servers do when rows follow it, and the next page reads them.
+  Complete when the rows equal the count, each `objectid` once, and the last page does not say
+  `exceededTransferLimit`. Geometry is asked with
+  `where=warn_globalid IN (...)`, 50 warnings a request, counted the same way. An `error` answered
+  at HTTP 200, the servers' form for a bad query, is a parse failure. A row that cannot be keyed,
+  one whose `date_to` is no time, or two rows with one key, make the read incomplete; the other
+  rows are kept. A read asks the table's count and rows, then each of the three layers' count and
+  rows for each 50 warnings: 2 + 6 × ⌈n / 50⌉ requests for n warnings, and one more for each
+  further page of 1 000 rows; 2 with no warning in force. The recorded reads, of 10 and 11 warnings,
+  were 8 requests each: 1.0 s for LTSA, 0.5 s for Transpordiamet.
+- **Identity.** Neither table has a year. Numbers start at 1 each January, one sequence across
+  series, and each row's number falls in the year of its `date_from` (LTSA 2021–2026). The key is
+  `LITHUANIAN NAV WARN` or `ESTONIAN NAV WARN`, the number, and the year of `date_from` at UTC+2.
+  LTSA writes the series in `comments`: `(T)` on 182 rows, `(P)` on 10, `T)` on 1; any other comment
+  leaves the row unkeyed. Identifiers are written `LITHUANIAN NAV WARN 087(T)/26`. `LITHUANIAN NAV
+WARN 092/26`, `ESTONIAN NAV WARN 188/26` and `203/26` were also on the Sjöfartsverket NAVTEX page
+  of 2026-12-12, with the same keys. Those Estonian warnings have `warning_output` 2 (website,
+  Tallinn radio and NAVTEX).
+- **Text.** `en` is `ntfct_title_eng` and `ntfct_text_eng`; `lt` and `et` the same in Lithuanian
+  or Estonian. Transpordiamet's `ntfct_text_radio`, the NAVTEX form, is kept as `en-x-radio`. Each
+  `<br>` and the line break after it are one line break; nothing else is changed. Area: LTSA's
+  `area_eng` as written; Transpordiamet's is a code (`soo`), named from the field's domain (`Gulf of
+Finland`). Link: the row's query by `objectid`. Kind: `coastal` for LTSA; for Transpordiamet,
+  `coastal` with `warning_output` 2 and `local` otherwise.
+- **Times** are epoch milliseconds in UTC: LTSA states `dateFieldsTimeReference` UTC, and
+  Transpordiamet's `date_to` of 2026-12-17 15:00 matches a text ending at 17:00 local time.
+  `date_from` is the issue time; LTSA's is a date at 00:00 on every row. The end is the latest of
+  `date_to` and the cancel times in the English texts. A `date_to` at 00:00 is the end of that day:
+  LTSA's 064(T)/26 had `date_to` 2026-10-04 00:00 and text `CANCEL THIS MSG 050000 UTC OCT 26`.
+  LTSA's 094(T)/26 still had status 2 on 2026-12-12, after its text's `CANCEL THIS MSG 091500 UTC
+DEC 26`; it reads as expired.
+- **Geometry** is each feature's GeoJSON, longitude first: LTSA's 092/26 point lies at its text's
+  `55-43.50N 21-05.95E`. Shapes are ordered by `geom_order`. All 21 warnings had source geometry. A
+  warning with none is located from its text, the radio text first, and `geometry_exists` 1 (`Ne`,
+  `Ei`) is named in the reason. An empty feature, or one outside the service area (`[18, 54.5,
+22.5, 57]`, `[20, 57.3, 28.5, 60.5]`), is not used and is named. LTSA's layers held 33 features
+  with no geometry, none belonging to a warning in force.
+- **Licence.** Neither service states one: `copyrightText` and `description` are empty, and the
+  Estonian map's script names only Esri's terms for printing. The sources are off until the user
+  switches them on (§13).
 
 ## 3. Architecture
 
@@ -1193,3 +1256,8 @@ select the warning areas sees none, and the plugin status cannot tell.
 - Under which terms IHM's NAVAREA III file may be read and kept in `fixtures/` (legal notice reserves all rights).
 - A warning the bulletin lists that leaves the file by its own end time before the next bulletin makes every read incomplete up to ~7 days; accept, or also accept an absence explained by a passed end time?
 - Whether to draw the sea on one side of a line ("TO NORTHERN OF LINE", 0124/22), now drawn as the line with the reason saying so.
+- Under which terms LTSA's and Transpordiamet's ArcGIS services may be read and their answers kept in `fixtures/`: neither states any (§2.11).
+- Whether a warning's year is always the year of its `date_from`: neither table has a year field (§2.11).
+- What LTSA's `(P)` series is, and whether a cancellation citing `074/26` without `(T)` means `074(T)/26` (§2.11).
+- LTSA's 040/25 has `area_eng` `NAVTEX 021100 UTC JUL NAV WARN 026/25`: where a NAVTEX number differs from `warning_number`, the key does not match the Sjöfartsverket page's.
+- Which LTSA warnings are broadcast on NAVTEX (all read as `coastal`), and whether Transpordiamet's web-only warnings (`warning_output` 0 and 1) should carry the `ESTONIAN NAV WARN` key.
