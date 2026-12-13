@@ -19,6 +19,8 @@ export interface WatchHost {
   /** A route resource by id; `undefined` when the server has no Resources API. */
   readonly route: ((id: string) => Promise<unknown>) | undefined;
   send(values: PathValue[]): void;
+  /** Sends again what an earlier send left owed, if anything; called with every evaluation. */
+  retry?(): void;
   /** What keeps notifications from being whole, for the plugin status; `undefined` when nothing. */
   problem(text: string | undefined): void;
   onError(error: unknown): void;
@@ -144,6 +146,13 @@ export function startWatch(
   let stopped = false;
 
   const evaluate = (): void => {
+    try {
+      // What a removal left unsent first; a send that fails here leaves it for the next
+      // evaluation and does not keep this one from judging the notifications.
+      host.retry?.();
+    } catch (e) {
+      host.onError(e);
+    }
     try {
       const nowMs = host.now();
       const warnings = host.warnings(nowMs);

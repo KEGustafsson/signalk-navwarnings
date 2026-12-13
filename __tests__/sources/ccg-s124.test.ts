@@ -9,7 +9,12 @@ import { makeSigner } from "../helpers/secom-signer";
  * 2026-12-12 (fixtures/ccg-s124/): 8 of the 1547 warnings the trial listed.
  */
 
-type Item = { dataReference: string; info_identifier: string; info_lastModifiedDate: string };
+type Item = {
+  dataReference: string;
+  info_identifier: string;
+  info_lastModifiedDate: string;
+  info_status?: string;
+};
 type Obj = { data: string; exchangeMetadata?: unknown };
 
 const READ_AT = Date.UTC(2026, 11, 12, 10);
@@ -93,7 +98,7 @@ test("the source is registered, off by default like every source, and says it is
   ]);
 });
 
-test("the first read fetches every dataset; the next fetches only the summary", async () => {
+test("the first read checks the summary twice and fetches every dataset; the next fetches only the summary", async () => {
   const s = server();
   const adapter = makeCcgS124();
   const first = await readOnce(adapter, s);
@@ -107,7 +112,7 @@ test("the first read fetches every dataset; the next fetches only the summary", 
     keys(first)
   ]);
   expect([firstUrls.length, s.urls]).toEqual([
-    9,
+    10,
     ["/object/summary?dataProductType=S124&page=1&pageSize=2000"]
   ]);
   // Each warning links to its own dataset at the source (invariant 5).
@@ -124,10 +129,11 @@ test("many datasets to fetch are read by pages of the full list, matched to the 
   const adapter = makeCcgS124({ oneByOne: 2 });
   const r = await readOnce(adapter, s);
   expect([outcome(r), r.warnings.length]).toEqual(["complete", 8]);
-  expect(s.urls.filter((u) => u.includes("dataProductType=S124&page=")).length).toBe(3 + 3);
+  // The summary twice in 3 pages, then the list in 3.
+  expect(s.urls.filter((u) => u.includes("dataProductType=S124&page=")).length).toBe(2 * 3 + 3);
 });
 
-test("a changed dataset is fetched again; one gone from the summary leaves the complete read", async () => {
+test("a changed dataset is fetched again; one gone from a summary that reads the same twice leaves the complete read", async () => {
   const s = server();
   const adapter = makeCcgS124();
   await readOnce(adapter, s);
@@ -136,8 +142,8 @@ test("a changed dataset is fetched again; one gone from the summary leaves the c
   s.items.splice(s.items.indexOf(gone!), 1);
   s.urls.length = 0;
   const r = await readOnce(adapter, s);
-  expect([outcome(r), r.warnings.length, s.urls.length]).toEqual(["complete", 7, 2]);
-  expect(s.urls[1]).toBe(`/object?dataReference=${changed!.dataReference}`);
+  expect([outcome(r), r.warnings.length, s.urls.length]).toEqual(["complete", 7, 3]);
+  expect(s.urls[2]).toBe(`/object?dataReference=${changed!.dataReference}`);
 });
 
 describe("invariant 1: a read that is not whole withdraws nothing", () => {
@@ -163,6 +169,201 @@ describe("invariant 1: a read that is not whole withdraws nothing", () => {
     ]);
   });
 
+  test("a total that changes between pages, as when a warning is withdrawn while the summary is read", async () => {
+    const s = server();
+    const adapter = makeCcgS124();
+    await readOnce(adapter, s);
+    // Pages of 3: once page 1 is served the first warning is withdrawn, so page 2 starts
+    // one later and the fifth warning, still listed, is on no page. 3 + 3 + 1 = 7, the new total.
+    s.cap = 3;
+    const f = fetchFrom(s);
+    const shifting = (async (input: Parameters<typeof fetch>[0]) => {
+      const res = await f(input);
+      if (String(input).includes("/object/summary") && String(input).includes("page=1&")) {
+        s.items.shift();
+      }
+      return res;
+    }) as typeof fetch;
+    const r = await adapter.read(context(shifting, READ_AT));
+    expect([outcome(r), r.warnings.length]).toEqual([
+      "completenessMarker: the CCG S-124 summary page 2 lists 7, page 1 listed 8; the list changed while read",
+      8
+    ]);
+  });
+
+  test("a warning withdrawn and another added between pages, the total the same, as the second summary read shows", async () => {
+    const s = server();
+    const adapter = makeCcgS124();
+    await readOnce(adapter, s);
+    // Pages of 3: once page 1 is served, A goes and X comes, so every page states 8 but
+    // the fourth warning, still listed, is on no page: [A, B, C], [E, F, G], [H, X].
+    s.cap = 3;
+    let shifted = false;
+    const f = fetchFrom(s);
+    const shifting = (async (input: Parameters<typeof fetch>[0]) => {
+      const res = await f(input);
+      if (!shifted && String(input).includes("/object/summary")) {
+        shifted = true;
+        s.items.shift();
+        s.items.push({ ...s.items[0]!, dataReference: "X", info_identifier: "NW-X-1-26" });
+      }
+      return res;
+    }) as typeof fetch;
+    const r = await adapter.read(context(shifting, READ_AT));
+    expect([outcome(r), r.warnings.length]).toEqual([
+      "completenessMarker: the CCG S-124 summary listed other warnings when read again; it changed while read",
+      8
+    ]);
+  });
+
+  test("until a read is complete, every read checks the summary twice, though some datasets are held", async () => {
+    // After a restart the store holds Y from before. The first read fails at Y's dataset,
+    // so it is incomplete, and the adapter holds the datasets fetched before that.
+    const s = server();
+    const adapter = makeCcgS124();
+    const y = s.items[3]!;
+    s.failing = (u) => u.includes(encodeURIComponent(y.dataReference));
+    const partial = await readOnce(adapter, s);
+    s.failing = () => false;
+    // The next summary is shifted on its first read and misses Y, though Y is still listed.
+    let shifted = false;
+    const f = fetchFrom(s);
+    const shifting = (async (input: Parameters<typeof fetch>[0]) => {
+      const res = await f(input);
+      if (shifted || !String(input).includes("/object/summary")) {
+        return res;
+      }
+      shifted = true;
+      const body = (await res.json()) as { summaryObject: Item[]; pagination: unknown };
+      return Response.json({
+        summaryObject: body.summaryObject.filter(
+          (i) => i !== y && i.dataReference !== y.dataReference
+        ),
+        pagination: { totalItems: s.items.length - 1 }
+      });
+    }) as typeof fetch;
+    const r = await adapter.read(context(shifting, READ_AT));
+    expect([outcome(partial).split(":")[0], partial.warnings.length > 0]).toEqual([
+      "httpStatus",
+      true
+    ]);
+    expect(outcome(r)).toBe(
+      "completenessMarker: the CCG S-124 summary listed other warnings when read again; it changed while read"
+    );
+  });
+
+  test("a summary that fails when read again keeps every warning", async () => {
+    const s = server();
+    const adapter = makeCcgS124();
+    await readOnce(adapter, s);
+    s.items.pop();
+    let reads = 0;
+    s.failing = (u) => u.includes("summary") && ++reads === 2;
+    const r = await readOnce(adapter, s);
+    expect([outcome(r), r.warnings.length]).toEqual([
+      "httpStatus: HTTP 503 from the CCG S-124 summary page 1",
+      8
+    ]);
+  });
+
+  test("a summary item without a status keeps the warning held for it", async () => {
+    const s = server();
+    const adapter = makeCcgS124();
+    await readOnce(adapter, s);
+    delete s.items[0]!.info_status;
+    const r = await readOnce(adapter, s);
+    expect([outcome(r), r.warnings.length]).toEqual([
+      "parse: a CCG S-124 summary item has no reference, change time or status",
+      8
+    ]);
+  });
+
+  test("a changed dataset fetched by its reference that is another warning's, or no warning's, keeps the version read before", async () => {
+    const s = server();
+    resign(s);
+    const adapter = makeCcgS124({ signer: TEST_MRN });
+    const first = await readOnce(adapter, s);
+    const [a, b] = s.items;
+    const own = s.objects.get(a!.dataReference)!;
+    a!.info_lastModifiedDate = "20261212T120000Z";
+    s.objects.set(a!.dataReference, s.objects.get(b!.dataReference)!);
+    const other = await readOnce(adapter, s);
+    s.objects.set(
+      a!.dataReference,
+      TEST_SIGNER.object(xmlOf(own).replace(/<S124:members>[\s\S]*<\/S124:members>/, ""))
+    );
+    const none = await readOnce(adapter, s);
+    s.objects.set(a!.dataReference, own);
+    s.urls.length = 0;
+    const back = await readOnce(adapter, s);
+    expect([outcome(other), keys(other), outcome(none), keys(none)]).toEqual([
+      `parse: CCG S-124 ${a!.info_identifier} answered with a dataset for ${b!.info_identifier}`,
+      keys(first),
+      `parse: CCG S-124 ${a!.info_identifier} answered with a dataset of 0 warnings`,
+      keys(first)
+    ]);
+    // Neither was held as current: the next read fetches the item again.
+    expect([outcome(back), keys(back), s.urls[1]]).toEqual([
+      "complete",
+      keys(first),
+      `/object?dataReference=${a!.dataReference}`
+    ]);
+  });
+
+  test("a dataset of two warnings is held under neither reference, by either path", async () => {
+    const s = server();
+    resign(s);
+    const [a, b] = s.items;
+    const two = xmlOf(s.objects.get(a!.dataReference)!).replace(
+      "</S124:members>",
+      /<S124:members>([\s\S]*)<\/S124:members>/.exec(xmlOf(s.objects.get(b!.dataReference)!))![1]! +
+        "</S124:members>"
+    );
+    // One by one, after a complete read: the changed item keeps the version read before.
+    const adapter = makeCcgS124({ signer: TEST_MRN });
+    const first = await readOnce(adapter, s);
+    s.objects.set(a!.dataReference, TEST_SIGNER.object(two));
+    a!.info_lastModifiedDate = "20261212T120000Z";
+    const one = await readOnce(adapter, s);
+    // By pages, at a first read: the item is not in the datasets read.
+    const paged = await readOnce(makeCcgS124({ signer: TEST_MRN, oneByOne: 0 }), s);
+    expect([outcome(one), keys(one), outcome(paged)]).toEqual([
+      `parse: CCG S-124 ${a!.info_identifier} answered with a dataset of 2 warnings`,
+      keys(first),
+      `completenessMarker: 1 CCG S-124 warnings listed in the summary were not in its datasets, first ${a!.info_identifier}`
+    ]);
+  });
+
+  test("a dataset fetch that times out keeps every warning; the next read recovers", async () => {
+    const s = server();
+    const adapter = makeCcgS124();
+    const first = await readOnce(adapter, s);
+    s.items[0]!.info_lastModifiedDate = "20261212T120000Z";
+    const f = fetchFrom(s);
+    const hanging = ((input: Parameters<typeof fetch>[0], init?: RequestInit) =>
+      String(input).includes("dataReference=")
+        ? new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+          })
+        : f(input)) as typeof fetch;
+    jest.useFakeTimers();
+    let r: SourceRead;
+    try {
+      const pending = adapter.read(context(hanging, READ_AT));
+      await jest.advanceTimersByTimeAsync(30_000);
+      r = await pending;
+    } finally {
+      jest.useRealTimers();
+    }
+    const back = await readOnce(adapter, s);
+    expect([outcome(r), keys(r), outcome(back), keys(back)]).toEqual([
+      `timeout: CCG S-124 ${s.items[0]!.info_identifier} did not answer in 30 s`,
+      keys(first),
+      "complete",
+      keys(first)
+    ]);
+  });
+
   test("a summary spread over pages is read to its end", async () => {
     const s = server();
     s.cap = 3;
@@ -171,7 +372,7 @@ describe("invariant 1: a read that is not whole withdraws nothing", () => {
       outcome(r),
       r.warnings.length,
       s.urls.filter((u) => u.includes("summary")).length
-    ]).toEqual(["complete", 8, 3]);
+    ]).toEqual(["complete", 8, 2 * 3]);
   });
 
   test("a summary that fails keeps every warning read before", async () => {

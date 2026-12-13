@@ -69,7 +69,12 @@ function fakeApp(dataDir = "") {
   const logged: string[] = [];
   const providers: Provider[] = [];
   const deltas: SentDelta[] = [];
+  const saved: unknown[] = [];
   const app = {
+    savePluginOptions: (c: unknown, cb: (err: Error | null) => void) => {
+      saved.push(c);
+      cb(null);
+    },
     setPluginStatus: (s: string) => statuses.push(s),
     setPluginError: (s: string) => errors.push(s),
     error: (s: string) => logged.push(s),
@@ -85,7 +90,42 @@ function fakeApp(dataDir = "") {
       version: unknown
     ) => deltas.push({ id, version, values: delta.updates.flatMap((u) => u.values) })
   };
-  return { app, statuses, errors, logged, providers, deltas };
+  return { app, statuses, errors, logged, providers, deltas, saved };
+}
+
+/** `PUT /v1/sources/:id` on the plugin's admin router. */
+function sourceSwitchOf(plugin: ReturnType<typeof navWarnings>) {
+  const admin = new Map<string, Handler>();
+  const routes = { get: () => undefined };
+  plugin.registerWithRouter?.({
+    ...routes,
+    put: (p: string, h: Handler) => admin.set(p, h),
+    access: () => routes
+  } as never);
+  return (id: string, enabled: boolean) =>
+    new Promise<{ status: number; body: unknown }>((resolve) => {
+      let status = 200;
+      const res = {
+        status: (code: number) => {
+          status = code;
+          return res;
+        },
+        json: (body: unknown) => resolve({ status, body })
+      };
+      admin.get("/v1/sources/:id")?.({ query: {}, params: { id }, body: { enabled } }, res);
+    });
+}
+
+/** Every path sent to the server, in order. */
+function sentPaths(f: ReturnType<typeof fakeApp>): string[] {
+  return f.deltas.flatMap((d) => d.values.map((v) => v.path));
+}
+
+/** Gives the server a cache that removes a source, recorded in `deltas` as an `evict` entry. */
+function withDeltaCache(f: ReturnType<typeof fakeApp>): void {
+  (f.app as { deltaCache?: unknown }).deltaCache = {
+    removeSource: (ref: string) => f.deltas.push({ id: "evict", version: ref, values: [] })
+  };
 }
 
 function routesOf(plugin: ReturnType<typeof navWarnings>) {
@@ -268,6 +308,101 @@ describe("plugin with Traficom enabled", () => {
     expect(stored.warnings).toHaveLength(11);
     plugin.stop();
     expect(get("/v1/warnings").status).toBe(503);
+  });
+
+  test("a source switched from the panel is saved and read; switched off and on, what it held is shown again", async () => {
+    let failing = false;
+    globalThis.fetch = traficomFetch(() =>
+      failing ? new Response("down", { status: 502 }) : undefined
+    );
+    const f = fakeApp(dir);
+    const plugin = navWarnings(f.app as never);
+    const get = routesOf(plugin);
+    const put = sourceSwitchOf(plugin);
+    const saved = { notifications: { alertDistanceNm: 2 } };
+    plugin.start(saved, () => undefined);
+    const shown = () => {
+      const body = get("/v1/warnings").body as {
+        warnings: unknown[];
+        coverage: { sourceId: string; state: string }[];
+      };
+      return [body.warnings.length, body.coverage[0]?.state];
+    };
+    expect(shown()).toEqual([0, "off"]);
+    expect((await put("traficom", true)).status).toBe(200);
+    await settle();
+    expect(shown()).toEqual([11, "current"]);
+    expect(f.saved).toEqual([{ ...saved, sources: { traficom: { enabled: true } } }]);
+    // Off: not read, not shown; the store keeps what it held (plan §6.5).
+    expect((await put("traficom", false)).status).toBe(200);
+    expect(shown()).toEqual([0, "off"]);
+    // On again with the service down: the warnings held are shown at once (invariant 1).
+    failing = true;
+    expect((await put("traficom", true)).status).toBe(200);
+    await jest.advanceTimersByTimeAsync(0);
+    expect(shown()).toEqual([11, "failing"]);
+    expect([await put("nope", true), f.saved.length]).toEqual([
+      { status: 404, body: { error: "no source nope" } },
+      3
+    ]);
+    plugin.stop();
+    expect(await put("traficom", false)).toEqual({
+      status: 503,
+      body: { error: "signalk-navwarnings is not running" }
+    });
+  });
+
+  test("switches made together are saved one after another, so each keeps the other's", async () => {
+    globalThis.fetch = traficomFetch();
+    const f = fakeApp(dir);
+    // The server saves later, as a file write does.
+    const pending: (() => void)[] = [];
+    f.app.savePluginOptions = (c, cb) => {
+      f.saved.push(c);
+      pending.push(() => cb(null));
+    };
+    const plugin = navWarnings(f.app as never);
+    const put = sourceSwitchOf(plugin);
+    plugin.start({}, () => undefined);
+    const both = Promise.all([put("traficom", true), put("niord-dk", true)]);
+    for (let i = 0; i < 20 && pending.length < 2; i++) {
+      await jest.advanceTimersByTimeAsync(0);
+      pending.shift()?.();
+    }
+    const answers = await both;
+    plugin.stop();
+    expect([answers.map((a) => a.status), f.saved.at(-1)]).toEqual([
+      [200, 200],
+      { sources: { traficom: { enabled: true }, "niord-dk": { enabled: true } } }
+    ]);
+  });
+
+  test("a switch saved while the plugin restarts leaves the restarted settings and says so", async () => {
+    globalThis.fetch = traficomFetch();
+    const f = fakeApp(dir);
+    const pending: (() => void)[] = [];
+    f.app.savePluginOptions = (c, cb) => {
+      f.saved.push(c);
+      pending.push(() => cb(null));
+    };
+    const plugin = navWarnings(f.app as never);
+    const get = routesOf(plugin);
+    const put = sourceSwitchOf(plugin);
+    plugin.start({}, () => undefined);
+    const asked = put("traficom", true);
+    await jest.advanceTimersByTimeAsync(0);
+    // The server restarts the plugin with settings of its own before the save ends.
+    plugin.stop();
+    plugin.start({ sources: { "niord-dk": { enabled: true } } }, () => undefined);
+    pending.shift()?.();
+    const answer = await asked;
+    const states = (
+      get("/v1/sources").body as { sources: { sourceId: string; state: string }[] }
+    ).sources
+      .filter((s) => s.state !== "off")
+      .map((s) => s.sourceId);
+    plugin.stop();
+    expect([answer.status, states]).toEqual([409, ["niord-dk"]]);
   });
 
   test("invariants 1 and 2: a failing source is a plugin error and its warnings stay", async () => {
@@ -495,7 +630,7 @@ describe("plugin with Traficom enabled", () => {
     expect(jest.getTimerCount()).toBe(0);
   });
 
-  test("plan §7.1: the warnings in force are read-only notes and regions, announced as they come", async () => {
+  test("plan §7.1: the warnings in force are read-only notes and regions, never sent as values", async () => {
     globalThis.fetch = traficomFetch();
     const f = fakeApp(dir);
     f.app.getSelfPath = (p: string) =>
@@ -503,7 +638,7 @@ describe("plugin with Traficom enabled", () => {
     const plugin = navWarnings(f.app as never);
     const get = routesOf(plugin);
     plugin.start(config, () => undefined);
-    expect(f.providers.map((p) => p.type)).toEqual(["notes", "regions"]);
+    expect(f.providers.map((p) => p.type)).toEqual(["notes", "regions", "plotterExtensions"]);
     const [notes, regions] = f.providers;
     await expect(notes?.methods.listResources({})).resolves.toEqual({});
     expect(f.deltas).toEqual([]);
@@ -520,84 +655,79 @@ describe("plugin with Traficom enabled", () => {
     expect(Object.values(listed).map((r) => JSON.stringify(r).includes(NOT_A_SUBSTITUTE))).toEqual(
       Object.keys(listed).map(() => true)
     );
-    expect(f.deltas).toHaveLength(1);
-    expect(f.deltas[0]).toMatchObject({ id: PLUGIN_ID, version: "v2" });
-    expect(f.deltas[0]?.values.map((v) => v.path.split(".").slice(1).join("/")).sort()).toEqual(
-      [
-        ...Object.keys((await notes?.methods.listResources({})) ?? {}).map((id) => `notes/${id}`),
-        ...Object.keys((await regions?.methods.listResources({})) ?? {}).map(
-          (id) => `regions/${id}`
-        )
-      ].sort()
-    );
+    // The server keeps every value it is sent: warnings in its data tree would stay there.
+    expect(sentPaths(f).filter((p) => !p.startsWith("notifications."))).toEqual([]);
     // The vessel is off Helsinki: a distance alone is measured from it.
     const near = await notes?.methods.listResources({ distance: 100 });
     expect(Object.keys(near ?? {})).toEqual([]);
 
-    // A later read that lists the same warnings announces nothing.
     await jest.advanceTimersByTimeAsync(16 * 60_000);
-    expect(f.deltas).toHaveLength(1);
     plugin.stop();
+    expect(sentPaths(f).filter((p) => !p.startsWith("notifications."))).toEqual([]);
   });
 
-  test("stop withdraws the announced resources and the providers stop answering", async () => {
+  test("stop leaves the providers refusing, and each start registers them again", async () => {
     globalThis.fetch = traficomFetch();
     const f = fakeApp(dir);
     const plugin = navWarnings(f.app as never);
     plugin.start(config, () => undefined);
     await settle();
-    const announced = f.deltas[0]?.values.map((v) => v.path) ?? [];
-    expect(announced.length).toBeGreaterThanOrEqual(11);
     plugin.stop();
-    expect(f.deltas).toHaveLength(2);
-    expect(f.deltas[1]?.values).toEqual(announced.map((p) => ({ path: p, value: null })));
     await expect(f.providers[0]?.methods.listResources({})).rejects.toThrow(
       "signalk-navwarnings is not running; no warnings were checked"
     );
     plugin.stop();
-    expect(f.deltas).toHaveLength(2);
 
     // The server drops a plugin's providers at stop, so each start registers them again.
     plugin.start(config, () => undefined);
-    expect(f.providers.map((p) => p.type)).toEqual(["notes", "regions", "notes", "regions"]);
-    await expect(f.providers[2]?.methods.listResources({})).resolves.not.toEqual({});
-    expect(f.deltas[2]?.values.map((v) => v.path)).toEqual(announced);
+    expect(f.providers.map((p) => p.type)).toEqual([
+      "notes",
+      "regions",
+      "plotterExtensions",
+      "notes",
+      "regions",
+      "plotterExtensions"
+    ]);
+    await expect(f.providers[3]?.methods.listResources({})).resolves.not.toEqual({});
     plugin.stop();
+    expect(sentPaths(f)).toEqual([]);
   });
 
-  test("plan §7.1: at start, warning resources the server still holds from an earlier run are withdrawn", async () => {
+  test("plan §7.1: at start, what the server still holds from an earlier run is removed, not nulled", async () => {
     globalThis.fetch = traficomFetch();
     const f = fakeApp(dir);
-    // As a server with restoreOwnData holds them after a restart: two notes of Danish warnings
-    // this plugin announced before, a note of the user's own, and a region another plugin sent.
-    const tree: Record<string, unknown> = {
-      "resources.notes": {
-        "DANISHNAVWARN-390-2026-1": {
-          value: { name: "DANISH NAV WARN 390/2026" },
-          $source: PLUGIN_ID
-        },
-        "DANISHNAVWARN-448-2026-1": {
-          value: { name: "DANISH NAV WARN 448/2026" },
-          $source: "other",
-          values: { other: { value: {} }, [PLUGIN_ID]: { value: {} } }
-        },
-        mooring: { value: { name: "Mooring" }, $source: "resources-provider" }
-      },
-      "resources.regions": { area: { value: {}, $source: "other-plugin" } }
-    };
-    f.app.getSelfPath = (p: string): unknown => tree[p];
+    withDeltaCache(f);
     const plugin = navWarnings(f.app as never);
     plugin.start(config, () => undefined);
-    expect(f.deltas[0]?.values).toEqual([
-      { path: "resources.notes.DANISHNAVWARN-390-2026-1", value: null },
-      { path: "resources.notes.DANISHNAVWARN-448-2026-1", value: null }
-    ]);
+    expect(f.deltas).toEqual([{ id: "evict", version: PLUGIN_ID, values: [] }]);
     await settle();
-    // The read's warnings are announced; the held ones are not withdrawn again.
-    const paths = f.deltas.slice(1).flatMap((d) => d.values.map((v) => v.path));
-    expect(paths.length).toBeGreaterThanOrEqual(11);
-    expect(paths.filter((p) => p.includes("DANISH") || p.endsWith("mooring"))).toEqual([]);
     plugin.stop();
+    // The boat is far from every warning: nothing was raised, so nothing was sent or removed.
+    expect(f.deltas).toHaveLength(1);
+  });
+
+  test("plan §7.2: an ended notification is removed with its path, not left as null", async () => {
+    globalThis.fetch = traficomFetch();
+    const f = fakeApp(dir);
+    withDeltaCache(f);
+    // RACON RANKIN KIVIKARI, warning 1643 in the recorded Traficom read.
+    f.app.getSelfPath = (p: string): unknown =>
+      p === "navigation.position"
+        ? { value: { latitude: 60.353543, longitude: 26.953379 } }
+        : undefined;
+    const plugin = navWarnings(f.app as never);
+    plugin.start(config, () => undefined);
+    await settle();
+    const path = sentPaths(f)[0] ?? "";
+    expect(path).toMatch(/^notifications\.navigation\.navWarnings\./);
+    plugin.stop();
+    // Clients are told it ended, then the server drops the value; nothing is raised again.
+    expect(f.deltas.map((d) => [d.id, d.values.map((v) => v.value === null)])).toEqual([
+      ["evict", []],
+      [PLUGIN_ID, [false]],
+      [PLUGIN_ID, [true]],
+      ["evict", []]
+    ]);
   });
 
   test("invariant 2: a server that takes no resource provider is named in the status", () => {
@@ -666,7 +796,8 @@ describe("plugin with Traficom enabled", () => {
         new Date(Date.now() + 86_400_000)
       );
     const resources = async (): Promise<string[]> => {
-      const [notes, regions] = f.providers.slice(-2);
+      const latest = (type: string) => [...f.providers].reverse().find((p) => p.type === type);
+      const [notes, regions] = [latest("notes"), latest("regions")];
       return Object.keys({
         ...(await notes?.methods.listResources({})),
         ...(await regions?.methods.listResources({}))
@@ -839,42 +970,28 @@ describe("plugin with Traficom enabled", () => {
     expect(notifications().slice(2)).toEqual([{ path: notifications()[0]?.path, value: null }]);
   });
 
-  test("a delta the server refuses is logged and does not stop the plugin or its stop", async () => {
+  test("a delta the server refuses is logged, sent again, and does not stop the plugin", async () => {
     globalThis.fetch = traficomFetch();
     const f = fakeApp(dir);
+    // RACON RANKIN KIVIKARI, warning 1643 in the recorded Traficom read.
+    f.app.getSelfPath = (p: string): unknown =>
+      p === "navigation.position"
+        ? { value: { latitude: 60.353543, longitude: 26.953379 } }
+        : undefined;
     const accept = f.app.handleMessage;
-    const refuse = (): never => {
+    f.app.handleMessage = (): never => {
       throw new Error("no delta");
     };
-    f.app.handleMessage = refuse;
     const plugin = navWarnings(f.app as never);
     plugin.start(config, () => undefined);
     await settle();
-    expect(f.statuses.at(-1)).toBe(`Traficom: 11 in force, read 2026-12-06 10:05Z${OTHERS_OFF}`);
-    expect(f.logged).toContain("resources: no delta");
+    expect(f.logged).toContain("notifications: no delta");
     expect(f.deltas).toEqual([]);
 
-    // What could not be announced is announced at the next minute.
     f.app.handleMessage = accept;
     await jest.advanceTimersByTimeAsync(60_000);
-    expect(f.deltas).toHaveLength(1);
-    expect(f.deltas[0]?.values.length).toBeGreaterThanOrEqual(11);
-
-    f.app.handleMessage = refuse;
-    const logged = f.logged.length;
+    expect(sentPaths(f)).toHaveLength(1);
     plugin.stop();
-    expect(f.logged.slice(logged)).toEqual(["resources: no delta"]);
     expect(jest.getTimerCount()).toBe(0);
-
-    // The withdrawal failed, so clients still hold the resources: a start that finds the
-    // same warnings sends nothing, and one that finds none withdraws them.
-    f.app.handleMessage = accept;
-    plugin.start(config, () => undefined);
-    await settle();
-    expect(f.deltas).toHaveLength(1);
-    plugin.stop();
-    expect(f.deltas).toHaveLength(2);
-    expect(f.deltas[1]?.values.every((v) => v.value === null)).toBe(true);
-    expect(f.deltas[1]?.values).toHaveLength(f.deltas[0]?.values.length ?? -1);
   });
 });

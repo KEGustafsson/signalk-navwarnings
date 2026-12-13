@@ -36,7 +36,9 @@ or lets another plugin check a route against warnings. This plan does:
 ## 2. Sources
 
 Checked on 2026-12-06. "Not read" means the planning environment could not open it; the
-milestone that adds the source reads it first.
+milestone that adds the source reads it first. A wider survey of the NAVAREA coordinators and
+national services, checked on 2026-12-12, is in `docs/source-survey.md`, with what is read and
+what is not, and why.
 
 ### 2.1 Structured
 
@@ -77,13 +79,14 @@ adapters it gives the whole Baltic.
 - ELWIS-Abo: email or SMS with an optional XML attachment; no API.
 - EuRIS: 13 countries' inland waterway notices; no open API found.
 - UKHO (`msi.admiralty.co.uk`): NAVAREA I and UK coastal warnings as web pages; no feed found.
-- Transpordiamet (Estonia): a map viewer at `gis.transpordiamet.ee/navhoiatused/en.html` whose
-  data source was not read.
+  The survey of 2026-12-12 takes the pages up again (`docs/source-survey.md`).
+- Transpordiamet (Estonia): a map viewer at `gis.transpordiamet.ee/navhoiatused/en.html`. Its
+  data is an ArcGIS REST service, found on 2026-12-12 (`docs/source-survey.md`).
 
 ### 2.4 Announced, not published
 
-- Traficom S-124 distribution: announced for early 2026, to be announced separately; no address
-  found on 2026-12-06.
+- Traficom S-124 distribution: Fintraffic says it started on 2026-09-25; no address or terms
+  are public (checked 2026-12-12, `docs/source-survey.md`).
 - Danish S-124 service: announced by DEMA for 2026.
 - Sjöfartsverket: S-101 and S-102 from 2026, S-104 and S-111 from about 2028; no S-124 date
   found.
@@ -217,13 +220,23 @@ The service implements SECOM 1.0.0 for `dataProductType=S124` (`/v1/capability`)
   The server gives at most 1 000 per page whatever `pageSize` asks: the first adapter, which
   took one page of 2 000 as the whole summary, read 1 000 of 1 547 as complete in the live read
   and would have withdrawn the rest. Both lists are now read page by page until the items
-  counted equal the stated total; a short or overlong count is incomplete (invariant 1).
+  counted equal the stated total; a short or overlong count, or a total that changes from one
+  page to the next, is incomplete (invariant 1). A summary item without a reference, change
+  time or status does not read, and makes the summary incomplete. A warning withdrawn and
+  another added between pages keeps the total and moves a listed warning off every page, so a
+  read that could withdraw (any before the first complete one, since the store may hold
+  warnings from before a restart, or one whose summary lacks a reference held) reads the
+  summary again and goes on only when both list the same references.
 - **Reads.** The adapter reads the summary every time; it is the list in force for invariant 1.
   It keeps each dataset it has parsed under its `dataReference` and change time, and fetches
   only those that are new or changed:
-  - up to 40 one by one (`?dataReference=`), four at a time, 0.5 s each;
-  - more, as at the first read, by pages of 200 of the full list (2 MB, 4 s each). Datasets are
+  - a few one by one (`?dataReference=`), several at a time, about 0.5 s each. A dataset is held
+    under the reference only when it holds one warning, the one the summary names there;
+  - more, as at the first read, by pages of the full list, about 4 s a page. Datasets are
     matched to the summary by identifier, since the object answer does not carry the reference.
+
+  How many count as a few, how many are fetched at a time and the page size are set in
+  `src/sources/ccg-s124.ts`.
 
   A summary item whose dataset was not read makes the read incomplete. The first live read took
   10 requests and 21 s; the next took the 2 summary pages and 3 s.
@@ -239,6 +252,8 @@ The service implements SECOM 1.0.0 for `dataProductType=S124` (`/v1/capability`)
   - Area and locality: `generalArea` and `locality`.
   - Cancels: a `References` with `referenceCategory` `Warning Cancellation` names a cancelled
     warning.
+  - A `theReferences` that points into the dataset (`#...`) at no member of it makes the dataset
+    unread, so the warning held before is kept rather than read without the part.
 - **Times** carry no offset (`2026-12-12T01:46:18.234`, `2027-01-01T00:00:00`, dates alone).
   Issue and start times are read as UTC; they are only shown. An end time is read as the
   latest instant it can mean, at UTC-12, and a date as the end of its day, so a warning is not
@@ -250,7 +265,7 @@ The service implements SECOM 1.0.0 for `dataProductType=S124` (`/v1/capability`)
     with `PolygonPatch` rings (415);
   - 12 rings are an `S100_CircleByCenterPoint` with a radius in `NM`, drawn as a 36-point ring.
 
-  Another CRS, a position list that does not read, or a shape outside the service area
+  Another CRS, on the shape or on its own `pos` or `posList`, a position list that does not read, or a shape outside the service area
   `[-145, 38, -40, 90]` leaves the warning unlocated with the reason; an area that excluded the
   Grand Banks moorings east to 46.9W left 13 of them unlocated, so it reaches 40W. Of the 1 547,
   1 546 were located; one on the Mackenzie River has no geometry.
@@ -709,16 +724,16 @@ plugin's is left in the server when it stops.
   other id is rejected as not found, so the server sends the user's own resources to the provider
   that holds them. When no other provider for the type is running, the server sends a new note or
   region to this one, which refuses it.
-- **Changes are announced** as the Resources API announces writes: a delta at
-  `resources.<type>.<id>` with the resource, or `null` when it is gone. A read that changes only
-  `timestamp` announces nothing. On stop every announced resource is withdrawn with `null`. What
-  was announced is kept across stop and start, so a withdrawal that failed at stop is made at
-  the next start for each resource that is gone by then. At start the plugin also takes as
-  announced every `resources.notes.*` and `resources.regions.*` value of the server's data tree
-  sent by `signalk-navwarnings`, and withdraws those it does not serve. A server that restores
-  its values after a restart (`restoreOwnData` in the server build on this host, 2.38.0) held
-  `notes` of Danish warnings sent on 2026-12-11 after their sources were switched off: they
-  were in the Data Browser, not in the Resources API.
+- **Nothing is sent as a value.** The warnings are only served through the Resources API; no
+  delta at `resources.<type>.<id>` is sent. The server keeps every value it is sent in its data
+  tree, including `null`, and a server that restores its values after a restart
+  (`restoreOwnData` in the server build on this host, 2.38.0) keeps them across restarts: on
+  2026-12-12 the Data Browser held 1 680 `resources.notes` and `resources.regions` paths from
+  this plugin, 1 671 of them `null`, from earlier runs announcing and withdrawing warnings. A
+  client reads the resources when it asks for them: Freeboard-SK reads the notes when the map
+  moves, and the plugin's own map extension reads the regions it shows. At start the plugin
+  removes every value the server holds from it (`deltaCache.removeSource("signalk-navwarnings")`,
+  which also tells the Admin UI to drop them), so what earlier runs left is gone.
 - **A server that does not take the providers** is named in the plugin status: the warnings are
   then in the status and the REST API but not on the chart.
 
@@ -784,7 +799,13 @@ identifier and the first line of the text. `data` holds the key, authority, iden
 reporting source with its attribution, in source id order (invariant 6), so a source that stops
 listing a warning another still lists does not send the notice again. The message carries no distance, so it does
 not change, and sound again, at each fix. An `alert` has the methods `visual` and `sound`; a
-`warn` has `visual`. At stop each path the plugin set is set to `null`. The plugin keeps what it
+`warn` has `visual`. At stop each path the plugin set is set to `null`. A notification that
+ends leaves no path behind: its end (`null` or `normal`) is sent so that clients see it, then the
+plugin removes its values from the server (§7.1) and sends again the notifications still raised.
+A path counts as ended only once its end has been sent, so a raised notice whose end the server
+refused comes back after a removal. Raised notices that a removal left unsent are sent again at
+every evaluation until a send succeeds, whether or not any notification changes, and never with
+an end. A server without that removal keeps the end it was sent. The plugin keeps what it
 sent across a stop and start, so when the server refuses that removal, the next start ends what
 is no longer raised and sends again what is still raised, since the removal may have reached the
 server. Without a vessel position it ends only what is no longer in force and sends again, as
@@ -803,6 +824,96 @@ warnings it holds that are not shown (§6.5), also when no source is enabled. RE
   and one that states why a shape its source gave is missing, matches every `bbox`.
 - `GET /warnings/{key}`: one warning with the reports of the sources that are read.
 - `GET /sources`: each source's state, last complete read, counts, attribution.
+- `PUT /sources/{id}` with `{"enabled": true}` or `{"enabled": false}`: switches a source in the
+  saved settings (`savePluginOptions`) and restarts the reading with them; the store is kept, so
+  a source switched off and on again shows what it held at once, and nothing is withdrawn by the
+  switch (invariant 1). It is on the plugin's router itself, so only an administrator may; the
+  read routes above are opened to read-only users where the server can. A body that is not
+  exactly one of the two, with no other field, is refused (400), an unknown source is 404, a
+  stopped plugin 503. Switches are made one at a time, each from the settings the one before
+  saved, so two made together both stand. A switch whose save ends after the plugin was stopped
+  or started again changes nothing in the running plugin and answers 409: the settings that start
+  read stand, and the panel reads the sources again to show what is on.
+
+### 7.4 Plotter extension
+
+Freeboard-SK draws a region only once the user selects it in its region list, and starts with
+none selected (§12, W1). The plugin also serves a plotter extension, so that the warning areas in
+force are drawn without that step in a chart plotter that speaks the Plotter Extensions bus
+(`plotterExt/1`; Freeboard-SK 3.5.0 does).
+
+- **Manifest.** A read-only `plotterExtensions` resource, `signalk-navwarnings`, listed while the
+  plugin runs. It requires `background.iframe` and `resources.display`, and uses `buttons`,
+  `buttons.decorations` and `events.publish` when the host has them.
+- **Pages.** Served from `public/` at fixed paths under `/plotterext/signalk-navwarnings/`, one
+  route per file, so no path from a request reaches the file system; not under `/plugins/`,
+  which the server keeps for administrators. The bus client is vendored into `public/vendor/`
+  at build.
+- **Background page** (`public/plotterext/areas.js`, the rules in `area-display.js`). Once a
+  minute it reads the `regions` the server lists and the plugin's `/v1/sources`. Each warning
+  area, a region with `navWarning`, that is in the panel's range (below) is selected with
+  `resources.show` when it is first listed in range; one it selected is released with
+  `resources.hide` once it is no longer listed or leaves the range. An area whose shape cannot
+  be read is kept in every range. The last position of the boat and the last listing are kept
+  when a read fails; a listing that fails changes no selection, though the boat has moved, and
+  the button's state is still updated. A position of nulls is no position. An area is
+  selected once while it stays listed, so an area the user hides stays hidden. A read that
+  fails changes no selection (invariant 1). A call that fails may still have reached
+  Freeboard-SK, which selects the ids before it refreshes its regions: the areas it asked to
+  select are then held as the page's, so turning off or their end releases them, and the next
+  read asks again. An area it released, or tried to, is selected again when it is listed
+  again. While the areas are turned off, a read releases any the page still holds. The
+  button counts the areas in range of the last complete listing, and its state is updated after every
+  read and toggle, whether its calls failed or not.
+- **Toolbar button.** One, `navwarnings-list`, so the extension takes one place in the
+  toolbar. It counts the warning areas in force in the range and opens the warnings panel. It
+  is `active` while areas are shown, `normal` when the user has turned them off, and
+  `warning` when a source that is switched on is not current or the sources cannot be read,
+  so a chart with no areas drawn does not read as clear water (invariants 2 and 3).
+- **Areas switch.** "Areas on the chart", at the top of the panel, publishes
+  `navwarnings.areas.toggle` to the extension's own pages: off releases every area the
+  background page selected, on selects every area listed in the range and releases any a failed
+  call left held that are no longer listed. The first trial had it as a second
+  toolbar button; the user asked for one item in the toolbar.
+- **Warnings panel** (`public/plotterext/panel.js`, the rules in `warning-list.js`). It reads `/v1/warnings` once a minute while open and lists:
+  - the warnings with a position, nearest the chart's centre first, each opening to its own
+    text, its sources and a link to each source's page, and to "Show on chart", which centres a
+    point or fits a shape (`map.center`, `map.fitBounds`) and selects its area;
+  - the warnings without a position, with the reason, in every view (invariant 4);
+  - on a second tab, **Sources**, each source with a switch, its state, area, reason, last
+    complete read, counts, attribution and terms; the switch calls `PUT /sources/{id}` and the
+    tab reads the list again to show what the plugin did. A source switched on is read at once,
+    and its first read takes seconds to a minute: the tab reads the list every 3 s, for up to
+    2 minutes, until the source has been read, and shows it meanwhile as "not read yet", which
+    the service calls `stale` (it is not current). Without an administrator login the
+    panel says that only an administrator can switch sources, and nothing changes. The tab
+    shows how many are on; the alert for a source that is not current stays above both tabs
+    (invariant 2). The tab last shown is kept in the browser;
+  - the notice that the list is not a substitute for the official broadcasts.
+
+  **Range.** The user picks what is shown:
+  - within a distance of the boat that the user types, in nautical miles: any number over 0
+    up to 10 800, 10 by default. It is measured on the sphere to the nearest point of the box
+    around the warning's shapes, which is never farther than the shapes themselves: on the
+    box's meridian nearest the boat, the short way round 180°, where the great circle from the
+    boat meets it at a right angle, or at an end of the box. Not at the boat's own latitude,
+    which near a pole overstates the distance and would leave out a warning in range. A value
+    that does not read keeps the last range and marks the field;
+  - the chart's view (`map.view`);
+  - all warnings.
+
+  The choice is kept in the browser and applies to the areas drawn too. With no position of
+  the boat, or no chart view, every warning is listed and the panel says why. A warning
+  without a position, or with a reason, is in every range (§7.3). Filters by words and by
+  source hide rows too. The panel says how many warnings in force the range and the filter
+  hide, so neither reads as no warnings (invariant 3). A read that fails keeps the last list on screen and says when it was read (invariants 1
+  and 2). The areas switch shows the background page's state: the background page
+  publishes `navwarnings.areas.state` after each change and when the panel asks with
+  `navwarnings.areas.query`. Warning text is drawn as text, never as markup, and only `http`
+  and `https` links are made. The panel follows the host's night mode.
+
+- Notes are not selected one by one in Freeboard-SK: it draws those within 37 km of the map
+  centre. Points and lines stay notes (§7.1).
 
 ## 8. Use in signalk-underkeel and signalk-route-planner
 
@@ -887,10 +998,9 @@ Raspberry Pi 4 is the reference, as for `signalk-underkeel`.
   store is sized for 5 000 warnings under 20 MB.
 - **Relevance.** Under 5 ms per evaluation for 5 000 warnings, with an R-tree over their bounding
   boxes.
-- **Resources.** Made on each request, and compared with what was last announced on each store
-  change and once a minute; the announcer keeps a digest per resource, not the resource. With
+- **Resources.** Made on each request and not kept. With
   5 000 warnings of 1 200 characters each, on the development container on 2026-12-06: 30 ms to
-  make the resources and 75 ms to make and compare them. A line of 10 000 positions gives 25 notes,
+  make the resources. A line of 10 000 positions gives 25 notes,
   89 kB in all. Not measured on a Pi 4.
 
 - **Text.** Reading positions, shapes and cancellations takes time in proportion to the text: on
@@ -926,6 +1036,10 @@ Raspberry Pi 4 is the reference, as for `signalk-underkeel`.
 - **Live reads.** A script (W1) reads every enabled source once and prints counts, unlocated
   warnings and parse failures. It needs network, so it is not part of `npm test`; each adapter
   pull request records its output.
+- **Freeboard-SK trial.** `scripts/freeboard-view.js` opens Freeboard-SK on a running server in
+  headless Firefox, driven over WebDriver BiDi with Node's own WebSocket, at a position and zoom
+  with chosen warning regions selected. It saves a screenshot and prints the notes and regions
+  requests Freeboard-SK made. It needs a server and Firefox, so it is not part of `npm test`.
 
 ## 12. Milestones
 
@@ -941,6 +1055,24 @@ Raspberry Pi 4 is the reference, as for `signalk-underkeel`.
 | W7  | BarentsWatch, NGA, Portugal, USCG and PING adapters; S-124 reader on the Canadian trial, then Traficom and DEMA when published | per source, as W1                                                                                                               |
 | W8  | Freeboard-SK panel over the Plotter Extensions bus: list, filter, unlocated warnings, sources                                  | live Freeboard-SK trial                                                                                                         |
 
+Status on 2026-12-12: W8 has its first part ahead of the rest, because the W1 trial showed that
+no warning area is drawn in Freeboard-SK until the user selects it: the plotter extension of
+§7.4 selects the areas in force and counts them on a toolbar button. Its background page was run
+in headless Firefox under the bus's own host against the regions of the test host's server.
+The warnings panel of §7.4 has the list, the filter, the unlocated warnings and the sources.
+Live Freeboard-SK trial on the test host, Freeboard-SK 3.5.0 with the plugin built from this
+branch, Traficom the only source switched on:
+
+- with no region selected by hand, the five Traficom areas (LC 652, VV 1, VV 121, VV 139, VV 146)
+  were selected and LC 652/2026 was drawn at 59.82–59.88N 023.23–023.30E;
+- the panel listed the nine warnings in force;
+- "Show on chart" on LC 652/2026 moved the chart to 59.849N 023.263E;
+- one press of the areas button released the five areas, and the panel's switch followed it.
+- with the range at 10 NM of the boat (60.28N 022.29E), the default, the panel listed
+  VV 146/2026 and counted 8 more outside the range, and Freeboard-SK's selection held its area
+  only; with 60 typed in, the panel listed LC 652/2026, VV 146/2026 and LC 656/2026 (a point),
+  the selection held the two areas, and the range was kept as `60`.
+
 Status on 2026-12-07: W5 has the warnings service v1 of §8.1, with its contract tests in this
 repository (`__tests__/api/service.test.ts`); the pull requests in `signalk-underkeel` and
 `signalk-route-planner` are open work. W4 has the notifications of §7.2. A track past `DANISH NAV WARN` 473/26
@@ -954,9 +1086,16 @@ and the Sjöfartsverket NAVTEX and VHF adapters. On the pages recorded that day 
 located, or unlocated with its reason (one, `BALTIC SEA NAV WARN 030/26`, gives no position), and
 every parsed shape reads back from its span of text (`__tests__/sources/sjofartsverket.test.ts`). W1
 has the model, store, lifecycle, persistence, Traficom adapter, status, REST routes, live-read
-script and resources. Its exit criterion is open: the resources have not been tried in a running
-Freeboard-SK. They were written against the Resources API of signalk-server 2.38.0 and the
-Freeboard-SK 3.5.0 bundle as read from the published packages.
+script and resources. Its exit criterion was tried on 2026-12-12 in Freeboard-SK 3.5.0 on
+signalk-server 2.38.0, with the Traficom warnings in force that day, through
+`scripts/freeboard-view.js`. A point warning is a note marker at its position without any step:
+`LC` 656/2026 at 61-07.90N 021-26.27E. Freeboard-SK asks for notes within 37 km of the map
+centre (`notes?position=…&distance=37000`), so a point farther from the view is not shown. An
+area is drawn only once it is selected in Freeboard-SK's region list: its settings start with
+`selections.regions` as an empty list, which selects none, and an absent list is reset to an
+empty one when it loads. Selected, `LC` 652/2026 is drawn along the fairway south of Syndalen,
+59.82–59.88N 023.23–023.30E, as Traficom gives it. Until W8 selects them, a user who does not
+select the warning areas sees none, and the plugin status cannot tell.
 
 ## 13. Open questions
 
@@ -992,12 +1131,13 @@ Freeboard-SK 3.5.0 bundle as read from the published packages.
   and the trial's expired on 2026-05-05 (§2.9).
 - Whether an S-124 time without an offset is UTC, as the trial's times suggest; ends are read
   late until the specification or the service says (§2.9).
-- The data source behind Transpordiamet's warning map.
 - Which NMEA 0183 sentence the NAVTEX receivers on hand send, or whether they send raw text.
 - The hold time for a NAVTEX warning that is no longer received.
-- Whether `regions` and `notes` from a read-only provider show in Freeboard-SK next to the user's
-  own, or whether a resource type of its own works better. Not tried in a running Freeboard-SK
-  yet (§12).
+- How warning areas are shown in Freeboard-SK without the user selecting each one (§12). Its
+  Plotter Extensions bus has calls that select and release regions by id, `resources.show` and
+  `resources.hide` with `type: "regions"`, under the capability `resources.display` in the 3.5.0
+  bundle; a W8 panel could select the warning areas in force with `resources.show` and release
+  those that end with `resources.hide`.
 - Whether an unlocated warning filed under the NAVTEX area the boat is in raises a notification.
   W4 raises none for an unlocated warning (§7.2).
 - Whether a track recorded on board past a warning in force should replace the synthetic track of

@@ -377,6 +377,32 @@ describe("startWatch", () => {
     expect(t.problems.at(-1)).toBeUndefined();
   });
 
+  test("every evaluation retries what is owed, and one whose retry fails still sets the status", async () => {
+    let retries = 0;
+    let fail = true;
+    const t = host({
+      retry: () => {
+        retries += 1;
+        if (fail) {
+          throw new Error("bus down");
+        }
+      }
+    });
+    const watch = startWatch(t.h);
+    t.self.delete("navigation.position");
+    await jest.advanceTimersByTimeAsync(2 * EVALUATE_EVERY_MS);
+    fail = false;
+    await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
+    watch.stop();
+    // Each evaluation retried; each while it failed was reported, and evaluation went on.
+    expect([
+      retries >= 4,
+      t.errors.length,
+      new Set(t.errors.map((e) => (e as Error).message)),
+      t.problems.filter((p) => p?.startsWith("notifications not updated")).length >= 2
+    ]).toEqual([true, retries - 1, new Set(["bus down"]), true]);
+  });
+
   test("an error while evaluating or clearing goes to onError, not out of the timer", async () => {
     let fail = false;
     const t = host({

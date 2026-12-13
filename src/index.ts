@@ -1,17 +1,18 @@
+import fs from "fs";
 import path from "path";
-import type { Delta, Plugin, ServerAPI, SKVersion } from "@signalk/server-api";
-import { registerRoutes, type RouterLike } from "./api/routes";
+import type { Delta, Plugin, ServerAPI } from "@signalk/server-api";
+import { extensionProvider, serveExtensionAssets, type AssetRouter } from "./api/plotter-extension";
+import { registerRoutes, type RouterLike, type SourceSwitch } from "./api/routes";
 import { registerService, warningsService } from "./api/service";
-import { readNotificationSettings, readSettings, settingsSchema } from "./api/settings";
+import { readNotificationSettings, readSettings, settingsSchema, withSource } from "./api/settings";
 import { statusLine } from "./api/status";
 import { NOT_A_SUBSTITUTE, PLUGIN_ID } from "./foundation/ids";
 import type { WarningsAnswer } from "./foundation/model";
 import { MINUTE_MS } from "./foundation/time";
-import { heldResourcePaths, ResourceAnnouncer } from "./publish/resource-changes";
 import { warningResourceProviders } from "./publish/resource-provider";
-import { warningResources } from "./publish/resources";
 import { vesselPosition } from "./publish/vessel";
-import { Notifier, type PathValue } from "./publish/notifications";
+import { Notifier } from "./publish/notifications";
+import { OwnValues } from "./publish/own-values";
 import { startWatch, type Watch } from "./publish/watch";
 import { startPolling } from "./sources/poller";
 import { ADAPTERS } from "./sources/registry";
@@ -29,9 +30,8 @@ interface Held {
   readonly problems: Map<string, string>;
   /** `refresh` shows the status again; set while the plugin runs. */
   readonly shown: { refresh: (() => void) | undefined };
-  /** What clients were told of the resources. Kept across stop and start, so that a
-   *  withdrawal that failed at stop is sent at the next start. */
-  readonly announcer: ResourceAnnouncer;
+  /** The notifications the plugin holds in the server's data tree. */
+  readonly own: OwnValues;
   /** What notifications were sent. Kept across stop and start, so that a removal that
    *  failed at stop is sent at the next start. */
   readonly notifier: Notifier;
@@ -74,20 +74,19 @@ function openStore(app: ServerAPI): Held {
   );
   const store = new WarningStore(restored, (e) => app.error(`listener: ${describe(e)}`));
   store.onChange(() => file.save(store.snapshot()));
-  // Clients that follow resource deltas show a new warning and drop a cancelled one at once.
-  const announcer = new ResourceAnnouncer((changes) =>
-    app.handleMessage(
-      PLUGIN_ID,
-      { updates: [{ values: changes }] } as unknown as Partial<Delta>,
-      "v2" as SKVersion
-    )
+  // Warning notes and regions are served by the providers only, never sent as deltas: the
+  // server would keep each one in its data tree, and a withdrawn one as `null` (plan §7.1).
+  const own = new OwnValues(
+    app,
+    (values) =>
+      app.handleMessage(PLUGIN_ID, { updates: [{ values }] } as unknown as Partial<Delta>),
+    (e) => app.error(`own values: ${describe(e)}`)
   );
-  const notifier = new Notifier((values) => sendNotifications(app, values));
-  return { store, problems, shown, announcer, notifier };
-}
-
-function sendNotifications(app: ServerAPI, values: PathValue[]): void {
-  app.handleMessage(PLUGIN_ID, { updates: [{ values }] } as unknown as Partial<Delta>);
+  // A server that keeps its values across a restart still holds what an earlier run sent:
+  // notes, regions and notifications that ended since. They are removed, not overwritten.
+  own.removeAll();
+  const notifier = new Notifier((values) => own.update(values));
+  return { store, problems, shown, own, notifier };
 }
 
 /**
@@ -113,6 +112,34 @@ function registerResources(
   } catch (e) {
     problems.set("resources", `warnings are not on the chart: ${describe(e)}`);
   }
+  registerExtension(app, () => answer() !== undefined);
+}
+
+/** The package version, which the plotter extension's manifest gives. */
+function packageVersion(): string {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8"));
+    return typeof pkg?.version === "string" ? pkg.version : "0.0.0";
+  } catch {
+    return "0.0.0";
+  }
+}
+
+/**
+ * The plotter extension (plan §7.4): its manifest while the plugin runs, and its
+ * pages. A server without either still has the warnings as notes and regions;
+ * a chart plotter then shows an area only once the user selects it.
+ */
+function registerExtension(app: ServerAPI, running: () => boolean): void {
+  const router = app as unknown as Partial<AssetRouter>;
+  try {
+    if (typeof router.get === "function") {
+      serveExtensionAssets(router as AssetRouter, path.join(__dirname, "..", "public"));
+    }
+    app.registerResourceProvider(extensionProvider(packageVersion(), running));
+  } catch (e) {
+    app.error(`plotter extension: ${describe(e)}`);
+  }
 }
 
 /**
@@ -131,7 +158,8 @@ function startNotifications(app: ServerAPI, config: unknown, held: Held, isRead:
         typeof resources?.getResource === "function"
           ? (id) => resources.getResource("routes", id)
           : undefined,
-      send: (values) => sendNotifications(app, values),
+      send: (values) => held.own.update(values),
+      retry: () => held.own.retry(),
       problem: (text) => {
         const before = problems.get("notifications");
         if (text === before) {
@@ -203,25 +231,9 @@ function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
     }
   };
 
-  const { announcer } = held;
-  // What the server still holds from an earlier run is withdrawn by the first announcement
-  // unless it is served now.
-  try {
-    announcer.adopt(heldResourcePaths((p) => app.getSelfPath(p)));
-  } catch (e) {
-    app.error(`resources: ${describe(e)}`);
-  }
-  const announce = (): void => {
-    try {
-      announcer.update(warningResources(answer()));
-    } catch (e) {
-      app.error(`resources: ${describe(e)}`);
-    }
-  };
   const watch = startNotifications(app, config, held, isRead);
   const changed = (): void => {
     showStatus();
-    announce();
     watch.evaluate();
   };
 
@@ -256,24 +268,72 @@ function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
       unsubscribe();
       held.shown.refresh = undefined;
       watch.stop();
-      try {
-        announcer.clear();
-      } catch (e) {
-        app.error(`resources: ${describe(e)}`);
-      }
     }
   };
+}
+
+/** Saves the plugin's settings; rejects when the server cannot. */
+function saveOptions(app: ServerAPI, config: object): Promise<void> {
+  return new Promise((resolve, reject) => {
+    app.savePluginOptions(config, (err) => (err ? reject(err) : resolve()));
+  });
 }
 
 function navWarnings(app: ServerAPI): Plugin {
   let held: Held | undefined;
   let runtime: Runtime | undefined;
+  let config: unknown;
+  /** Advanced by every start and stop, so a switch saved across one does not undo it. */
+  let lifecycle = 0;
+  /** The switches, one at a time: each builds its settings from those the one before saved. */
+  let switches: Promise<unknown> = Promise.resolve();
+
+  /** Plan §7.4: a source switched from the warnings panel. The store is kept, so a source
+   *  switched off and on again shows what it held at once. */
+  function setSource(id: string, enabled: boolean): Promise<SourceSwitch> {
+    const done = switches.then(() => switchSource(id, enabled));
+    // A switch that fails does not hold up the next.
+    switches = done.catch(() => undefined);
+    return done;
+  }
+
+  async function switchSource(id: string, enabled: boolean): Promise<SourceSwitch> {
+    if (!ADAPTERS.some((a) => a.descriptor.id === id)) {
+      return { ok: false, status: 404, error: `no source ${id}` };
+    }
+    if (held === undefined || runtime === undefined) {
+      return { ok: false, status: 503, error: `${PLUGIN_ID} is not running` };
+    }
+    const at = lifecycle;
+    const next = withSource(config, id, enabled);
+    try {
+      await saveOptions(app, next);
+    } catch (e) {
+      return { ok: false, status: 500, error: `the settings could not be saved: ${describe(e)}` };
+    }
+    if (lifecycle !== at) {
+      // Stopped or started while saving: the settings that start read stand, and the
+      // switch is said to be undecided rather than taken as done.
+      return {
+        ok: false,
+        status: 409,
+        error: `${PLUGIN_ID} was stopped or started while the switch was saved; read the sources again to see whether ${id} is on`
+      };
+    }
+    config = next;
+    runtime.stop();
+    runtime = startRuntime(app, next, held);
+    return { ok: true };
+  }
+
   return {
     id: PLUGIN_ID,
     name: "Navigational Warnings",
     description: "Navigational warnings from official services and NAVTEX text",
     schema: () => settingsSchema(ADAPTERS),
-    start: (config: unknown) => {
+    start: (saved: unknown) => {
+      lifecycle += 1;
+      config = saved;
       runtime?.stop();
       if (held === undefined) {
         held = openStore(app);
@@ -282,14 +342,18 @@ function navWarnings(app: ServerAPI): Plugin {
         held.problems.delete("load");
       }
       registerResources(app, held.problems, () => runtime?.answer());
-      runtime = startRuntime(app, config, held);
+      runtime = startRuntime(app, saved, held);
     },
     stop: () => {
+      lifecycle += 1;
       runtime?.stop();
       runtime = undefined;
     },
     registerWithRouter: (router) => {
-      registerRoutes(router as unknown as RouterLike, { answer: () => runtime?.answer() });
+      registerRoutes(router as unknown as RouterLike, {
+        answer: () => runtime?.answer(),
+        setSource
+      });
     }
   };
 }
