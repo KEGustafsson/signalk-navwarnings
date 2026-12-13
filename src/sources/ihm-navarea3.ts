@@ -77,15 +77,22 @@ function itemsOf(root: XmlElement): { items: Item[]; unread: string[] } {
   const items: Item[] = [];
   const unread: string[] = [];
   for (const el of root.children) {
+    // `<ultimo navarea='0186' />` names the newest number and holds nothing: a warning inside
+    // it would be read by no one, and a read that missed it could withdraw a held warning.
     if (el.name === "ultimo") {
+      if (el.children.length > 0 || el.text.trim() !== "") {
+        unread.push("an element <ultimo> that holds more than its attributes");
+      }
       continue;
     }
     if (el.name !== "navarea") {
       unread.push(`an element <${el.name}> in the list`);
       continue;
     }
+    // Its text without the markup's would be published short and could replace the whole text.
     if (el.children.length > 0) {
       unread.push(`${describeItem(el)} holds markup outside its text`);
+      continue;
     }
     items.push({
       number: el.attrs.id_nav ?? "",
@@ -114,8 +121,9 @@ function citation(key: WarningKey): string {
   return `${number.padStart(4, "0")}/${year.slice(2)}`;
 }
 
-// `CANCEL NAVAREA III 0122/22 AND THIS PARAGRAPH`, `CANCEL NAVAREA III 0094/2024`.
-const NUMBER = String.raw`(\d{1,4})\/(\d{4}|\d{2})(?!\d)`;
+// `CANCEL NAVAREA III 0122/22 AND THIS PARAGRAPH`, `CANCEL NAVAREA III 0094/2024`,
+// `CANCEL NAVAREA III 0123-25` (0146/25).
+const NUMBER = String.raw`(\d{1,4})[/-](\d{4}|\d{2})(?!\d)`;
 const CANCEL_NAVAREA = new RegExp(
   String.raw`\bCANCEL\s+NAVAREA\s+III\s+((?:${NUMBER}(?:\s*(?:,|AND|&)\s*)?)+)`,
   "g"

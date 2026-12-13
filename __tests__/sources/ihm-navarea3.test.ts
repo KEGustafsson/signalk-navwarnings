@@ -411,7 +411,15 @@ describe("IHM NAVAREA III completeness", () => {
         item("id_nav='0190' fecha_emi='2026-12-11'", "<![CDATA[TEXT]]><b>X</b>"),
         "navarea 0190 holds markup outside its text"
       ],
-      ["<aviso id='1'/>", "an element <aviso> in the list"]
+      ["<aviso id='1'/>", "an element <aviso> in the list"],
+      [
+        `<ultimo navarea='0190'>${item("id_nav='0190' fecha_emi='2026-12-11'")}</ultimo>`,
+        "an element <ultimo> that holds more than its attributes"
+      ],
+      [
+        "<ultimo navarea='0190'>0190</ultimo>",
+        "an element <ultimo> that holds more than its attributes"
+      ]
     ];
     const reads = await Promise.all(cases.map(async ([extra]) => readFile(adding(FILE, extra))));
     expect(reads.map((r) => [...failureOf(r), r.warnings.length >= 15])).toEqual(
@@ -421,6 +429,16 @@ describe("IHM NAVAREA III completeness", () => {
         true
       ])
     );
+    // An item with markup in its text is not published short: its text is not all read.
+    expect(reads.some((r) => r.warnings.some((w) => w.identifier === "NAVAREA III 0190/26"))).toBe(
+      false
+    );
+  });
+
+  test("the hyphenated `CANCEL NAVAREA III 0123-25` of 0146/25 is read", async () => {
+    const read = await readFile(STALE, Date.UTC(2026, 0, 30, 12));
+    // Before: 0146/25 cancelled nothing, as the pattern took `/` only.
+    expect(warning(read, "0146/25").cancels).toEqual([keyOf(123, 2025)]);
   });
 
   test("property: a file without any of the listed warnings withdraws nothing", async () => {
@@ -538,12 +556,13 @@ describe("IHM NAVAREA III grammars", () => {
         ),
         fc.constantFrom(", ", " AND ", " & "),
         fc.boolean(),
-        (cited, joint, fourDigits) => {
+        fc.constantFrom("/", "-"),
+        (cited, joint, fourDigits, mark) => {
           const own = keyOf(9999, 2100);
           const written = cited
             .map(
               (c) =>
-                `${String(c.number).padStart(4, "0")}/${fourDigits ? c.year : two(c.year % 100)}`
+                `${String(c.number).padStart(4, "0")}${mark}${fourDigits ? c.year : two(c.year % 100)}`
             )
             .join(joint);
           const text = `1. TEXT.\n2.- Cancel navarea III ${written} AND THIS PARAGRAPH.`;

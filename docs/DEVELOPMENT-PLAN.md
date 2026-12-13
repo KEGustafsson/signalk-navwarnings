@@ -311,8 +311,10 @@ AT 0600 UTC`, then lines `2022:0092, 0124` (also `2022: 0092`, and lines that wr
   old and reads as incomplete. A file older than 14 days adds no warning either: it could bring
   back warnings a later file had ended. A warning issued after the bulletin is not in it and is expected. A
   heading or list line that does not read, a line after the list that starts with a year or holds
-  only numbers, no bulletin, an unknown element, an item without number, date or text, markup
-  outside the text or a key given twice makes the read incomplete (§6.1).
+  only numbers, no bulletin, an unknown element, an `<ultimo>` that holds more than its attributes,
+  an item without number, date or text, markup outside the text or a key given twice makes the read
+  incomplete (§6.1). An item with markup outside its text is left out of the read, as its text is
+  not all read.
 - **Identity.** `id_nav` with the year of `fecha_emi`, as the service's stylesheet writes the
   number: `NAVAREA III 0179/26`, key `NAVAREAIII-179-2026`. Kind `navarea`.
 - **Text.** `asunto`, a line break, then the CDATA with `<br />` as line breaks, trimmed. Area:
@@ -321,7 +323,8 @@ AT 0600 UTC`, then lines `2022:0092, 0124` (also `2022: 0092`, and lines that wr
   the text's `CANCEL THIS MSG ddhhmm UTC MON yy`, placed after the end of the issue day, so read
   late; `122059Z JAN 27` and `072200 UTC JAN27` are read too, and `282059 JAN 27`, with no zone,
   at UTC-12 so it never ends a warning early (§5). `CANCEL THIS PARAGRAPH <time>` ends a paragraph,
-  not the warning, and is not read. Cancellations: `CANCEL NAVAREA III 0122/22 AND THIS PARAGRAPH`.
+  not the warning, and is not read. Cancellations: `CANCEL NAVAREA III 0122/22 AND THIS PARAGRAPH`,
+  also with a hyphen (`CANCEL NAVAREA III 0123-25`, 0146/25).
 - **Geometry.** From the text only; service area `[-6, 30, 42, 48]`. 11 of 15 located, 4 with no
   position (the bulletin, 0175/26, 0036/26, 0113/24); 58 shapes. `MN` after a number is nautical
   miles, so the platform areas 0170, 0160 and 0132 are polygons and the cable route 0171 a line;
