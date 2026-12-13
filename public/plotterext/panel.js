@@ -133,9 +133,10 @@ function rowItem(/** @type {any} */ row) {
     }
     detail.append(pre);
     detail.append(el("div", "meta", `Reported by ${row.sources.join(", ") || "no source"}`));
-    for (const [i, link] of row.links.entries()) {
+    for (const link of row.links) {
       const a = /** @type {HTMLAnchorElement} */ (el("a", "", "Read it at the source"));
-      a.dataset.focus = `link ${row.key} ${i}`;
+      // By its address, not its place: a source's report may move in the list.
+      a.dataset.focus = `link ${row.key} ${link}`;
       a.href = link;
       a.target = "_blank";
       a.rel = "noopener noreferrer";
@@ -174,7 +175,8 @@ function focusOn(/** @type {string} */ key) {
   const again = [...document.querySelectorAll("[data-focus]")].find(
     (n) => /** @type {HTMLElement} */ (n).dataset.focus === key
   );
-  /** @type {HTMLElement | undefined} */ (again)?.focus();
+  // Without scrolling: a user who scrolled away keeps reading where they are.
+  /** @type {HTMLElement | undefined} */ (again)?.focus({ preventScroll: true });
 }
 
 function drawAll() {
