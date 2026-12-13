@@ -241,6 +241,21 @@ test("invariant 1: a reference into the dataset that names no member is a proble
   });
 });
 
+test("a part without a header is not given to a preamble without an id", () => {
+  // The preamble loses its id, and the part its header but stays linked; a second
+  // part with neither is linked from nothing.
+  const base = dataset("C.5079.26")
+    .replace('<S124:NavwarnPreamble gml:id="CCG.S124.CA01.C.5079.26.0">', "<S124:NavwarnPreamble>")
+    .replace('<S124:header xlink:href="#CCG.S124.CA01.C.5079.26.0"/>', "");
+  const stray =
+    '<S124:NavwarnPart gml:id="stray"><S124:warningInformation><S124:information><S124:language>eng</S124:language><S124:text>Stray</S124:text></S124:information></S124:warningInformation></S124:NavwarnPart>';
+  const [w] = read(base.replace("</S124:members>", `${stray}</S124:members>`));
+  expect([w?.text.en, w?.geometry.length]).toEqual([
+    "Aids to Navigation\nUnlit\nLighted spar buoy C20 LL 50",
+    1
+  ]);
+});
+
 describe("reading a dataset takes time in proportion to it", () => {
   const ID = "CCG.S124.CA01.C.5079.26";
   const BASE = dataset("C.5079.26");

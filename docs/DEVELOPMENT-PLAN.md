@@ -222,12 +222,15 @@ The service implements SECOM 1.0.0 for `dataProductType=S124` (`/v1/capability`)
   and would have withdrawn the rest. Both lists are now read page by page until the items
   counted equal the stated total; a short or overlong count, or a total that changes from one
   page to the next, is incomplete (invariant 1). A summary item without a reference, change
-  time or status does not read, and makes the summary incomplete.
+  time or status does not read, and makes the summary incomplete. A warning withdrawn and
+  another added between pages keeps the total and moves a listed warning off every page, so a
+  read that could withdraw (the first, or one whose summary lacks a reference held) reads the
+  summary again and goes on only when both list the same references.
 - **Reads.** The adapter reads the summary every time; it is the list in force for invariant 1.
   It keeps each dataset it has parsed under its `dataReference` and change time, and fetches
   only those that are new or changed:
   - a few one by one (`?dataReference=`), several at a time, about 0.5 s each. A dataset is held
-    under the reference only when its warning is the one the summary names there;
+    under the reference only when it holds one warning, the one the summary names there;
   - more, as at the first read, by pages of the full list, about 4 s a page. Datasets are
     matched to the summary by identifier, since the object answer does not carry the reference.
 

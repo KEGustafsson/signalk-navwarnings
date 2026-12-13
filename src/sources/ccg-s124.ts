@@ -223,9 +223,18 @@ export function summaryIdentifier(warning: WarningObservation): string | undefin
   return m === null ? undefined : `NW-${m[1]}-${m[2]}-${m[3]}`;
 }
 
-/** The summary's name for the warning of a parsed dataset; undefined when it has none. */
+/**
+ * The summary's name for the one warning of a parsed dataset; undefined unless it holds
+ * exactly one. Each dataset of the service is one warning: held under one reference, a
+ * second would stay in complete reads after the summary stopped listing it.
+ */
 const datasetIdentifier = (warnings: readonly WarningObservation[]): string | undefined =>
-  warnings[0] === undefined ? undefined : summaryIdentifier(warnings[0]);
+  warnings.length === 1 && warnings[0] !== undefined ? summaryIdentifier(warnings[0]) : undefined;
+
+const describeDataset = (warnings: readonly WarningObservation[]): string =>
+  warnings.length === 1
+    ? `a dataset for ${datasetIdentifier(warnings) ?? warnings[0]?.identifier}`
+    : `a dataset of ${warnings.length} warnings`;
 
 function parse(xml: string, link: string): Step<WarningObservation[]> {
   try {
@@ -280,7 +289,7 @@ async function oneByOne(
     if (id !== item.identifier) {
       return {
         kind: "parse",
-        detail: `CCG S-124 ${item.identifier} answered with a dataset for ${id ?? "no warning"}`
+        detail: `CCG S-124 ${item.identifier} answered with ${describeDataset(parsed.value)}`
       };
     }
     held.set(item.dataReference, { modified: item.modified, warnings: parsed.value });
@@ -351,6 +360,33 @@ export function makeCcgS124(
     }
     const items = summary.value;
     const listed = new Set(items.map((i) => i.dataReference));
+    // The summary is read by offset pages. An item withdrawn and another added between
+    // pages keeps the total and shifts a still-listed item off every page. A read that
+    // could withdraw (the first, when the store may hold warnings from before, or one
+    // missing a reference held) reads the summary again and goes on only when both
+    // list the same references (invariant 1).
+    if (held.size === 0 || [...held.keys()].some((r) => !listed.has(r))) {
+      const again = await readSummary(ctx);
+      const same =
+        again.ok &&
+        again.value.length === items.length &&
+        again.value.every((i) => listed.has(i.dataReference));
+      if (!same) {
+        const all = [...held.values()].flatMap((h) => h.warnings);
+        return incomplete(
+          CCG_S124.id,
+          ctx.now(),
+          again.ok
+            ? {
+                kind: "completenessMarker",
+                detail:
+                  "the CCG S-124 summary listed other warnings when read again; it changed while read"
+              }
+            : again.failure,
+          all
+        );
+      }
+    }
     for (const ref of [...held.keys()].filter((r) => !listed.has(r))) {
       held.delete(ref);
     }

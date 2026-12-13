@@ -257,7 +257,7 @@ class Members {
   private readonly byId: ReadonlyMap<string, XmlElement>;
   private readonly order: ReadonlyMap<XmlElement, number>;
   /** The parts by the preamble their header names. */
-  private readonly byHeader = new Map<string | undefined, XmlElement[]>();
+  private readonly byHeader = new Map<string, XmlElement[]>();
 
   constructor(root: XmlElement) {
     this.all = find(root, ["members"])?.children ?? [];
@@ -265,6 +265,10 @@ class Members {
     this.order = new Map(this.all.map((m, i) => [m, i]));
     for (const m of this.all.filter(isPart)) {
       const header = Members.href(find(m, ["header"]));
+      // A part without a header belongs to no preamble by header, not to every one without an id.
+      if (header === undefined) {
+        continue;
+      }
       const list = this.byHeader.get(header);
       if (list === undefined) {
         this.byHeader.set(header, [m]);
@@ -300,7 +304,8 @@ class Members {
   /** The parts linked or naming the preamble as header, in document order. */
   parts(preamble: XmlElement, linked: readonly XmlElement[]): XmlElement[] {
     const chosen = new Set(linked.filter(isPart));
-    for (const m of this.byHeader.get(preamble.attrs["gml:id"]) ?? []) {
+    const id = preamble.attrs["gml:id"];
+    for (const m of id === undefined ? [] : (this.byHeader.get(id) ?? [])) {
       chosen.add(m);
     }
     return [...chosen].sort((a, b) => (this.order.get(a) ?? 0) - (this.order.get(b) ?? 0));
