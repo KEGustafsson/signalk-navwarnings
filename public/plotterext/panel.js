@@ -133,8 +133,9 @@ function rowItem(/** @type {any} */ row) {
     }
     detail.append(pre);
     detail.append(el("div", "meta", `Reported by ${row.sources.join(", ") || "no source"}`));
-    for (const link of row.links) {
+    for (const [i, link] of row.links.entries()) {
       const a = /** @type {HTMLAnchorElement} */ (el("a", "", "Read it at the source"));
+      a.dataset.focus = `link ${row.key} ${i}`;
       a.href = link;
       a.target = "_blank";
       a.rel = "noopener noreferrer";
@@ -261,6 +262,7 @@ function drawSources(/** @type {any[]} */ sources) {
       const terms = el("div", "meta", `${s.attribution}; ${s.licence}`);
       if (s.licenceUrl) {
         const a = /** @type {HTMLAnchorElement} */ (el("a", "", "terms"));
+        a.dataset.focus = `terms ${s.id}`;
         a.href = s.licenceUrl;
         a.target = "_blank";
         a.rel = "noopener noreferrer";
