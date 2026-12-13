@@ -1,22 +1,27 @@
 // Background runtime of the plugin's plotter extension (plan §7.4): selects the
 // warning areas in force in the chart plotter and releases those that end, and
-// keeps the toolbar button's count and state. Loaded by the host in a hidden
+// keeps the count and state of the toolbar button, which opens the panel. Loaded by the host in a hidden
 // iframe while the plugin runs.
 
 import { connectExtension } from "../vendor/plotterext-bus/extension.js";
 import {
   afterRead,
+  areaIdsInRange,
   decoration,
   failed,
   initialAreas,
-  toggled,
-  warningAreaIds
+  toggled
 } from "./area-display.js";
+import { RANGE_KEY, boatPosition, rangeOf } from "./warning-list.js";
 
 const PLUGIN = "signalk-navwarnings";
-const BUTTON = "navwarnings-areas";
+const BUTTON = "navwarnings-list";
 const TOGGLE = "navwarnings.areas.toggle";
+const AREAS_STATE = "navwarnings.areas.state";
+const AREAS_QUERY = "navwarnings.areas.query";
+const RANGE_CHANGED = "navwarnings.range.changed";
 const REGIONS = "/signalk/v2/api/resources/regions";
+const POSITION = "/signalk/v1/api/vessels/self/navigation/position/value";
 const SOURCES = `/plugins/${PLUGIN}/v1/sources`;
 const EVERY_MS = 60_000;
 const TIMEOUT_MS = 20_000;
@@ -37,6 +42,9 @@ async function read(url) {
 const client = await connectExtension();
 let state = initialAreas();
 let sources;
+let regions;
+let boat;
+let view;
 let busy = Promise.resolve();
 
 async function apply(step) {
@@ -59,6 +67,10 @@ async function apply(step) {
 }
 
 async function decorate() {
+  if (client.hasCapability("events.publish")) {
+    // The panel's areas switch follows this.
+    await client.publish(AREAS_STATE, { on: state.on, count: state.listed.size }, "extension");
+  }
   if (!client.hasCapability("buttons.decorations")) {
     return;
   }
@@ -66,18 +78,36 @@ async function decorate() {
   await client.call("buttons.decorate", { ids: [BUTTON], style, badge });
 }
 
-/** One read: a listing that cannot be read changes no selection (invariant 1). */
-async function refresh() {
-  const [regions, coverage] = await Promise.all([read(REGIONS), read(SOURCES)]);
-  sources = Array.isArray(coverage?.sources) ? coverage.sources : undefined;
+/** Selects the areas of the last listing in the panel's range, and decorates. */
+async function select() {
   try {
     if (regions !== undefined) {
-      await apply(afterRead(state, warningAreaIds(regions)));
+      const { range } = rangeOf(localStorage.getItem(RANGE_KEY), boat, view);
+      await apply(afterRead(state, areaIdsInRange(regions, range)));
     }
   } finally {
     // The sources' health is shown even when the selection failed (invariant 2).
     await decorate();
   }
+}
+
+async function refresh() {
+  const [listing, coverage, position] = await Promise.all([
+    read(REGIONS),
+    read(SOURCES),
+    read(POSITION)
+  ]);
+  sources = Array.isArray(coverage?.sources) ? coverage.sources : undefined;
+  if (listing === undefined) {
+    // A read that fails changes no selection, though the boat has moved (invariant 1);
+    // the sources' health is still shown (invariant 2).
+    await decorate();
+    return;
+  }
+  regions = listing;
+  // A position that cannot be read keeps the last one.
+  boat = boatPosition(position) ?? boat;
+  await select();
 }
 
 /** Runs `work` after the work before it, so that a toggle and a read never interleave. */
@@ -96,6 +126,17 @@ if (client.hasCapability("events.publish")) {
       }
     })
   );
+  await client.subscribe([AREAS_QUERY], () => queue(decorate));
+  await client.subscribe([RANGE_CHANGED], () => queue(select));
+}
+if (client.hasCapability("map")) {
+  await client.subscribe(["map.view"], (_name, v) => {
+    view = v;
+    if (localStorage.getItem(RANGE_KEY) === "view") {
+      queue(select);
+    }
+  });
+  view = await client.map.getView().catch(() => undefined);
 }
 await queue(refresh);
 setInterval(() => queue(refresh), EVERY_MS);

@@ -69,7 +69,12 @@ function fakeApp(dataDir = "") {
   const logged: string[] = [];
   const providers: Provider[] = [];
   const deltas: SentDelta[] = [];
+  const saved: unknown[] = [];
   const app = {
+    savePluginOptions: (c: unknown, cb: (err: Error | null) => void) => {
+      saved.push(c);
+      cb(null);
+    },
     setPluginStatus: (s: string) => statuses.push(s),
     setPluginError: (s: string) => errors.push(s),
     error: (s: string) => logged.push(s),
@@ -85,7 +90,30 @@ function fakeApp(dataDir = "") {
       version: unknown
     ) => deltas.push({ id, version, values: delta.updates.flatMap((u) => u.values) })
   };
-  return { app, statuses, errors, logged, providers, deltas };
+  return { app, statuses, errors, logged, providers, deltas, saved };
+}
+
+/** `PUT /v1/sources/:id` on the plugin's admin router. */
+function sourceSwitchOf(plugin: ReturnType<typeof navWarnings>) {
+  const admin = new Map<string, Handler>();
+  const routes = { get: () => undefined };
+  plugin.registerWithRouter?.({
+    ...routes,
+    put: (p: string, h: Handler) => admin.set(p, h),
+    access: () => routes
+  } as never);
+  return (id: string, enabled: boolean) =>
+    new Promise<{ status: number; body: unknown }>((resolve) => {
+      let status = 200;
+      const res = {
+        status: (code: number) => {
+          status = code;
+          return res;
+        },
+        json: (body: unknown) => resolve({ status, body })
+      };
+      admin.get("/v1/sources/:id")?.({ query: {}, params: { id }, body: { enabled } }, res);
+    });
 }
 
 /** Every path sent to the server, in order. */
@@ -280,6 +308,101 @@ describe("plugin with Traficom enabled", () => {
     expect(stored.warnings).toHaveLength(11);
     plugin.stop();
     expect(get("/v1/warnings").status).toBe(503);
+  });
+
+  test("a source switched from the panel is saved and read; switched off and on, what it held is shown again", async () => {
+    let failing = false;
+    globalThis.fetch = traficomFetch(() =>
+      failing ? new Response("down", { status: 502 }) : undefined
+    );
+    const f = fakeApp(dir);
+    const plugin = navWarnings(f.app as never);
+    const get = routesOf(plugin);
+    const put = sourceSwitchOf(plugin);
+    const saved = { notifications: { alertDistanceNm: 2 } };
+    plugin.start(saved, () => undefined);
+    const shown = () => {
+      const body = get("/v1/warnings").body as {
+        warnings: unknown[];
+        coverage: { sourceId: string; state: string }[];
+      };
+      return [body.warnings.length, body.coverage[0]?.state];
+    };
+    expect(shown()).toEqual([0, "off"]);
+    expect((await put("traficom", true)).status).toBe(200);
+    await settle();
+    expect(shown()).toEqual([11, "current"]);
+    expect(f.saved).toEqual([{ ...saved, sources: { traficom: { enabled: true } } }]);
+    // Off: not read, not shown; the store keeps what it held (plan §6.5).
+    expect((await put("traficom", false)).status).toBe(200);
+    expect(shown()).toEqual([0, "off"]);
+    // On again with the service down: the warnings held are shown at once (invariant 1).
+    failing = true;
+    expect((await put("traficom", true)).status).toBe(200);
+    await jest.advanceTimersByTimeAsync(0);
+    expect(shown()).toEqual([11, "failing"]);
+    expect([await put("nope", true), f.saved.length]).toEqual([
+      { status: 404, body: { error: "no source nope" } },
+      3
+    ]);
+    plugin.stop();
+    expect(await put("traficom", false)).toEqual({
+      status: 503,
+      body: { error: "signalk-navwarnings is not running" }
+    });
+  });
+
+  test("switches made together are saved one after another, so each keeps the other's", async () => {
+    globalThis.fetch = traficomFetch();
+    const f = fakeApp(dir);
+    // The server saves later, as a file write does.
+    const pending: (() => void)[] = [];
+    f.app.savePluginOptions = (c, cb) => {
+      f.saved.push(c);
+      pending.push(() => cb(null));
+    };
+    const plugin = navWarnings(f.app as never);
+    const put = sourceSwitchOf(plugin);
+    plugin.start({}, () => undefined);
+    const both = Promise.all([put("traficom", true), put("niord-dk", true)]);
+    for (let i = 0; i < 20 && pending.length < 2; i++) {
+      await jest.advanceTimersByTimeAsync(0);
+      pending.shift()?.();
+    }
+    const answers = await both;
+    plugin.stop();
+    expect([answers.map((a) => a.status), f.saved.at(-1)]).toEqual([
+      [200, 200],
+      { sources: { traficom: { enabled: true }, "niord-dk": { enabled: true } } }
+    ]);
+  });
+
+  test("a switch saved while the plugin restarts leaves the restarted settings and says so", async () => {
+    globalThis.fetch = traficomFetch();
+    const f = fakeApp(dir);
+    const pending: (() => void)[] = [];
+    f.app.savePluginOptions = (c, cb) => {
+      f.saved.push(c);
+      pending.push(() => cb(null));
+    };
+    const plugin = navWarnings(f.app as never);
+    const get = routesOf(plugin);
+    const put = sourceSwitchOf(plugin);
+    plugin.start({}, () => undefined);
+    const asked = put("traficom", true);
+    await jest.advanceTimersByTimeAsync(0);
+    // The server restarts the plugin with settings of its own before the save ends.
+    plugin.stop();
+    plugin.start({ sources: { "niord-dk": { enabled: true } } }, () => undefined);
+    pending.shift()?.();
+    const answer = await asked;
+    const states = (
+      get("/v1/sources").body as { sources: { sourceId: string; state: string }[] }
+    ).sources
+      .filter((s) => s.state !== "off")
+      .map((s) => s.sourceId);
+    plugin.stop();
+    expect([answer.status, states]).toEqual([409, ["niord-dk"]]);
   });
 
   test("invariants 1 and 2: a failing source is a plugin error and its warnings stay", async () => {

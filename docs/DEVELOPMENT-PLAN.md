@@ -797,6 +797,16 @@ warnings it holds that are not shown (§6.5), also when no source is enabled. RE
   and one that states why a shape its source gave is missing, matches every `bbox`.
 - `GET /warnings/{key}`: one warning with the reports of the sources that are read.
 - `GET /sources`: each source's state, last complete read, counts, attribution.
+- `PUT /sources/{id}` with `{"enabled": true}` or `{"enabled": false}`: switches a source in the
+  saved settings (`savePluginOptions`) and restarts the reading with them; the store is kept, so
+  a source switched off and on again shows what it held at once, and nothing is withdrawn by the
+  switch (invariant 1). It is on the plugin's router itself, so only an administrator may; the
+  read routes above are opened to read-only users where the server can. A body that is not
+  exactly one of the two, with no other field, is refused (400), an unknown source is 404, a
+  stopped plugin 503. Switches are made one at a time, each from the settings the one before
+  saved, so two made together both stand. A switch whose save ends after the plugin was stopped
+  or started again changes nothing in the running plugin and answers 409: the settings that start
+  read stand, and the panel reads the sources again to show what is on.
 
 ### 7.4 Plotter extension
 
@@ -814,23 +824,67 @@ force are drawn without that step in a chart plotter that speaks the Plotter Ext
   at build.
 - **Background page** (`public/plotterext/areas.js`, the rules in `area-display.js`). Once a
   minute it reads the `regions` the server lists and the plugin's `/v1/sources`. Each warning
-  area, a region with `navWarning`, is selected with `resources.show` when it is first listed;
-  one it selected is released with `resources.hide` once it is no longer listed. An area is
+  area, a region with `navWarning`, that is in the panel's range (below) is selected with
+  `resources.show` when it is first listed in range; one it selected is released with
+  `resources.hide` once it is no longer listed or leaves the range. An area whose shape cannot
+  be read is kept in every range. The last position of the boat and the last listing are kept
+  when a read fails; a listing that fails changes no selection, though the boat has moved, and
+  the button's state is still updated. A position of nulls is no position. An area is
   selected once while it stays listed, so an area the user hides stays hidden. A read that
   fails changes no selection (invariant 1). A call that fails may still have reached
   Freeboard-SK, which selects the ids before it refreshes its regions: the areas it asked to
   select are then held as the page's, so turning off or their end releases them, and the next
   read asks again. An area it released, or tried to, is selected again when it is listed
   again. While the areas are turned off, a read releases any the page still holds. The
-  button counts the areas of the last complete listing, and its state is updated after every
+  button counts the areas in range of the last complete listing, and its state is updated after every
   read and toggle, whether its calls failed or not.
-- **Toolbar button.** Counts the warning areas in force. It is `active` while areas are shown,
-  `normal` when the user has turned them off with it, and `warning` when a source that is
-  switched on is not current or the sources cannot be read, so a chart with no areas drawn
-  does not read as clear water (invariants 2 and 3). Pressing it publishes
-  `navwarnings.areas.toggle` to the extension's own pages: off releases every area the page
-  selected, on selects every area listed and releases any a failed call left held that are
-  no longer listed.
+- **Toolbar button.** One, `navwarnings-list`, so the extension takes one place in the
+  toolbar. It counts the warning areas in force in the range and opens the warnings panel. It
+  is `active` while areas are shown, `normal` when the user has turned them off, and
+  `warning` when a source that is switched on is not current or the sources cannot be read,
+  so a chart with no areas drawn does not read as clear water (invariants 2 and 3).
+- **Areas switch.** "Areas on the chart", at the top of the panel, publishes
+  `navwarnings.areas.toggle` to the extension's own pages: off releases every area the
+  background page selected, on selects every area listed in the range and releases any a failed
+  call left held that are no longer listed. The first trial had it as a second
+  toolbar button; the user asked for one item in the toolbar.
+- **Warnings panel** (`public/plotterext/panel.js`, the rules in `warning-list.js`). It reads `/v1/warnings` once a minute while open and lists:
+  - the warnings with a position, nearest the chart's centre first, each opening to its own
+    text, its sources and a link to each source's page, and to "Show on chart", which centres a
+    point or fits a shape (`map.center`, `map.fitBounds`) and selects its area;
+  - the warnings without a position, with the reason, in every view (invariant 4);
+  - on a second tab, **Sources**, each source with a switch, its state, area, reason, last
+    complete read, counts, attribution and terms; the switch calls `PUT /sources/{id}` and the
+    tab reads the list again to show what the plugin did. A source switched on is read at once,
+    and its first read takes seconds to a minute: the tab reads the list every 3 s, for up to
+    2 minutes, until the source has been read, and shows it meanwhile as "not read yet", which
+    the service calls `stale` (it is not current). Without an administrator login the
+    panel says that only an administrator can switch sources, and nothing changes. The tab
+    shows how many are on; the alert for a source that is not current stays above both tabs
+    (invariant 2). The tab last shown is kept in the browser;
+  - the notice that the list is not a substitute for the official broadcasts.
+
+  **Range.** The user picks what is shown:
+  - within a distance of the boat that the user types, in nautical miles: any number over 0
+    up to 10 800, 10 by default. It is measured on the sphere to the nearest point of the box
+    around the warning's shapes, which is never farther than the shapes themselves: on the
+    box's meridian nearest the boat, the short way round 180°, where the great circle from the
+    boat meets it at a right angle, or at an end of the box. Not at the boat's own latitude,
+    which near a pole overstates the distance and would leave out a warning in range. A value
+    that does not read keeps the last range and marks the field;
+  - the chart's view (`map.view`);
+  - all warnings.
+
+  The choice is kept in the browser and applies to the areas drawn too. With no position of
+  the boat, or no chart view, every warning is listed and the panel says why. A warning
+  without a position, or with a reason, is in every range (§7.3). Filters by words and by
+  source hide rows too. The panel says how many warnings in force the range and the filter
+  hide, so neither reads as no warnings (invariant 3). A read that fails keeps the last list on screen and says when it was read (invariants 1
+  and 2). The areas switch shows the background page's state: the background page
+  publishes `navwarnings.areas.state` after each change and when the panel asks with
+  `navwarnings.areas.query`. Warning text is drawn as text, never as markup, and only `http`
+  and `https` links are made. The panel follows the host's night mode.
+
 - Notes are not selected one by one in Freeboard-SK: it draws those within 37 km of the map
   centre. Points and lines stay notes (§7.1).
 
@@ -978,8 +1032,19 @@ Status on 2026-12-12: W8 has its first part ahead of the rest, because the W1 tr
 no warning area is drawn in Freeboard-SK until the user selects it: the plotter extension of
 §7.4 selects the areas in force and counts them on a toolbar button. Its background page was run
 in headless Firefox under the bus's own host against the regions of the test host's server.
-The list, filter and unlocated-warning panel of W8 is open, and so is the live Freeboard-SK
-trial of its exit criterion.
+The warnings panel of §7.4 has the list, the filter, the unlocated warnings and the sources.
+Live Freeboard-SK trial on the test host, Freeboard-SK 3.5.0 with the plugin built from this
+branch, Traficom the only source switched on:
+
+- with no region selected by hand, the five Traficom areas (LC 652, VV 1, VV 121, VV 139, VV 146)
+  were selected and LC 652/2026 was drawn at 59.82–59.88N 023.23–023.30E;
+- the panel listed the nine warnings in force;
+- "Show on chart" on LC 652/2026 moved the chart to 59.849N 023.263E;
+- one press of the areas button released the five areas, and the panel's switch followed it.
+- with the range at 10 NM of the boat (60.28N 022.29E), the default, the panel listed
+  VV 146/2026 and counted 8 more outside the range, and Freeboard-SK's selection held its area
+  only; with 60 typed in, the panel listed LC 652/2026, VV 146/2026 and LC 656/2026 (a point),
+  the selection held the two areas, and the range was kept as `60`.
 
 Status on 2026-12-07: W5 has the warnings service v1 of §8.1, with its contract tests in this
 repository (`__tests__/api/service.test.ts`); the pull requests in `signalk-underkeel` and

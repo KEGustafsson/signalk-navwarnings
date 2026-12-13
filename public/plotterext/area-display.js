@@ -7,6 +7,8 @@
 // when it first sees it, and releases an area it selected once the warning has
 // ended. An area the user hides stays hidden: it is selected only once.
 
+import { inRange, regionBox } from "./warning-list.js";
+
 /**
  * @typedef {object} AreaState
  * @property {boolean} on        whether warning areas are being shown
@@ -135,4 +137,18 @@ export function warningAreaIds(regions) {
   return Object.entries(regions)
     .filter(([, r]) => typeof r?.feature?.properties?.navWarning === "object")
     .map(([id]) => id);
+}
+
+/**
+ * The warning areas of a `regions` listing that are in `range`, the range the
+ * panel is set to. An area whose shape cannot be read is kept: it may be near.
+ * @param {unknown} regions
+ * @param {import("./warning-list.js").Range | undefined} range
+ * @returns {string[]}
+ */
+export function areaIdsInRange(regions, range) {
+  return warningAreaIds(regions).filter((id) => {
+    const box = regionBox(/** @type {any} */ (regions)[id]);
+    return box === undefined || inRange(box, range);
+  });
 }

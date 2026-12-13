@@ -2,9 +2,9 @@ import fs from "fs";
 import path from "path";
 import type { Delta, Plugin, ServerAPI } from "@signalk/server-api";
 import { extensionProvider, serveExtensionAssets, type AssetRouter } from "./api/plotter-extension";
-import { registerRoutes, type RouterLike } from "./api/routes";
+import { registerRoutes, type RouterLike, type SourceSwitch } from "./api/routes";
 import { registerService, warningsService } from "./api/service";
-import { readNotificationSettings, readSettings, settingsSchema } from "./api/settings";
+import { readNotificationSettings, readSettings, settingsSchema, withSource } from "./api/settings";
 import { statusLine } from "./api/status";
 import { NOT_A_SUBSTITUTE, PLUGIN_ID } from "./foundation/ids";
 import type { WarningsAnswer } from "./foundation/model";
@@ -272,15 +272,68 @@ function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
   };
 }
 
+/** Saves the plugin's settings; rejects when the server cannot. */
+function saveOptions(app: ServerAPI, config: object): Promise<void> {
+  return new Promise((resolve, reject) => {
+    app.savePluginOptions(config, (err) => (err ? reject(err) : resolve()));
+  });
+}
+
 function navWarnings(app: ServerAPI): Plugin {
   let held: Held | undefined;
   let runtime: Runtime | undefined;
+  let config: unknown;
+  /** Advanced by every start and stop, so a switch saved across one does not undo it. */
+  let lifecycle = 0;
+  /** The switches, one at a time: each builds its settings from those the one before saved. */
+  let switches: Promise<unknown> = Promise.resolve();
+
+  /** Plan §7.4: a source switched from the warnings panel. The store is kept, so a source
+   *  switched off and on again shows what it held at once. */
+  function setSource(id: string, enabled: boolean): Promise<SourceSwitch> {
+    const done = switches.then(() => switchSource(id, enabled));
+    // A switch that fails does not hold up the next.
+    switches = done.catch(() => undefined);
+    return done;
+  }
+
+  async function switchSource(id: string, enabled: boolean): Promise<SourceSwitch> {
+    if (!ADAPTERS.some((a) => a.descriptor.id === id)) {
+      return { ok: false, status: 404, error: `no source ${id}` };
+    }
+    if (held === undefined || runtime === undefined) {
+      return { ok: false, status: 503, error: `${PLUGIN_ID} is not running` };
+    }
+    const at = lifecycle;
+    const next = withSource(config, id, enabled);
+    try {
+      await saveOptions(app, next);
+    } catch (e) {
+      return { ok: false, status: 500, error: `the settings could not be saved: ${describe(e)}` };
+    }
+    if (lifecycle !== at) {
+      // Stopped or started while saving: the settings that start read stand, and the
+      // switch is said to be undecided rather than taken as done.
+      return {
+        ok: false,
+        status: 409,
+        error: `${PLUGIN_ID} was stopped or started while the switch was saved; read the sources again to see whether ${id} is on`
+      };
+    }
+    config = next;
+    runtime.stop();
+    runtime = startRuntime(app, next, held);
+    return { ok: true };
+  }
+
   return {
     id: PLUGIN_ID,
     name: "Navigational Warnings",
     description: "Navigational warnings from official services and NAVTEX text",
     schema: () => settingsSchema(ADAPTERS),
-    start: (config: unknown) => {
+    start: (saved: unknown) => {
+      lifecycle += 1;
+      config = saved;
       runtime?.stop();
       if (held === undefined) {
         held = openStore(app);
@@ -289,14 +342,18 @@ function navWarnings(app: ServerAPI): Plugin {
         held.problems.delete("load");
       }
       registerResources(app, held.problems, () => runtime?.answer());
-      runtime = startRuntime(app, config, held);
+      runtime = startRuntime(app, saved, held);
     },
     stop: () => {
+      lifecycle += 1;
       runtime?.stop();
       runtime = undefined;
     },
     registerWithRouter: (router) => {
-      registerRoutes(router as unknown as RouterLike, { answer: () => runtime?.answer() });
+      registerRoutes(router as unknown as RouterLike, {
+        answer: () => runtime?.answer(),
+        setSource
+      });
     }
   };
 }

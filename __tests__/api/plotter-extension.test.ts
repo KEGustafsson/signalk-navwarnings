@@ -4,6 +4,7 @@ import path from "path";
 import {
   AREAS_TOGGLE,
   EXTENSION_BASE,
+  PANEL_ID,
   extensionAssets,
   extensionManifest,
   extensionProvider,
@@ -66,20 +67,25 @@ function router() {
 }
 
 describe("plan §7.4: the plotter extension", () => {
-  test("the manifest asks for a background page and region display, and names its pages under the base", () => {
+  test("the manifest asks for a background page and region display; one button opens the panel", () => {
     const m = extensionManifest("1.2.3");
     expect(m).toMatchObject({
       apiVersion: "1",
       version: "1.2.3",
       requires: ["background.iframe", "resources.display"],
       background: [{ id: "areas", type: "iframe", url: `${EXTENSION_BASE}/plotterext/areas.html` }],
+      panels: [{ id: PANEL_ID, type: "iframe", url: `${EXTENSION_BASE}/plotterext/panel.html` }],
       buttons: [
         {
+          id: "navwarnings-list",
           slot: "mapToolbar",
-          action: { type: "publish", topic: AREAS_TOGGLE, scope: "extension" }
+          action: { type: "togglePanel", panel: PANEL_ID }
         }
       ]
     });
+    expect(m.buttons).toHaveLength(1);
+    // The panel and the map moves are extras: without them the areas are still drawn.
+    expect(m.optional).toEqual(expect.arrayContaining(["panels.iframe", "map", "nightMode"]));
     expect(m.description).toContain("Not a substitute for the official broadcasts");
   });
 
@@ -106,12 +112,26 @@ describe("plan §7.4: the plotter extension", () => {
         "plotterext/area-display.js",
         "plotterext/areas.html",
         "plotterext/areas.js",
+        "plotterext/panel.css",
+        "plotterext/panel.html",
+        "plotterext/panel.js",
+        "plotterext/warning-list.js",
         "vendor/plotterext-bus/extension.js"
       ])
     );
     expect(
-      assets.every((a) => /^(plotterext|vendor\/plotterext-bus)\/[\w.-]+\.(html|js)$/.test(a))
+      assets.every((a) => /^(plotterext|vendor\/plotterext-bus)\/[\w.-]+\.(html|css|js)$/.test(a))
     ).toBe(true);
+  });
+
+  test("the panel's areas switch and the background page use the same topic", () => {
+    const page = (name: string): string =>
+      fs.readFileSync(path.join(PUBLIC, "plotterext", name), "utf8");
+    const declared = `const TOGGLE = "${AREAS_TOGGLE}";`;
+    expect([
+      page("panel.js").includes(declared) && page("panel.js").includes("client.publish(TOGGLE"),
+      page("areas.js").includes(declared) && page("areas.js").includes("client.subscribe([TOGGLE]")
+    ]).toEqual([true, true]);
   });
 
   test("each page is served at its fixed path with its type, once per server", () => {
@@ -129,6 +149,9 @@ describe("plan §7.4: the plotter extension", () => {
     expect(script.headers["content-type"]).toBe("text/javascript; charset=utf-8");
     expect(script.body).toContain('from "../vendor/plotterext-bus/extension.js"');
     expect(r.fetch(`${EXTENSION_BASE}/vendor/plotterext-bus/extension.js`).status).toBe(200);
+    expect(r.fetch(`${EXTENSION_BASE}/plotterext/panel.css`).headers["content-type"]).toBe(
+      "text/css; charset=utf-8"
+    );
     expect(r.fetch(`${EXTENSION_BASE}/../package.json`).status).toBe(404);
     expect(serveExtensionAssets(r, PUBLIC)).toBe(0);
   });

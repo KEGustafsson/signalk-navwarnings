@@ -9,12 +9,16 @@ import { PLUGIN_ID } from "../foundation/ids";
  * `/plotterext/signalk-navwarnings/` as files of `public/`. A chart plotter that
  * speaks the Plotter Extensions bus, such as Freeboard-SK 3.5.0, runs the
  * background page while the plugin runs: it selects the warning areas in force
- * and counts them on a toolbar button.
+ * and counts them on one toolbar button, which opens the warnings panel; the
+ * panel turns the areas off and on.
  */
 export const EXTENSION_BASE = `/plotterext/${PLUGIN_ID}`;
 
-/** The topic the toolbar button publishes and the background page follows. */
+/** The topic the panel publishes to turn the areas off or on; the background page follows it. */
 export const AREAS_TOGGLE = "navwarnings.areas.toggle";
+
+/** The panel the toolbar button opens. */
+export const PANEL_ID = "warnings";
 
 export interface ExtensionManifest {
   readonly name: string;
@@ -24,6 +28,7 @@ export interface ExtensionManifest {
   readonly requires: readonly string[];
   readonly optional: readonly string[];
   readonly background: readonly object[];
+  readonly panels: readonly object[];
   readonly buttons: readonly object[];
 }
 
@@ -31,13 +36,22 @@ export function extensionManifest(version: string): ExtensionManifest {
   return {
     name: "Navigational Warnings",
     description:
-      "Shows the navigational warning areas in force on the chart and counts them on a " +
-      "toolbar button, which turns to a warning when a warning source is not current. " +
+      "Shows the navigational warning areas in force on the chart. One toolbar button " +
+      "counts them, turns to a warning when a warning source is not current, and opens a " +
+      "panel that lists the warnings, those without a position and the sources, and turns " +
+      "the areas off and on. " +
       "Not a substitute for the official broadcasts.",
     version,
     apiVersion: "1",
     requires: ["background.iframe", "resources.display"],
-    optional: ["buttons", "buttons.decorations", "events.publish"],
+    optional: [
+      "buttons",
+      "buttons.decorations",
+      "events.publish",
+      "panels.iframe",
+      "map",
+      "nightMode"
+    ],
     background: [
       {
         id: "areas",
@@ -46,13 +60,22 @@ export function extensionManifest(version: string): ExtensionManifest {
         url: `${EXTENSION_BASE}/plotterext/areas.html`
       }
     ],
+    panels: [
+      {
+        id: PANEL_ID,
+        title: "Navigational warnings",
+        type: "iframe",
+        url: `${EXTENSION_BASE}/plotterext/panel.html`,
+        lifecycle: "onOpen"
+      }
+    ],
     buttons: [
       {
-        id: "navwarnings-areas",
-        title: "Navigational warning areas",
+        id: "navwarnings-list",
+        title: "Navigational warnings",
         slot: "mapToolbar",
         icon: "report",
-        action: { type: "publish", topic: AREAS_TOGGLE, scope: "extension" }
+        action: { type: "togglePanel", panel: PANEL_ID }
       }
     ]
   };
@@ -92,6 +115,7 @@ export interface AssetRouter {
 
 const TYPES: Readonly<Record<string, string>> = {
   ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
   ".js": "text/javascript; charset=utf-8"
 };
 
