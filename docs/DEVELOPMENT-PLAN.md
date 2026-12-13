@@ -538,7 +538,8 @@ LINES A. WITHIN 9 NM OF PSN a B. b c d` is a circle and a line, and with no head
   - end times with the zone before the month, after the year or missing (`122059Z JAN 27`,
     `072200 UTC JAN27`, `152200 DEC 26 UTC`, `282059 JAN 27`), with Spanish months (`ENE`, `ABR`,
     `AGO`, `SET`, `DIC`). A time with no zone is read at UTC-12, the latest it can mean, so it
-    never ends a warning early.
+    never ends a warning early. Its year is chosen with the zone applied: issued at 00:00 UTC on
+    29 January 2027, `282059 JAN 27` ends at 08:59 UTC that day, not a year later.
 - **Extents not drawn.** A wording that states more than the shapes draw is named in the reason
   also when shapes are drawn (`src/text/extent.ts`): a width either side of a line
   (`5NM EITHER SIDE OF CENTRE LINE`, `TRACK WIDTH: 1 NM`), the sea on one side of a line

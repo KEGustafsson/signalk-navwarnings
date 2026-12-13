@@ -8,7 +8,7 @@
  */
 
 /** A distance: an amount and its unit, maybe parted by a hyphen (`5-CABLE`, `450-METRE`). */
-const DISTANCE = String.raw`\b\d+(?:[.,]\d+)?[ \t]*-?[ \t]*(?:NM|MN|NAUTICAL\s+MILES?|MILES?|CABLES?|CBLS?|METRES?|METERS?|M|KM)\b`;
+const DISTANCE = String.raw`\b\d+(?:[.,]\d+)?[ \t]*(?:-[ \t]*)?(?:NM|MN|NAUTICAL\s+MILES?|MILES?|CABLES?|CBLS?|METRES?|METERS?|M|KM)\b`;
 
 const DIRECTION = String.raw`(?:(?:NORTH|SOUTH)[ -]?(?:EAST|WEST)|NORTH|SOUTH|EAST|WEST)(?:ERN|ERLY|WARDS?)?`;
 /**
@@ -101,9 +101,17 @@ export function unshownExtents(text: string, drawn: readonly Span[]): Extent[] {
       found.push({ start: m.index, end: m.index + m[0].length, what });
     }
   }
+  // Radii come in text order: walk the drawn spans by start once, keeping the furthest end of
+  // those that start at or before the radius. One of them covers it when that end reaches it.
+  const spans = [...drawn].sort((a, b) => a.start - b.start);
+  let next = 0;
+  let reach = -1;
   for (const m of text.matchAll(RADIUS)) {
     const [start, end] = [m.index, m.index + m[0].length];
-    if (!drawn.some((s) => s.start <= start && end <= s.end)) {
+    for (let s = spans[next]; s !== undefined && s.start <= start; s = spans[++next]) {
+      reach = Math.max(reach, s.end);
+    }
+    if (reach < end) {
       found.push({ start, end, what: "a radius that is not drawn" });
     }
   }

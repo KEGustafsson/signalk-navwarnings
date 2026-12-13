@@ -297,7 +297,7 @@ function radiusOf(
 const BACK_REACH = 120;
 /** Words after a radius that name the position before it again, with no position after them. */
 const NAMES_POSITION_BEFORE =
-  /\s*(?:FROM|AROUND|OF)\s+(?:THE\s+)?(?:SAME\s+|ABOVE\s+|THIS\s+|THAT\s+|SAID\s+)?(?:POSITION|PSN|POSN?|POINT)\b(?!\s*[.:]?\s*\d)/y;
+  /\s*(?:FROM|AROUND|OF)\s+(?:THE\s+)?(?:SAME\s+|ABOVE\s+|THIS\s+|THAT\s+|SAID\s+)?(?:POSITION|PSN|POSN?|POINT)\b(?!\s*(?:[.:]\s*)?\d)/y;
 
 /** Whether the words after a radius ending at `at` name the position before it again. */
 function namesPositionBefore(text: string, at: number): boolean {

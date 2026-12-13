@@ -7,7 +7,7 @@ import { locateText, readTextEnd } from "../../src/text/warning-text";
 /**
  * Plan §5, against texts the NAVAREA III (IHM), Kystverket, AMSA, DHN, SHN, HHI and UKHO
  * adapters recorded on 2026-12-12 and the parser misread. Each excerpt names its fixture and
- * warning; the fixtures are on the adapters' branches.
+ * warning; fixtures/README.md gives each fixture's source, fetch date and licence.
  */
 
 const WORLD: [number, number, number, number] = [-180, -90, 180, 90];
@@ -539,6 +539,17 @@ describe("5 and 11. end times read late, never early", () => {
     ["CANCEL THIS MESSAGE 120100 UTC DIC 26", "2026-12-12T01:00:00.000Z"]
   ])("`%s` ends at %s", (text, iso) => {
     expect(end(text)).toBe(iso);
+  });
+
+  test("NAVAREA III 0170/26 issued after 282059 JAN 27 in UTC still ends that day at UTC-12", () => {
+    const issued = Date.parse("2027-01-29T00:00:00Z");
+    const at = (text: string): string | undefined =>
+      readTextEnd(text, own("NAVAREAIII-1-2026"), issued, READ).validUntil;
+    // Before: 2028-01-29T08:59Z, the year chosen before the zone was applied.
+    expect([at("CANCEL THIS MSG 282059 JAN 27"), at("CANCEL THIS MSG 282059 JAN")]).toEqual([
+      "2027-01-29T08:59:00.000Z",
+      "2027-01-29T08:59:00.000Z"
+    ]);
   });
 
   test("HHI's IS CANCELLED AFTER FIRST BROADCAST is no cancellation", () => {

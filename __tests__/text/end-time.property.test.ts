@@ -113,3 +113,20 @@ test("an end time with no zone is never read earlier than the same time in UTC",
     { numRuns: 1000 }
   );
 });
+
+/**
+ * Issued in the twelve hours after the written time read in UTC: the end at UTC-12 is still after
+ * the issue, so it stays in the year written or the issue's year, not the next one (NAVAREA III
+ * 0170/26, `282059 JAN 27`, issued at 2027-01-29T00:00Z, ends 2027-01-29T08:59Z).
+ */
+test("an end time with no zone takes its year with the zone applied", () => {
+  fc.assert(
+    fc.property(endTime, fc.integer({ min: 0, max: 12 * HOUR_MS }), (t, after) => {
+      const written = Date.UTC(t.year, t.month - 1, t.day, t.hour, t.minute);
+      const issued = written + after;
+      const { validUntil } = readTextEnd(format({ ...t, zone: "none" }), OWN, issued, issued);
+      return validUntil === new Date(written + 12 * HOUR_MS).toISOString();
+    }),
+    { numRuns: 3000 }
+  );
+});

@@ -1,5 +1,8 @@
 import { readPositions } from "../../src/text/position";
+import { readBoxes } from "../../src/text/box";
+import { unshownExtents } from "../../src/text/extent";
 import { readShapes } from "../../src/text/shape";
+import { locateText } from "../../src/text/warning-text";
 import { growth } from "../helpers/growth";
 
 /**
@@ -216,4 +219,49 @@ test("many positions not read before one position read are read in time linear i
   expect(count).toBe(1);
   // Before the fix: 5.2 s, and four times as long for each doubling of the text.
   await linear(ms, 1500, (k) => timed(k), 16000);
+});
+
+/**
+ * A long run of spaces after a number with no unit, after `FROM POSITION` with no figure and
+ * after a box's latitudes with no `AND`: each space run is read by one pattern part, not split between two (CodeRabbit on #22).
+ */
+test("long space runs after a number or a back reference are read in time linear in them", async () => {
+  const timed = (n: number): [number, number] => {
+    const spaces = " ".repeat(n);
+    const started = performance.now();
+    const none = unshownExtents(`1${spaces}X RADIUS${spaces}X`, []).length;
+    const back = locateText(
+      `BUOY 45-03,7N 013-07,6E. RADIUS 2 MILES FROM POSITION${spaces}X`,
+      "en",
+      [-180, -90, 180, 90]
+    ).geometry.map((g) => g.shape.type);
+    const box = readBoxes(`BOUNDED BY 39-36.00 S TO 41-00.00 S${spaces}X`).length;
+    return [performance.now() - started, none + box + (back.join() === "Polygon" ? 0 : 1)];
+  };
+  timed(100);
+  const [ms, wrong] = timed(40000);
+  expect(wrong).toBe(0);
+  // Before the fix: seconds at 40 000 spaces, sixteen times as long for four times as many.
+  await linear(ms, 300, (k) => timed(k), 40000);
+});
+
+/** Many radii, each inside a drawn shape: the drawn spans are walked once, not once per radius. */
+test("many drawn radii are checked in time linear in their number", async () => {
+  const timed = (n: number): [number, number] => {
+    const unit = "RADIUS 2 NM. ";
+    const text = unit.repeat(n) + "RADIUS 3 NM.";
+    const drawn = Array.from({ length: n }, (_, i) => ({
+      start: i * unit.length,
+      end: i * unit.length + 11
+    })).reverse();
+    const started = performance.now();
+    const found = unshownExtents(text, drawn);
+    return [performance.now() - started, found.length];
+  };
+  timed(100);
+  const [ms, count] = timed(20000);
+  // The last radius, outside every shape, is the one named.
+  expect(count).toBe(1);
+  // Before the fix: 20 000 radii compared 200 million times.
+  await linear(ms, 300, (k) => timed(k), 20000);
 });

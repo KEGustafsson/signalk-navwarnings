@@ -115,12 +115,14 @@ export function readTextEnd(
   const text = plainText(written);
   const ends = readCancelTimes(text)
     .map((group) => {
+      // A time with no zone is read at UTC-12, the latest instant it can mean. Its year is
+      // chosen with the zone applied: the UTC-12 instant is the one that must follow the issue.
+      const late = group.unzoned === true ? UNZONED_LATE_MS : 0;
       const ms =
         issuedMs === undefined && group.year !== undefined
           ? dateTimeGroupIn(group, group.year)
-          : dateTimeGroupMs(group, issuedMs ?? anchorMs, "after");
-      // A time with no zone is read at UTC-12, the latest instant it can mean.
-      return ms === undefined || group.unzoned !== true ? ms : ms + UNZONED_LATE_MS;
+          : dateTimeGroupMs(group, (issuedMs ?? anchorMs) - late, "after");
+      return ms === undefined ? ms : ms + late;
     })
     .filter((ms): ms is number => ms !== undefined);
   const cancels = readCancelledWarnings(text, id);

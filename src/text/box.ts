@@ -8,7 +8,7 @@ import { coordinateValue } from "./position";
  */
 const SIDE = String.raw`(\d{1,3}[^A-Z\n]{0,16}?(?:[NSEW]|\([NSEW]\)))(?![A-Za-z])`;
 const BOX = new RegExp(
-  String.raw`\bBOUND(?:ED)?\s+BY:?\s+${SIDE}\s*(?:TO|-)\s*${SIDE}\s*,?\s*AND\s+${SIDE}\s*(?:TO|-)\s*${SIDE}`,
+  String.raw`\bBOUND(?:ED)?\s+BY:?\s+${SIDE}\s*(?:TO|-)\s*${SIDE}\s*(?:,\s*)?AND\s+${SIDE}\s*(?:TO|-)\s*${SIDE}`,
   "g"
 );
 
