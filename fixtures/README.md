@@ -48,3 +48,8 @@ The Canadian S-124 recording holds 8 warnings chosen for what they show:
 - `NW-C-4869-26`: a line;
 - `NW-P-1499-26`: a circle by centre point;
 - `NW-A-0083-23`: no geometry.
+
+The IHM file of 2026-12-12 is dated 11/12/2026 and holds 15 NAVAREA III warnings; its bulletin
+NAVAREA III 0186/26, "IN FORCE ON 08 DEC 26 AT 0600 UTC", lists the same 15. The capital-N file,
+served the same day with `Last-Modified` 2026-01-30, is dated 30/01/2026 and holds 12, its bulletin
+0012/26 of 27 JAN 26.

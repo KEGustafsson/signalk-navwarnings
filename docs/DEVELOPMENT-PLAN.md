@@ -57,12 +57,13 @@ The Traficom server is the one `signalk-underkeel` already reads for depths, in 
 
 ### 2.2 Text
 
-| Source                                   | Area                                                                                   | Address                                                            | Form                                                                                                                                                                                                                                                  |
-| ---------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sjöfartsverket, NAVTEX warnings in force | the Baltic NAVTEX areas, the Sound, the Belts, Kattegat, Skagerrak, Vänern and Mälaren | `https://navvarn.sjofartsverket.se/en/Navigationsvarningar/Navtex` | HTML. Each warning: issue time `DDHHMM UTC MON`, `<AUTHORITY> NAV WARN nnn/yy`, free text with positions such as `PSN 55-31.1N 012-44.7E` or `54-31,5N 011-18,5E`; grouped under area headings; one warning repeated under several areas; no end time |
-| Sjöfartsverket, VHF warnings             | Swedish waters                                                                         | `https://navvarn.sjofartsverket.se/en/Navigationsvarningar/VHF`    | HTML, same form                                                                                                                                                                                                                                       |
-| NGA MSI                                  | NAVAREA IV, XII, HYDROLANT, HYDROPAC, HYDROARC                                         | `https://msi.nga.mil/api/publications/broadcast-warn?output=json`  | JSON records (`msgYear`, `msgNumber`, `navArea`, `text`, `issueDate`, cancellation fields); positions only in `text`                                                                                                                                  |
-| Onboard NAVTEX receiver                  | wherever the boat receives                                                             | serial or NMEA 0183 connection on Signal K                         | `ZCZC B1B2B3B4` … `NNNN` messages; the sentence a receiver uses is an open question (§13)                                                                                                                                                             |
+| Source                                   | Area                                                                                   | Address                                                                                 | Form                                                                                                                                                                                                                                                  |
+| ---------------------------------------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sjöfartsverket, NAVTEX warnings in force | the Baltic NAVTEX areas, the Sound, the Belts, Kattegat, Skagerrak, Vänern and Mälaren | `https://navvarn.sjofartsverket.se/en/Navigationsvarningar/Navtex`                      | HTML. Each warning: issue time `DDHHMM UTC MON`, `<AUTHORITY> NAV WARN nnn/yy`, free text with positions such as `PSN 55-31.1N 012-44.7E` or `54-31,5N 011-18,5E`; grouped under area headings; one warning repeated under several areas; no end time |
+| Sjöfartsverket, VHF warnings             | Swedish waters                                                                         | `https://navvarn.sjofartsverket.se/en/Navigationsvarningar/VHF`                         | HTML, same form                                                                                                                                                                                                                                       |
+| NGA MSI                                  | NAVAREA IV, XII, HYDROLANT, HYDROPAC, HYDROARC                                         | `https://msi.nga.mil/api/publications/broadcast-warn?output=json`                       | JSON records (`msgYear`, `msgNumber`, `navArea`, `text`, `issueDate`, cancellation fields); positions only in `text`                                                                                                                                  |
+| IHM (Spain), NAVAREA III                 | the Mediterranean, the Black Sea and the Sea of Azov                                   | `https://armada.defensa.gob.es/ihm/XML/Index_navareas_eng.xml` (§2.10, read 2026-12-12) | XML: `<relacion fecha='DD/MM/YYYY'>`, one `<navarea id_nav fecha_emi asunto loca>` per warning, NAVTEX text as CDATA with `<br />`; a weekly in-force bulletin among the warnings; positions only in the text                                         |
+| Onboard NAVTEX receiver                  | wherever the boat receives                                                             | serial or NMEA 0183 connection on Signal K                                              | `ZCZC B1B2B3B4` … `NNNN` messages; the sentence a receiver uses is an open question (§13)                                                                                                                                                             |
 
 The Sjöfartsverket page on 2026-12-06 listed Danish, German, Polish, Lithuanian, Latvian,
 Estonian, Russian, Finnish, Swedish and Baltic-wide warnings. With the Traficom and Niord
@@ -287,6 +288,52 @@ The service implements SECOM 1.0.0 for `dataProductType=S124` (`/v1/capability`)
   (invariant 1). A one-byte change anywhere in a recorded dataset is refused. It does not check
   the certificate's chain to the MCP root (§13), or its dates: checking them would refuse every
   dataset of the trial. A check costs 2 ms on an ARMv8 board, 3 s for a first read of all.
+
+### 2.10 IHM NAVAREA III as read
+
+Read on 2026-12-12 11:07 UTC and recorded in `fixtures/ihm-navarea-iii/2026-12-12/`: 15 warnings,
+13 kB, one request, 0.9 s.
+
+- **Address.** `https://armada.defensa.gob.es/ihm/XML/Index_navareas_eng.xml`, lowercase `navareas`.
+  `Index_Navareas_eng.xml`, capital N, which the service's HTML page loads, was dated 30/01/2026
+  and held 12 warnings on the same day. The Spanish file `Index_navareas_esp.xml` is not read: one
+  request is one state of the list, and the text reader reads English wording.
+- **Form.** `<relacion fecha='11/12/2026'>`, `<ultimo navarea='0186'/>`, then per warning
+  `<navarea id_nav='0179' fecha_emi='2026-11-20' asunto='YILDIRIM PLATFORM' loca='BLACK SEA'>` with
+  the text as CDATA and `<br />` line breaks. Read with `src/sources/xml.ts`. The server sends
+  `Last-Modified` and `ETag`.
+- **Completeness.** One warning is the weekly in-force bulletin: `NAVAREA III IN FORCE ON 08 DEC 26
+AT 0600 UTC`, then lines `2022:0092, 0124` (also `2022: 0092`, and lines that wrap). A read is
+  complete when the root's date and the newest bulletin's time are at most 14 days before the read
+  and every number the bulletin lists is in the file or cancelled by a warning in the file (the
+  bulletin of 27 JAN 26 lists 0011/26 and cancels it itself). The bulletin is reissued weekly and
+  cancels itself after a week, so 14 days allows one late bulletin; the capital-N file is 316 days
+  old and reads as incomplete. A file older than 14 days adds no warning either: it could bring
+  back warnings a later file had ended. A warning issued after the bulletin is not in it and is expected. A
+  heading or list line that does not read, a line after the list that starts with a year or holds
+  only numbers, no bulletin, an unknown element, an `<ultimo>` that holds more than its attributes,
+  an item without number, date or text, markup outside the text or a key given twice makes the read
+  incomplete (§6.1). An item with markup outside its text is left out of the read, as its text is
+  not all read.
+- **Identity.** `id_nav` with the year of `fecha_emi`, as the service's stylesheet writes the
+  number: `NAVAREA III 0179/26`, key `NAVAREAIII-179-2026`. Kind `navarea`.
+- **Text.** `asunto`, a line break, then the CDATA with `<br />` as line breaks, trimmed. Area:
+  `loca`. Link: the file; the service has no page per warning.
+- **Times.** `fecha_emi` is a date with no time; `issued` is its start in UTC. Ends come only from
+  the text's `CANCEL THIS MSG ddhhmm UTC MON yy`, placed after the end of the issue day, so read
+  late; `122059Z JAN 27` and `072200 UTC JAN27` are read too, and `282059 JAN 27`, with no zone,
+  at UTC-12 so it never ends a warning early (§5). `CANCEL THIS PARAGRAPH <time>` ends a paragraph,
+  not the warning, and is not read. Cancellations: `CANCEL NAVAREA III 0122/22 AND THIS PARAGRAPH`,
+  also with a hyphen (`CANCEL NAVAREA III 0123-25`, 0146/25).
+- **Geometry.** From the text only; service area `[-6, 30, 42, 48]`. 11 of 15 located, 4 with no
+  position (the bulletin, 0175/26, 0036/26, 0113/24); 58 shapes. `MN` after a number is nautical
+  miles, so the platform areas 0170, 0160 and 0132 are polygons and the cable route 0171 a line;
+  sub-list letters alone on a line part 0169/26 into two lines and 0092/22 into 7 areas. The reason
+  names what the shapes do not show (§5): the berth to keep (`10 MN RECEIPT REQUESTED` round
+  0170's box of about 3 NM), the coast that closes 0092/22's areas, and in 0124/22, "WAR RISK AREA
+  … TO NORTHERN OF LINE" and three positions, the sea north of the line, which is drawn as the line.
+- **Licence.** The service states no terms. The Armada's legal notice reserves all intellectual
+  property rights and does not address reuse. The source is off until the user switches it on.
 
 ## 3. Architecture
 
@@ -1143,3 +1190,6 @@ select the warning areas sees none, and the plugin status cannot tell.
   W4 raises none for an unlocated warning (§7.2).
 - Whether a track recorded on board past a warning in force should replace the synthetic track of
   the W4 exit test.
+- Under which terms IHM's NAVAREA III file may be read and kept in `fixtures/` (legal notice reserves all rights).
+- A warning the bulletin lists that leaves the file by its own end time before the next bulletin makes every read incomplete up to ~7 days; accept, or also accept an absence explained by a passed end time?
+- Whether to draw the sea on one side of a line ("TO NORTHERN OF LINE", 0124/22), now drawn as the line with the reason saying so.
