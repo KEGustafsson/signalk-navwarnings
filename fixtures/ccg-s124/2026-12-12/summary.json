@@ -1,0 +1,121 @@
+{
+ "summaryObject": [
+  {
+   "dataReference": "00000000-0000-0000-0000-000000188028",
+   "dataProtection": false,
+   "dataCompression": false,
+   "containerType": 0,
+   "dataProductType": "S124",
+   "info_identifier": "NW-C-5079-26",
+   "info_name": "Aids to Navigation",
+   "info_status": "PUBLISHED",
+   "info_description": "Unlit",
+   "info_lastModifiedDate": "20261212T014618Z",
+   "info_productVersion": "2.0.0",
+   "info_size": 5257
+  },
+  {
+   "dataReference": "00000000-0000-0000-0000-000000188019",
+   "dataProtection": false,
+   "dataCompression": false,
+   "containerType": 0,
+   "dataProductType": "S124",
+   "info_identifier": "NW-M-1802-26",
+   "info_name": "Scientific Instruments Change",
+   "info_status": "PUBLISHED",
+   "info_description": "Subsurface scientific mooring deployed in 42 50.969N 065 18.834W, at a depth of 146 meters, with top of mooring at 9 meters above seabed. Caution.",
+   "info_lastModifiedDate": "20261211T162838Z",
+   "info_productVersion": "2.0.0",
+   "info_size": 5945
+  },
+  {
+   "dataReference": "00000000-0000-0000-0000-000000187995",
+   "dataProtection": false,
+   "dataCompression": false,
+   "containerType": 0,
+   "dataProductType": "S124",
+   "info_identifier": "NW-P-1695-26",
+   "info_name": "Uncharted Rock",
+   "info_status": "PUBLISHED",
+   "info_description": "Uncharted rock reported in 51 31.908N 127 46.175W at 061949 UTC Oct 2026 at a depth of 0.1 m.",
+   "info_lastModifiedDate": "20261210T200107Z",
+   "info_productVersion": "2.0.0",
+   "info_size": 5938
+  },
+  {
+   "dataReference": "00000000-0000-0000-0000-000000187905",
+   "dataProtection": false,
+   "dataCompression": false,
+   "containerType": 0,
+   "dataProductType": "S124",
+   "info_identifier": "NW-P-1675-26",
+   "info_name": "Routeing Change",
+   "info_status": "PUBLISHED",
+   "info_description": "A spud barge will be offloading piles onto Deas Island at 49 07.268N 123 04.313W.\nHours of operation daily from 1400UTC to 0200UTC December 3rd to December 15th.\nVessels on site monitoring VHF channels 16, 74 and 71.\nMariners are advised to avoid the marine equipment staging area and navigate via the main navigation channel.",
+   "info_lastModifiedDate": "20261205T185955Z",
+   "info_productVersion": "2.0.0",
+   "info_size": 7235
+  },
+  {
+   "dataReference": "00000000-0000-0000-0000-000000187797",
+   "dataProtection": false,
+   "dataCompression": false,
+   "containerType": 0,
+   "dataProductType": "S124",
+   "info_identifier": "NW-N-0871-26",
+   "info_name": "Scientific Moorings Established",
+   "info_status": "PUBLISHED",
+   "info_description": "Scientific mooring established in 47 00.122N 047 39.613W. Subsurface mooring in 185 meters of water with top flotation at 170 meters below surface.\nCaution.",
+   "info_lastModifiedDate": "20261201T183535Z",
+   "info_productVersion": "2.0.0",
+   "info_size": 5010
+  },
+  {
+   "dataReference": "00000000-0000-0000-0000-000000187485",
+   "dataProtection": false,
+   "dataCompression": false,
+   "containerType": 0,
+   "dataProductType": "S124",
+   "info_identifier": "NW-C-4869-26",
+   "info_name": "Ice Boom Installation in Progress",
+   "info_status": "PUBLISHED",
+   "info_description": "Lake Erie-Niagara River ice boom installation in progress in the vicinity of 42 52.5N 078 54.3W beginning 23 Nov 2026. ",
+   "info_lastModifiedDate": "20261120T175409Z",
+   "info_productVersion": "2.0.0",
+   "info_size": 5492
+  },
+  {
+   "dataReference": "00000000-0000-0000-0000-000000186866",
+   "dataProtection": false,
+   "dataCompression": false,
+   "containerType": 0,
+   "dataProductType": "S124",
+   "info_identifier": "NW-P-1499-26",
+   "info_name": "Marine Works - Diving Operations",
+   "info_status": "PUBLISHED",
+   "info_description": "Diving Operations at Pembina jetty in the vicinity of 54 14.098N 130 18.321W.\nFrom October 31 until November 4 2026, and November 7 until November 12 2026\nHours of operation Daily from 1300UTC until 0100UTC\nVessel monitoring VHF Ch.16\nMinimum wash\n ",
+   "info_lastModifiedDate": "20261029T204457Z",
+   "info_productVersion": "2.0.0",
+   "info_size": 6428
+  },
+  {
+   "dataReference": "00000000-0000-0000-0000-000000143239",
+   "dataProtection": false,
+   "dataCompression": false,
+   "containerType": 0,
+   "dataProductType": "S124",
+   "info_identifier": "NW-A-0083-23",
+   "info_name": "Waterway information",
+   "info_status": "PUBLISHED",
+   "info_description": "Shallow depth reported in the area of Hume Island between mile 666.6 and 665.4, depth 2,5m (8.5')",
+   "info_lastModifiedDate": "20230804T213834Z",
+   "info_productVersion": "2.0.0",
+   "info_size": 4772
+  }
+ ],
+ "pagination": {
+  "totalItems": 8,
+  "maxItemsPerPage": 1000
+ },
+ "responseText": "Summary Request of NWs returned 1547 results with the following filters: container type null , validFrom null, validTo null, secomDataProductType S124, productVersion null, geometry null, page null, pageSize null, max pageSize is 1000"
+}

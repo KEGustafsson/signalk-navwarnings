@@ -36,19 +36,21 @@ or lets another plugin check a route against warnings. This plan does:
 ## 2. Sources
 
 Checked on 2026-12-06. "Not read" means the planning environment could not open it; the
-milestone that adds the source reads it first.
+milestone that adds the source reads it first. A wider survey of the NAVAREA coordinators and
+national services, checked on 2026-12-12, is in `docs/source-survey.md`, with what is read and
+what is not, and why.
 
 ### 2.1 Structured
 
-| Source                           | Area                         | Address                                                                                                     | Form                                                                                                                                                                                     | Access                           | Licence and terms                                    |
-| -------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | ---------------------------------------------------- |
-| Traficom open WFS                | Finland                      | `https://julkinen.traficom.fi/inspirepalvelu/avoin/wfs`, layers `avoin:navigational_warnings_p`, `_l`, `_a` | WFS 2.0.0; answers `outputFormat=application/json` with `numberMatched` and pages with `count` and `startIndex`; S-124 field names (§2.6); no end time, no cancellation field, no `ETag` | none                             | Traficom open data, CC BY 4.0                        |
-| Niord public API (Denmark)       | Danish waters                | `https://niord.dma.dk/rest/public/v1/messages?mainType=NW&lang=en` (§2.8)                                   | JSON; each message part's geometry is a GeoJSON FeatureCollection; filters `areaId`, `wkt`; `dateFormat=ISO_8601`; no paging                                                             | none; no CORS (server-side only) | CC BY 4.0, Danish Emergency Management Agency (§2.8) |
-| BarentsWatch FishInfo API        | Norway                       | paths in the FishInfo documentation, not read                                                               | JSON                                                                                                                                                                                     | OpenID Connect app registration  | NLOD                                                 |
-| Instituto Hidrográfico           | Portugal                     | `https://api-features.hidrografico.pt/collections/nav_warning_local`                                        | OGC API Features, GeoJSON, local warnings in force                                                                                                                                       | none                             | linked from the collection, not read                 |
-| PING (SHOM, DGAMPA)              | France and NAVAREA II        | WFS, address in signalk-avurnav, not read                                                                   | WFS                                                                                                                                                                                      | none                             | not read                                             |
-| USCG NAVCEN MSI                  | USA                          | GeoJSON files under `https://navcen.uscg.gov/sites/default/files/msi/`; no index found                      | GeoJSON with `BEGIN_DATE`, `END_DATE`, `MSI_UID`                                                                                                                                         | none                             | not read                                             |
-| Canadian Coast Guard S-124 trial | St. Lawrence; all Canada set | `https://s124.ccg-gcc.gc.ca/api/secom/v1/object`                                                            | S-124 v2.0.0 exchange sets over SECOM; a trial, not official                                                                                                                             | SECOM                            | not read                                             |
+| Source                           | Area                  | Address                                                                                                     | Form                                                                                                                                                                                     | Access                           | Licence and terms                                       |
+| -------------------------------- | --------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | ------------------------------------------------------- |
+| Traficom open WFS                | Finland               | `https://julkinen.traficom.fi/inspirepalvelu/avoin/wfs`, layers `avoin:navigational_warnings_p`, `_l`, `_a` | WFS 2.0.0; answers `outputFormat=application/json` with `numberMatched` and pages with `count` and `startIndex`; S-124 field names (§2.6); no end time, no cancellation field, no `ETag` | none                             | Traficom open data, CC BY 4.0                           |
+| Niord public API (Denmark)       | Danish waters         | `https://niord.dma.dk/rest/public/v1/messages?mainType=NW&lang=en` (§2.8)                                   | JSON; each message part's geometry is a GeoJSON FeatureCollection; filters `areaId`, `wkt`; `dateFormat=ISO_8601`; no paging                                                             | none; no CORS (server-side only) | CC BY 4.0, Danish Emergency Management Agency (§2.8)    |
+| BarentsWatch FishInfo API        | Norway                | paths in the FishInfo documentation, not read                                                               | JSON                                                                                                                                                                                     | OpenID Connect app registration  | NLOD                                                    |
+| Instituto Hidrográfico           | Portugal              | `https://api-features.hidrografico.pt/collections/nav_warning_local`                                        | OGC API Features, GeoJSON, local warnings in force                                                                                                                                       | none                             | linked from the collection, not read                    |
+| PING (SHOM, DGAMPA)              | France and NAVAREA II | WFS, address in signalk-avurnav, not read                                                                   | WFS                                                                                                                                                                                      | none                             | not read                                                |
+| USCG NAVCEN MSI                  | USA                   | GeoJSON files under `https://navcen.uscg.gov/sites/default/files/msi/`; no index found                      | GeoJSON with `BEGIN_DATE`, `END_DATE`, `MSI_UID`                                                                                                                                         | none                             | not read                                                |
+| Canadian Coast Guard S-124 trial | Canadian waters       | `https://s124.ccg-gcc.gc.ca/api/secom/v1/object` and `/object/summary` (§2.9, read 2026-12-12)              | S-124 v2.0.0 datasets over SECOM 1.0.0, 1 547 local warnings; a trial, not official                                                                                                      | none                             | not stated; CCG Open Information Licence closest (§2.9) |
 
 The Traficom server is the one `signalk-underkeel` already reads for depths, in the same form:
 `outputFormat=application/json`. §2.6 says how the adapter reads the warning layers.
@@ -77,13 +79,14 @@ adapters it gives the whole Baltic.
 - ELWIS-Abo: email or SMS with an optional XML attachment; no API.
 - EuRIS: 13 countries' inland waterway notices; no open API found.
 - UKHO (`msi.admiralty.co.uk`): NAVAREA I and UK coastal warnings as web pages; no feed found.
-- Transpordiamet (Estonia): a map viewer at `gis.transpordiamet.ee/navhoiatused/en.html` whose
-  data source was not read.
+  The survey of 2026-12-12 takes the pages up again (`docs/source-survey.md`).
+- Transpordiamet (Estonia): a map viewer at `gis.transpordiamet.ee/navhoiatused/en.html`. Its
+  data is an ArcGIS REST service, found on 2026-12-12 (`docs/source-survey.md`).
 
 ### 2.4 Announced, not published
 
-- Traficom S-124 distribution: announced for early 2026, to be announced separately; no address
-  found on 2026-12-06.
+- Traficom S-124 distribution: Fintraffic says it started on 2026-09-25; no address or terms
+  are public (checked 2026-12-12, `docs/source-survey.md`).
 - Danish S-124 service: announced by DEMA for 2026.
 - Sjöfartsverket: S-101 and S-102 from 2026, S-104 and S-111 from about 2028; no S-124 date
   found.
@@ -201,6 +204,89 @@ series `dma-nw`, 18 in `dma-nw-local` and 9 in `dma-fe`.
   February 2025) §6.3 says the agency publishes the warnings for Danish waters; safety of
   navigation passed to it from the DMA. Each Niord report is attributed to the agency. The adapter
   is off until the user switches it on.
+
+### 2.9 Canadian Coast Guard S-124 trial as read
+
+Read on 2026-12-12 from 09:55 UTC; 8 of its warnings are recorded in `fixtures/ccg-s124/2026-12-12/`.
+The service implements SECOM 1.0.0 for `dataProductType=S124` (`/v1/capability`): `get` and
+`getSummary`, no subscription, no upload. It needs no account.
+
+- **Size.** `/v1/object/summary` lists 1 547 warnings, each with its `dataReference`,
+  `info_identifier` (`NW-C-5079-26`), `info_status` (all `PUBLISHED`) and
+  `info_lastModifiedDate`. It is 0.8 MB and answers in 3 s. `/v1/object` gives the datasets, one
+  base64 S-124 v2.0.0 GML document each, with a signature in `exchangeMetadata`. All 1 547 are
+  15 MB, and the answer takes 50 to 80 s, past the limits of §10.
+- **Paging.** Pages count from 1 (`page=0` is empty). `pagination.totalItems` gives the total.
+  The server gives at most 1 000 per page whatever `pageSize` asks: the first adapter, which
+  took one page of 2 000 as the whole summary, read 1 000 of 1 547 as complete in the live read
+  and would have withdrawn the rest. Both lists are now read page by page until the items
+  counted equal the stated total; a short or overlong count, or a total that changes from one
+  page to the next, is incomplete (invariant 1). A summary item without a reference, change
+  time or status does not read, and makes the summary incomplete. A warning withdrawn and
+  another added between pages keeps the total and moves a listed warning off every page, so a
+  read that could withdraw (any before the first complete one, since the store may hold
+  warnings from before a restart, or one whose summary lacks a reference held) reads the
+  summary again and goes on only when both list the same references.
+- **Reads.** The adapter reads the summary every time; it is the list in force for invariant 1.
+  It keeps each dataset it has parsed under its `dataReference` and change time, and fetches
+  only those that are new or changed:
+  - a few one by one (`?dataReference=`), several at a time, about 0.5 s each. A dataset is held
+    under the reference only when it holds one warning, the one the summary names there;
+  - more, as at the first read, by pages of the full list, about 4 s a page. Datasets are
+    matched to the summary by identifier, since the object answer does not carry the reference.
+
+  How many count as a few, how many are fetched at a time and the page size are set in
+  `src/sources/ccg-s124.ts`.
+
+  A summary item whose dataset was not read makes the read incomplete. The first live read took
+  10 requests and 21 s; the next took the 2 summary pages and 3 s.
+
+- **Datasets.** Each dataset holds one `NavwarnPreamble`, its `NavwarnPart`s and, for 473 of
+  them, `References`.
+  - Key: `agencyResponsibleForProduction`, `nameOfSeries`, `warningNumber` and `year`
+    (`CANADIANCOASTGUARD-C-5079-2026`). The identifier is `interoperabilityIdentifier`.
+  - Kind: `warningType`; all were `Local Navigational Warning`.
+  - Hazard: `navwarnTypeGeneral` and `navwarnTypeDetails`.
+  - Text: `navwarnTitle`, each part's `information`, and the `atoNNumber` of an aid it names,
+    by language (`eng` as `en`, `fra` as `fr`).
+  - Area and locality: `generalArea` and `locality`.
+  - Cancels: a `References` with `referenceCategory` `Warning Cancellation` names a cancelled
+    warning.
+  - A `theReferences` that points into the dataset (`#...`) at no member of it makes the dataset
+    unread, so the warning held before is kept rather than read without the part.
+- **Times** carry no offset (`2026-12-12T01:46:18.234`, `2027-01-01T00:00:00`, dates alone).
+  Issue and start times are read as UTC; they are only shown. An end time is read as the
+  latest instant it can mean, at UTC-12, and a date as the end of its day, so a warning is not
+  taken as ended while it may be in force wherever it was written (invariant 1). The end is the
+  latest of the preamble's `cancellationDate` and the parts' `dateEnd`, when the preamble or
+  every part has one; 73 had one.
+- **Geometry** is EPSG:4326 with latitude first, as GML writes it:
+  - `pointProperty` (1 875), `curveProperty` with `LineStringSegment` (25), `surfaceProperty`
+    with `PolygonPatch` rings (415);
+  - 12 rings are an `S100_CircleByCenterPoint` with a radius in `NM`, drawn as a 36-point ring.
+
+  Another CRS, on the shape or on its own `pos` or `posList`, a position list that does not read, or a shape outside the service area
+  `[-145, 38, -40, 90]` leaves the warning unlocated with the reason; an area that excluded the
+  Grand Banks moorings east to 46.9W left 13 of them unlocated, so it reaches 40W. Of the 1 547,
+  1 546 were located; one on the Mackenzie River has no geometry.
+
+- **XML.** The datasets are read by the plugin's own reader (`src/sources/xml.ts`), so no
+  dependency is added. It refuses a document type declaration, so no entity is expanded, and
+  bounds depth (64) and elements (200 000); one dataset is at most 31 kB.
+- **Licence.** The service states no terms; `https://s124.ccg-gcc.gc.ca/` answers 404. The
+  Canadian Coast Guard's Open Information Licence covers its publications on its website and the
+  Notices to Mariners; whether it covers this trial is not stated (§13). The source is off until
+  the user switches it on, and its area says it is a trial, not an official service.
+- **Signature.** Each dataset's `exchangeMetadata` carries an ECDSA P-384 signature
+  (`ecdsa-384-sha2`, hex DER) over the decoded bytes of `data`, the signing certificate, and the
+  thumbprint of the MCP root. All 1 547 were signed by one certificate issued by the MCP
+  Identity Registry to `UID=urn:mrn:mcp:org:mcc:ccg`, valid 2025-11-05 to 2026-05-05, so
+  expired when read. The adapter (`src/sources/secom.ts`) refuses a dataset that is not signed,
+  whose certificate names another MRN, or whose signature does not match its bytes; it is then a
+  dataset not read: the read is incomplete with the reason and keeps every warning it held
+  (invariant 1). A one-byte change anywhere in a recorded dataset is refused. It does not check
+  the certificate's chain to the MCP root (§13), or its dates: checking them would refuse every
+  dataset of the trial. A check costs 2 ms on an ARMv8 board, 3 s for a first read of all.
 
 ## 3. Architecture
 
@@ -709,6 +795,42 @@ warnings it holds that are not shown (§6.5), also when no source is enabled. RE
 - `GET /warnings/{key}`: one warning with the reports of the sources that are read.
 - `GET /sources`: each source's state, last complete read, counts, attribution.
 
+### 7.4 Plotter extension
+
+Freeboard-SK draws a region only once the user selects it in its region list, and starts with
+none selected (§12, W1). The plugin also serves a plotter extension, so that the warning areas in
+force are drawn without that step in a chart plotter that speaks the Plotter Extensions bus
+(`plotterExt/1`; Freeboard-SK 3.5.0 does).
+
+- **Manifest.** A read-only `plotterExtensions` resource, `signalk-navwarnings`, listed while the
+  plugin runs. It requires `background.iframe` and `resources.display`, and uses `buttons`,
+  `buttons.decorations` and `events.publish` when the host has them.
+- **Pages.** Served from `public/` at fixed paths under `/plotterext/signalk-navwarnings/`, one
+  route per file, so no path from a request reaches the file system; not under `/plugins/`,
+  which the server keeps for administrators. The bus client is vendored into `public/vendor/`
+  at build.
+- **Background page** (`public/plotterext/areas.js`, the rules in `area-display.js`). Once a
+  minute it reads the `regions` the server lists and the plugin's `/v1/sources`. Each warning
+  area, a region with `navWarning`, is selected with `resources.show` when it is first listed;
+  one it selected is released with `resources.hide` once it is no longer listed. An area is
+  selected once while it stays listed, so an area the user hides stays hidden. A read that
+  fails changes no selection (invariant 1). A call that fails may still have reached
+  Freeboard-SK, which selects the ids before it refreshes its regions: the areas it asked to
+  select are then held as the page's, so turning off or their end releases them, and the next
+  read asks again. An area it released, or tried to, is selected again when it is listed
+  again. While the areas are turned off, a read releases any the page still holds. The
+  button counts the areas of the last complete listing, and its state is updated after every
+  read and toggle, whether its calls failed or not.
+- **Toolbar button.** Counts the warning areas in force. It is `active` while areas are shown,
+  `normal` when the user has turned them off with it, and `warning` when a source that is
+  switched on is not current or the sources cannot be read, so a chart with no areas drawn
+  does not read as clear water (invariants 2 and 3). Pressing it publishes
+  `navwarnings.areas.toggle` to the extension's own pages: off releases every area the page
+  selected, on selects every area listed and releases any a failed call left held that are
+  no longer listed.
+- Notes are not selected one by one in Freeboard-SK: it draws those within 37 km of the map
+  centre. Points and lines stay notes (§7.1).
+
 ## 8. Use in signalk-underkeel and signalk-route-planner
 
 ### 8.1 Warnings service v1
@@ -830,6 +952,10 @@ Raspberry Pi 4 is the reference, as for `signalk-underkeel`.
 - **Live reads.** A script (W1) reads every enabled source once and prints counts, unlocated
   warnings and parse failures. It needs network, so it is not part of `npm test`; each adapter
   pull request records its output.
+- **Freeboard-SK trial.** `scripts/freeboard-view.js` opens Freeboard-SK on a running server in
+  headless Firefox, driven over WebDriver BiDi with Node's own WebSocket, at a position and zoom
+  with chosen warning regions selected. It saves a screenshot and prints the notes and regions
+  requests Freeboard-SK made. It needs a server and Firefox, so it is not part of `npm test`.
 
 ## 12. Milestones
 
@@ -845,6 +971,13 @@ Raspberry Pi 4 is the reference, as for `signalk-underkeel`.
 | W7  | BarentsWatch, NGA, Portugal, USCG and PING adapters; S-124 reader on the Canadian trial, then Traficom and DEMA when published | per source, as W1                                                                                                               |
 | W8  | Freeboard-SK panel over the Plotter Extensions bus: list, filter, unlocated warnings, sources                                  | live Freeboard-SK trial                                                                                                         |
 
+Status on 2026-12-12: W8 has its first part ahead of the rest, because the W1 trial showed that
+no warning area is drawn in Freeboard-SK until the user selects it: the plotter extension of
+§7.4 selects the areas in force and counts them on a toolbar button. Its background page was run
+in headless Firefox under the bus's own host against the regions of the test host's server.
+The list, filter and unlocated-warning panel of W8 is open, and so is the live Freeboard-SK
+trial of its exit criterion.
+
 Status on 2026-12-07: W5 has the warnings service v1 of §8.1, with its contract tests in this
 repository (`__tests__/api/service.test.ts`); the pull requests in `signalk-underkeel` and
 `signalk-route-planner` are open work. W4 has the notifications of §7.2. A track past `DANISH NAV WARN` 473/26
@@ -858,9 +991,16 @@ and the Sjöfartsverket NAVTEX and VHF adapters. On the pages recorded that day 
 located, or unlocated with its reason (one, `BALTIC SEA NAV WARN 030/26`, gives no position), and
 every parsed shape reads back from its span of text (`__tests__/sources/sjofartsverket.test.ts`). W1
 has the model, store, lifecycle, persistence, Traficom adapter, status, REST routes, live-read
-script and resources. Its exit criterion is open: the resources have not been tried in a running
-Freeboard-SK. They were written against the Resources API of signalk-server 2.38.0 and the
-Freeboard-SK 3.5.0 bundle as read from the published packages.
+script and resources. Its exit criterion was tried on 2026-12-12 in Freeboard-SK 3.5.0 on
+signalk-server 2.38.0, with the Traficom warnings in force that day, through
+`scripts/freeboard-view.js`. A point warning is a note marker at its position without any step:
+`LC` 656/2026 at 61-07.90N 021-26.27E. Freeboard-SK asks for notes within 37 km of the map
+centre (`notes?position=…&distance=37000`), so a point farther from the view is not shown. An
+area is drawn only once it is selected in Freeboard-SK's region list: its settings start with
+`selections.regions` as an empty list, which selects none, and an absent list is reset to an
+empty one when it loads. Selected, `LC` 652/2026 is drawn along the fairway south of Syndalen,
+59.82–59.88N 023.23–023.30E, as Traficom gives it. Until W8 selects them, a user who does not
+select the warning areas sees none, and the plugin status cannot tell.
 
 ## 13. Open questions
 
@@ -887,12 +1027,22 @@ Freeboard-SK 3.5.0 bundle as read from the published packages.
   their own, such as the message id (§2.8). They are not read today.
 - Whether a Niord message refers to the warning it cancels in a field of its own. None of the
   messages of 2026-12-07 had one; a cancellation is read only from the text (§5).
-- The data source behind Transpordiamet's warning map.
+- Under which terms the Canadian Coast Guard's S-124 trial may be read and its datasets kept in
+  `fixtures/`: the service states none, and the CCG Open Information Licence names publications on
+  its website and the Notices to Mariners (§2.9). The fixture holds 8 of the 1 547 warnings, and
+  the adapter is off until the user switches it on.
+- Whether to check the S-124 signing certificate's chain to a pinned MCP root, and its dates:
+  the signature and the signer's MRN are checked, but the certificate itself is taken as sent,
+  and the trial's expired on 2026-05-05 (§2.9).
+- Whether an S-124 time without an offset is UTC, as the trial's times suggest; ends are read
+  late until the specification or the service says (§2.9).
 - Which NMEA 0183 sentence the NAVTEX receivers on hand send, or whether they send raw text.
 - The hold time for a NAVTEX warning that is no longer received.
-- Whether `regions` and `notes` from a read-only provider show in Freeboard-SK next to the user's
-  own, or whether a resource type of its own works better. Not tried in a running Freeboard-SK
-  yet (§12).
+- How warning areas are shown in Freeboard-SK without the user selecting each one (§12). Its
+  Plotter Extensions bus has calls that select and release regions by id, `resources.show` and
+  `resources.hide` with `type: "regions"`, under the capability `resources.display` in the 3.5.0
+  bundle; a W8 panel could select the warning areas in force with `resources.show` and release
+  those that end with `resources.hide`.
 - Whether an unlocated warning filed under the NAVTEX area the boat is in raises a notification.
   W4 raises none for an unlocated warning (§7.2).
 - Whether a track recorded on board past a warning in force should replace the synthetic track of

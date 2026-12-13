@@ -21,6 +21,7 @@ stated there. In outline:
 | Niord public API                        | Danish waters                        | JSON with GeoJSON      |
 | Sjöfartsverket NAVTEX warnings in force | Baltic Sea, all coastal NAVTEX areas | text                   |
 | Sjöfartsverket VHF warnings             | Swedish waters                       | text                   |
+| Canadian Coast Guard S-124 trial        | Canadian waters                      | S-124 over SECOM       |
 | BarentsWatch FishInfo API               | Norway                               | JSON, app registration |
 | An onboard NAVTEX receiver              | wherever the boat receives           | text                   |
 
@@ -42,6 +43,12 @@ Warnings in force with a position are on the chart of any client that shows Sign
 each of its positions. They are read-only and carry the warning's text, its sources and their
 state. A warning without a position is not on the chart; it is in the list below. An empty chart
 does not mean that the sources were read: the plugin status says whether they were.
+
+Freeboard-SK draws a region only once it is selected in its region list. In Freeboard-SK 3.5.0
+and later, the plugin selects the warning areas in force itself, over the Plotter Extensions bus,
+and releases each one when its warning ends. A toolbar button counts them and turns them off and
+on; it turns to a warning when a source that is switched on is not current. An area you hide in
+the region list stays hidden.
 
 Positions in a text warning, such as those on the Sjöfartsverket pages, are read by the plugin.
 Each one keeps the stretch of text it was read from, and the warning says so beside its text;

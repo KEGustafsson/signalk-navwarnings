@@ -4,6 +4,7 @@ import path from "path";
 import navWarnings = require("../src/index");
 import { WARNINGS_SERVICE, type NavWarningsApiV1 } from "../src/api/service";
 import { NO_SOURCES, NOT_A_SUBSTITUTE, PLUGIN_ID } from "../src/foundation/ids";
+import { ADAPTERS } from "../src/sources/registry";
 import { traficomFetch } from "./helpers/make";
 
 /**
@@ -36,11 +37,13 @@ async function removeWhenWritten(dir: string): Promise<void> {
   }
 }
 
-/** The status of the two Sjöfartsverket sources, which these tests leave off (invariant 2). */
-const OTHERS_OFF =
-  "; Niord (Denmark) OFF (not enabled): none held, last complete read never" +
-  "; Sjöfartsverket NAVTEX OFF (not enabled): none held, last complete read never" +
-  "; Sjöfartsverket VHF OFF (not enabled): none held, last complete read never";
+/** The sources after Traficom, the first, which these tests leave off. */
+const OTHERS = ADAPTERS.slice(1).map((a) => a.descriptor);
+
+/** The status of the sources after Traficom, which these tests leave off (invariant 2). */
+const OTHERS_OFF = OTHERS.map(
+  (d) => `; ${d.name} OFF (not enabled): none held, last complete read never`
+).join("");
 
 /** Plugin lifecycle: identity, settings schema, status, polling, storage and stop. */
 
@@ -117,6 +120,11 @@ function routesOf(plugin: ReturnType<typeof navWarnings>) {
   };
 }
 
+test("the registry lists Traficom first, as these tests assume, and each source once", () => {
+  const ids = ADAPTERS.map((a) => a.descriptor.id);
+  expect([ids[0], new Set(ids).size]).toEqual(["traficom", ids.length]);
+});
+
 describe("plugin lifecycle", () => {
   test("carries the package id", () => {
     expect(navWarnings(fakeApp().app as never).id).toBe(PLUGIN_ID);
@@ -150,9 +158,7 @@ describe("plugin lifecycle", () => {
         body: {
           sources: [
             { sourceId: "traficom", state: "off", reason: "not enabled" },
-            { sourceId: "niord-dk", state: "off", reason: "not enabled" },
-            { sourceId: "sjofartsverket-navtex", state: "off", reason: "not enabled" },
-            { sourceId: "sjofartsverket-vhf", state: "off", reason: "not enabled" }
+            ...OTHERS.map((d) => ({ sourceId: d.id, state: "off", reason: "not enabled" }))
           ]
         }
       });
@@ -266,9 +272,7 @@ describe("plugin with Traficom enabled", () => {
     expect(body.warnings).toHaveLength(11);
     expect(body.coverage).toMatchObject([
       { sourceId: "traficom", state: "current", located: 11 },
-      { sourceId: "niord-dk", state: "off" },
-      { sourceId: "sjofartsverket-navtex", state: "off" },
-      { sourceId: "sjofartsverket-vhf", state: "off" }
+      ...OTHERS.map((d) => ({ sourceId: d.id, state: "off" }))
     ]);
     const stored = JSON.parse(fs.readFileSync(path.join(dir, "warnings.json"), "utf8")) as {
       warnings: unknown[];
@@ -298,9 +302,7 @@ describe("plugin with Traficom enabled", () => {
     expect(body.warnings).toHaveLength(11);
     expect(body.coverage).toMatchObject([
       { state: "failing" },
-      { state: "off" },
-      { state: "off" },
-      { state: "off" }
+      ...OTHERS.map(() => ({ state: "off" }))
     ]);
     plugin.stop();
   });
@@ -471,12 +473,7 @@ describe("plugin with Traficom enabled", () => {
     const now = new Date();
     const answer = api?.query(finland, now, new Date(now.getTime() + 3_600_000));
     expect(answer?.warnings).toHaveLength(11);
-    expect(answer?.coverage.map((c) => c.sourceId)).toEqual([
-      "traficom",
-      "niord-dk",
-      "sjofartsverket-navtex",
-      "sjofartsverket-vhf"
-    ]);
+    expect(answer?.coverage.map((c) => c.sourceId)).toEqual(ADAPTERS.map((a) => a.descriptor.id));
     expect(answer?.notice).toBe(NOT_A_SUBSTITUTE);
     const before = heard;
     plugin.stop();
@@ -518,7 +515,7 @@ describe("plugin with Traficom enabled", () => {
     const plugin = navWarnings(f.app as never);
     const get = routesOf(plugin);
     plugin.start(config, () => undefined);
-    expect(f.providers.map((p) => p.type)).toEqual(["notes", "regions"]);
+    expect(f.providers.map((p) => p.type)).toEqual(["notes", "regions", "plotterExtensions"]);
     const [notes, regions] = f.providers;
     await expect(notes?.methods.listResources({})).resolves.toEqual({});
     expect(f.deltas).toEqual([]);
@@ -560,8 +557,15 @@ describe("plugin with Traficom enabled", () => {
 
     // The server drops a plugin's providers at stop, so each start registers them again.
     plugin.start(config, () => undefined);
-    expect(f.providers.map((p) => p.type)).toEqual(["notes", "regions", "notes", "regions"]);
-    await expect(f.providers[2]?.methods.listResources({})).resolves.not.toEqual({});
+    expect(f.providers.map((p) => p.type)).toEqual([
+      "notes",
+      "regions",
+      "plotterExtensions",
+      "notes",
+      "regions",
+      "plotterExtensions"
+    ]);
+    await expect(f.providers[3]?.methods.listResources({})).resolves.not.toEqual({});
     plugin.stop();
     expect(sentPaths(f)).toEqual([]);
   });
@@ -669,7 +673,8 @@ describe("plugin with Traficom enabled", () => {
         new Date(Date.now() + 86_400_000)
       );
     const resources = async (): Promise<string[]> => {
-      const [notes, regions] = f.providers.slice(-2);
+      const latest = (type: string) => [...f.providers].reverse().find((p) => p.type === type);
+      const [notes, regions] = [latest("notes"), latest("regions")];
       return Object.keys({
         ...(await notes?.methods.listResources({})),
         ...(await regions?.methods.listResources({}))
