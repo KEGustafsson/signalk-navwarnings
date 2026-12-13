@@ -363,8 +363,10 @@ Read on 2026-12-12 11:18 UTC and recorded in `fixtures/ltsa-lt/2026-12-12/` and
   `where=warn_globalid IN (...)`, 50 warnings a request, counted the same way. An `error` answered
   at HTTP 200, the servers' form for a bad query, is a parse failure. A row that cannot be keyed,
   one whose `date_to` is no time, or two rows with one key, make the read incomplete; the other
-  rows are kept. A read is 8 requests: 1.0 s for LTSA, 0.5 s
-  for Transpordiamet.
+  rows are kept. A read asks the table's count and rows, then each of the three layers' count and
+  rows for each 50 warnings: 2 + 6 × ⌈n / 50⌉ requests for n warnings, and one more for each
+  further page of 1 000 rows; 2 with no warning in force. The recorded reads, of 10 and 11 warnings,
+  were 8 requests each: 1.0 s for LTSA, 0.5 s for Transpordiamet.
 - **Identity.** Neither table has a year. Numbers start at 1 each January, one sequence across
   series, and each row's number falls in the year of its `date_from` (LTSA 2021–2026). The key is
   `LITHUANIAN NAV WARN` or `ESTONIAN NAV WARN`, the number, and the year of `date_from` at UTC+2.
