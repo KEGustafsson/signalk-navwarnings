@@ -15,6 +15,8 @@ export interface GridRow {
 const WHITE = /^\s*$/;
 const DATA_ROW = /^<tr class="A?Item">$/;
 const NOT_ROWS = "the warning table holds something besides its rows";
+/** The name of a `<table>`, `</table>`, `<tr>` or `</tr>` tag, at the `<` it is tested at. */
+const TAG_NAME = /<\/?(?:table|tr)\b/iy;
 
 interface Scan {
   readonly html: string;
@@ -30,10 +32,12 @@ interface Scan {
  *  reason when it cannot be read, or `undefined` to go on. */
 function step(scan: Scan, tag: string, at: number): GridRow[] | string | undefined {
   const closing = tag.startsWith("</");
-  const between = WHITE.test(scan.html.slice(scan.gap, at));
+  // Only at depth 0, and so once for each gap: the tags of a cell's own table are not
+  // measured from the last row.
+  const between = (): boolean => WHITE.test(scan.html.slice(scan.gap, at));
   if (/^<\/?table\b/i.test(tag)) {
     if (closing && scan.depth === 0) {
-      return scan.row === undefined && between ? scan.rows : NOT_ROWS;
+      return scan.row === undefined && between() ? scan.rows : NOT_ROWS;
     }
     scan.depth += closing ? -1 : 1;
     return undefined;
@@ -42,7 +46,7 @@ function step(scan: Scan, tag: string, at: number): GridRow[] | string | undefin
     return undefined;
   }
   if (!closing) {
-    if (scan.row !== undefined || !between) {
+    if (scan.row !== undefined || !between()) {
       return NOT_ROWS;
     }
     scan.row = { tag, start: at + tag.length };
@@ -70,13 +74,30 @@ export function gridRows(html: string): GridRow[] | string {
     return "the page has no warning table";
   }
   const scan: Scan = { html, rows: [], depth: 0, gap: from };
-  for (const m of html.slice(from).matchAll(/<\/?(?:table|tr)\b[^>]*>/gi)) {
-    const done = step(scan, m[0], from + m.index);
+  // Each `<` once, forward: a tag that does not close at a `>` ends the search, since no tag
+  // after it can close either, so the rest of the page is never searched again for each one.
+  for (let at = html.indexOf("<", from); at >= 0;) {
+    TAG_NAME.lastIndex = at;
+    if (!TAG_NAME.test(html)) {
+      at = html.indexOf("<", at + 1);
+      continue;
+    }
+    const end = html.indexOf(">", at);
+    if (end < 0) {
+      break;
+    }
+    const done = step(scan, html.slice(at, end + 1), at);
     if (done !== undefined) {
       return done;
     }
+    at = html.indexOf("<", end + 1);
   }
   return "the warning table does not close";
+}
+
+/** The item rows (`Item` or `AItem`) of `rows`, wherever they stand. */
+export function gridItems(rows: readonly GridRow[]): GridRow[] {
+  return rows.filter((r) => DATA_ROW.test(r.tag));
 }
 
 /**

@@ -11,7 +11,7 @@ import type { NavWarnIdentifier } from "../text/identifier";
 import { locateText, readTextEnd } from "../text/warning-text";
 import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
 import { fetchText } from "./bounded-fetch";
-import { gridCountCheck, gridRows, gridShape, type GridRow } from "./aspnet-grid";
+import { gridCountCheck, gridItems, gridRows, gridShape, type GridRow } from "./aspnet-grid";
 import { elements, htmlText, type Slice } from "./html";
 
 /**
@@ -275,18 +275,26 @@ export function coastalTimeMs(written: string): number | undefined {
   return m === null ? undefined : parseIso(`${m[3]}-${m[2]}-${m[1]}T${m[4]}:${m[5]}:00Z`);
 }
 
+/** Whether `inner` holds nothing besides `cells` but white space, read forward once. */
+function onlyCells(inner: string, cells: readonly Slice[]): boolean {
+  let at = 0;
+  for (const cell of cells) {
+    if (!WHITE.test(inner.slice(at, cell.start))) {
+      return false;
+    }
+    at = cell.end;
+  }
+  return WHITE.test(inner.slice(at));
+}
+
 /** A coastal row: `Navco År`, `Nr`, `Kunngjort`, `Varsel` (Norwegian), `Warning` (English). */
 export function coastalRow(inner: string): PageWarning | string {
   const tds = elements(inner, "td");
-  let rest = inner;
-  for (const td of [...tds].reverse()) {
-    rest = rest.slice(0, td.start) + rest.slice(td.end);
-  }
   const cells = tds.map((td: Slice) => htmlText(td.inner));
   const [year = "", number = "", time = "", no = "", en = ""] = cells;
   if (
     cells.length !== 5 ||
-    !WHITE.test(rest) ||
+    !onlyCells(inner, tds) ||
     !/^\d{4}$/.test(year) ||
     !/^\d{1,4}$/.test(number)
   ) {
@@ -386,26 +394,30 @@ function adapterFor(descriptor: SourceDescriptor, page: PageKind, label: string)
     const nowMs = ctx.now();
     const html = fetched.body;
     const rows = gridRows(html);
-    const shape = typeof rows === "string" ? rows : gridShape(html, rows, page.header);
-    if (typeof rows === "string" || shape !== undefined) {
-      return incomplete(descriptor.id, nowMs, failureOf(label, "parse", shape ?? String(rows)));
+    if (typeof rows === "string") {
+      return incomplete(descriptor.id, nowMs, failureOf(label, "parse", rows));
     }
-    const data = rows.slice(1);
+    // A page not whole as a page still gives the warnings in its item rows (plan §6.1): the
+    // read is incomplete, so they are added and nothing is withdrawn.
+    const shape = gridShape(html, rows, page.header);
+    const data = gridItems(rows);
     const mapped = mapRows(data, page, descriptor, nowMs);
-    // The count first, then rows not read, then the bulletin: a row not read is also missing
-    // from the bulletin's view, and the row is the cause to name.
+    // The page's shape first, then the count, then rows not read, then the bulletin: a row not
+    // read is also missing from the bulletin's view, and the row is the cause to name.
     const count = gridCountCheck(html, data.length);
     const marker = count ?? page.completeness(mapped.rows, mapped.warnings);
     const failure =
-      count === undefined && mapped.unread.length > 0
-        ? failureOf(
-            label,
-            "unmappedItems",
-            `${mapped.unread.length} items not understood, first: ${mapped.unread[0] ?? ""}`
-          )
-        : marker === undefined
-          ? undefined
-          : failureOf(label, "completenessMarker", marker);
+      shape !== undefined
+        ? failureOf(label, "parse", shape)
+        : count === undefined && mapped.unread.length > 0
+          ? failureOf(
+              label,
+              "unmappedItems",
+              `${mapped.unread.length} items not understood, first: ${mapped.unread[0] ?? ""}`
+            )
+          : marker === undefined
+            ? undefined
+            : failureOf(label, "completenessMarker", marker);
     return failure === undefined
       ? {
           outcome: "complete",

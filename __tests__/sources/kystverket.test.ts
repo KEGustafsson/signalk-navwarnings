@@ -5,6 +5,7 @@ import { toIso } from "../../src/foundation/time";
 import type { SourceAdapter } from "../../src/sources/adapter";
 import { gridRows, stateItemCount } from "../../src/sources/aspnet-grid";
 import {
+  coastalRow,
   coastalTimeMs,
   inForceList,
   KYSTVERKET_COASTAL,
@@ -17,6 +18,7 @@ import { projectAll } from "../../src/store/project";
 import { applyRead } from "../../src/store/reduce";
 import { emptyState } from "../../src/store/state";
 import { readPositions } from "../../src/text/position";
+import { growth } from "../helpers/growth";
 import { context, fixture } from "../helpers/make";
 
 /** Against the two pages read on 2026-12-12 11:07 UTC, recorded in fixtures/kystverket-*. */
@@ -378,24 +380,64 @@ describe("Kystverket reads that are not whole are incomplete and keep what they 
     const pager = COASTAL.replace("\t</table>", '<tr class="Pager"><td>1 2</td></tr></table>');
     const stray = COASTAL.replace("\t</table>", "<b>more on page 2</b></table>");
     const unclosed = COASTAL.replace("\t</table>", "");
+    const headStart = COASTAL.indexOf("<tr>", COASTAL.indexOf('id="GridView1"'));
+    const headless =
+      COASTAL.slice(0, headStart) + COASTAL.slice(COASTAL.indexOf("</tr>", headStart) + 5);
+    const cut = COASTAL.replace(/<\/html>\s*$/, "");
+    const navCut = NAVAREA.replace(/<\/html>\s*$/, "");
     const details = [];
-    for (const page of [swapped, pager, stray, unclosed]) {
-      const read = await readPage(kystverketCoastal, page);
-      details.push(read.outcome === "incomplete" ? read.failure : undefined);
+    for (const [adapter, page] of [
+      [kystverketCoastal, swapped],
+      [kystverketCoastal, pager],
+      [kystverketCoastal, headless],
+      [kystverketCoastal, cut],
+      [kystverketNavareaXix, navCut],
+      [kystverketCoastal, stray],
+      [kystverketCoastal, unclosed]
+    ] as const) {
+      const read = await readPage(adapter, page);
+      details.push([
+        read.outcome === "incomplete" ? read.failure : undefined,
+        read.warnings.length
+      ]);
     }
+    // A grid that closes gives every item row's warning, so a first read adds them; one that
+    // does not close, or holds more than rows, gives none.
     expect(details).toEqual([
-      {
-        kind: "parse",
-        detail:
-          "the coastal page: the table's heading is not Navco År, Nr, Kunngjort, Varsel, Warning"
-      },
-      { kind: "parse", detail: 'the coastal page: the table has a row <tr class="Pager">' },
-      {
-        kind: "parse",
-        detail: "the coastal page: the warning table holds something besides its rows"
-      },
-      { kind: "parse", detail: "the coastal page: the warning table does not close" }
+      [
+        {
+          kind: "parse",
+          detail:
+            "the coastal page: the table's heading is not Navco År, Nr, Kunngjort, Varsel, Warning"
+        },
+        15
+      ],
+      [{ kind: "parse", detail: 'the coastal page: the table has a row <tr class="Pager">' }, 15],
+      [
+        {
+          kind: "parse",
+          detail:
+            "the coastal page: the table's heading is not Navco År, Nr, Kunngjort, Varsel, Warning"
+        },
+        15
+      ],
+      [{ kind: "parse", detail: "the coastal page: the page does not end with </html>" }, 15],
+      [{ kind: "parse", detail: "the NAVAREA XIX page: the page does not end with </html>" }, 4],
+      [
+        {
+          kind: "parse",
+          detail: "the coastal page: the warning table holds something besides its rows"
+        },
+        0
+      ],
+      [{ kind: "parse", detail: "the coastal page: the warning table does not close" }, 0]
     ]);
+    const first = applyRead(
+      emptyState(),
+      await readPage(kystverketCoastal, cut),
+      KYSTVERKET_COASTAL
+    );
+    expect(projectAll(first, READ_AT).length).toBe(15);
   });
 
   test("the NAVAREA bulletin: a listed number missing, no bulletin, or a list that does not read", async () => {
@@ -612,5 +654,30 @@ describe("Kystverket page grammar", () => {
       '<tr class="Item">',
       '<tr class="Item">'
     ]);
+  });
+});
+
+/**
+ * Fetched pages are untrusted and read on the server's event loop: four times the page takes
+ * about four times as long, never sixteen. Both inputs fit well under the 5 MiB fetch limit.
+ */
+describe("Kystverket pages are read in time linear in their size", () => {
+  test("tags that never close after many rows end the search once", async () => {
+    // Before the fix each unclosed `<tr ` searched the rest of the page for `>` (1.2 s at 64 kB).
+    const page = (n: number): string =>
+      `<table id="GridView1">${"<tr></tr>".repeat(n)}${"<tr ".repeat(n)}`;
+    expect(gridRows(page(20_000))).toBe("the warning table does not close");
+    const pages = new Map([5_000, 20_000].map((n) => [n, page(n)]));
+    const g = await growth(async (n) => gridRows(pages.get(n) ?? ""), 5_000, 20_000);
+    expect(g).toBeLessThan(8);
+  });
+
+  test("a row of many cells is refused without being copied once for each cell", async () => {
+    // Before the fix the row was rebuilt for each cell before its five were counted.
+    const row = (n: number): string => "<td>x</td> ".repeat(n);
+    expect(coastalRow(row(20_000))).toMatch(/^a row that is not year, number, time and text/);
+    const rows = new Map([5_000, 20_000].map((n) => [n, row(n)]));
+    const g = await growth(async (n) => coastalRow(rows.get(n) ?? ""), 5_000, 20_000);
+    expect(g).toBeLessThan(8);
   });
 });
