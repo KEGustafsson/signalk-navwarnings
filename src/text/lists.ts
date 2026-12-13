@@ -8,12 +8,30 @@ import {
   type RadiusWording
 } from "./radius";
 
-/** A list number or letter: `2.`, `3)`, `(4)`, `B.`. */
-const MARKER = /\(?(?:\d{1,2}|\b[A-Z])[.)]/g;
+/**
+ * A list number or letter: `2.`, `3)`, `(4)`, `B.`; a letter also before a colon or a hyphen
+ * (`A:`, Kystverket NAVAREA XIX 144/26; `A-`, `A -`, SHN NAVAREA VI 0425/26 and P-0014/26) or
+ * alone on its line (IHM NAVAREA III 0092/22 and 0169/26).
+ */
+const MARKER =
+  /\(?(?:\d{1,2}|\b[A-Z])[.)]|\b[A-Z](?::|[ \t]?-(?![A-Z]))|(?<=\n[ \t]*)[A-Z](?=[ \t]*\r?\n)/g;
 /** A position word right before a list's first position, after its marker: `1. PSN a`, `1. POSN: a`. */
 const LEADING_WORD = /(?:^|[^\w])(?:PSN|POSN?|POSITIONS?)[.:]?$/;
 /** A marker that ends where the white space before a list's first position starts. */
-const LEADING_MARKER = /(?:^|[\s:,;]|(?<!\d)\/)\(?(?:\d{1,2}|[A-Z])[.)]$/;
+const LEADING_MARKER = /(?:^|[\s:,;]|(?<!\d)\/)(?:\(?(?:\d{1,2}|[A-Z])[.)]|[A-Z](?::|[ \t]?-))$/;
+
+/** Whether the letter at `at` stands alone on its line, maybe with spaces or tabs around it. */
+export function aloneOnLine(text: string, at: number): boolean {
+  let before = at;
+  while (before > 0 && /[ \t]/.test(text.charAt(before - 1))) {
+    before -= 1;
+  }
+  return (
+    /^[A-Z]$/.test(text.charAt(at)) &&
+    (before === 0 || text.charAt(before - 1) === "\n") &&
+    /^[ \t]*\r?\n/.test(text.slice(at + 1, at + 20))
+  );
+}
 
 /** The index before the white space that ends at `at`. */
 function beforeSpace(text: string, at: number): number {
@@ -29,7 +47,8 @@ function beforeSpace(text: string, at: number): number {
  * no digit stands before (`a /B. b`; `12/3.` is a date). A stop before a digit is a decimal
  * point, not a marker's (`51.5 NM`).
  */
-const WORD_MARKER = /(?:^|[\s:,;]|(?<!\d)\/)(\(?(?:\d{1,2}|[A-Z])(?:\.(?!\d)|\)))/dg;
+const WORD_MARKER =
+  /(?:^|[\s:,;]|(?<!\d)\/)(\(?(?:\d{1,2}|[A-Z])(?:\.(?!\d)|\))|[A-Z](?::|[ \t]?-(?![A-Z])))|(?<=(?:^|\n)[ \t]*)([A-Z])(?=[ \t]*\r?\n)/dg;
 
 /**
  * Where the last list number or letter that starts a word in `text` from `from` to `to` stands.
@@ -43,7 +62,7 @@ export function lastMarker(text: string, from: number, to: number): number | und
   let unitEnd = -1;
   let found: number | undefined;
   for (const m of text.slice(from, to).matchAll(WORD_MARKER)) {
-    const at = from + (m.indices?.[1]?.[0] ?? m.index);
+    const at = from + (m.indices?.[1]?.[0] ?? m.indices?.[2]?.[0] ?? m.index);
     for (let u = units[next]; u !== undefined && u.amountStart <= at; u = units[next]) {
       unitEnd = Math.max(unitEnd, u.amountEnd);
       next += 1;
@@ -63,6 +82,9 @@ export function lastMarker(text: string, from: number, to: number): number | und
  */
 function leadingMarker(text: string, at: number): boolean {
   let end = beforeSpace(text, at);
+  if (end > 0 && /\n/.test(text.slice(end, at)) && aloneOnLine(text, end - 1)) {
+    return true;
+  }
   for (;;) {
     const word = LEADING_WORD.exec(text.slice(Math.max(0, end - 11), end));
     if (word === null) {
@@ -118,10 +140,17 @@ const PIECE_WORDS = 8;
  * What may stand between two positions of one list: separators, `AND`, `TO`,
  * `PSN`, `POSITION`, and list numbers and letters such as `2.`, `3)`, `(4)` and
  * `B.`. The Polish warnings glue the number to the longitude before it
- * (`014-27.88E2.`).
+ * (`014-27.88E2.`). `AND COASTLINE` before the next list's number or letter closes one area and leads to the next (IHM NAVAREA
+ * III 0092/22); extent.ts names the coast as not drawn.
  */
 function joinsList(gap: string): boolean {
-  const rest = gap.replace(/\b(?:AND|TO|PSN|POSN?|POSITIONS?)\b/g, " ").replace(MARKER, " ");
+  const rest = gap
+    .replace(
+      /\bAND\s+(?:THE\s+)?COAST(?:LINE)?\b(?=\s*(?:\(?[A-Z\d]{1,2}[.):-]|[A-Z][ \t]*\r?\n))/g,
+      " "
+    )
+    .replace(/\b(?:AND|TO|PSN|POSN?|POSITIONS?)\b/g, " ")
+    .replace(MARKER, " ");
   return /^[\s,;:./-]*$/.test(rest);
 }
 

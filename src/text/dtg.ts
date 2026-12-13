@@ -7,11 +7,50 @@ export interface DateTimeGroup {
   readonly month: number;
   /** Four digits, when the text gives a year. */
   readonly year?: number;
+  /** True when no zone is written (`282059 JAN 27`): the time may be local anywhere. */
+  readonly unzoned?: true;
   readonly start: number;
   readonly end: number;
 }
 
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+/** The Spanish abbreviations that differ from the English ones (DHN NAVAREA XVI writes `DIC`). */
+const SPANISH: Readonly<Record<string, string>> = {
+  ENE: "JAN",
+  ABR: "APR",
+  AGO: "AUG",
+  SET: "SEP",
+  DIC: "DEC"
+};
+
+/**
+ * An end time as the cancellations write it (plan §5), wider than `DTG_SOURCE`: the zone `UTC`,
+ * `Z` or `GMT` before the month (`122059Z JAN 27`), after the year (`152200 DEC 26 UTC`) or not
+ * at all (`282059 JAN 27`), the year glued to the month (`JAN27`), and the Spanish months.
+ * Groups: day, hour, minute, zone, month, year, zone.
+ */
+export const END_SOURCE = String.raw`(?<!\d)(\d{2})(\d{2})(\d{2})(?:[ \t]*(UTC|Z|GMT)(?![A-Z]))?[ \t]*(${[...MONTHS, ...Object.keys(SPANISH)].join("|")})(?:[ \t]*(\d{4}|\d{2})(?!\d))?(?:[ \t]+(UTC|GMT)(?![A-Z]))?(?![\w])`;
+
+/** The end time from a match of a pattern built on `END_SOURCE`, its groups starting at `first`. */
+export function endGroupFrom(m: RegExpMatchArray, first: number, start: number): DateTimeGroup {
+  const written = m[first + 4] ?? "";
+  const month = MONTHS.indexOf(SPANISH[written] ?? written) + 1;
+  const year = m[first + 5];
+  const zoned = m[first + 3] !== undefined || m[first + 6] !== undefined;
+  return {
+    day: Number(m[first]),
+    hour: Number(m[first + 1]),
+    minute: Number(m[first + 2]),
+    month,
+    ...(year === undefined ? {} : { year: year.length === 2 ? 2000 + Number(year) : Number(year) }),
+    ...(zoned ? {} : { unzoned: true as const }),
+    start,
+    end: start + m[0].length
+  };
+}
+
+/** Twelve hours: a time with no zone, read at UTC-12, is the latest instant it can mean. */
+export const UNZONED_LATE_MS = 12 * 3_600_000;
 
 /** The pattern without flags, to be built into others. Groups: day, hour, minute, month, year. */
 export const DTG_SOURCE = String.raw`(?<!\d)(\d{2})(\d{2})(\d{2})[ \t]*UTC[ \t]+(${MONTHS.join("|")})(?:[ \t]+(\d{4}|\d{2}))?(?![\w])`;

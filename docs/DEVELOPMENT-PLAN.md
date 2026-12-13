@@ -373,8 +373,8 @@ the span of text it read, so every coordinate can be shown beside its source.
   outside the years 0000 to 9999 is no time, since §4's ISO times cannot write it.
 - **Letters and marks.** The text is read in upper case, with a no-break space as a space, an
   en dash, em dash or minus sign as a hyphen, the ordinal sign as the degree sign and a right
-  quotation mark as the minute mark, so sentence case (Niord) and these look-alikes read as the
-  notations below. Each is one character for one, so a span still indexes the text as written.
+  quotation mark, a grave accent (AMSA's `12-24.93` S`) or an acute accent (SHN's `35-20,680´(S)`)
+  as the minute mark, so sentence case (Niord) and these look-alikes read as the notations below. Each is one character for one, so a span still indexes the text as written.
 - **Positions.** Degrees and decimal minutes with `.` or `,` as the decimal mark and any number
   of decimals: `55-31.1N
 012-44.7E`, `55-31,1N`, `5531.1N`, `55 31.1 N`, `55°31.1'N`, optional `PSN`, the latitude and
@@ -521,13 +521,41 @@ LINES A. WITHIN 9 NM OF PSN a B. b c d` is a circle and a line, and with no head
   it: `WITHIN 9 NM OF PSN a AND WITHIN 5 NM OF PSN N56-00.0 E021-00.0` leaves `a` 9 NM. It
   bounds no search for an area word, so a list that lost its first corner is still an area, and
   so is a list after it (`IN AREAS A. WITHIN 9 NM OF PSN N56-00.0 E021-00.0 B. <four corners>`). `CENTERED` without a radius and `A SAFETY DISTANCE OF n NM` stay
-  points. Any other list of positions is a set of points.
+  points; a distance to keep clear (`10 MN BERTH REQUESTED`, `500 METRE SAFETY ZONE`) is not drawn
+  and is named in the reason, as other extents the shapes do not show are. Any other list of positions is a set of points.
+- **Forms of the sources surveyed on 2026-12-12**, each from a recorded text:
+  - degrees, minutes and seconds with hyphens, `12-02-55.0S 077-09-37.5W`, also lettered
+    (`A.11-00-00S 078-08-00W`); seconds of 60 or more are a problem;
+  - a box written by its sides, `AREA BOUNDED BY 39-36.00 S TO 41-00.00 S AND 146-36.00 E TO
+146-57.00 E`, is a rectangle spanning the phrase (`src/text/box.ts`); sides that are not two
+    latitudes and two longitudes, equal sides and boxes over 180° of longitude are not read;
+  - list letters with a colon (`A: 73-01.32N 030-54.14E`), alone on a line before their
+    positions, with a hyphen (`A-57-00S`) or glued with a stop (`A.38-59.17S`), and hemispheres in
+    brackets (`35-20,680´(S)`);
+  - `MN` (Spanish) and `MILES` after a number are nautical miles; a bare `MN` is not a unit.
+    `RADIUS 2 MILES FROM POSITION` takes the position before it, unless a list number or letter
+    stands between them;
+  - end times with the zone before the month, after the year or missing (`122059Z JAN 27`,
+    `072200 UTC JAN27`, `152200 DEC 26 UTC`, `282059 JAN 27`), with Spanish months (`ENE`, `ABR`,
+    `AGO`, `SET`, `DIC`). A time with no zone is read at UTC-12, the latest it can mean, so it
+    never ends a warning early. Its year is chosen with the zone applied: issued at 00:00 UTC on
+    29 January 2027, `282059 JAN 27` ends at 08:59 UTC that day, not a year later.
+- **Extents not drawn.** A wording that states more than the shapes draw is named in the reason
+  also when shapes are drawn (`src/text/extent.ts`): a width either side of a line
+  (`5NM EITHER SIDE OF CENTRE LINE`, `TRACK WIDTH: 1 NM`), the sea on one side of a line
+  (`TO NORTHERN OF LINE`, drawn as the line; `SEA ICE LIMIT`), a coast that closes an area
+  (`AND COASTLINE`), an area given by two positions only, a radius no circle took, and a
+  distance to keep clear (`10 MN RECEIPT REQUESTED`, `500 METRE SAFETY ZONE`). So the chart never
+  shows less than the warning covers without saying so.
 - **Cancellations.** `CANCEL NAV WARN nnn/yy`, also with an authority (`CANCEL LITHUANIAN NAV
 WARN 074(T)/26`) and with several numbers; a warning never cancels itself. A date-time group after
   `CANCEL THIS MSG`, `CANCEL THIS MESSAGE`, `CANCEL MESSAGE`, `CANCEL ... ON` or `CANCEL` sets
   `validUntil`. Of several, the latest counts, and a time not in the calendar is not used, so a
   misread never ends a warning early. A cancellation of the warning itself without a time sets
-  nothing: the warning stays in force until its source stops listing it.
+  nothing: the warning stays in force until its source stops listing it. `readSeriesCancellations`
+  reads a series' own lists (`CANCEL NAVAREA III 0122/22 AND THIS PARAGRAPH`, `CANCEL WZ 689/26`,
+  `CANCEL NAVAREA I 258/26`, numbers parted by `,`, `AND` or `&`). `CANCELLED` is no cancel word:
+  HHI's "IS CANCELLED AFTER FIRST BROADCAST" names a time that has not come.
 - **Failure.** A warning whose positions cannot be read keeps its text and area and is unlocated
   (invariant 4) with the reason: "the text gives no position", or the first piece of text not
   read and why. A shape with a position outside the source's service area is not used and is

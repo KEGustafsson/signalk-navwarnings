@@ -97,8 +97,18 @@ describe("Sjöfartsverket adapters on the recorded pages", () => {
       ["BALTICSEANAVWARN-30-2026", "the text gives no position"],
       ["BALTICSEANAVWARN-30-2026", "the text gives no position"]
     ]);
-    // No positions were half read or out of the service area on these pages.
-    expect(all.filter((w) => w.unlocatedReason !== undefined).length).toBe(2);
+    // No positions were half read or out of the service area on these pages; the one located
+    // warning with a reason names the distance to keep clear that its point does not show.
+    expect(
+      all
+        .filter((w) => w.geometry.length > 0 && w.unlocatedReason !== undefined)
+        .map((w) => [w.key, w.unlocatedReason])
+    ).toEqual([
+      [
+        "GERMANNAVWARN-606-2026",
+        'the shapes do not show all the text states: "SAFETY DISTANCE OF 0,5 NM" is a distance to keep clear, which is not drawn'
+      ]
+    ]);
   });
 
   test("W2 exit criterion: no position without the span of text it was read from", async () => {

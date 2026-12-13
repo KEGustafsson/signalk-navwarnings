@@ -1,0 +1,910 @@
+
+
+
+
+<!DOCTYPE html>
+  <html lang="es">
+    <head>
+
+
+ 				<meta charset="utf-8">
+		<meta http-equiv="X-UA-Compatible" content="IE=edge">
+		<title>SHN | Servicio de Hidrografía Naval</title>
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<meta name="description" content="" />
+		<meta name="keywords" content="" />
+		<meta name="author" content="" />
+		<link rel="icon" type="image/png" href="/assets/images/favicon.ico" />
+		
+	  	<!-- Facebook and Twitter integration -->
+		<meta property="og:title" content=""/>
+		<meta property="og:image" content=""/>
+		<meta property="og:url" content=""/>
+		<meta property="og:site_name" content=""/>
+		<meta property="og:description" content=""/>
+		<meta name="twitter:title" content="" />
+		<meta name="twitter:image" content="" />
+		<meta name="twitter:url" content="" />
+		<meta name="twitter:card" content="" />
+
+
+
+       <!-- PONCHO CSS:
+    Recomendamos que descargues o instales 'ar-poncho' en tu proyecto.
+    <link href="{{ '/node_modules/ar-poncho/dist/css/roboto-fontface.css' | prepend: site.baseurl }}" rel="stylesheet">
+    <link href="{{ '/node_modules/ar-poncho/dist/css/poncho.min.css' | prepend: site.baseurl }}" rel="stylesheet">
+    <link href="{{ '/node_modules/ar-poncho/dist/css/documentacion.css' | prepend: site.baseurl }}" rel="stylesheet">
+    <link href="{{ '/node_modules/ar-poncho/dist/icono-arg.css' | prepend: site.baseurl }}" rel="stylesheet">
+    Al solo efecto de esta documentación, usaremos los estilos en línea en el proyecto GitHub Poncho
+  -->
+
+    <link href="https://cdn.jsdelivr.net/gh/argob/poncho@master/dist/css/encode-fontface.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/gh/argob/poncho@master/dist/css/poncho.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/gh/argob/poncho@master/dist/css/documentacion.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/gh/argob/poncho@master/dist/css/icono-arg.css" rel="stylesheet">
+
+
+ <!-- FIN PONCHO -->
+
+
+
+
+
+
+		
+           <!-- Bootstrap  -->
+
+
+
+        <link rel="stylesheet" href="/dist/css/bootstrap.css">
+        <link rel="stylesheet" href="/dist/css/bootstrap.min.css">
+        <link rel="stylesheet" href="/dist/css/poncho.css">
+        <link rel="stylesheet" href="/dist/css/argentina.css">
+
+   <!--    <link rel="stylesheet" href="dist/css/PROPIOS.css"> -->
+
+      <!-- font-awesome  -->
+
+  <link rel="stylesheet" href="/dist/css/font-awesome.min.css">
+  <link rel="stylesheet" href="/dist/css/font-awesome/css/font-awesome.css">
+  <link rel="stylesheet" href="/dist/css/droid-serif.css">
+  <link rel="stylesheet" href="/dist/css/roboto-fontface.css">
+
+
+      <link rel="stylesheet" href="/dist/css/PROPIOS.css">
+
+
+
+
+
+
+ 
+
+
+
+
+<style>
+.btn.btn-sm {
+    font-size: 12px;
+    padding: 2px 4px;
+}
+
+
+
+.breadcrumb li, .breadcrumb li a, .breadcrumb>li+li:before, .breadcrumb>.active {
+      color: #337ab7  !important; 
+     }
+  
+
+.icono-arg-twitter-pajaro{
+
+font-size: 20px;
+}
+
+
+</style>
+
+    </head>
+
+  <body>
+
+     <header>
+
+	<a href="#main" class="skipcontenido">
+  Salta al contenido
+</a>
+
+
+           <nav class="navbar navbar-top navbar-default bordeinferior">
+				
+					<div class="container">
+						
+						
+						<div class="navbar-header">
+                        
+ 
+	                        <a class="navbar-brand" href="/" accesskey="1">
+	                            <img alt="Servicio de Hidrografia Naval" src="/assets/images/Logo_shn_RepArg.svg" height="49">
+	                            <h1 class="sr-only"><small>Servicio de Hidrografía Naval</small></h1>
+	                        </a>
+
+
+	                        <button type="button" class="navbar-toggle" data-toggle="collapse" data-target="#bs-example-navbar-collapse-2">
+	                            <span class="sr-only">Toggle navigation</span>
+	                            <span class="icon-bar"></span>
+	                            <span class="icon-bar"></span>
+	                            <span class="icon-bar"></span>
+	                        </button>
+                    	</div>
+							
+						
+						<div class="collapse navbar-collapse" id="bs-example-navbar-collapse-2"  >
+						<ul class="nav navbar-nav navbar-right" >
+
+
+							<li class="dropdown" >
+							<a href="#" aria-expanded="false" accesskey="2" class="dropdown-toggle" data-toggle="dropdown"> productos y servicios <span class="caret"></span></a>
+
+								<ul class="dropdown-menu submenu" role="menu">
+
+		                                <div>
+		                                                             
+		                                    <div>
+<UL class="sinbullets">
+
+		                                        <li><a href="http://geoportal.shn.gob.ar/#/geoportal" target="_blank">Geoportal</a></li>
+		                                        <li><a href="/ServiciosNauticos.asp">Servicios Náuticos</a></li>
+		                                        <li><a href="/ModelosPronosticos.asp">Modelos y Pronósticos</a></li>
+		                                        <li><a href="/Smara/glacio/sglaciologica.asp">Servicios de Hielo</a></li>
+		                                        <li><a href="/Observatorio/Astronomia.asp">Astronomía</a></li>
+		                                        <li><a href="/Observatorio/LaHora.asp">Hora Oficial y Frecuencia Patrón</a></li>
+
+</UL>		                                       
+		                                  </div>
+		                              
+		                                </div>
+
+
+		                                
+		                                <div>
+
+
+		                                
+		                                <div>
+
+
+		                                
+
+		                                
+		                            </ul>
+
+					</li>
+
+
+							
+					<li class="">
+					<a href="/Institucional/Institucional.asp" aria-expanded="false" class="" data-toggle="" accesskey="3"> institucional </a>
+
+
+					</li>
+
+
+ 							<li class="">
+							<a href="/ID/ID.asp" aria-expanded="false" class="" data-toggle="" accesskey="4"> I + D </a>
+								
+							</li>
+
+							<li class="">
+							 <a href="/DA/DatosAbiertos.asp" aria-expanded="false" class="" data-toggle="" accesskey="5"> Datos Abiertos </a>
+
+							</li>
+
+
+						
+
+							<li class="">
+							 <a href="/contactos/contactos.asp" aria-expanded="false" class="" data-toggle="" accesskey="6"> Contactos </a>
+
+							</li>
+
+
+						
+
+							<li class="">
+							 <a href="/ventas/ventas.asp" aria-expanded="false" class="" data-toggle="" accesskey="7"> ventas </a>
+
+							</li>
+
+
+
+							<li class="">
+
+							<a class="fa fa-download" accesskey="8" title="Descargas" aria-hidden="true" href="/download/download.asp"></a>
+
+							</li>
+
+
+
+
+							<li class="">
+
+							<a class="fa fa-search" accesskey="9" title="Buscador" aria-hidden="true" href="/buscador/tbuscador.asp"></a>
+
+							</li>
+
+
+
+
+
+
+
+							<li class="">
+
+							<a class="fa fa-instagram" aria-hidden="true" href="https://www.instagram.com/shn_argentina/?utm_medium=copy_link" title="Seguinos en Instagram"></a>
+
+							</li>
+
+
+
+
+
+
+
+							
+						</ul>
+							
+						</div>
+						
+
+					</div>
+
+
+				
+			</nav>
+
+
+
+
+
+    <script src="/dist/js/jquery.js"></script>
+    <script src="/dist/js/bootstrap.min.js"></script>
+
+    <script>
+      $(function () {
+        $('[data-toggle="tooltip"]').tooltip();
+        $('[data-toggle="popover"]').popover();
+
+      })
+
+    </script>
+
+
+
+
+
+
+
+
+
+
+    </header>
+
+    <main id="main">
+      <div class="container">
+
+	
+
+  <ol class="breadcrumb">
+    <li><a href="/">Inicio</a></li>
+    <li><a href="/ServiciosNauticos.asp">Servicios Náuticos</a></li>
+    <li class="active">Radioavisos Náuticos</li>
+
+  </ol>
+
+  <section>
+    <div class="row">
+      <article class="content_format col-md-8 col-md-push-4">
+
+        <h1>Radioavisos Náuticos</h1>
+        <div class="row">
+          <div class="section-actions social-share">
+
+  <p>Compartir en <br /> redes sociales</p>
+
+	  <ul class="list-inline">
+    <li><a href="http://www.facebook.com/sharer/sharer.php?u=http://www.hidro.gov.ar/nautica/RadioavisosNauticos.asp?op=8" title="Compartir en Facebook"><span class="icono-arg-facebook-f-"></span></a></li>
+    <li><a href="https://twitter.com/share" title="Compartir en Twitter"><span class="icono-arg-twitter-pajaro"></span></a></li>
+ 
+  </ul>
+
+</div>
+
+        </div>
+        <hr>
+
+
+
+
+
+
+
+
+
+
+
+<h2>Navarea VI</h2>
+
+
+
+
+
+
+
+
+
+
+<button class="btn btn-link" type="button" data-toggle="collapse" data-target="#desplegable" aria-expanded="false" aria-controls="desplegable">English Version</button>
+
+<div class="collapse" id="desplegable">
+  
+
+
+<div class="alert alert-warning margen_superior margen_inferior">
+    <div class="media">
+        <div class="media-left">
+            <span class="fa fa-arrow-circle-o-right fa-fw fa-3x text-warning"></span>
+        </div>
+        <div class="media-body">
+             <p class="margin-0">This site is permanently updated  with the events affecting marine safety. Nevertheless mariners should check radionavigational warnings through the different channels of communication (SafetyNET II, SafetyCast and NAVTEX).</p>
+        </div>
+    </div>
+</div>
+
+
+
+
+
+
+
+<br>
+
+
+
+
+
+<p class="lead">Navarea VI</p>
+
+<p class="lead">Navarea radionavigational warnings which are in force to date are herein included.</p>
+
+<p class="lead">Updated on: 12/12/2026</p>
+
+
+<BR>
+
+
+
+<pre>
+
+
+
+<H2>NAVAREA - 0425-2026 - 11/12/2026</H2>ANTARTIDA 
+CHARTS H-50 H-60
+SEA ICE AND ICEBERGS REPORT 111400 UTC
+1.SEA ICE LIMIT 
+56-00S 020-00W 55-41S 026-19W 56-19S 032-17W 57-08S 037-57W 60-02S 043-17W 61-08S 048-14W 
+62-53S 052-47W 63-10S 056-55W 66-18S 060-32W 64-15S 063-37W 65-35S 065-59W 66-08S 067-16W
+2.ICEBERGS GREATER THAN 10NM
+A81  53-17S 036-27W 28X25NM 
+D33B 55-22S 035-44W 21X12NM
+D33A 64-37S 055-04W 17X8NM
+D35 59-53S 042-31W 15X6NM
+D33D 63-49S 055-26W 15X6NM
+A83 59-23S 048-43W 12X7NM
+3.ICEBERGS SMALLER THAN 10NM
+D32 58-06S 038-37W 9X6NM
+A85 53-41S 044-23W 8X3NM
+ICEBERG1 61-45S 053-47W 4X3NM
+ICEBERG2 59-26S 042-50W 6X2NM
+ICEBERG3 61-44S 053-35W 5X3NM
+ICEBERG4 63-09S 052-40W 4X2NM
+ICEBERG5 63-47S 065-36W 4X1NM
+ICEBERG6 58-55S 040-18W 3X1NM
+ICEBERG7 58-35S 039-23W 5X2NM
+4.ICEBERGS AREA
+A-57-00S 020-00W 48-00S 020-00W 43-00S 030-00W 49-00S 045-00W 61-00S 045-00W
+B-49-00S 045-00W 61-00S 045-00W 55-00S 054-00W 65-00S 054-00W
+C-65-00S 054-00W 55-00S 054-00W 61-00S 067-16W 67-00S 067-16W
+REPORT POSITION, TIME AND SIZE OF ICEBERGS OR STATIONARY RADAR TARGETS TO THE ARGENTINE 
+HYDROGRAPHIC NAVAL SERVICE TO hielo.marino@hidro.gov.ar<br>
+
+
+
+
+<H2>NAVAREA - 0424-2026 - 10/12/2026</H2>NAVAREA VI
+PROVINCIA DE TIERRA DEL FUEGO, ANTARTIDA E ISLAS DEL ATLANTICO SUR
+ISLAS ORCADAS DEL SUR, ISLAS SHETLAND DEL SUR, TIERRA DE SAN MARTIN
+COSTA W, E Y SE.
+
+BEACONING UPDATES
+
+ISLAS ORCADAS DEL SUR, ISLA LAURIE, BAHIA SCOTIA
+CHARTS H-651 INT9142
+1644 (G.1379) BORDENAVE BEACON           60-45.00S 044-41.00W UNLIT.
+
+ISLA SHETLAND DEL SUR, ISLA ELEFANTE
+CHART H-710
+1646   FOSSATTI BEACON                  61-17.00S 055-12.00W DAMAGED.
+AIS AtoN (REAL) ESCAMPAVIA YELCHO   (CHILEAN BEACONING) 61-06.00S 053-57.50 UNLIT.
+
+ISLA 25 DE MAYO, BAHIA GUARDIA NACIONAL
+CHARTS H-711 N 137
+1649  ARDLEY BEACON                   62-13.00S 058-53.00W UNLIT.
+1652  CALETA MARIANA BEACON           62-13.00S 058-45.00W DAMAGED. 
+1676  RAMOS BEACON                    62-32.00S 059-46.00W DAMAGED.
+1677 PUNTA ROCOSA BEACON              62-32.00S 059-45.00W DAMAGED.
+1678  ESCARCEO BEACON                 62-28.00S 060-04.00W DAMAGED.
+
+
+ISLA GREENWICH, ISLA ROBERT
+CHARTS H-711  N 138  N 139
+AIS AtoN (REAL) PRAT  MMSI 997251066 (CHILEAN BEACONING) UNLIT.
+AIS AtoN SYNTETHICS POIS (CERRO POISON) MMSI 997251070 (CHILEAN BEACONING)  UNLIT.
+AIS AtoN SYNTETHICS BASC (PUNTA BASCOPE) MMSI 997251071 (CHILEAN BEACONING) UNLIT.
+AIS AtoN SYNTETHICS NEGR (PUNTA NEGRA) MMSI 997251069 (CHILEAN BEACONING)   UNLIT.
+AIS AtoN SYNTETHICS NAIL (CALETA NAILON) MMSI 997251068 (CHILEAN BEACONING) UNLIT.
+
+ESTRECHO MAC FARLANE, ISLA MEDIA LUNA, SHETLAND DEL SUR
+CHARTS H-711  N 138
+1679 ROSALES BEACON                   62-36.40S 059-52.28W REINSTALLED.
+
+ISLA DECEPCION
+CHARTS H-762 INT 9120 AR407620
+1681 (G.1380)FONTANA LIGHTHOUSE         62-56.33S 060-36.10W DAMAGED. (CHILEAN BEACONING)
+1685 (G. 1381) GRUMETE                  62-59.00S 060-40.00W ALTERED
+
+TIERRA DE SAN MARTIN COSTA OESTE
+CHARTS H-700 INT 9170 H-712 H-713 H-714 H-715 H-716 H-733 H-771 N 101 INT9154
+1690  DESPEDIDA BEACON                  63-52.00S 061-02.00W DAMAGED.
+1699  KING BEACON                       64-35.00S 062-26.00W DAMAGED.
+1700  RONGE BEACON                      64-42.00S 062-46.00W DAMAGED.
+1712 (G.1396)CHIRIGUANO BEACON          64-34.00S 062-44.00W DAMAGED.
+1713 (G.1399 CABO ERRERA BEACON         64-55.00S 063-36.00W DAMAGED
+1714  COVACIVICH BEACON                 64-58.00S 063-26.00W UNLIT. 
+1717  LIEJA BEACON                      63-58.00S 061-47.00W DAMAGED.
+1723 (G.1393) 1 DE MAYO LIGHTHOUSE      64-18.00S 062-59.00W UNLIT.
+1724 (G.1394) SANAVIRON BEACON          64-19.00S 062-57.00W UNLIT.
+1725 GALLOWS BEACON                     64-20.00S 062-59.00W DAMAGED.
+1726  SKUA BEACON                       64-21.00S 062-57.00W DAMAGED.
+1727  DOS MONJES BEACON                 64-21.00S 062-58.00W DAMAGED.
+1728 (G.1400) BUENOS AIRES BEACON       64-54.00S 063-58.00W UNLIT.
+1730  CARABAJAL BEACON                  65-11.00S 064-16.00W DAMAGED.
+1731  CIRCUNCISION BEACON               65-11.00S 064-09.00W DAMAGED
+1734  ISLOTE QUINTANA BEACON            65-11.00S 064-30.00W UNLIT.
+1739 (G.1401-5) IRIGOIN BEACON          66-23.00S 067-10.00W DAMAGED.
+1742 22 DE FEBRERO BEACON               68-10.44S 067-15.63W DAMAGED.
+1743 GARAY BEACON                       68-08.67S 067-03.32W DAMAGED.
+1745 (G.1471-1) LIBERTAD BEACON         68-12.00S 067-09.00W UNLIT.
+
+TIERRA DE SAN MARTIN - COSTA ESTE Y SUDOESTE - DESTACAMENTO PETREL
+CHART - 713
+1753  BABINO BEACON                    63-29.00S 056-12.00W DAMAGED.<br>
+
+
+
+
+<H2>NAVAREA - 0391-2026 - 14/11/2026</H2>NAVAREA VI
+ANTARTIDA 
+SOUTH ATLANTIC OCEAN
+
+XXIX JOINT ANTARCTIC NAVAL PATROL (ARGENTINA-CHILE) FOR THE SOUTHERN SUMMER 2026-2027 IS AIMED AT PERFORMING ACTIVITIES AND RESCUE EXERCISES, CONTROLLING AND COMBATING BOTH POLLUTION AT SEA FOR THE SAFETY OF NAVIGATION AND LIFE AT SEA TOGETHER WITH THE CONTRIBUTION IN THE PRESERVATION OF WATERS FROM POLLUTION IN AREA SOUTHWARDS OF PARALLEL 60ºS BOUNDED BY 10ºS AND 131ºW.THOSE REQUIRING THE SERVICE MAY GET IN TOUCH WITH THE PATROL VESSELS OR MRCC USHUAIA, MRCC PUNTA ARENAS OR MRSC WILLIAMS AS FOLLOWS:
+
+PATROL VESSELS:
+HF: 2182 KHZ - VHF CH 16 SMM
+
+MRCC USHUAIA:
+TE/FAX: +54-02901-431098
+E-MAIL: mrccushuaia@armada.mil.ar
+armada_emanau@armada.mil.ar
+HF: 2182KHZ
+
+MRCC PETREL:
+TEL: +54 -11-36935790
+EMAIL: mrccpetrel@armada.mil.ar
+IRIDIUM: 881623418892
+
+MRCC PUNTA ARENAS:
+TE: +56-61-2201142/2201161/2201140.
+E-MAIL: mrccpuntaarenas@directemar.cl
+HF: 2182 KHZ - 2738 KHZ
+
+MRSC WILLIAMS:
+TE: +56-61-262428
+E-MAIL: mrscpuertowilliams@directemar.cl
+mrscpuertowilliams@dgtm.cl
+HF: 2182 KHZ - 2738 KHZ
+MRSC ANTARTICA: 
+TEL: +56-32-2208557 
+EMAIL: mrscantartica@directemar.cl
+odm_capuertofil@directemar.cl 
+IRIDIUM: 881623408477 
+<br>
+
+
+
+
+</pre>
+
+
+
+
+
+
+
+
+
+</div>
+
+
+
+
+
+
+
+
+<br><br>
+
+
+<div class="alert alert-warning margen_superior margen_inferior">
+    <div class="media">
+        <div class="media-left">
+            <span class="fa fa-arrow-circle-o-right fa-fw fa-3x text-warning"></span>
+        </div>
+        <div class="media-body">
+             <p class="margin-0">Este sitio se actualiza permanentemente con los acontecimientos que afectan a la seguridad náutica. No obstante, los navegantes deberán verificar los radioavisos náuticos a través de los diferentes canales de comunicación radial o satelital (SafetyNET II, SafetyCast y NAVTEX).</p>
+        </div>
+    </div>
+</div>
+
+
+
+
+
+
+
+
+
+
+
+
+<br>
+
+
+
+
+<p class="lead">Navarea VI</p>
+
+<p class="lead">En esta página se transcriben los radioavisos Navareas que se encuentran vigentes al día de la fecha.</p>
+
+<p class="lead">Actualizado: 12/12/2026</p>
+
+
+<BR>
+
+
+<pre>
+
+
+
+<H2>NAVAREA - 0425-2026 - 11/12/2026</H2>ANTARTIDA 
+CARTAS H-50 H-60
+INFORME DE HIELOS MARINOS Y TEMPANOS 111400 UTC
+1.LIMITE DE HIELO MARINO 
+56-00S 020-00W 55-41S 026-19W 56-19S 032-17W 57-08S 037-57W 60-02S 043-17W 61-08S 048-14W 
+62-53S 052-47W 63-10S 056-55W 66-18S 060-32W 64-15S 063-37W 65-35S 065-59W 66-08S 067-16W 
+2.TEMPANOS MAYORES A 10MN
+A81  53-17S 036-27W 28X25MN 
+D33B 55-22S 035-44W 21X12MN
+D33A 64-37S 055-04W 17X8MN
+D35 59-53S 042-31W 15X6MN
+D33D 63-49S 055-26W 15X6MN
+A83 59-23S 048-43W 12X7MN
+3.TEMPANOS MENOR A 10MN
+D32 58-06S 038-37W 9X6MN
+A85 53-41S 044-23W 8X3MN
+TEMPANO1 61-45S 053-47W 4X3MN
+TEMPANO2 59-26S 042-50W 6X2MN
+TEMPANO3 61-44S 053-35W 5X3MN
+TEMPANO4 63-09S 052-40W 4X2MN
+TEMPANO5 63-47S 065-36W 4X1MN
+TEMPANO6 58-55S 040-18W 3X1MN
+TEMPANO7 58-35S 039-23W 5X2MN
+4.AREA DE TEMPANOS
+A-57-00S 020-00W 48-00S 020-00W 43-00S 030-00W 49-00S 045-00W 61-00S 045-00W
+B-49-00S 045-00W 61-00S 045-00W 55-00S 054-00W 65-00S 054-00W
+C-65-00S 054-00W 55-00S 054-00W 61-00S 067-16W 67-00S 067-16W
+INFORMAR POSICION, HORA Y TAMAÑO DE TEMPANOS O BLANCOS ESTACIONARIOS DE RADAR, AL SERVICIO 
+DE HIDROGRAFIA NAVAL ARGENTINA A hielo.marino@hidro.gov.ar<br>
+
+
+
+
+<H2>NAVAREA - 0424-2026 - 10/12/2026</H2>NAVAREA VI
+PROVINCIA DE TIERRA DEL FUEGO, ANTARTIDA E ISLAS DEL ATLANTICO SUR,
+ISLAS ORCADAS DEL SUR, ISLAS SHETLAND DEL SUR, TIERRA DE SAN MARTIN
+COSTA OESTE, ESTE Y SURESTE.
+
+NOVEDADES BALIZAMIENTO
+
+ISLAS ORCADAS DEL SUR, ISLA LAURIE, BAHIA SCOTIA
+CARTAS H-651 INT9142
+1644 (G.1379) BALIZA BORDENAVE        60-45.00S 044-41.00W APAGADA.
+
+ISLA SHETLAND DEL SUR, ISLA ELEFANTE
+CARTA H-710
+1646   BALIZA FOSSATTI                  61-17.00S 055-12.00W CAIDA
+AIS AtoN (REAL) ESCAMPAVIA YELCHO       61-06.00S 053-57.50 APAGADO.
+(BALIZAMIENTO CHILENO)
+
+ISLA 25 DE MAYO, ISLA SHETLAND DEL SUR
+CARTAS H-711 N 137
+1649  BALIZA ARDLEY                     62-13.00S 058-53.00W APAGADA.
+1652  BALIZA CALETA MARIANA             62-13.00S 058-45.00W CAIDA.
+1676  BALIZA RAMOS                      62-32.00S 059-46.00W CAIDA.
+1677  BALIZA PUNTA ROCOSA               62-32.00S 059-45.00W CAIDA.
+1678  BALIZA ESCARCEO                   62-28.00S 060-04.00W CAIDA.
+
+ISLA GREENWICH, ISLA ROBERT
+CARTAS H-711  N 138  N 139
+AIS AtoN (REAL) PRAT  MMSI 997251066 (BALIZAMIENTO CHILENO) APAGADO.
+AIS AtoN SINTETICO POIS (CERRO POISON) MMSI 997251070 (BALIZAMIENTO CHILENO) APAGADO.
+AIS AtoN SINTETICO BASC (PUNTA BASCOPE) MMSI 997251071 (BALIZAMIENTO CHILENO) APAGADO.
+AIS AtoN SINTETICO NEGR (PUNTA NEGRA) MMSI 997251069 (BALIZAMIENTO CHILENO) APAGADO.
+AIS AtoN SINTETICO NAIL (CALETA NAILON) MMSI 997251068 (BALIZAMIENTO CHILENO) APAGADO.
+
+ESTRECHO MAC FARLANE, ISLA MEDIA LUNA, SHETLAND DEL SUR
+CARTAS H-711  N 138
+1679  BALIZA ROSALES                    62-36.40S 059-52.28W REINSTALADA.
+
+ISLA DECEPCION
+CARTAS H-762 INT 9120 AR407620
+1681 (G.1382) FARO FONTANA(BAL.CHILENO) 62-56.33S 060-36.10W CAIDO.
+1685 (G. 1381) GRUMETE                  62-59.00S 060-40.00W ALTERADA
+
+TIERRA DE SAN MARTIN - COSTA OESTE
+CARTAS H-700 INT 9170 H-712 H-713 H-714 H-715 H-716 H-733 H-771 N 101 INT9154
+1690  BALIZA DESPEDIDA                  63-52.00S 061-02.00W CAIDA
+1699  BALIZA KING                       64-35.00S 062-26.00W CAIDA
+1700  BALIZA RONGE                      64-42.00S 062-46.00W CAIDA
+1712 (G.1396) BALIZA CHIRIGUANO         64-34.00S 062-44.00W CAIDA.
+1713 (G.1399) BALIZA CABO ERRERA        64-55.00S 063-36.00W CAIDA
+1714  BALIZA COVACIVICH                 64-58.00S 063-26.00W APAGADA.
+1717  BALIZA LIEJA                      63-58.00S 061-47.00W CAIDA
+1718 (G.1399-4)BALIZA PATAGONIA         64-53.00S 063-36.00W APAGADA.
+1723 (G.1393) FARO 1RO DE MAYO          64-18.00S 062-59.00W APAGADO.
+1724 (G.1394) BALIZA SANAVIRON          64-19.00S 062-57.00W APAGADA.     
+1725  BALIZA PUNTA GALLOWS              64-20.00S 62-59.00W CAIDA
+1726  BALIZA SKUA                       64-21.00S 062-57.00W CAIDA
+1727  BALIZA DOS MONJES                 64-21.00S 062-58.00W CAIDA
+1728 (G.1400) BALIZA BUENOS AIRES       64-54.00S 063-58.00W APAGADA.
+1730  BALIZA CARABAJAL                  65-11.00S 064-16.00W CAIDA
+1731  BALIZA CIRCUNCISION               65-11.00S 064-09.00W CAIDA
+1734  BALIZA ISLOTE QUINTANA            65-11.00S 064-30.00W APAGADA.
+1739(G.1401-5) BALIZA IRIGOIN           66-23.00S 067-10.00W CAIDA
+1742  BALIZA 22 DE FEBRERO              68-10.44S 067-15.63W CAIDA
+1743  BALIZA GARAY                      68-08.67S 067-03.32W CAIDA
+1745 (G.1471-1) BALIZA LIBERTAD         68-11.74S 067-09.30W APAGADA. 
+
+TIERRA DE SAN MARTIN - COSTA ESTE Y SUDOESTE - DESTACAMENTO PETREL
+CARTA H-713
+1753 BALIZA BABINO                      63-29.00S 056-12.00W CAIDA.<br>
+
+
+
+
+<H2>NAVAREA - 0391-2026 - 14/11/2026</H2>NAVAREA VI
+ANTARTIDA.
+OCÉANO ATLÁNTICO SUR
+EN EJECUCIÓN PATRULLA ANTÁRTICA NAVAL COMBINADA XXIX (ARGENTINA-CHILE)
+CORRESPONDIENTE AL VERANO AUSTRAL 2026-2027. TIENE POR FINALIDAD
+EJECUTAR ACTIVIDADES Y EJERCICIOS DE BÚSQUEDA Y RESCATE, SALVAMENTO
+MARÍTIMO,CONTROL Y COMBATE DE LA CONTAMINACIÓN MARINA, PARA OTORGAR
+SEGURIDAD A LA NAVEGACIÓN, A LA VIDA HUMANA EN EL MAR Y CONTRIBUIR
+A MANTENER LAS AGUAS LIBRES DE CONTAMINACIÓN EN EL ÁREA COMPRENDIDA
+ENTRE LOS LÍMITES 010 W Y 131 W AL SUR DEL PARALELO 60 S. QUIENES
+NECESITEN DEL SERVICIO PODRÁN CONTACTARSE A TRAVÉS DE LOS BUQUES
+DE PATRULLA O DE LOS MRCC USHUAIA, MRCC PETREL, MRCC PUNTA ARENAS
+O MRSC WILLIAMS DE LAS SIGUIENTES FORMAS:
+
+BUQUES PATRULLA:
+HF: 2182 KHZ - VHF CH 16 SMM
+
+MRCC USHUAIA:
+TE/FAX: +54-02901-431098
+E-MAIL: mrccushuaia@armada.mil.ar
+armada_emanau@armada.mil.ar
+HF: 2182KHZ
+
+MRCC PETREL:
+TEL: +54 -11-36935790
+EMAIL: mrccpetrel@armada.mil.ar
+IRIDIUM:881623418892
+
+MRCC PUNTA ARENAS:
+TE: +56-61-2201142/2201161/2201140.
+E-MAIL: mrccpuntaarenas@directemar.cl
+HF: 2182 KHZ - 2738 KHZ
+
+MRSC WILLIAMS:
+TE: +56-61-262428
+E-MAIL: mrscpuertowilliams@directemar.cl
+mrscpuertowilliams@dgtm.cl
+HF: 2182 KHZ - 2738 KHZ
+
+MRSC ANTÁRTICA: 
+TEL: +56-32-2208557 
+EMAIL: mrscantartica@directemar.cl
+odm_capuertofil@directemar.cl 
+IRIDIUM: 881623408477 
+<br>
+
+
+
+
+</pre>
+
+
+
+<p>&nbsp;</p>
+
+
+
+
+
+<a href="https://twitter.com/SHN_NAVAREA_VI?ref_src=twsrc%5Etfw" class="twitter-follow-button" data-size="large" data-lang="es" data-show-count="false">Follow @SHN_NAVAREA_VI</a><script async src="https://platform.twitter.com/widgets.js" charset="utf-8"></script>
+
+
+
+
+
+
+      </article>
+
+      <aside class="col-md-4 col-md-pull-8">
+        <nav class="page-sidebar">
+
+          <ul class="nav nav-pills nav-stacked">
+            <li class="btn-title hidden">Navegación</li>
+            <li class="xactive1 btn-title"><a href="RadioavisosNauticos.asp?op=1">Generalidades</a></li>       
+
+<ul>     
+           <li class="xactive2"><a href="RadioavisosNauticos.asp?op=2">Antecedentes</a></li>
+           <li class="xactive3"><a href="RadioavisosNauticos.asp?op=3">Contenido</a></li>
+           <li class="xactive4"><a href="RadioavisosNauticos.asp?op=4">Clasificación</a></li>
+           <li class="xactive5"><a href="RadioavisosNauticos.asp?op=5">Vigencia</a></li>
+           <li class="xactive6"><a href="RadioavisosNauticos.asp?op=6">Solicitud</a></li>
+           <li class="xactive7"><a href="RadioavisosNauticos.asp?op=7">Contáctenos</a></li>
+</ul>
+         <li class=""><a href="http://geoportal.shn.gob.ar/#/geoportal" target="_blank">GEOPORTAL</a></li>      
+          <li class="active"><a href="RadioavisosNauticos.asp?op=8">NAVAREA VI</a></li>       
+          <li class="xactive9"><a href="RadioavisosNauticos.asp?op=9">COSTEROS</a></li>       
+          <li class="xactive10"><a href="RadioavisosNauticos.asp?op=10">LOCALES Río de la Plata</a></li>       
+          <li class="xactive11"><a href="RadioavisosNauticos.asp?op=11">LOCALES Ríos</a></li>       
+
+           <li class="xactive12"><a href="RadioavisosNauticos.asp?op=12">NAVAREAS del mundo</a></li>       
+
+           <li class="xactive13"><a href="RadioavisosNauticos.asp?op=13">Denuncias Náuticas</a></li>       
+  
+
+
+            
+          </ul>
+
+        </div>
+      </aside>
+    </div>
+  </section>
+</div>
+
+
+	
+
+
+
+<section class="modulo-contacto">
+  <div class="container">
+    <div class="row">
+      <div class="col-xs-12 col-sm-6">
+          <h2 class="section-title">Contacto</h2>
+          <div>
+            <h3 class="h5">Servicio de Hidrografía Naval</h3>
+
+<ul class="menu nav">
+    <li class="first leaf"> <strong>Dirección:</strong> Av. Montes de Oca 2124</li>
+    <li class="first leaf"> <strong>Código Postal:</strong> C1270ABV</li>
+    <li class="first leaf"> <strong>Teléfono:</strong> (+54 11) 4301-0062 / 4301-0064 / 4301-0066 / 4301-0067</li>
+    <li class="last leaf"> <strong>Correo electrónico: </strong>shn@hidro.gov.ar</li>
+</ul>
+<br>
+            <h3 class="h5">Redes sociales del área</h3>
+ <div class="social-btn">
+	<ul>
+
+
+
+
+	<li>
+		<a href="https://twitter.com/SHN_Argentina" target="blank" title="Seguinos en Twitter"><span class="maschico icono-arg-twitter-pajaro" aria-hidden="true"></span></a>
+			
+	</li>
+												
+
+	<li>
+		<a href="/rss/rss.asp" target="blank" title="Seguinos en RSS">	<span class="fa fa-rss" aria-hidden="true"></span></a>
+
+	</li>
+
+
+	<li>
+		<a href="https://instagram.com/shn_argentina?utm_medium=copy_link" target="blank" title="Seguinos en Instagram"><span class="fa fa-instagram" aria-hidden="true"></span></a>
+		</li>
+
+
+
+
+	<li>
+
+		<a href="https://www.youtube.com/channel/UCTWs-jNTBiGlqgfsAOGl8jQ" target="blank" title="Seguinos en YouTube"><span class="fa fa-youtube-square" aria-hidden="true"></span></a>
+
+	</li>
+
+
+															
+												
+	</ul>
+		</div>
+
+          </div>
+      </div>
+      <div class="col-xs-12 col-sm-6">
+        <div>
+ 
+
+
+<iframe class="ccsiframe" title="Mapa con la ubicación del Servicio de Hidrografía Naval" src="/nautica/mapashn_ArgenMap.asp"></iframe>
+
+
+
+        </div>
+      </div>
+    </div>
+  </div>
+
+  
+</section>
+
+ 
+
+
+    </main>
+		 <footer class="main-footer">
+
+  <div class="container">
+    <div class="row">
+      <div class="col-sm-12">
+        <span class="text-muted small">© Copyright - Todos los Derechos Reservados - Servicio de Hidrografía Naval</span>&nbsp;|&nbsp;
+
+
+<span class="text-muted small"><a href="/sitio/sitio.asp" accesskey="0">Mapa del Sitio</a></span>&nbsp;|&nbsp;<span class="text-muted small"><a href="/accesibilidad/accesibilidad.asp">Accesibilidad Web</a></span>
+
+
+      </div>
+    </div>
+
+  </div>
+</footer>
+			
+
+
+
+  </body>
+</html>

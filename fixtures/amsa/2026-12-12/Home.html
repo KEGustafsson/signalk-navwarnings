@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title></title>
+    <link href="/AMSA.Web.MSIPublication/Content/Site.css" rel="stylesheet" type="text/css" />
+    
+    
+    <script src="/AMSA.Web.MSIPublication/Scripts/jquery-1.7.1.min.js" type="text/javascript"></script>
+    <script src="/AMSA.Web.MSIPublication/Scripts/jquery.validate.js" type="text/javascript"></script>
+    
+
+    
+    
+</head>
+
+    <body>
+                   
+
+<style>
+    input.error{
+        border-color: #F78181;
+    }
+    label.error{
+        border-color: #F78181;
+        color:red;
+        display: inline;
+    }
+</style>
+<form action="/AMSA.Web.MSIPublication/" id="theForm" method="post">    <span>Select All Valid Australian MSI</span><input checked="checked" data-val="true" data-val-required="The SelectAll field is required." id="SelectAll" name="SelectAll" type="checkbox" value="true" /><input name="SelectAll" type="hidden" value="false" /> <br />
+    <fieldset style="margin-bottom: 0">
+        <legend>Search Filter</legend>
+
+        
+        <span>Include Drill Rigs</span><input checked="checked" data-val="true" data-val-required="The ShowDrillRigs field is required." id="ShowDrillRigs" name="ShowDrillRigs" type="checkbox" value="true" /><input name="ShowDrillRigs" type="hidden" value="false" /> <br/>
+        <span>Include Special Vessels</span><input checked="checked" data-val="true" data-val-required="The ShowSpecialVessels field is required." id="ShowSpecialVessels" name="ShowSpecialVessels" type="checkbox" value="true" /><input name="ShowSpecialVessels" type="hidden" value="false" /> <br />
+        <span>Include Auscoast Warnings</span><input checked="checked" data-val="true" data-val-required="The ShowAuscoast field is required." id="ShowAuscoast" name="ShowAuscoast" type="checkbox" value="true" /><input name="ShowAuscoast" type="hidden" value="false" /> <br/>
+        <span id="areas">        
+            <div style="border: solid 1px grey; width: 300px; padding: 5px;">
+                <div>Include Auscoast Warnings for these areas:</div>
+                A <input checked="checked" data-val="true" data-val-required="The RegionA field is required." id="RegionA" name="RegionA" type="checkbox" value="true" /><input name="RegionA" type="hidden" value="false" /> 
+                B <input checked="checked" data-val="true" data-val-required="The RegionB field is required." id="RegionB" name="RegionB" type="checkbox" value="true" /><input name="RegionB" type="hidden" value="false" /> 
+                C <input checked="checked" data-val="true" data-val-required="The RegionC field is required." id="RegionC" name="RegionC" type="checkbox" value="true" /><input name="RegionC" type="hidden" value="false" /> 
+                D <input checked="checked" data-val="true" data-val-required="The RegionD field is required." id="RegionD" name="RegionD" type="checkbox" value="true" /><input name="RegionD" type="hidden" value="false" /> 
+                E <input checked="checked" data-val="true" data-val-required="The RegionE field is required." id="RegionE" name="RegionE" type="checkbox" value="true" /><input name="RegionE" type="hidden" value="false" /> 
+                F <input checked="checked" data-val="true" data-val-required="The RegionF field is required." id="RegionF" name="RegionF" type="checkbox" value="true" /><input name="RegionF" type="hidden" value="false" /> 
+                G <input checked="checked" data-val="true" data-val-required="The RegionG field is required." id="RegionG" name="RegionG" type="checkbox" value="true" /><input name="RegionG" type="hidden" value="false" /> 
+                H <input checked="checked" data-val="true" data-val-required="The RegionH field is required." id="RegionH" name="RegionH" type="checkbox" value="true" /><input name="RegionH" type="hidden" value="false" /> 
+            </div>
+        </span>
+    </fieldset>
+    <input type="submit" value="Search" id="Search" name="Command"/> <br/>
+    <br/>
+    <p>Search Results:</p>
+    <input type="submit" value="Send results to my email address" id="SendEmail" name="Command"/><input class="text-box single-line" id="Email" name="Email" type="text" value="" /> <br/>
+    <input type="hidden" value="" id="LinkCommand" name="Command"/> <br/>
+    <hr/>
+    <p>Maritime Safety Information current at 121107 UTC Dec 26</p>
+    <p>Issued by the Australian Maritime Safety Authority<br />Rescue Coordination Centre (RCC Australia)</p>
+    <hr/>
+    <p>Part 1. Safety Messages:</p>
+<br />SECURITE<br />FM JRCC AUSTRALIA 111820Z DEC 26<br />SEA SAFETY MESSAGE 038/26<br />CHART AUS 21 MELVILLE ISLAND SNAKE BAY<br />GHOST NET SIGHTED IN POSITION 11-18.67S 130-45.00E AT 111805 UTC..<br />NNNN                <br/>
+    <hr/>
+    <p>Part 2. NAVAREA X warnings:</p>
+<br />SECURITE<br />FM JRCC AUSTRALIA 222321Z NOV 26<br />NAVAREA X 126/26<br />NAVIGATIONAL WARNING SERVICES IN FRANCE (NEW CALEDONIA)<br />1. AT 230001 UTC NOV 2026, THE NATIONAL COORDINATOR FOR FRANCE (NEW CALEDONIA) WILL COMMENCE NAVIGATIONAL WARNING BROADCASTS ON THE IRIDIUM SAFETYCAST SERVICE TO COASTAL WARNING AREA N IN THE ENGLISH LANGUAGE.<br />2. FOR FURTHER INFORMATION SEE WWW.MRCC.NC, OR CONTACT RCC AUSTRALIA, PHONE: +61262306811, EMAIL: RCCAUS@AMSA.GOV.AU.<br />NNNN                <br/>
+<br />SECURITE<br />FM JRCC AUSTRALIA 270633Z NOV 26<br />NAVAREA X 129/26<br />SPECIAL PURPOSE VESSEL LAYLA / V2YX9 / 304716000 CONDUCTING CABLE RECOVERY OPERATIONS FROM 12-24.93` S 148-41.98` E TO 17-08.43` S 153-12.03` E<br />2.0NM CLEARANCE REQUESTED.<br />NNNN                <br/>
+<br />SECURITE<br />FM JRCC AUSTRALIA 271007Z NOV 26<br />NAVAREA X 130/26<br />CHART PNG 502 - CAPE BLACKWOOD TO KEREMA BAY<br />PIPE-LAYING OPERATIONS IN PROGRESS BY BARGE TIMAS DLB-01/JZFP UNTIL 01 APR 27 IN THE VICINITY OF KUMUL MARINE TERMINAL 08-06.0S 144-33.8E.<br />WIDE BERTH REQUESTED.<br />NNNN                <br/>
+<br />SECURITE<br />FM JRCC AUSTRALIA 100001Z DEC 26<br />NAVAREA X 133/26<br />1. NAVAREA X WARNINGS IN FORCE AT 100000 UTC DEC 26<br />126/26, 129/26, 130/26, 132/26, 133/26<br />2. AUSCOAST WARNINGS IN FORCE AT 100000 UTC DEC 26<br />AREA A NIL<br />AREA B NIL<br />AREA C 389/26<br />AREA D 364/26, 385/26, 387/26, 390/26<br />AREA E 351/26<br />AREA F 330/26<br />AREA G 120/26, 267/26, 347/26, 352/26, 369/26, 384/26, 386/26<br />AREA H 371/26, 372/26<br />3. COMPLETE TEXTS OF ALL WARNINGS IN FORCE ARE AVAILABLE FROM WEBSITE WWW.AMSA.GOV.AU.<br />4. CANCEL THIS MESSAGE 170000 UTC DEC 26<br />NNNN                <br/>
+<br />SECURITE<br />FM JRCC AUSTRALIA 101331Z DEC 26<br />NAVAREA X 134/26<br />CHART AUS4604 - CORAL AND SOLOMON SEAS<br />SPACE DEBRIS DANGER AREA BOUNDED BY:<br />A. 06-49.33S 152-51.38E<br />B. 06-40.34S 153-04.94E<br />C. 09-14.99S 154-49.64E<br />D. 09-24.03S 154-36.04E<br />HAZARDOUS WINDOW 150200Z TO 150800Z DEC 2026.<br />NNNN                <br/>
+        <hr />
+        <p>Part 3. Coastal warnings:</p>
+            <p>AUSCOAST coastal warning - area A: nil</p>
+            <p>AUSCOAST coastal warning - area B: nil</p>
+        <p>AUSCOAST coastal warning - area C: </p>
+<br />SECURITE<br />FM JRCC AUSTRALIA 062301Z DEC 26<br />AUSCOAST WARNING 389/26<br />1. MILITARY EXERCISES (INCLUDING LIVE FIRINGS) 070001 TO 132359 UTC DEC 2026 IN AREA BOUND BY:<br />A. 34-55.50 S 150-51.50 E<br />B. 35-13.50 S 150-33.50 E<br />C. 36-59.50 S 150-46.50 E<br />D. 36-47.50 S 15149.00 E<br />E. 36-06.00 S 152-40.50 E<br />F. 35-19.00 S 152-56.00 E<br />G. 34-55.50 S 152-25.00 E<br />H. JERVIS BAY<br />2. VESSELS SHOULD AVOID THE EXERCISE AREA IF POSSIBLE.<br />3. VESSELS NAVIGATING CLOSE TO THE EXERCISE AREA ARE TO MONITOR VHF CH16 AND STANDBY FOR DIRECTIONS FROM NAVAL ASSETS<br />4. CANCEL THIS MSG 140030 UTC DEC 2026<br />NNNN                <br/>
+        <br/>
+        <p>AUSCOAST coastal warning - area D: </p>
+<br />SECURITE<br />FM JRCC AUSTRALIA 140838Z NOV 26<br />AUSCOAST WARNING 364/26<br />DRILL RIG TRANSOCEAN EQUINOX / V7A7397 /  IN POSITION 38-48.00S 142-52.10E<br />2.5 NM CLEARANCE REQUESTED.<br />NNNN                <br/>
+<br />SECURITE<br />FM JRCC AUSTRALIA 062219Z DEC 26<br />AUSCOAST WARNING 387/26<br />UNCREWED SPECIAL PURPOSE VESSEL ELITE / 9M4417 / 533134283 CONDUCTING SURVEY IN AN AREA BOUNDED BY 39-36.00 S TO 41-00.00 S AND 146-36.00 E TO 146-57.00 E<br />1.0NM CLEARANCE REQUESTED.<br />NNNN                <br/>
+<br />SECURITE<br />FM JRCC AUSTRALIA 090915Z DEC 26<br />AUSCOAST WARNING 390/26<br />SVITZER ALBATROSS / VHDQ ENGAGED IN TOWING OPERATIONS BETWEEN WILSONS PROMONTORY AND CAPE OTWAY, BASS STRAIT. LENGTH OF TOW 400 METRES<br />WIDE BERTH 1.0NM REQUESTED.<br />NNNN                <br/>
+        <br/>
+        <p>AUSCOAST coastal warning - area E: </p>
+<br />SECURITE<br />FM RCC AUSTRALIA 030614Z NOV 26<br />AUSCOAST WARNING 351/26<br />CORNY POINT LIGHT / AN081   Q1996  IN POSITION 34-53.80S 137-00.64E<br />UNRELIABLE<br />NNNN                <br/>
+        <br/>
+            <p>AUSCOAST coastal warning - area F: nil</p>
+        <p>AUSCOAST coastal warning - area G: </p>
+<br />SECURITE<br />FM JRCC AUSTRALIA 291651Z MAR 26<br />AUSCOAST WARNING 120/26<br />SPECIAL PURPOSE VESSEL SAFE BOREAS 565905000 SUPPORTING UNDERWATER OPERATIONS IN AN AREA BOUNDED BY 12-54.90S TO 12-59.90S AND 124-25.10E TO 124-35.10E<br />2.5NM CLEARANCE REQUESTED.<br />NNNN                <br/>
+<br />SECURITE<br />FM JRCC AUSTRALIA 052222Z AUG 26<br />AUSCOAST WARNING 267/26<br />DRILL RIG JANSZ FCS/995031119 IN POSITION 19-52.73S 114-36.50E<br />2.5 NM CLEARANCE REQUESTED.<br />NNNN                <br/>
+<br />SECURITE<br />FM JRCC AUSTRALIA 020821Z NOV 26<br />AUSCOAST WARNING 347/26<br />SPECIAL PURPOSE VESSEL NORDNES / PHOG / 244962000 CONDUCTING  FROM 20-15.96` S 114-53.96` E TO 20-41.38` S 115-24.69` E<br />500M CLEARANCE REQUESTED.<br />NNNN                <br/>
+<br />SECURITE<br />FM JRCC AUSTRALIA 041023Z NOV 26<br />AUSCOAST WARNING 352/26<br />SPECIAL PURPOSE VESSEL SEVEN SISTERS / C6AA4 / 311073700 CONDUCTING UNDERWATER OPERATIONS IN AN AREA BOUNDED BY 19-38.85S TO 19 44.89S AND 115-43.84E TO 115 56.08E<br />1.0NM CLEARANCE REQUESTED.<br />NNNN                <br/>
+<br />SECURITE<br />FM JRCC AUSTRALIA 180754Z NOV 26<br />AUSCOAST WARNING 369/26<br />SPECIAL PURPOSE VESSEL SOUTHERN STAR / V7KW3 / 538006229 CONDUCTING UNDERWATER OPERATIONS IN AN AREA BOUNDED BY 21-19.53 S TO 21-25.13 S AND 114-03.15 E TO 114-06.77 E<br />1.0NM CLEARANCE REQUESTED.<br />NNNN                <br/>
+<br />SECURITE<br />FM JRCC AUSTRALIA 022113Z DEC 26<br />AUSCOAST WARNING 384/26<br />SPECIAL PURPOSE VESSEL SKANDI HERCULES / C6YY2 / 311048900 CONDUCTING SUBSEA OPERATIONS IN POSITION 21-29.10S 114-07.06E<br />5.0NM CLEARANCE REQUESTED.<br />NNNN                <br/>
+<br />SECURITE<br />FM JRCC AUSTRALIA 042058Z DEC 26<br />AUSCOAST WARNING 386/26<br />SPECIAL PURPOSE VESSEL SKANDI SINGAPORE / LAEQ7 / 259003000 CONDUCTING SUBSEA OPERATIONS IN POSITION 19-48.50S 114-36.30E.<br />1.0NM CLEARANCE REQUESTED.<br />NNNN                <br/>
+        <br/>
+        <p>AUSCOAST coastal warning - area H: </p>
+<br />SECURITE<br />FM JRCC AUSTRALIA 190617Z NOV 26<br />AUSCOAST WARNING 371/26<br />SPECIAL PURPOSE VESSEL PMG EMERALD / VMGY / 503000137 CONDUCTING SEISMIC SURVEY IN AN AREA BOUNDED BY 12-30S TO 16-44S AND 139-39E TO 140-55E<br />1.0NM CLEARANCE REQUESTED.<br />NNNN                <br/>
+<br />SECURITE<br />FM JRCC AUSTRALIA 200741Z NOV 26<br />AUSCOAST WARNING 372/26<br />SPECIAL PURPOSE VESSEL SHARK 1 / T2DT6 / 572762220 CONDUCTING UNDERWATER OPERATIONS 5NM EITHER SIDE OF CENTRE LINE:<br />12-19.40S 130-40.03E<br />12-12.14S 130-31.74E<br />11-58.82S 130-28.87E<br />11-57.01S 130-02.84E<br />11-53.58S 129-57.71E<br />11-45.72S 129-57.49E<br />11-15.98S 129-59.74E<br />10-54.89S 130-11.43E<br />10-42.90S 131-44.69E<br />1.0NM CLEARANCE REQUESTED.<br />NNNN                <br/>
+        <br/>
+        <hr/>
+        <p>Part 4. Summary of Mobile Drilling Rigs:</p>
+        <br/>
+        <table>
+            <tr>
+                <td>Drill Rig Name</td>
+                <td>Callsign</td>
+                <td>Position</td>
+            </tr>
+                <tr>
+                    <td>JANSZ FCS</td>
+                    <td>AXA001</td>
+                    <td>19 52.7S 114 36.5E</td>
+                </tr>
+                <tr>
+                    <td>PRELUDE</td>
+                    <td>VNKL</td>
+                    <td>13 47.4S 123 19.2E</td>
+                </tr>
+                <tr>
+                    <td>TRANSOCEAN EQUINOX</td>
+                    <td>V7A7397</td>
+                    <td>38 48.0S 142 52.1E</td>
+                </tr>
+        </table>
+        <hr/>
+        <p>Part 5. Special Purpose Vessels:</p>
+        <br/>
+        <table>
+            <tr>
+                <td>Vessel Name</td>
+                <td>Callsign</td>
+                <td>Operating</td>
+            </tr>
+                <tr>
+                    <td>SKANDI HERCULES</td>
+                    <td>C6YY2</td>
+                    <td>AROUND POSITION 21 29.1S 114 07.1E</td>
+                </tr>
+                <tr>
+                    <td>PMG EMERALD</td>
+                    <td>VMGY</td>
+                    <td>IN AREA BOUNDED 12 30.0S TO 16 44.0S AND 139 39.0E TO 140 55.0E</td>
+                </tr>
+                <tr>
+                    <td>SHARK 1</td>
+                    <td>T2DT6</td>
+                    <td>ALONG THE LINE 12 19.4S 130 40.0E TO 10 42.9S 131 44.7E</td>
+                </tr>
+                <tr>
+                    <td>SEVEN SISTERS</td>
+                    <td>C6AA4</td>
+                    <td>IN AREA BOUNDED 19 38.9S TO 19 44.9S AND 115 43.8E TO 115 56.1E</td>
+                </tr>
+                <tr>
+                    <td>SEA1 AQUAMARINE</td>
+                    <td>LARB3</td>
+                    <td>ALONG THE LINE 38 01.6S 148 27.0E TO 38 00.3S 148 26.6E</td>
+                </tr>
+                <tr>
+                    <td>SAFE BOREAS</td>
+                    <td>9V9903</td>
+                    <td>IN AREA BOUNDED 12 54.9S TO 12 59.9S AND 124 25.1E TO 124 35.1E</td>
+                </tr>
+                <tr>
+                    <td>ELITE</td>
+                    <td>9M4417</td>
+                    <td>IN AREA BOUNDED 39 36.0S TO 41 00.0S AND 146 36.0E TO 146 57.0E</td>
+                </tr>
+                <tr>
+                    <td>SOUTHERN STAR</td>
+                    <td>V7KW3</td>
+                    <td>IN AREA BOUNDED 21 19.5S TO 21 25.1S AND 114 03.1E TO 114 06.8E</td>
+                </tr>
+                <tr>
+                    <td>LAYLA</td>
+                    <td>V2YX9</td>
+                    <td>ALONG THE LINE 12 24.9S 148 42.0E TO 17 08.4S 153 12.0E</td>
+                </tr>
+                <tr>
+                    <td>SKANDI SINGAPORE</td>
+                    <td>LAEQ7</td>
+                    <td>AROUND POSITION 19 48.5S 114 36.3E</td>
+                </tr>
+                <tr>
+                    <td>OUTER LIMIT</td>
+                    <td>VJN3640</td>
+                    <td>IN AREA BOUNDED 21 26.3S TO 21 40.4S AND 114 46.1E TO 114 49.2E</td>
+                </tr>
+                <tr>
+                    <td>VE CONSTRUCTOR</td>
+                    <td>H9YT</td>
+                    <td>IN AREA BOUNDED 19 12.0S TO 19 21.0S AND 116 30.0E TO 116 50.0E</td>
+                </tr>
+                <tr>
+                    <td>BHAGWAN DRYDEN</td>
+                    <td>VHCO</td>
+                    <td>AROUND POSITION 20 16.3S 116 16.6E</td>
+                </tr>
+                <tr>
+                    <td>NORDNES</td>
+                    <td>PHOG</td>
+                    <td>ALONG THE LINE 20 16.0S 114 54.0E TO 20 41.4S 115 24.7E</td>
+                </tr>
+        </table>
+    <hr/>
+    <p>For information on coastal areas please refer to the ANNUAL<br />AUSTRALIAN NOTICES TO MARINERS or the AUSTRALIAN GMDSS HANDBOOK.</p>
+    <p>The date-time format used is "ddhhmmZ mon yy", where "Z" indicates UTC.</p>
+</form>
+
+
+
+
+
+
+
+
+<script type="text/javascript">
+
+    $(document).ready(function ()
+    {
+        setSelectAll($("#SelectAll").prop('checked'));
+        showAuscoastAreas();
+       
+        $("#ShowAuscoast").change(function() {
+            showAuscoastAreas();
+            //$("#areas").hide();
+            //if (this.checked) {
+            //    $("#areas").show();
+            //}
+        });
+
+        $("#SelectAll").change(function ()
+        {
+            setSelectAll(this.checked);
+        });
+        
+        $("#DownloadAuscoastCsv").click(function (event)
+        {
+            downloadCSV('Download auscoast warning information as a csv file');
+        });
+       
+        $("#DownloadDrillRigCsv").click(function (event) {
+            downloadCSV('Download drill rig information as a csv file');
+        });
+
+        $("#DownloadSpecialVesselsCsv").click(function (event) {
+            downloadCSV('Download special vessel information as a csv file');
+        });
+        
+
+        $("#Search").click(function (event)
+        {
+            $("#theForm").validate();
+            $("#Email").rules("remove");
+        });
+        
+        $("#SendEmail").click(function (event)
+        {
+            $("#theForm").validate();
+            $("#Email").rules("add",
+                {
+                    required: true, email: true
+                });
+        });
+        
+
+        $("form").submit(function ()
+        {
+            enableAllFilters(true);
+        });
+        
+    });
+
+
+    function downloadCSV(commandText)
+    {
+        $("#theForm").validate();
+        $("#Email").rules("remove");
+
+        $("#LinkCommand").val(commandText);
+            $("#theForm").submit();
+    }
+    
+
+
+    function showAuscoastAreas() {
+        $("#areas").hide();
+        if ($("#ShowAuscoast").is(':checked')) {
+            $("#areas").show();
+        }
+    }
+
+
+    function setSelectAll(checked)
+    {
+        if (checked)
+        {
+            checkAllFilters(true);
+            enableAllFilters(false);
+        } else {
+            enableAllFilters(true);
+        }
+        showAuscoastAreas();
+    }
+
+
+    function enableAllFilters(enable)
+    {
+        if (enable)
+        {
+            //$("#ShowCq").prop('disabled', '');
+            $("#ShowDrillRigs").prop('disabled', '');
+            $("#ShowSpecialVessels").prop('disabled', '');
+            $("#ShowAuscoast").prop('disabled', '');
+            $("#RegionA").prop('disabled', '');
+            $("#RegionB").prop('disabled', '');
+            $("#RegionC").prop('disabled', '');
+            $("#RegionD").prop('disabled', '');
+            $("#RegionE").prop('disabled', '');
+            $("#RegionF").prop('disabled', '');
+            $("#RegionG").prop('disabled', '');
+            $("#RegionH").prop('disabled', '');
+
+        } else
+        {
+            //$("#ShowCq").prop('disabled', 'disabled');
+            $("#ShowDrillRigs").prop('disabled', 'disabled');
+            $("#ShowSpecialVessels").prop('disabled', 'disabled');
+            $("#ShowAuscoast").prop('disabled', 'disabled');
+            $("#RegionA").prop('disabled', 'disabled');
+            $("#RegionB").prop('disabled', 'disabled');
+            $("#RegionC").prop('disabled', 'disabled');
+            $("#RegionD").prop('disabled', 'disabled');
+            $("#RegionE").prop('disabled', 'disabled');
+            $("#RegionF").prop('disabled', 'disabled');
+            $("#RegionG").prop('disabled', 'disabled');
+            $("#RegionH").prop('disabled', 'disabled');
+        }
+    }
+
+
+    function checkAllFilters(check)
+    {
+        //$("#ShowCq").prop('checked', check);
+        $("#ShowDrillRigs").prop('checked', check);
+        $("#ShowSpecialVessels").prop('checked', check);
+        $("#ShowAuscoast").prop('checked', check);
+        $("#RegionA").prop('checked', check);
+        $("#RegionB").prop('checked', check);
+        $("#RegionC").prop('checked', check);
+        $("#RegionD").prop('checked', check);
+        $("#RegionE").prop('checked', check);
+        $("#RegionF").prop('checked', check);
+        $("#RegionG").prop('checked', check);
+        $("#RegionH").prop('checked', check);
+    }
+
+    
+</script>
+    </body>
+</html>

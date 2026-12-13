@@ -1,5 +1,6 @@
 import type { PositionProblem } from "./position";
 import { endsInFigures, isUnit, measures, MONTH } from "./measures";
+import { aloneOnLine } from "./lists";
 import { radiusAmounts } from "./radius";
 
 interface Span {
@@ -32,14 +33,40 @@ type Kind = "list" | "letter" | "unsure" | "amount" | "numeric" | "prose";
  */
 const EDGE = ',;:./()"“”-';
 const LIST_WORD = /^(?:AND|TO|PSN|POSN?|POSITIONS?)?$/;
-/** A list number or letter, `2.`, `3)`, `(4)`, `B.`, also before a colon, `2:`. No number starts with 0. */
-const MARKER = /^\(?(?:[1-9]\d?|[A-Z])[.):]$/;
+/**
+ * A list number or letter, `2.`, `3)`, `(4)`, `B.`, also before a colon, `2:`. No number starts
+ * with 0. A letter may also stand before a hyphen or alone (`B-`, `B`), where `listMarks` reads
+ * one: before a position (`A-57-00S`, `A - 41-07.06S`) or alone on its line.
+ */
+const MARKER = /^(?:\(?(?:[1-9]\d?|[A-Z])[.):]|[A-Z]-?)$/;
 /**
  * A list number or letter where it stands in the text, also written on to a longitude,
  * `014-27.88E2.`, and one closed by `)` written on to the position after it, `2)55-05.0N`.
  * After a comma it is one unless a digit stands before the comma (`1,5` is a decimal).
  */
 const MARKERS = /(?<![\d.(]|\d,)\(?(?<![A-Z](?=[A-Z]))([1-9]\d?|[A-Z])(?:[.):](?!\S)|\)(?=\d))/g;
+/**
+ * A letter with a stop or hyphen written on to the latitude after it (`A.38-59.17S`,
+ * `A-57-00S`), before a hyphen and the position or a position word (`A - 41-07.06S`,
+ * `A - PSN`), or before a line break, which counts when the letter is alone on its line
+ * (`aloneOnLine`). The character before it is matched, not looked behind at, which keeps the
+ * scan of a long word as fast as the one of `MARKERS`.
+ */
+const LETTER_MARKERS =
+  /(?:^|[^\w.(])([A-Z])(?:[.-](?=\d)|(?=[ \t]*-[ \t]*(?:\d|PSN|POSN?|POSITION))|(?=[ \t]*\r?\n))/dg;
+
+/** Each list number or letter of `text` with its label, in text order. */
+function markerLabels(text: string): { at: number; label: string }[] {
+  const found = [...text.matchAll(MARKERS)].map((m) => ({ at: m.index, label: m[1] ?? "" }));
+  for (const m of text.matchAll(LETTER_MARKERS)) {
+    const at = m.indices?.[1]?.[0] ?? m.index;
+    const glued = /[.-]/.test(text.charAt(at + 1)) || /^[ \t]*-/.test(text.slice(at + 1, at + 8));
+    if (glued || aloneOnLine(text, at)) {
+      found.push({ at, label: m[1] ?? "" });
+    }
+  }
+  return found.sort((a, b) => a.at - b.at);
+}
 
 /** A number with a unit written on to it: `9NM`, `121200Z`, `1500M`. */
 const WITH_UNIT = /^([\d.,/-]+)([A-Z]+)$/;
@@ -60,7 +87,8 @@ const PIECE_WORDS = 12;
  */
 interface Reading {
   readonly text: string;
-  readonly marks: ReadonlySet<number>;
+  /** Found on first use: a text with no position next to a word never needs them. */
+  readonly marks: () => ReadonlySet<number>;
   readonly radii: Uint8Array;
 }
 
@@ -134,14 +162,13 @@ function wordBefore(text: string, at: number, from: number): Token | undefined {
 function listMarks(text: string): Set<number> {
   const marks = new Set<number>();
   const seen = new Set<number>();
-  for (const m of text.matchAll(MARKERS)) {
-    const label = m[1] ?? "";
+  for (const { at, label } of markerLabels(text)) {
     // Numbers and letters each count from one, kept apart by sign.
     const value = /\d/.test(label) ? Number(label) : -(label.charCodeAt(0) - 64);
     const step = Math.sign(value);
     if (Math.abs(value) <= 2 || seen.has(value - step) || seen.has(value - 2 * step)) {
       seen.add(value);
-      marks.add(m.index);
+      marks.add(at);
     }
   }
   return marks;
@@ -153,7 +180,7 @@ function listMarks(text: string): Set<number> {
  */
 function isMarker(r: Reading, t: Token): boolean {
   const lead = /^[,;:/]*/.exec(t.raw)?.[0].length ?? 0;
-  return MARKER.test(t.raw.slice(lead)) && r.marks.has(t.start + lead);
+  return MARKER.test(t.raw.slice(lead)) && r.marks().has(t.start + lead);
 }
 
 /** What `t` is, read alone: a number that is an amount by the unit after it is still `numeric`. */
@@ -511,7 +538,12 @@ export function unreadBeside(
   positions: readonly Span[],
   problems: readonly Span[]
 ): PositionProblem[] {
-  const r: Reading = { text, marks: listMarks(text), radii: radiusMask(text) };
+  let marks: Set<number> | undefined;
+  const r: Reading = {
+    text,
+    marks: () => (marks ??= listMarks(text)),
+    radii: radiusMask(text)
+  };
   const isProblem = new Set(problems);
   const spans = [...positions, ...problems].sort((a, b) => a.start - b.start);
   const found: PositionProblem[] = [];

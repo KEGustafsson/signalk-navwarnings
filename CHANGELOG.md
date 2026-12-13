@@ -55,6 +55,8 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
   every 3 s until it has been read.
 - `scripts/freeboard-view.js`: opens Freeboard-SK on a running server in headless Firefox at a
   position and zoom, with chosen warning regions selected, and saves a screenshot.
+- Text parsing reads the forms of the new sources: degrees, minutes and seconds; boxes written by their sides; list letters with a colon, alone on a line, hyphenated or glued; `MN` and `MILES` as nautical miles; end times with the zone elsewhere or missing (read at UTC-12) and Spanish months; grave and acute accents as minute marks (plan §5).
+- The reason names an extent the shapes do not draw, also when shapes are drawn: a width either side of a line, the sea on one side of a line, a coast that closes an area, a radius no circle took and a distance to keep clear (plan §5).
 
 ### Changed
 

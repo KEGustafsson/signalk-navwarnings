@@ -1,13 +1,27 @@
 import { readPositions } from "../../src/text/position";
+import { readBoxes } from "../../src/text/box";
+import { unshownExtents } from "../../src/text/extent";
 import { readShapes } from "../../src/text/shape";
+import { locateText } from "../../src/text/warning-text";
 import { growth } from "../helpers/growth";
+
+/**
+ * How `run` grows from a quarter of `n` to `n`: less than 8 times (linear about 4, quadratic 16),
+ * checked on every run (plan §10). A bound in milliseconds alone fails a linear reader on a slower
+ * machine or under coverage, as one did at 2501 ms of 2500, and lets a quadratic one pass on a
+ * fast machine.
+ */
+async function linear(run: (n: number) => unknown, n: number): Promise<void> {
+  const g = await growth(async (k) => run(k), n / 4, n);
+  expect(g).toBeLessThan(8);
+}
 
 /**
  * Positions and half positions in turn, with prose between: each list is
  * checked against the problems next to it only, so the cost grows with the
  * text, not with its cube.
  */
-test("many lists between many problems are read in time linear in the text", () => {
+test("many lists between many problems are read in time linear in the text", async () => {
   const unit = `5900N 01000E, ${"X".repeat(36)} 6000N WALL `;
   const timed = (n: number): [number, number] => {
     const text = unit.repeat(n);
@@ -17,17 +31,17 @@ test("many lists between many problems are read in time linear in the text", () 
     return [performance.now() - started, shapes.length];
   };
   timed(50);
-  const [ms, count] = timed(2000);
+  const [, count] = timed(2000);
   expect(count).toBe(2000);
   // Before the fix: over ten seconds at 400 repetitions.
-  expect(ms).toBeLessThan(1000);
+  await linear((k) => timed(k), 2000);
 });
 
 /**
  * Positions written hemisphere first among positions that are read: each is
  * checked against the positions read in one ordered pass, not against all.
  */
-test("many positions written hemisphere first are named in time linear in the text", () => {
+test("many positions written hemisphere first are named in time linear in the text", async () => {
   const timed = (n: number): [number, number] => {
     const text = "55-00.0N 020-00.0E; N55-01.0 E020-01.0; ".repeat(n);
     const started = performance.now();
@@ -35,10 +49,10 @@ test("many positions written hemisphere first are named in time linear in the te
     return [performance.now() - started, problems.length];
   };
   timed(100);
-  const [ms, count] = timed(16000);
+  const [, count] = timed(16000);
   expect(count).toBe(16000);
   // Before the fix: 1.9 s, and four times as long for each doubling of the text.
-  expect(ms).toBeLessThan(500);
+  await linear((k) => timed(k), 16000);
 });
 
 /**
@@ -46,7 +60,7 @@ test("many positions written hemisphere first are named in time linear in the te
  * every few characters. The words and the digits around each problem are found
  * from runs indexed once, not by scanning the token again for each problem.
  */
-test("many problems in one unbroken token are named in time linear in the text", () => {
+test("many problems in one unbroken token are named in time linear in the text", async () => {
   const timed = (n: number): [number, number] => {
     const text = "N5500,E02000;".repeat(n);
     const started = performance.now();
@@ -55,10 +69,10 @@ test("many problems in one unbroken token are named in time linear in the text",
     return [performance.now() - started, problems.length];
   };
   timed(100);
-  const [ms, count] = timed(8000);
+  const [, count] = timed(8000);
   expect(count).toBe(8000);
   // Before the fix: about 6 s at 4 000 repetitions, and four times as long for each doubling.
-  expect(ms).toBeLessThan(1000);
+  await linear((k) => timed(k), 8000);
 });
 
 /**
@@ -146,7 +160,7 @@ test("one long word of positions written hemisphere first is named in time linea
  * looked for once over the gap, each letter checked against the radius amounts in one ordered
  * walk, not against all of them.
  */
-test("many lettered radii between two positions are read in time linear in the text", () => {
+test("many lettered radii between two positions are read in time linear in the text", async () => {
   const timed = (n: number): [number, number] => {
     const text = `PSN 5500N 02000E ${"B) RADIUS: 5 NM. ".repeat(n)}PSN 5600N 02100E`;
     const started = performance.now();
@@ -155,17 +169,17 @@ test("many lettered radii between two positions are read in time linear in the t
     return [performance.now() - started, shapes.length];
   };
   timed(100);
-  const [ms, count] = timed(20000);
+  const [, count] = timed(20000);
   expect(count).toBe(2);
   // Before the fix: 1.8 s, and four times as long for each doubling of the text.
-  expect(ms).toBeLessThan(1000);
+  await linear((k) => timed(k), 20000);
 });
 
 /**
  * Positions not read, each followed by one that is: the words of each position not read are
  * looked at by the list after it only, not by every list after it.
  */
-test("many positions not read among positions read are read in time linear in the text", () => {
+test("many positions not read among positions read are read in time linear in the text", async () => {
   const timed = (n: number): [number, number] => {
     const text = "N5500 E02000 UNLIT. PSN 55-00N 020-00E UNLIT. ".repeat(n);
     const started = performance.now();
@@ -174,17 +188,17 @@ test("many positions not read among positions read are read in time linear in th
     return [performance.now() - started, shapes.length];
   };
   timed(100);
-  const [ms, count] = timed(24000);
+  const [, count] = timed(24000);
   expect(count).toBe(24000);
   // Before the fix: 7.0 s, and four times as long for each doubling of the text.
-  expect(ms).toBeLessThan(2500);
+  await linear((k) => timed(k), 24000);
 });
 
 /**
  * Positions not read, all before the one position read: the heading before it is built with
  * their words blanked in one pass, not rebuilt for each of them.
  */
-test("many positions not read before one position read are read in time linear in the text", () => {
+test("many positions not read before one position read are read in time linear in the text", async () => {
   const timed = (n: number): [number, number] => {
     const text = `${"N5500 E02000 UNLIT. ".repeat(n)}PSN 55-00N 020-00E`;
     const started = performance.now();
@@ -193,8 +207,53 @@ test("many positions not read before one position read are read in time linear i
     return [performance.now() - started, shapes.length];
   };
   timed(100);
-  const [ms, count] = timed(16000);
+  const [, count] = timed(16000);
   expect(count).toBe(1);
   // Before the fix: 5.2 s, and four times as long for each doubling of the text.
-  expect(ms).toBeLessThan(1500);
+  await linear((k) => timed(k), 16000);
+});
+
+/**
+ * A long run of spaces after a number with no unit, after `FROM POSITION` with no figure and
+ * after a box's latitudes with no `AND`: each space run is read by one pattern part, not split between two (CodeRabbit on #22).
+ */
+test("long space runs after a number or a back reference are read in time linear in them", async () => {
+  const timed = (n: number): [number, number] => {
+    const spaces = " ".repeat(n);
+    const started = performance.now();
+    const none = unshownExtents(`1${spaces}X RADIUS${spaces}X`, []).length;
+    const back = locateText(
+      `BUOY 45-03,7N 013-07,6E. RADIUS 2 MILES FROM POSITION${spaces}X`,
+      "en",
+      [-180, -90, 180, 90]
+    ).geometry.map((g) => g.shape.type);
+    const box = readBoxes(`BOUNDED BY 39-36.00 S TO 41-00.00 S${spaces}X`).length;
+    return [performance.now() - started, none + box + (back.join() === "Polygon" ? 0 : 1)];
+  };
+  timed(100);
+  const [, wrong] = timed(40000);
+  expect(wrong).toBe(0);
+  // Before the fix: seconds at 40 000 spaces, sixteen times as long for four times as many.
+  await linear((k) => timed(k), 40000);
+});
+
+/** Many radii, each inside a drawn shape: the drawn spans are walked once, not once per radius. */
+test("many drawn radii are checked in time linear in their number", async () => {
+  const timed = (n: number): [number, number] => {
+    const unit = "RADIUS 2 NM. ";
+    const text = unit.repeat(n) + "RADIUS 3 NM.";
+    const drawn = Array.from({ length: n }, (_, i) => ({
+      start: i * unit.length,
+      end: i * unit.length + 11
+    })).reverse();
+    const started = performance.now();
+    const found = unshownExtents(text, drawn);
+    return [performance.now() - started, found.length];
+  };
+  timed(100);
+  const [, count] = timed(20000);
+  // The last radius, outside every shape, is the one named.
+  expect(count).toBe(1);
+  // Before the fix: 20 000 radii compared 200 million times.
+  await linear((k) => timed(k), 20000);
 });

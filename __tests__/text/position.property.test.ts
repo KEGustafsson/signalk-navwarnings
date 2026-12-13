@@ -27,6 +27,12 @@ function minutes(centi: number, mark: "." | ","): string {
   return `${pad(Math.floor(centi / 100), 2)}${mark}${pad(centi % 100, 2)}`;
 }
 
+/** Whole minutes, a hyphen and seconds with one decimal: `02-55.0`. */
+function seconds(centi: number): string {
+  const tenths = (centi % 100) * 6;
+  return `${pad(Math.floor(centi / 100), 2)}-${pad(Math.floor(tenths / 10), 2)}.${tenths % 10}`;
+}
+
 const ns = (w: Written): string => (w.south ? "S" : "N");
 const ew = (w: Written): string => (w.west ? "W" : "E");
 
@@ -47,7 +53,13 @@ const NOTATIONS: Record<string, Notation> = {
   "Niord: degree marks with a space, a dash between": (w) =>
     `${pad(w.latDeg, 2)}° ${minutes(w.latCenti, ".")}'${ns(w)} - ${pad(w.lonDeg, 3)}° ${minutes(w.lonCenti, ".")}'${ew(w)}`,
   "across a line break": (w) =>
-    `${pad(w.latDeg, 2)}-${minutes(w.latCenti, ".")}${ns(w)}\n${pad(w.lonDeg, 3)}-${minutes(w.lonCenti, ".")}${ew(w)}`
+    `${pad(w.latDeg, 2)}-${minutes(w.latCenti, ".")}${ns(w)}\n${pad(w.lonDeg, 3)}-${minutes(w.lonCenti, ".")}${ew(w)}`,
+  // DHN NAVAREA XVI, `12-02-55.0S 077-09-37.5W`: a hundredth of a minute is 0.6 seconds.
+  "degrees, minutes and seconds": (w) =>
+    `${pad(w.latDeg, 2)}-${seconds(w.latCenti)}${ns(w)} ${pad(w.lonDeg, 3)}-${seconds(w.lonCenti)}${ew(w)}`,
+  // SHN Q-0172/26, `35-20,680´(S) 056-26,320´(W)`.
+  "hemisphere in brackets": (w) =>
+    `${pad(w.latDeg, 2)}-${minutes(w.latCenti, ",")}'(${ns(w)}) ${pad(w.lonDeg, 3)}-${minutes(w.lonCenti, ",")}' (${ew(w)})`
 };
 
 const written: fc.Arbitrary<Written> = fc.record({
@@ -68,7 +80,8 @@ function expected(w: Written): [number, number] {
 /** The characters `plainText` replaces. */
 const NOT_PLAIN = new RegExp(
   `[a-z${[
-    0xa0, 0x2007, 0x202f, 0x2010, 0x2011, 0x2012, 0x2013, 0x2014, 0x2212, 0xba, 0x2da, 0x2019, 0x2b9
+    0xa0, 0x2007, 0x202f, 0x2010, 0x2011, 0x2012, 0x2013, 0x2014, 0x2212, 0xba, 0x2da, 0x2019,
+    0x2b9, 0x60, 0xb4
   ]
     .map((code) => String.fromCharCode(code))
     .join("")}]`
@@ -82,7 +95,20 @@ describe("positions in every notation of plan §5", () => {
     fc.assert(
       fc.property(
         written,
-        fc.constantFrom("", "AT ", "IN PSN: ", "(", "LIGHT BUOY "),
+        // List letters glued to the latitude or before it: SHN P-0083/26 `A.38-59.17S`, NAVAREA
+        // VI 0425/26 `A-57-00S`, P-0014/26 `A - 41-07.06S`, Kystverket 144/26 `A: 73-01.32N`.
+        fc.constantFrom(
+          "",
+          "AT ",
+          "IN PSN: ",
+          "(",
+          "LIGHT BUOY ",
+          "A.",
+          "B-",
+          "A - ",
+          "B: ",
+          "A\n"
+        ),
         (w, lead) => {
           const position = notation(w);
           const text = `${lead}${position}. WIDE BERTH REQUESTED.`;
@@ -142,6 +168,9 @@ describe("positions in every notation of plan §5", () => {
       (t) => t.replace(/-/g, char(0x2212)),
       (t) => t.replace(/°/g, char(0xba)),
       (t) => t.replace(/'/g, char(0x2019)),
+      // A grave accent (AMSA NAVAREA X 129/26) and an acute accent (SHN Q-0172/26).
+      (t) => t.replace(/'/g, "`"),
+      (t) => t.replace(/'/g, char(0xb4)),
       (t) => t.replace(/ /g, char(0xa0))
     ];
     fc.assert(
