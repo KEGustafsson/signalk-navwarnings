@@ -224,7 +224,8 @@ The service implements SECOM 1.0.0 for `dataProductType=S124` (`/v1/capability`)
   page to the next, is incomplete (invariant 1). A summary item without a reference, change
   time or status does not read, and makes the summary incomplete. A warning withdrawn and
   another added between pages keeps the total and moves a listed warning off every page, so a
-  read that could withdraw (the first, or one whose summary lacks a reference held) reads the
+  read that could withdraw (any before the first complete one, since the store may hold
+  warnings from before a restart, or one whose summary lacks a reference held) reads the
   summary again and goes on only when both list the same references.
 - **Reads.** The adapter reads the summary every time; it is the list in force for invariant 1.
   It keeps each dataset it has parsed under its `dataReference` and change time, and fetches

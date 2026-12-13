@@ -349,6 +349,11 @@ export function makeCcgS124(
   const limit = options.oneByOne ?? ONE_BY_ONE;
   const signer = options.signer ?? CCG_SIGNER;
   const held: Held = new Map();
+  /**
+   * Whether a read has been complete. Until one has, the store may hold warnings from
+   * before a restart that `held` lacks, after a first read that was partial too.
+   */
+  let completeOnce = false;
   const heldFor = (items: readonly SummaryItem[]): WarningObservation[] =>
     items.flatMap((i) => held.get(i.dataReference)?.warnings ?? []);
 
@@ -362,10 +367,10 @@ export function makeCcgS124(
     const listed = new Set(items.map((i) => i.dataReference));
     // The summary is read by offset pages. An item withdrawn and another added between
     // pages keeps the total and shifts a still-listed item off every page. A read that
-    // could withdraw (the first, when the store may hold warnings from before, or one
-    // missing a reference held) reads the summary again and goes on only when both
-    // list the same references (invariant 1).
-    if (held.size === 0 || [...held.keys()].some((r) => !listed.has(r))) {
+    // could withdraw (any before the first complete one, when the store may hold warnings
+    // `held` lacks, or one missing a reference held) reads the summary again and goes on
+    // only when both list the same references (invariant 1).
+    if (!completeOnce || [...held.keys()].some((r) => !listed.has(r))) {
       const again = await readSummary(ctx);
       const same =
         again.ok &&
@@ -401,6 +406,7 @@ export function makeCcgS124(
           : await byPages(held, items, ctx, signer);
     const missing = stale();
     if (failure === undefined && missing.length === 0) {
+      completeOnce = true;
       return {
         outcome: "complete",
         sourceId: CCG_S124.id,

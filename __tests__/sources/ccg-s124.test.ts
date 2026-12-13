@@ -216,6 +216,42 @@ describe("invariant 1: a read that is not whole withdraws nothing", () => {
     ]);
   });
 
+  test("until a read is complete, every read checks the summary twice, though some datasets are held", async () => {
+    // After a restart the store holds Y from before. The first read fails at Y's dataset,
+    // so it is incomplete, and the adapter holds the datasets fetched before that.
+    const s = server();
+    const adapter = makeCcgS124();
+    const y = s.items[3]!;
+    s.failing = (u) => u.includes(encodeURIComponent(y.dataReference));
+    const partial = await readOnce(adapter, s);
+    s.failing = () => false;
+    // The next summary is shifted on its first read and misses Y, though Y is still listed.
+    let shifted = false;
+    const f = fetchFrom(s);
+    const shifting = (async (input: Parameters<typeof fetch>[0]) => {
+      const res = await f(input);
+      if (shifted || !String(input).includes("/object/summary")) {
+        return res;
+      }
+      shifted = true;
+      const body = (await res.json()) as { summaryObject: Item[]; pagination: unknown };
+      return Response.json({
+        summaryObject: body.summaryObject.filter(
+          (i) => i !== y && i.dataReference !== y.dataReference
+        ),
+        pagination: { totalItems: s.items.length - 1 }
+      });
+    }) as typeof fetch;
+    const r = await adapter.read(context(shifting, READ_AT));
+    expect([outcome(partial).split(":")[0], partial.warnings.length > 0]).toEqual([
+      "httpStatus",
+      true
+    ]);
+    expect(outcome(r)).toBe(
+      "completenessMarker: the CCG S-124 summary listed other warnings when read again; it changed while read"
+    );
+  });
+
   test("a summary that fails when read again keeps every warning", async () => {
     const s = server();
     const adapter = makeCcgS124();
