@@ -200,14 +200,15 @@ describe("LTSA on the recorded read", () => {
       kind: "coastal",
       text: {
         en:
+          // As sent: its CR LF line endings, and the line break it ends with, are kept.
           "SEAPORT OF KLAIPEDA – RADAR BEACON\n" +
-          "1. A RADAR BEACON, RACON MO(P), HAS BEEN REMOVED\n" +
+          "1. A RADAR BEACON, RACON MO(P), HAS BEEN REMOVED\r\n" +
           "FROM POSITION 55-43.86N 021-02.91E.\n" +
-          "2. A RADAR BEACON, RACON MO(P), HAS BEEN ESTABLISHED\n" +
-          "ON THE “ĮPLAUKOS PIRMINIS” (0008.1, C3335) ISO.R.3S,\n" +
+          "2. A RADAR BEACON, RACON MO(P), HAS BEEN ESTABLISHED\r\n" +
+          "ON THE “ĮPLAUKOS PIRMINIS” (0008.1, C3335) ISO.R.3S,\r\n" +
           "IN POSITION 55-43.50N 21-05.95E.\n" +
-          "\n" +
-          "CANCEL LITHUANIAN NAV WARN 074(T)/26.",
+          "\r\n" +
+          "CANCEL LITHUANIAN NAV WARN 074(T)/26.\r\n",
         lt: expect.stringMatching(/^KLAIPĖDOS JŪRŲ UOSTAS – RADIOLOKACINIS ATSAKIKLIS\n/)
       },
       issued: "2026-12-02T00:00:00.000Z",
@@ -540,6 +541,22 @@ describe("invariant 1: a read that is not provably the whole list is incomplete"
           ntfct_text_lt: " "
         }),
       "ltsa-lt row 1587: LITHUANIAN NAV WARN 095/26 has no text"
+    ],
+    // A safe integer past the last date threw when written as ISO, and the read lost every row.
+    [
+      "a date_to past the last date",
+      (rows) => withRow(rows, 95, { date_to: 8640000000000001 }),
+      "ltsa-lt row 1587: LITHUANIAN NAV WARN 095/26 has a date_to that is no time"
+    ],
+    [
+      "a date_to that is no number",
+      (rows) => withRow(rows, 95, { date_to: "2026-12-31" }),
+      "ltsa-lt row 1587: LITHUANIAN NAV WARN 095/26 has a date_to that is no time"
+    ],
+    [
+      "a date_from past the last date",
+      (rows) => withRow(rows, 95, { date_from: -8640000000000001 }),
+      "ltsa-lt row 1587: 95 has no date_from to take its year from"
     ],
     [
       "two rows with one key",

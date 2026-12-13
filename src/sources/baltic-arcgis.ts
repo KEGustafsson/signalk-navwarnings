@@ -87,18 +87,17 @@ function words(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() !== "" ? value : undefined;
 }
 
-/** The field's text with each `<br>`, and the line break written after it, as one line break. */
+/**
+ * The field's text with each `<br>`, and the line break written after it, as one line break;
+ * every other character as the source sent it, its line endings and white space too (invariant 5).
+ */
 function lines(value: unknown): string | undefined {
-  const text = words(value)
-    ?.replace(/<br\s*\/?>[ \t]*(?:\r\n|\r|\n)?/gi, "\n")
-    .replace(/\r\n?/g, "\n")
-    .trim();
-  return text === "" ? undefined : text;
+  return words(value)?.replace(/<br\s*\/?>[ \t]*(?:\r\n|\r|\n)?/gi, "\n");
 }
 
 /** The title, then the text, each as the source writes it. */
 function titled(title: unknown, text: unknown): string | undefined {
-  const parts = [words(title)?.trim(), lines(text)].filter((p): p is string => p !== undefined);
+  const parts = [words(title), lines(text)].filter((p): p is string => p !== undefined);
   return parts.length === 0 ? undefined : parts.join("\n");
 }
 
@@ -196,8 +195,18 @@ const ESTONIA: Service = {
 const EET_MS = 2 * HOUR_MS;
 const DAY_MS = 24 * HOUR_MS;
 
+/**
+ * The furthest a time can be from 1970 and still be a date, with a day to spare for reading a
+ * midnight `date_to` as the end of its day: a safe integer past it throws when written as ISO.
+ */
+const LAST_EPOCH_MS = 8.64e15 - DAY_MS;
+
 function epochMs(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isSafeInteger(value) ? value : undefined;
+  return typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    Math.abs(value) <= LAST_EPOCH_MS
+    ? value
+    : undefined;
 }
 
 /**
@@ -353,6 +362,11 @@ function mapRow(service: Service, row: Row, anchorMs: number): Mapped | string {
   const text = service.text(a);
   if (Object.keys(text).length === 0) {
     return `${what}: ${ident.written} has no text`;
+  }
+  // A `date_to` that is no time is no row to publish: read as none, it would leave the warning
+  // open on a value the source meant as an end.
+  if (a.date_to !== null && a.date_to !== undefined && epochMs(a.date_to) === undefined) {
+    return `${what}: ${ident.written} has a date_to that is no time`;
   }
   const area = service.area(a);
   const issued = epochMs(a.date_from) as number;

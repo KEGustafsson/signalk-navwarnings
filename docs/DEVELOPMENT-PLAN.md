@@ -356,11 +356,14 @@ Read on 2026-12-12 11:18 UTC and recorded in `fixtures/ltsa-lt/2026-12-12/` and
   publication, 2 in force (`Galioja`, `Kehtivad`), 3 archived. LTSA's table had 288 rows of 2021 to
   2026, 10 with status 2; Transpordiamet's 11, all 2. The adapter asks `where=status=2`.
 - **Completeness.** Each query is asked as `returnCountOnly=true`, then its rows ordered by
-  `objectid`, 1 000 a page, each page after the last `objectid` read. Complete when the rows equal
-  the count, each `objectid` once, and no page says `exceededTransferLimit`. Geometry is asked with
+  `objectid`, 1 000 a page, each page after the last `objectid` read. A full page says
+  `exceededTransferLimit`, as the servers do when rows follow it, and the next page reads them.
+  Complete when the rows equal the count, each `objectid` once, and the last page does not say
+  `exceededTransferLimit`. Geometry is asked with
   `where=warn_globalid IN (...)`, 50 warnings a request, counted the same way. An `error` answered
   at HTTP 200, the servers' form for a bad query, is a parse failure. A row that cannot be keyed,
-  or two rows with one key, make the read incomplete. A read is 8 requests: 1.0 s for LTSA, 0.5 s
+  one whose `date_to` is no time, or two rows with one key, make the read incomplete; the other
+  rows are kept. A read is 8 requests: 1.0 s for LTSA, 0.5 s
   for Transpordiamet.
 - **Identity.** Neither table has a year. Numbers start at 1 each January, one sequence across
   series, and each row's number falls in the year of its `date_from` (LTSA 2021–2026). The key is

@@ -149,6 +149,8 @@ async function readPages(
     for (const row of pageRows) {
       rows.push(row);
     }
+    // A page that says `exceededTransferLimit` has more rows after it, and the next page reads
+    // them from its last objectid on; only the last page's word says rows were held back.
     held = exceeded(got.body);
     const last = pageRows[pageRows.length - 1];
     after = last === undefined ? undefined : objectId(last);
