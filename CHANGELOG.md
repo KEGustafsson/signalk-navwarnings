@@ -16,8 +16,7 @@ All notable changes to signalk-navwarnings are documented here.
 - Plugin status per source, and REST routes `/v1/warnings`, `/v1/warnings/{key}` and
   `/v1/sources` under `/plugins/signalk-navwarnings`.
 - Warnings in force as read-only Signal K `notes` (points, and each position of a line) and
-  `regions` (areas), with the text, sources and notice, announced as resource deltas when they
-  appear, change or go.
+  `regions` (areas), with the text, sources and notice, served through the Resources API.
 - Text parser for NAVTEX and notice text (`src/text/`): positions in the notations of plan §5,
   each with the span of text it was read from; points, lines, polygons and circles; identifiers,
   issue times, cancellations of other warnings and the time a warning cancels itself.
@@ -39,6 +38,11 @@ All notable changes to signalk-navwarnings are documented here.
   `globalThis[Symbol.for("signalk-navwarnings.warnings")]` while the plugin runs: `query(area,
 from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 - `scripts/live-read.js`: reads every source once from the network and prints what it got.
+- Canadian Coast Guard S-124 trial adapter (`sources.ccg-s124.enabled`, off by default, every 30
+  minutes): S-124 v2.0.0 datasets over SECOM, read with the plugin's own XML reader. After the
+  first read, each read fetches the summary and only the datasets that changed. Each dataset's
+  SECOM signature must match its bytes and name the Canadian Coast Guard as signer; one that
+  does not is refused and withdraws nothing (plan §2.9).
 - A plotter extension (plan §7.4): in Freeboard-SK 3.5.0 and later the warning areas in force are
   selected for display, and released when they end. One toolbar button counts them, warns when
   a source is not current, and opens the warnings panel.
@@ -49,6 +53,8 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
   lists each source with its state and a switch, through `PUT /v1/sources/{id}`, which only an
   administrator may call. A source just switched on shows "not read yet" and the tab follows it
   every 3 s until it has been read.
+- `scripts/freeboard-view.js`: opens Freeboard-SK on a running server in headless Firefox at a
+  position and zoom, with chosen warning regions selected, and saves a screenshot.
 
 ### Changed
 
@@ -57,10 +63,12 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 
 ### Fixed
 
-- A server that restores its values across a restart kept warning `notes` and `regions` in its
-  data tree that an earlier run had announced, such as Danish warnings after their sources were
-  switched off: the Data Browser showed them, the Resources API did not. At start the plugin now
-  withdraws every warning resource the server holds from it that it does not serve (plan §7.1).
+- The Data Browser filled with warning paths: every warning was announced as a
+  `resources.notes` or `resources.regions` value and withdrawn as `null`, and the server keeps
+  every value it is sent, `null` too, across restarts. On 2026-12-12 it held 1 680 such paths, 1 671
+  of them `null`. Warnings are now only served through the Resources API, never sent as values; at
+  start the plugin removes every value the server holds from it, and an ended notification is
+  removed with its path instead of being left as `null` (plan §7.1, §7.2).
 - The Sjöfartsverket NAVTEX page of 2026-12-12 listed `DANISH NAV WARN 482` without its year, and
   every read of the page was incomplete while it was listed. A heading without its year now takes
   the identifier the warning's text opens with, `DANISH NAV WARN 482/26`, when that names the

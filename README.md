@@ -21,6 +21,7 @@ stated there. In outline:
 | Niord public API                        | Danish waters                        | JSON with GeoJSON      |
 | Sjöfartsverket NAVTEX warnings in force | Baltic Sea, all coastal NAVTEX areas | text                   |
 | Sjöfartsverket VHF warnings             | Swedish waters                       | text                   |
+| Canadian Coast Guard S-124 trial        | Canadian waters                      | S-124 over SECOM       |
 | BarentsWatch FishInfo API               | Norway                               | JSON, app registration |
 | An onboard NAVTEX receiver              | wherever the boat receives           | text                   |
 

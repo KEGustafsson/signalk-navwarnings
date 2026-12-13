@@ -1,5 +1,6 @@
 import { readPositions } from "../../src/text/position";
 import { readShapes } from "../../src/text/shape";
+import { growth } from "../helpers/growth";
 
 /**
  * Positions and half positions in turn, with prose between: each list is
@@ -80,7 +81,7 @@ test("130 000 positions or problems in one text are all read", () => {
  * character and the marks the text is normalised from. Each word is read in time linear in
  * its length: the marks at a word's ends are trimmed by scanning in from each end.
  */
-test("a long run of any one character in a word is read in time linear in its length", () => {
+test("a long run of any one character in a word is read in time linear in its length", async () => {
   const chars = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i));
   chars.push("′", "°", "º", "“", "”", "–", "\u00a0", "\t", "\n");
   const forms = [
@@ -96,16 +97,23 @@ test("a long run of any one character in a word is read in time linear in its le
     return performance.now() - started;
   };
   timed(forms[0]?.("-".repeat(100)) ?? "");
+  // About 20 ms each here. Before the fix, 22 of the first two forms' 208 took 250 to 800 ms:
+  // a run of any of `,;:./()"“”-`, four times as long for each doubling. Of the last two
+  // forms' 208, 20 took 330 to 400 ms before their fix: a run of any digit ended by a letter,
+  // searched for figures at its end from each of its characters. A run over 200 ms is timed
+  // again at two lengths: it is slow only when its time grows faster than its length, so that
+  // a pause of the machine, such as a CI runner's, is not read as a slow parser.
   const slow: string[] = [];
   for (const c of chars) {
     for (const [i, form] of forms.entries()) {
-      // About 20 ms each here. Before the fix, 22 of the first two forms' 208 took 250 to
-      // 800 ms: a run of any of `,;:./()"“”-`, four times as long for each doubling. Of the
-      // last two forms' 208, 20 took 330 to 400 ms before their fix: a run of any digit ended
-      // by a letter, searched for figures at its end from each of its characters.
       const ms = timed(form(c.repeat(24000)));
       if (ms > 200) {
-        slow.push(`${JSON.stringify(c)} form ${i}: ${Math.round(ms)} ms`);
+        const g = await growth(async (n) => timed(form(c.repeat(n))), 6000, 24000);
+        if (g > 8) {
+          slow.push(
+            `${JSON.stringify(c)} form ${i}: ${Math.round(ms)} ms, ${g.toFixed(1)} times from 6 000 to 24 000`
+          );
+        }
       }
     }
   }

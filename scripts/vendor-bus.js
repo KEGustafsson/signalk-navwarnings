@@ -8,18 +8,33 @@
 const fs = require("fs");
 const path = require("path");
 
-// The package exports only its entry points, so resolve one and walk up to dist/.
-const dist = path.dirname(require.resolve("signalk-plotterext-bus/extension"));
-const pkgDir = path.dirname(dist);
-const out = path.resolve(__dirname, "..", "public", "vendor", "plotterext-bus");
-
-fs.rmSync(out, { recursive: true, force: true });
-fs.mkdirSync(out, { recursive: true });
-const files = fs
-  .readdirSync(dist)
-  .filter((f) => f === "extension.js" || /^chunk-[A-Z0-9]+\.js$/.test(f));
-for (const f of files) {
-  fs.copyFileSync(path.join(dist, f), path.join(out, f));
+/**
+ * Copies the client into `<publicDir>/vendor/plotterext-bus`, replacing what is there.
+ * Returns the number of script files copied.
+ */
+function vendorBus(publicDir) {
+  // The package exports only its entry points, so resolve one and walk up to dist/.
+  const dist = path.dirname(require.resolve("signalk-plotterext-bus/extension"));
+  const pkgDir = path.dirname(dist);
+  const out = path.join(publicDir, "vendor", "plotterext-bus");
+  fs.rmSync(out, { recursive: true, force: true });
+  fs.mkdirSync(out, { recursive: true });
+  const files = fs
+    .readdirSync(dist)
+    .filter((f) => f === "extension.js" || /^chunk-[A-Z0-9]+\.js$/.test(f));
+  for (const f of files) {
+    fs.copyFileSync(path.join(dist, f), path.join(out, f));
+  }
+  fs.copyFileSync(path.join(pkgDir, "LICENSE"), path.join(out, "LICENSE"));
+  return files.length;
 }
-fs.copyFileSync(path.join(pkgDir, "LICENSE"), path.join(out, "LICENSE"));
-console.log(`vendored ${files.length} files to ${path.relative(process.cwd(), out)}`);
+
+module.exports = { vendorBus };
+
+if (require.main === module) {
+  const publicDir = path.resolve(__dirname, "..", "public");
+  const count = vendorBus(publicDir);
+  console.log(
+    `vendored ${count} files to ${path.relative(process.cwd(), publicDir)}/vendor/plotterext-bus`
+  );
+}

@@ -100,7 +100,7 @@
           "diagnostics": false
         }
       ],
-      "^.+/public/plotterext/.+\\.js$": [
+      "^.+[/\\\\]public[/\\\\]plotterext[/\\\\].+\\.js$": [
         "ts-jest",
         {
           "tsconfig": "tsconfig.jest.json",

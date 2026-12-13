@@ -4,7 +4,14 @@
 // iframe while the plugin runs.
 
 import { connectExtension } from "../vendor/plotterext-bus/extension.js";
-import { afterRead, areaIdsInRange, decoration, initialAreas, toggled } from "./area-display.js";
+import {
+  afterRead,
+  areaIdsInRange,
+  decoration,
+  failed,
+  initialAreas,
+  toggled
+} from "./area-display.js";
 import { RANGE_KEY, boatPosition, rangeOf } from "./warning-list.js";
 
 const PLUGIN = "signalk-navwarnings";
@@ -41,21 +48,28 @@ let view;
 let busy = Promise.resolve();
 
 async function apply(step) {
-  // A call that fails leaves the host's selection as it was; the next read tries
-  // the same areas again, since `state` only moves on with the calls made.
-  if (step.hide.length > 0) {
-    await client.call("resources.hide", { type: "regions", ids: step.hide });
+  // A call that fails may or may not have reached the host: `failed` keeps what it
+  // may have selected as this runtime's, and the next read tries the areas again.
+  let released = false;
+  try {
+    if (step.hide.length > 0) {
+      await client.call("resources.hide", { type: "regions", ids: step.hide });
+    }
+    released = true;
+    if (step.show.length > 0) {
+      await client.call("resources.show", { type: "regions", ids: step.show });
+    }
+    state = step.state;
+  } catch (e) {
+    state = failed(state, step, released);
+    throw e;
   }
-  if (step.show.length > 0) {
-    await client.call("resources.show", { type: "regions", ids: step.show });
-  }
-  state = step.state;
 }
 
 async function decorate() {
   if (client.hasCapability("events.publish")) {
     // The panel's areas switch follows this.
-    await client.publish(AREAS_STATE, { on: state.on, count: state.seen.size }, "extension");
+    await client.publish(AREAS_STATE, { on: state.on, count: state.listed.size }, "extension");
   }
   if (!client.hasCapability("buttons.decorations")) {
     return;
@@ -64,14 +78,17 @@ async function decorate() {
   await client.call("buttons.decorate", { ids: [BUTTON], style, badge });
 }
 
-/** One read: a listing that cannot be read changes no selection (invariant 1). */
 /** Selects the areas of the last listing in the panel's range, and decorates. */
 async function select() {
-  if (regions !== undefined) {
-    const { range } = rangeOf(localStorage.getItem(RANGE_KEY), boat, view);
-    await apply(afterRead(state, areaIdsInRange(regions, range)));
+  try {
+    if (regions !== undefined) {
+      const { range } = rangeOf(localStorage.getItem(RANGE_KEY), boat, view);
+      await apply(afterRead(state, areaIdsInRange(regions, range)));
+    }
+  } finally {
+    // The sources' health is shown even when the selection failed (invariant 2).
+    await decorate();
   }
-  await decorate();
 }
 
 async function refresh() {
@@ -96,8 +113,11 @@ function queue(work) {
 if (client.hasCapability("events.publish")) {
   await client.subscribe([TOGGLE], () =>
     queue(async () => {
-      await apply(toggled(state));
-      await decorate();
+      try {
+        await apply(toggled(state));
+      } finally {
+        await decorate();
+      }
     })
   );
   await client.subscribe([AREAS_QUERY], () => queue(decorate));
