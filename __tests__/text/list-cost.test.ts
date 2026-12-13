@@ -6,20 +6,12 @@ import { locateText } from "../../src/text/warning-text";
 import { growth } from "../helpers/growth";
 
 /**
- * Passes a run under `bound` ms at once. One over it fails only when its time also grows faster
- * than linear: timed again at a quarter of `n` and at `n`, it must grow less than 8 times
- * (linear grows about 4, quadratic 16). A bound in milliseconds alone fails a linear reader on a
- * slower machine or under coverage, as one did at 2501 ms of 2500.
+ * How `run` grows from a quarter of `n` to `n`: less than 8 times (linear about 4, quadratic 16),
+ * checked on every run (plan §10). A bound in milliseconds alone fails a linear reader on a slower
+ * machine or under coverage, as one did at 2501 ms of 2500, and lets a quadratic one pass on a
+ * fast machine.
  */
-async function linear(
-  ms: number,
-  bound: number,
-  run: (n: number) => unknown,
-  n: number
-): Promise<void> {
-  if (ms < bound) {
-    return;
-  }
+async function linear(run: (n: number) => unknown, n: number): Promise<void> {
   const g = await growth(async (k) => run(k), n / 4, n);
   expect(g).toBeLessThan(8);
 }
@@ -39,10 +31,10 @@ test("many lists between many problems are read in time linear in the text", asy
     return [performance.now() - started, shapes.length];
   };
   timed(50);
-  const [ms, count] = timed(2000);
+  const [, count] = timed(2000);
   expect(count).toBe(2000);
   // Before the fix: over ten seconds at 400 repetitions.
-  await linear(ms, 1000, (k) => timed(k), 2000);
+  await linear((k) => timed(k), 2000);
 });
 
 /**
@@ -57,10 +49,10 @@ test("many positions written hemisphere first are named in time linear in the te
     return [performance.now() - started, problems.length];
   };
   timed(100);
-  const [ms, count] = timed(16000);
+  const [, count] = timed(16000);
   expect(count).toBe(16000);
   // Before the fix: 1.9 s, and four times as long for each doubling of the text.
-  await linear(ms, 500, (k) => timed(k), 16000);
+  await linear((k) => timed(k), 16000);
 });
 
 /**
@@ -77,10 +69,10 @@ test("many problems in one unbroken token are named in time linear in the text",
     return [performance.now() - started, problems.length];
   };
   timed(100);
-  const [ms, count] = timed(8000);
+  const [, count] = timed(8000);
   expect(count).toBe(8000);
   // Before the fix: about 6 s at 4 000 repetitions, and four times as long for each doubling.
-  await linear(ms, 1000, (k) => timed(k), 8000);
+  await linear((k) => timed(k), 8000);
 });
 
 /**
@@ -177,10 +169,10 @@ test("many lettered radii between two positions are read in time linear in the t
     return [performance.now() - started, shapes.length];
   };
   timed(100);
-  const [ms, count] = timed(20000);
+  const [, count] = timed(20000);
   expect(count).toBe(2);
   // Before the fix: 1.8 s, and four times as long for each doubling of the text.
-  await linear(ms, 1000, (k) => timed(k), 20000);
+  await linear((k) => timed(k), 20000);
 });
 
 /**
@@ -196,10 +188,10 @@ test("many positions not read among positions read are read in time linear in th
     return [performance.now() - started, shapes.length];
   };
   timed(100);
-  const [ms, count] = timed(24000);
+  const [, count] = timed(24000);
   expect(count).toBe(24000);
   // Before the fix: 7.0 s, and four times as long for each doubling of the text.
-  await linear(ms, 2500, (k) => timed(k), 24000);
+  await linear((k) => timed(k), 24000);
 });
 
 /**
@@ -215,10 +207,10 @@ test("many positions not read before one position read are read in time linear i
     return [performance.now() - started, shapes.length];
   };
   timed(100);
-  const [ms, count] = timed(16000);
+  const [, count] = timed(16000);
   expect(count).toBe(1);
   // Before the fix: 5.2 s, and four times as long for each doubling of the text.
-  await linear(ms, 1500, (k) => timed(k), 16000);
+  await linear((k) => timed(k), 16000);
 });
 
 /**
@@ -239,10 +231,10 @@ test("long space runs after a number or a back reference are read in time linear
     return [performance.now() - started, none + box + (back.join() === "Polygon" ? 0 : 1)];
   };
   timed(100);
-  const [ms, wrong] = timed(40000);
+  const [, wrong] = timed(40000);
   expect(wrong).toBe(0);
   // Before the fix: seconds at 40 000 spaces, sixteen times as long for four times as many.
-  await linear(ms, 300, (k) => timed(k), 40000);
+  await linear((k) => timed(k), 40000);
 });
 
 /** Many radii, each inside a drawn shape: the drawn spans are walked once, not once per radius. */
@@ -259,9 +251,9 @@ test("many drawn radii are checked in time linear in their number", async () => 
     return [performance.now() - started, found.length];
   };
   timed(100);
-  const [ms, count] = timed(20000);
+  const [, count] = timed(20000);
   // The last radius, outside every shape, is the one named.
   expect(count).toBe(1);
   // Before the fix: 20 000 radii compared 200 million times.
-  await linear(ms, 300, (k) => timed(k), 20000);
+  await linear((k) => timed(k), 20000);
 });
