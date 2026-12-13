@@ -164,11 +164,16 @@ function draw() {
   const focused = /** @type {HTMLElement | null} */ (document.activeElement)?.dataset?.focus;
   drawAll();
   if (focused !== undefined) {
-    const again = [...document.querySelectorAll("[data-focus]")].find(
-      (n) => /** @type {HTMLElement} */ (n).dataset.focus === focused
-    );
-    /** @type {HTMLElement | undefined} */ (again)?.focus();
+    focusOn(focused);
   }
+}
+
+/** Focuses the control drawn for `key` (its `data-focus`), if there is one. */
+function focusOn(/** @type {string} */ key) {
+  const again = [...document.querySelectorAll("[data-focus]")].find(
+    (n) => /** @type {HTMLElement} */ (n).dataset.focus === key
+  );
+  /** @type {HTMLElement | undefined} */ (again)?.focus();
 }
 
 function drawAll() {
@@ -290,6 +295,11 @@ async function switchSource(/** @type {string} */ id, /** @type {boolean} */ ena
   $("switch-error").hidden = message === undefined;
   page.switching.delete(id);
   await refresh();
+  // The switch was disabled while asking, which took the focus from it: give it back,
+  // unless the user has moved on to another control meanwhile.
+  if (document.activeElement === null || document.activeElement === document.body) {
+    focusOn(`source ${id}`);
+  }
   // The plugin reads a source it has just switched on at once, but its first read takes seconds
   // to a minute: ask again often until it has been read, not only once a minute.
   const deadline = Date.now() + FOLLOW_MS;
