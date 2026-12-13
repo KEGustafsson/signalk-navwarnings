@@ -775,7 +775,10 @@ not change, and sound again, at each fix. An `alert` has the methods `visual` an
 `warn` has `visual`. At stop each path the plugin set is set to `null`. A notification that
 ends leaves no path behind: its end (`null` or `normal`) is sent so that clients see it, then the
 plugin removes its values from the server (§7.1) and sends again the notifications still raised.
-A server without that removal keeps the end it was sent. The plugin keeps what it
+A path counts as ended only once its end has been sent, so a raised notice whose end the server
+refused comes back after a removal. Raised notices that a removal left unsent are sent again at
+every evaluation until a send succeeds, whether or not any notification changes, and never with
+an end. A server without that removal keeps the end it was sent. The plugin keeps what it
 sent across a stop and start, so when the server refuses that removal, the next start ends what
 is no longer raised and sends again what is still raised, since the removal may have reached the
 server. Without a vessel position it ends only what is no longer in force and sends again, as

@@ -47,10 +47,12 @@ export class OwnValues {
 
   /**
    * Sends `values`; a value that is `null` or a `normal` state ends its path. A send that throws
-   * throws to the caller, which sends again; the raised notifications owed after a removal are
-   * sent with the next update.
+   * throws to the caller, which sends again, and changes nothing here: a path whose end was not
+   * sent is still raised, and is sent again after a removal. The raised notifications owed after
+   * a removal are sent with the next update or `retry`.
    */
   update(values: readonly PathValue[]): void {
+    this.send(values);
     let ended = false;
     for (const v of values) {
       if (isEnd(v.value)) {
@@ -60,10 +62,18 @@ export class OwnValues {
         this.raised.set(v.path, v);
       }
     }
-    this.send(values);
     if (ended && this.removeSource()) {
       this.owed = true;
     }
+    this.retry();
+  }
+
+  /**
+   * Sends again the raised notifications a removal left unsent, as they were raised: never an
+   * end, so a retry clears nothing while the boat's position is not known. Called with every
+   * evaluation, so they come back though no notification changes.
+   */
+  retry(): void {
     if (this.owed && this.raised.size > 0) {
       this.send([...this.raised.values()]);
     }
