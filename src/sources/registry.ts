@@ -1,4 +1,5 @@
 import type { SourceAdapter } from "./adapter";
+import { ccgS124 } from "./ccg-s124";
 import { niord } from "./niord";
 import { sjofartsverketNavtex, sjofartsverketVhf } from "./sjofartsverket";
 import { traficom } from "./traficom";
@@ -12,5 +13,6 @@ export const ADAPTERS: readonly SourceAdapter[] = [
   traficom,
   niord,
   sjofartsverketNavtex,
-  sjofartsverketVhf
+  sjofartsverketVhf,
+  ccgS124
 ];
