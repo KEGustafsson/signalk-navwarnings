@@ -11,7 +11,7 @@ import type { NavWarnIdentifier } from "../text/identifier";
 import { locateText, readTextEnd } from "../text/warning-text";
 import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
 import { fetchText } from "./bounded-fetch";
-import { decodeHtml, elements, htmlText, slices, type Slice } from "./html";
+import { decodeHtml, elements, htmlText, slices, withoutTags, type Slice } from "./html";
 
 /**
  * The Hydrographic Institute of the Republic of Croatia's page of radio navigational warnings
@@ -147,28 +147,25 @@ function outside(body: string, taken: readonly Slice[]): string {
 
 /**
  * The table: one header row (`Issue`, `RNW`) and then rows of class `c-table__row`, in a page
- * that ends. Anything else in the table is unread.
+ * that ends. Anything else in the table is unread. Only a table that is missing, does not end
+ * or is not the only one gives no warnings; a changed header or a page that does not end after
+ * the table still gives the warnings of its rows, with the reason the read is not whole.
  */
 export function readTable(html: string): Table {
   const tables = slices(html, '<table class="c-table">', "</table>");
   const table = tables[0];
-  if (tables.length !== 1 || table === undefined || !html.trimEnd().endsWith("</html>")) {
+  if (tables.length !== 1 || table === undefined) {
     return { warnings: [], unread: [], broken: "the table of warnings is missing or does not end" };
   }
   const rows = elements(table.inner, "tr");
   const openTag = (row: Slice): string =>
     table.inner.slice(row.start, table.inner.indexOf(">", row.start) + 1);
   const head = rows[0];
-  if (
-    head === undefined ||
-    openTag(head) !== '<tr class="c-table__header">' ||
-    words(head.inner.replace(/<[^>]*>/g, " ")) !== "Issue RNW"
-  ) {
-    return { warnings: [], unread: [], broken: "the table has no header row" };
-  }
+  const hasHead = head !== undefined && openTag(head) === '<tr class="c-table__header">';
+  const headed = hasHead && words(withoutTags(head.inner, " ")) === "Issue RNW";
   const warnings: PageWarning[] = [];
   const unread: string[] = [];
-  rows.slice(1).forEach((row, i) => {
+  rows.slice(hasHead ? 1 : 0).forEach((row, i) => {
     const read =
       openTag(row) === '<tr class="c-table__row">'
         ? readRow(row.inner, i)
@@ -182,7 +179,12 @@ export function readTable(html: string): Table {
   if (outside(table.inner, rows).trim() !== "") {
     unread.push("the table holds markup that is not a row");
   }
-  return { warnings, unread };
+  const broken = !headed
+    ? "the table has no header row"
+    : html.trimEnd().endsWith("</html>")
+      ? undefined
+      : "the page does not end after the table of warnings";
+  return { warnings, unread, ...(broken === undefined ? {} : { broken }) };
 }
 
 function kindOf(category: string): WarningKind {
@@ -227,8 +229,9 @@ export function mapWarning(w: PageWarning, anchorMs: number): WarningObservation
 /**
  * The warnings in force by a bulletin's text, `RADIONAVIGATIONAL WARNINGS IN FORCE 180700 UTC
  * JUN 26: 2026 SERIES: 091/26, 130/26.`, one `<year> SERIES:` list per year, each item a
- * number with or without that year's two digits. `undefined` when the text is no bulletin, or
- * a list holds anything else.
+ * number with or without that year's two digits. `undefined` when the text is no bulletin, a
+ * list holds anything else, or a list has no `.` after it: its numbers cannot be known to be
+ * all there.
  */
 export function readBulletin(text: string): WarningKey[] | undefined {
   const upper = text.toUpperCase();
@@ -238,10 +241,21 @@ export function readBulletin(text: string): WarningKey[] | undefined {
   }
   const keys: WarningKey[] = [];
   let lists = 0;
-  for (const m of upper.slice(at).matchAll(/\b(\d{4}) SERIES:([^.]*)\./g)) {
+  // Each `<year> SERIES:` up to the first `.` after it, read forward once. A list with no `.`
+  // after it may be cut short, so the bulletin does not read: a check of fewer numbers than it
+  // lists could pass and let a complete read withdraw a warning it still names.
+  const series = /\b(\d{4}) SERIES:/g;
+  series.lastIndex = at;
+  for (let m = series.exec(upper); m !== null; m = series.exec(upper)) {
+    const from = m.index + m[0].length;
+    const stop = upper.indexOf(".", from);
+    if (stop < 0) {
+      return undefined;
+    }
+    series.lastIndex = stop + 1;
     const year = Number(m[1]);
     lists += 1;
-    for (const item of (m[2] ?? "").split(",")) {
+    for (const item of upper.slice(from, stop).split(",")) {
       const n = /^\s*(\d{1,4})(?:\/(\d{2}))?\s*$/.exec(item);
       const sameYear = n?.[2] === undefined || Number(n[2]) === year % 100;
       const key =

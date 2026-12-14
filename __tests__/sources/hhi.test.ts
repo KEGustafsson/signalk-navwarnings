@@ -1,11 +1,20 @@
 import fc from "fast-check";
 import type { SourceRead, WarningObservation } from "../../src/foundation/model";
 import { toIso } from "../../src/foundation/time";
-import { HHI_HR, HHI_PAGE, hhiHr, inForceStamp, readBulletin } from "../../src/sources/hhi";
+import { warningKey } from "../../src/foundation/key";
+import {
+  HHI_HR,
+  HHI_PAGE,
+  hhiHr,
+  inForceStamp,
+  readBulletin,
+  readTable
+} from "../../src/sources/hhi";
 import { projectAll } from "../../src/store/project";
 import { applyRead } from "../../src/store/reduce";
 import { emptyState } from "../../src/store/state";
 import { readPositions } from "../../src/text/position";
+import { growth } from "../helpers/growth";
 import { context, fixture } from "../helpers/make";
 
 /**
@@ -188,17 +197,35 @@ describe("HHI adapter failures: nothing is withdrawn", () => {
     expect([read.outcome, failureOf(read), read.warnings]).toEqual(["incomplete", detail, []]);
   });
 
-  test("a body cut short anywhere in or after the table", async () => {
+  test("a body cut short anywhere in the table", async () => {
     const table = PAGE.indexOf('<table class="c-table">');
     const end = PAGE.indexOf("</table>");
-    const cuts = [table + 10, Math.floor((table + end) / 2), end + 2, PAGE.length - 10];
+    const cuts = [table + 10, Math.floor((table + end) / 2), end + 2];
     const outcomes = await Promise.all(cuts.map((n) => readPage(PAGE.slice(0, n))));
-    expect(outcomes.map((r) => [r.outcome, failureOf(r)])).toEqual(
+    expect(outcomes.map((r) => [r.outcome, failureOf(r), r.warnings.length])).toEqual(
       cuts.map(() => [
         "incomplete",
-        "completenessMarker: the HHI page: the table of warnings is missing or does not end"
+        "completenessMarker: the HHI page: the table of warnings is missing or does not end",
+        0
       ])
     );
+  });
+
+  test("a page cut off after its table keeps every warning, and a first read adds them", async () => {
+    const end = PAGE.indexOf("</table>") + "</table>".length;
+    const cuts = [end, end + 200, PAGE.length - 10];
+    const outcomes = await Promise.all(cuts.map((n) => readPage(PAGE.slice(0, n))));
+    expect(outcomes.map((r) => [r.outcome, failureOf(r), r.warnings.length])).toEqual(
+      cuts.map(() => [
+        "incomplete",
+        "completenessMarker: the HHI page: the page does not end after the table of warnings",
+        10
+      ])
+    );
+    const first = outcomes[0];
+    const state = first === undefined ? emptyState() : applyRead(emptyState(), first, HHI_HR);
+    const inForce = projectAll(state, READ_AT).filter((w) => w.state.status === "inForce");
+    expect(inForce).toHaveLength(10);
   });
 
   test.each([
@@ -217,9 +244,23 @@ describe("HHI adapter failures: nothing is withdrawn", () => {
     ]);
   });
 
-  test("a table without its header row", async () => {
-    const read = await readPage(PAGE.replace('<th class="c-table__col-id">Issue</th>', ""));
-    expect(failureOf(read)).toBe("completenessMarker: the HHI page: the table has no header row");
+  test("a table whose header row changed or is gone still gives its warnings", async () => {
+    const header = PAGE.slice(
+      PAGE.indexOf('<tr class="c-table__header">'),
+      PAGE.indexOf("</tr>", PAGE.indexOf('<tr class="c-table__header">')) + "</tr>".length
+    );
+    const pages = [
+      PAGE.replace('<th class="c-table__col-id">Issue</th>', ""),
+      PAGE.replace(header, "")
+    ];
+    const outcomes = await Promise.all(pages.map(readPage));
+    expect(outcomes.map((r) => [r.outcome, failureOf(r), r.warnings.length])).toEqual(
+      pages.map(() => [
+        "incomplete",
+        "completenessMarker: the HHI page: the table has no header row",
+        10
+      ])
+    );
   });
 
   test("an empty table is not read as no warnings", async () => {
@@ -313,5 +354,126 @@ describe("HHI bulletin grammar", () => {
         }
       )
     );
+  });
+
+  test("a bulletin whose last list has no full stop does not read", () => {
+    // Its numbers may be cut short; a check of the ones before the cut could pass while a
+    // listed warning is missing, and a complete read would withdraw it.
+    fc.assert(
+      fc.property(
+        fc.uniqueArray(
+          fc.tuple(
+            fc.integer({ min: 2000, max: 2099 }),
+            fc.uniqueArray(fc.integer({ min: 1, max: 9999 }), { minLength: 1, maxLength: 30 })
+          ),
+          { minLength: 1, maxLength: 4, selector: (l) => l[0] }
+        ),
+        fc.constantFrom("", "\n", "\n2 RADIONAVIGATIONAL WARNING 179/26 IS CANCELLED"),
+        (series, after) => {
+          const lists = series.map(([y, ns]) => `${y} SERIES: ${ns.join(", ")}`);
+          const text =
+            "1. RADIONAVIGATIONAL WARNINGS IN FORCE 180700 UTC JUN 26:\n" +
+            lists.map((l, i) => (i < lists.length - 1 ? `${l}.` : l)).join("\n") +
+            after;
+          expect(readBulletin(text)).toBeUndefined();
+        }
+      )
+    );
+  });
+});
+
+/**
+ * `readBulletin` as it was written with a pattern, before its lists were read forward once, and
+ * with a list that has no `.` after it giving `undefined`.
+ */
+function bulletinByPattern(text: string): string[] | undefined {
+  const upper = text.toUpperCase();
+  const at = upper.search(/RADIONAVIGATIONAL WARNINGS IN FORCE/);
+  if (at < 0) {
+    return undefined;
+  }
+  const keys: string[] = [];
+  let lists = 0;
+  let end = at;
+  for (const m of upper.slice(at).matchAll(/\b(\d{4}) SERIES:([^.]*)\./g)) {
+    const year = Number(m[1]);
+    lists += 1;
+    end = at + m.index + m[0].length;
+    for (const item of (m[2] ?? "").split(",")) {
+      const n = /^\s*(\d{1,4})(?:\/(\d{2}))?\s*$/.exec(item);
+      const sameYear = n?.[2] === undefined || Number(n[2]) === year % 100;
+      const key =
+        n === null || !sameYear
+          ? undefined
+          : warningKey({ authority: "HHI", number: Number(n[1]), year });
+      if (key === undefined) {
+        return undefined;
+      }
+      keys.push(key);
+    }
+  }
+  if (/\b\d{4} SERIES:/.test(upper.slice(end))) {
+    return undefined;
+  }
+  return lists > 0 ? keys : undefined;
+}
+
+/**
+ * The page is untrusted and read on the server's event loop: four times the text takes about
+ * four times as long, never sixteen.
+ */
+describe("HHI pages are read in time linear in their text", () => {
+  test("a bulletin reads as the pattern read it, for any text", () => {
+    const piece = fc.constantFrom(
+      "RADIONAVIGATIONAL WARNINGS IN FORCE 180700 UTC JUN 26:",
+      "2026 SERIES:",
+      "2025 SERIES:",
+      "12026 SERIES:",
+      " 091/26",
+      " 130",
+      " 7/25",
+      "12345",
+      ",",
+      ".",
+      "\n",
+      "x"
+    );
+    fc.assert(
+      fc.property(fc.array(piece, { maxLength: 16 }), (pieces) => {
+        const text = pieces.join("");
+        return JSON.stringify(readBulletin(text)) === JSON.stringify(bulletinByPattern(text));
+      }),
+      { numRuns: 3000 }
+    );
+  });
+
+  test("lists that never end search the text once", async () => {
+    // Before the fix each `2026 SERIES:` with no `.` after it searched the rest of the text.
+    // The lists that end come first, so the time is reading them, not one scan of the rest,
+    // which takes a fraction of a millisecond and grows with the caches the text outgrows.
+    const texts = new Map(
+      [1_000, 4_000].map((n) => [
+        n,
+        "RADIONAVIGATIONAL WARNINGS IN FORCE 180700 UTC JUN 26: " +
+          "2026 SERIES: 91, 130/26.\n".repeat(n) +
+          "2026 SERIES: 91, ".repeat(n)
+      ])
+    );
+    expect(readBulletin(texts.get(1_000) ?? "")).toBeUndefined();
+    const g = await growth(async (n) => readBulletin(texts.get(n) ?? ""), 1_000, 4_000);
+    expect(g).toBeLessThan(8);
+  });
+
+  test("a header row of tags that never close is read once", async () => {
+    // Before the fix `<[^>]*>` searched the rest of the header again from each `<`.
+    const pages = new Map(
+      [4_000, 16_000].map((n) => [
+        n,
+        `<table class="c-table"><tr class="c-table__header">${"<".repeat(n)}</tr></table></html>`
+      ])
+    );
+    expect(readTable(pages.get(4_000) ?? "").broken).toBe("the table has no header row");
+    const g = await growth(async (n) => readTable(pages.get(n) ?? ""), 4_000, 16_000);
+    expect(g).toBeLessThan(8);
   });
 });
