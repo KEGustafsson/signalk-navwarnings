@@ -39,7 +39,11 @@ function warning(read: SourceRead, key: string): WarningObservation {
   return found;
 }
 
-/** The page with each `from` replaced by its `to`, in turn, in the newest bulletin only. */
+/**
+ * The newest bulletin edited, the rest of the page as recorded. Each edit sees the text the
+ * ones before it left, so a line can be taken out and put back elsewhere. An edit that finds
+ * nothing throws: a case would otherwise run on the page unchanged and prove nothing.
+ */
 function inNewestEach(edits: readonly (readonly [string, string])[]): string {
   let entry = PAGE.slice(NEWEST, SECOND);
   for (const [from, to] of edits) {
@@ -51,7 +55,6 @@ function inNewestEach(edits: readonly (readonly [string, string])[]): string {
   return PAGE.slice(0, NEWEST) + entry + PAGE.slice(SECOND);
 }
 
-/** The page with `from` replaced by `to` in the newest bulletin only. */
 function inNewest(from: string, to: string): string {
   return inNewestEach([[from, to]]);
 }
