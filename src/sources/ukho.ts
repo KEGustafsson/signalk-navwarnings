@@ -287,7 +287,8 @@ export interface Bulletin {
 /**
  * The NAVAREA I warnings in force by a bulletin's text: `NAVAREA I WARNINGS IN FORCE AT
  * 111000 UTC DEC 2026: 2026 SERIES: 61, 247, 248, 259, 260.`, one `<year> SERIES:` list per
- * year. `undefined` when the text is no bulletin, or a list holds anything but numbers.
+ * year. `undefined` when the text is no bulletin, a list holds anything but numbers, or a list
+ * has no `.` after it: its numbers cannot be known to be all there.
  */
 export function readBulletin(text: string): WarningKey[] | undefined {
   const upper = text.toUpperCase();
@@ -297,16 +298,16 @@ export function readBulletin(text: string): WarningKey[] | undefined {
   }
   const keys: WarningKey[] = [];
   let lists = 0;
-  // Each `<year> SERIES:` up to the first `.` after it, as `/\b(\d{4}) SERIES:([^.]*)\./g`
-  // would give, read forward once: a list with no `.` after it ends the search, since no list
-  // after it can end either, where the pattern would search the rest again for each.
+  // Each `<year> SERIES:` up to the first `.` after it, read forward once. A list with no `.`
+  // after it may be cut short, so the bulletin does not read: a check of fewer numbers than it
+  // lists could pass and let a complete read withdraw a warning it still names.
   const series = /\b(\d{4}) SERIES:/g;
   series.lastIndex = at;
   for (let m = series.exec(upper); m !== null; m = series.exec(upper)) {
     const from = m.index + m[0].length;
     const stop = upper.indexOf(".", from);
     if (stop < 0) {
-      break;
+      return undefined;
     }
     series.lastIndex = stop + 1;
     lists += 1;

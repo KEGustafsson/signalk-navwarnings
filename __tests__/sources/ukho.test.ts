@@ -328,6 +328,29 @@ describe("UKHO text grammars", () => {
     );
   });
 
+  test("a bulletin whose last list has no full stop does not read", () => {
+    // Its numbers may be cut short; a check of the ones before the cut could pass while a
+    // listed warning is missing, and a complete read would withdraw it.
+    fc.assert(
+      fc.property(
+        fc.uniqueArray(fc.tuple(years, numbers), {
+          minLength: 1,
+          maxLength: 4,
+          selector: (s) => s[0]
+        }),
+        fc.constantFrom("", "\n", "\n\nNOTES:\nA. TEXTS (247/26 ONWARD)"),
+        (series, after) => {
+          const lists = series.map(([y, ns]) => `${y} SERIES: ${ns.join(", ")}`);
+          const text =
+            "1. NAVAREA I WARNINGS IN FORCE AT 111000 UTC DEC 2026:\n\n" +
+            lists.map((l, i) => (i < lists.length - 1 ? `${l}.` : l)).join("\n") +
+            after.replace(".", "");
+          expect(readBulletin(text)).toBeUndefined();
+        }
+      )
+    );
+  });
+
   test("a cancellation of one or more numbers reads back, never the warning itself", () => {
     fc.assert(
       fc.property(
@@ -352,7 +375,10 @@ describe("UKHO text grammars", () => {
   });
 });
 
-/** `readBulletin` as it was written with a pattern, before its lists were read forward once. */
+/**
+ * `readBulletin` as it was written with a pattern, before its lists were read forward once, and
+ * with a list that has no `.` after it giving `undefined`.
+ */
 function bulletinByPattern(text: string): string[] | undefined {
   const upper = text.toUpperCase();
   const at = upper.search(/NAVAREA I WARNINGS IN FORCE AT/);
@@ -361,8 +387,10 @@ function bulletinByPattern(text: string): string[] | undefined {
   }
   const keys: string[] = [];
   let lists = 0;
+  let end = at;
   for (const m of upper.slice(at).matchAll(/\b(\d{4}) SERIES:([^.]*)\./g)) {
     lists += 1;
+    end = at + m.index + m[0].length;
     for (const item of (m[2] ?? "").split(/,|\bAND\b/)) {
       const key = /^\s*\d{1,4}\s*$/.test(item)
         ? warningKey({ authority: "NAVAREA I", number: Number(item), year: Number(m[1]) })
@@ -372,6 +400,9 @@ function bulletinByPattern(text: string): string[] | undefined {
       }
       keys.push(key);
     }
+  }
+  if (/\b\d{4} SERIES:/.test(upper.slice(end))) {
+    return undefined;
   }
   return lists > 0 ? keys : undefined;
 }
