@@ -118,7 +118,9 @@ function messagesIn(html: string, area: string, listedAs: Series): Section {
   return { messages, problems };
 }
 
-const AREA_HEADING = /<p>AUSCOAST coastal warning - area ([A-Z]):[ \t]*(nil)?[ \t]*<\/p>/gi;
+/** The spaces after `nil` are inside its group, so that two runs never part one run of spaces. */
+export const AREA_HEADING =
+  /<p>AUSCOAST coastal warning - area ([A-Z]):[ \t]*(?:(nil)[ \t]*)?<\/p>/gi;
 
 /**
  * Part 3: a heading for each AUSCOAST area, A to H in order, each `nil` with nothing under it

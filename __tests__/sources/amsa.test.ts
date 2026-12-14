@@ -6,6 +6,7 @@ import { toIso } from "../../src/foundation/time";
 import {
   AMSA,
   AMSA_PAGE,
+  AREA_HEADING,
   amsa,
   mapMessage,
   readAmsaCancellations,
@@ -645,6 +646,45 @@ describe("AMSA pages are read in time linear in their size", () => {
       }),
       { numRuns: 3000 }
     );
+  });
+
+  test("area headings read as the pattern read them, for any spacing", () => {
+    const old = /<p>AUSCOAST coastal warning - area ([A-Z]):[ \t]*(nil)?[ \t]*<\/p>/gi;
+    const page = (pieces: string[]): string =>
+      pieces.map((p) => `<p>AUSCOAST coastal warning - area ${p}</p>`).join("");
+    const piece = fc
+      .tuple(
+        fc.constantFrom("A", "b", "Z"),
+        fc.constantFrom("", " ", "\t", "  \t "),
+        fc.constantFrom("", "nil", "NIL", "nill", "x"),
+        fc.constantFrom("", " ", "\t ", "   ")
+      )
+      .map(([letter, before, word, after]) => `${letter}:${before}${word}${after}`);
+    fc.assert(
+      fc.property(fc.array(piece, { maxLength: 8 }), (pieces) => {
+        const html = page(pieces);
+        const want = [...html.matchAll(old)].map((m) => `${m[1]}${m[2] ?? "-"}`).join(",");
+        const got = [...html.matchAll(AREA_HEADING)].map((m) => `${m[1]}${m[2] ?? "-"}`).join(",");
+        return got === want;
+      }),
+      { numRuns: 3000 }
+    );
+  });
+
+  test("an area heading of many spaces that does not close is read once", async () => {
+    // Before the fix the two runs of spaces round an absent `nil` parted the spaces every way.
+    const part3 = PAGE.indexOf("<p>Part 3. Coastal warnings:</p>");
+    const pages = new Map(
+      [4_000, 16_000].map((n) => [
+        n,
+        `${PAGE.slice(0, part3)}<p>Part 3. Coastal warnings:</p><p>AUSCOAST coastal warning - area A:${" ".repeat(n)}<hr />`
+      ])
+    );
+    expect(readPage(pages.get(4_000) ?? "").problems).toContain(
+      'Part 3 lists the AUSCOAST areas "", not ABCDEFGH'
+    );
+    const g = await growth(async (n) => readPage(pages.get(n) ?? ""), 4_000, 16_000);
+    expect(g).toBeLessThan(8);
   });
 
   test("checked inputs that never close end the search once", async () => {
