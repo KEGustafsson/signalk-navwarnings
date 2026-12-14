@@ -10,7 +10,7 @@ import type { NavWarnIdentifier } from "../text/identifier";
 import { locateText, readTextEnd } from "../text/warning-text";
 import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
 import { fetchText } from "./bounded-fetch";
-import { decodeHtml, slices } from "./html";
+import { decodeHtml, slices, withoutTags } from "./html";
 
 /**
  * Peru's NAVAREA XVI warnings (plan §2.2), from the page of the Dirección de Hidrografía y
@@ -85,20 +85,39 @@ interface Listed {
 
 /**
  * The text of a message as a browser shows it: a `<br />` and the line break written after
- * it are one line break; other tags are dropped.
+ * it are one line break; other tags are dropped in one forward read.
  */
 function linesOf(html: string): string[] {
-  return decodeHtml(html.replace(/<br\s*\/?>[ \t]*(?:\r\n?|\n)?/gi, "\n").replace(/<[^>]*>/g, ""))
+  return decodeHtml(withoutTags(html.replace(/<br\s*\/?>[ \t]*(?:\r\n?|\n)?/gi, "\n")))
     .replace(/\r\n?/g, "\n")
     .split("\n");
 }
 
-/** Every entry of the page's accordion, each title with its message, or why they do not pair. */
+/** How many times `text` is in `html`. */
+function count(html: string, text: string): number {
+  let n = 0;
+  for (let at = html.indexOf(text); at >= 0; at = html.indexOf(text, at + text.length)) {
+    n += 1;
+  }
+  return n;
+}
+
+const TITLE_OPEN = '<div class="accordion-title">';
+const CONTENT_OPEN = '<div class="accordion-content">';
+
+/**
+ * Every entry of the page's accordion, each title with its message, or why they do not pair.
+ * `slices` takes only entries that close: one that does not, which may be the newest
+ * bulletin, would leave an older one read as the list in force, so it leaves the page unread.
+ */
 function entriesOf(html: string): Entry[] | string {
-  const titles = slices(html, '<div class="accordion-title">', "</div>");
-  const contents = slices(html, '<div class="accordion-content">', "</div>");
+  const titles = slices(html, TITLE_OPEN, "</div>");
+  const contents = slices(html, CONTENT_OPEN, "</div>");
   if (titles.length === 0) {
     return "the page lists no bulletin";
+  }
+  if (count(html, TITLE_OPEN) !== titles.length || count(html, CONTENT_OPEN) !== contents.length) {
+    return "a bulletin on the page does not end";
   }
   if (titles.length !== contents.length) {
     return `the page has ${titles.length} bulletin titles and ${contents.length} bulletins`;
@@ -213,6 +232,8 @@ interface InForce {
   readonly year: number;
   readonly numbers: readonly number[];
   readonly warnings: readonly Listed[];
+  /** Text in the bulletin that is no warning: the list is then not known to be whole. */
+  readonly before?: string;
 }
 
 /**
@@ -236,19 +257,22 @@ function inForce(bulletin: Dated): InForce | string {
   if (!/^\d{1,4}(?:\s+\d{1,4})*$/.test(serie.value)) {
     return `the newest bulletin's SERIE "${serie.value}" is not a list of numbers`;
   }
-  const warnings = listed(lines.slice(serie.at + 1, end));
-  return typeof warnings === "string"
-    ? warnings
-    : {
-        year: Number(year.value),
-        numbers: serie.value.split(/\s+/).map(Number),
-        warnings
-      };
+  const { warnings, before } = listed(lines.slice(serie.at + 1, end));
+  return {
+    year: Number(year.value),
+    numbers: serie.value.split(/\s+/).map(Number),
+    warnings,
+    ...(before === undefined ? {} : { before })
+  };
 }
 
-/** The warnings of a bulletin's body: blank lines, then each heading and its lines. */
-function listed(body: readonly string[]): Listed[] | string {
+/**
+ * The warnings of a bulletin's body: blank lines, then each heading and its lines. Text
+ * before the first heading is returned as `before`; the warnings are still read.
+ */
+function listed(body: readonly string[]): { warnings: Listed[]; before?: string } {
   const warnings: { number: number; yy: string; lines: string[] }[] = [];
+  let before: string | undefined;
   for (const line of body) {
     const heading = HEADING.exec(line.trim());
     const current = warnings[warnings.length - 1];
@@ -257,10 +281,17 @@ function listed(body: readonly string[]): Listed[] | string {
     } else if (current !== undefined) {
       current.lines.push(line);
     } else if (line.trim() !== "") {
-      return `the newest bulletin holds "${line.trim().slice(0, 60)}" before its first warning`;
+      before ??= `the newest bulletin holds "${line.trim().slice(0, 60)}" before its first warning`;
     }
   }
-  return warnings.map((w) => ({ number: w.number, yy: w.yy, text: w.lines.join("\n").trim() }));
+  return {
+    warnings: warnings.map((w) => ({
+      number: w.number,
+      yy: w.yy,
+      text: w.lines.join("\n").trim()
+    })),
+    ...(before === undefined ? {} : { before })
+  };
 }
 
 /**
@@ -336,19 +367,27 @@ export function mapListed(
   };
 }
 
-/** The newest bulletin's list, or why the page gives none that can be trusted whole. */
+/**
+ * The newest bulletin's list, or why the page gives none that can be trusted whole. A page
+ * that does not end after its bulletins, an old bulletin, or one whose warnings are not the
+ * numbers it names still gives its warnings, with the reason.
+ */
 function currentList(html: string, nowMs: number): { list?: InForce; problem?: string } {
-  if (!html.trimEnd().toLowerCase().endsWith("</html>")) {
-    return { problem: "the page does not end" };
-  }
+  const ends = html.trimEnd().toLowerCase().endsWith("</html>");
   const entries = entriesOf(html);
   const newest = typeof entries === "string" ? entries : newestOf(entries);
   if (typeof newest === "string") {
-    return { problem: newest };
+    return { problem: ends ? newest : "the page does not end" };
   }
   const list = inForce(newest);
   if (typeof list === "string") {
     return { problem: list };
+  }
+  if (!ends) {
+    return { list, problem: "the page does not end" };
+  }
+  if (list.before !== undefined) {
+    return { list, problem: list.before };
   }
   if (nowMs - newest.dateMs > MAX_BULLETIN_AGE_MS) {
     return {

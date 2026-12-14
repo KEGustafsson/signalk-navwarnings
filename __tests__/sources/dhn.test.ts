@@ -6,6 +6,7 @@ import { bulletinDateMs, DHN_NAVAREA_XVI, DHN_PAGE, dhnNavareaXvi } from "../../
 import { projectAll } from "../../src/store/project";
 import { applyRead } from "../../src/store/reduce";
 import { emptyState } from "../../src/store/state";
+import { growth } from "../helpers/growth";
 import { context, fixture } from "../helpers/make";
 
 /** Against the page read on 2026-12-12 11:07 UTC, recorded in fixtures/dhn-navarea-xvi/. */
@@ -292,7 +293,7 @@ describe("DHN Peru NAVAREA XVI reads that are not the whole list", () => {
       inNewest("NAVAREA XVI 110/26<br />", "NO CHANGES<br />\r\nNAVAREA XVI 110/26<br />"),
       "completenessMarker",
       'the DHN NAVAREA XVI page: the newest bulletin holds "NO CHANGES" before its first warning',
-      0
+      1
     ],
     [
       "a heading that is no warning number",
@@ -302,6 +303,34 @@ describe("DHN Peru NAVAREA XVI reads that are not the whole list", () => {
       0
     ]
   ];
+
+  test("a bulletin that does not end, at the page's end, leaves the page unread", async () => {
+    // `slices` takes only entries that close: without the check, 690-2026 would read as the
+    // newest and a complete list, though 691-2026 stands on the page after it, unended.
+    const open = PAGE.slice(NEWEST, SECOND).replaceAll("</div>", "");
+    const read = await readPage(WITHOUT_NEWEST.replace("</html>", `${open}\n</html>`));
+    expect([
+      read.outcome,
+      read.outcome === "incomplete" ? read.failure.detail : "",
+      read.warnings
+    ]).toEqual(["incomplete", "the DHN NAVAREA XVI page: a bulletin on the page does not end", []]);
+  });
+
+  test("a page cut off after its bulletins keeps the newest one's warnings, and a first read adds them", async () => {
+    const end = PAGE.indexOf("</html>");
+    const read = await readPage(PAGE.slice(0, end - 2));
+    expect([
+      read.outcome,
+      read.outcome === "incomplete" ? read.failure.detail : "",
+      read.warnings.map((w) => w.key)
+    ]).toEqual([
+      "incomplete",
+      "the DHN NAVAREA XVI page: the page does not end",
+      ["NAVAREAXVI-110-2026"]
+    ]);
+    const state = applyRead(emptyState(), read, DHN_NAVAREA_XVI);
+    expect(projectAll(state, READ_AT).filter((w) => w.state.status === "inForce")).toHaveLength(1);
+  });
 
   test.each(cases)("%s: incomplete, with the reason", async (_name, body, kind, detail, kept) => {
     const read = await readPage(body);
@@ -460,5 +489,25 @@ describe("DHN Peru NAVAREA XVI grammar", () => {
       { numRuns: 200 }
     );
     expect(wrong).toEqual([]);
+  });
+});
+
+/**
+ * The page is untrusted and read on the server's event loop: four times the text takes about
+ * four times as long, never sixteen.
+ */
+describe("DHN pages are read in time linear in their text", () => {
+  test("a warning text of tags that never close is read once", async () => {
+    // Before the fix `<[^>]*>` searched the rest of the message again from each `<`.
+    const pages = new Map(
+      [4_000, 16_000].map((n) => [
+        n,
+        withWarnings("110", ["NAVAREA XVI 110/26", "PERU", "<".repeat(n)])
+      ])
+    );
+    const read = await readPage(pages.get(4_000) ?? "");
+    expect(read.warnings[0]?.text.en).toBe(`NAVAREA XVI 110/26\nPERU\n${"<".repeat(4_000)}`);
+    const g = await growth(async (n) => readPage(pages.get(n) ?? ""), 4_000, 16_000);
+    expect(g).toBeLessThan(8);
   });
 });
