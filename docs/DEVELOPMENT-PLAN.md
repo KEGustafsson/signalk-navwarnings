@@ -484,7 +484,7 @@ Read on 2026-12-12 11:08 UTC and recorded in `fixtures/ukho-rnw/2026-12-12/`: 75
   - no key is listed twice;
   - every number of the newest NAVAREA I in-force bulletin on the page is on the page, or cancelled by a warning on it.
 
-  On 2026-12-12, NAVAREA I 260/26 lists `2026 SERIES: 61, 247, 248, 259, 260`, and all five are on the page. 61/26, issued on 23 March, is the last row, so a table cut short by rows loses it. The WZ series has no bulletin on the page, so its completeness rests on the table and the page's time (§13). A gap in the row numbers makes the read incomplete; the rows after the gap are still read.
+  On 2026-12-12, NAVAREA I 260/26 lists `2026 SERIES: 61, 247, 248, 259, 260`, and all five are on the page. 61/26, issued on 23 March, is the last row, so a table cut short by rows loses it. The WZ series has no bulletin on the page, so its completeness rests on the table and the page's time (§13). A gap in the row numbers makes the read incomplete; the rows after the gap are still read. A table body that does not end gives no warnings. A page that ends without `</table>` or `</html>` after a body that does end is incomplete, and its warnings are still read and added.
 
 - **Identifiers.** `NAVAREA I 260/26` has the key `NAVAREAI-260-2026` and kind `navarea`. `WZ 802/26` has `WZ-802-2026` and kind `coastal`. The area is the details' type. The link is the page.
 - **Times.** The issue time is the details' `111409 UTC Dec 26`, which is UTC and carries its year. The page gives no end time. A cancel time in the text is read as §5 says; there was none on 2026-12-12.

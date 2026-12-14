@@ -161,14 +161,19 @@ interface Table {
 
 const TBODY = '<tbody class="scroll-content scroll-bar accordianTable" id="accordionAllwarning"';
 
-/** The table of warnings: pairs of rows numbered from 0, in a body that ends. */
+/**
+ * The table of warnings: pairs of rows numbered from 0, in a body that ends. A body that ends
+ * in a page that does not still gives its warnings, with the reason the read is not whole: a
+ * page cut off after its table has every row (plan §2.14).
+ */
 export function readTable(html: string): Table {
   const at = html.indexOf(TBODY);
   const open = at < 0 ? -1 : html.indexOf(">", at);
   const close = open < 0 ? -1 : html.indexOf("</tbody>", open);
-  if (close < 0 || html.indexOf("</table>", close) < 0 || !html.trimEnd().endsWith("</html>")) {
+  if (close < 0) {
     return { warnings: [], unread: [], broken: "the table of warnings is missing or does not end" };
   }
+  const pageEnds = html.indexOf("</table>", close) >= 0 && html.trimEnd().endsWith("</html>");
   const body = html.slice(open + 1, close);
   const rows = elements(body, "tr");
   const warnings: PageWarning[] = [];
@@ -192,7 +197,9 @@ export function readTable(html: string): Table {
   if (outsideRows(body, rows).trim() !== "") {
     unread.push("the table holds markup that is not a row");
   }
-  return { warnings, unread };
+  return pageEnds
+    ? { warnings, unread }
+    : { warnings, unread, broken: "the page does not end after the table of warnings" };
 }
 
 /** `body` without its rows, which are in order and do not overlap. */
@@ -290,9 +297,20 @@ export function readBulletin(text: string): WarningKey[] | undefined {
   }
   const keys: WarningKey[] = [];
   let lists = 0;
-  for (const m of upper.slice(at).matchAll(/\b(\d{4}) SERIES:([^.]*)\./g)) {
+  // Each `<year> SERIES:` up to the first `.` after it, as `/\b(\d{4}) SERIES:([^.]*)\./g`
+  // would give, read forward once: a list with no `.` after it ends the search, since no list
+  // after it can end either, where the pattern would search the rest again for each.
+  const series = /\b(\d{4}) SERIES:/g;
+  series.lastIndex = at;
+  for (let m = series.exec(upper); m !== null; m = series.exec(upper)) {
+    const from = m.index + m[0].length;
+    const stop = upper.indexOf(".", from);
+    if (stop < 0) {
+      break;
+    }
+    series.lastIndex = stop + 1;
     lists += 1;
-    for (const item of (m[2] ?? "").split(/,|\bAND\b/)) {
+    for (const item of upper.slice(from, stop).split(/,|\bAND\b/)) {
       const key = /^\s*\d{1,4}\s*$/.test(item)
         ? warningKey({ authority: "NAVAREA I", number: Number(item), year: Number(m[1]) })
         : undefined;

@@ -1,4 +1,5 @@
 import fc from "fast-check";
+import { warningKey } from "../../src/foundation/key";
 import type { SourceRead, WarningObservation } from "../../src/foundation/model";
 import { toIso } from "../../src/foundation/time";
 import {
@@ -14,6 +15,7 @@ import { projectAll } from "../../src/store/project";
 import { applyRead } from "../../src/store/reduce";
 import { emptyState } from "../../src/store/state";
 import { readPositions } from "../../src/text/position";
+import { growth } from "../helpers/growth";
 import { context, fixture } from "../helpers/make";
 
 /** Against the page read on 2026-12-12 11:08 UTC, recorded in fixtures/ukho-rnw/. */
@@ -190,14 +192,30 @@ describe("UKHO adapter failures: nothing is withdrawn", () => {
   test("a body cut short anywhere in the table", async () => {
     const tbody = PAGE.indexOf("accordionAllwarning");
     const end = PAGE.indexOf("</tbody>");
-    const cuts = [tbody + 10, Math.floor((tbody + end) / 2), end - 1, PAGE.length - 20];
+    const cuts = [tbody + 10, Math.floor((tbody + end) / 2), end - 1];
     const outcomes = await Promise.all(cuts.map((n) => readPage(PAGE.slice(0, n))));
-    expect(outcomes.map((r) => [r.outcome, failureOf(r)])).toEqual(
+    expect(outcomes.map((r) => [r.outcome, failureOf(r), r.warnings.length])).toEqual(
       cuts.map(() => [
         "incomplete",
-        "completenessMarker: the UKHO page: the table of warnings is missing or does not end"
+        "completenessMarker: the UKHO page: the table of warnings is missing or does not end",
+        0
       ])
     );
+  });
+
+  test("a page cut off after its table keeps every warning, and a first read adds them", async () => {
+    const end = PAGE.indexOf("</tbody>") + "</tbody>".length;
+    const cuts = [end, PAGE.indexOf("</table>", end) + "</table>".length, PAGE.length - 20];
+    const outcomes = await Promise.all(cuts.map((n) => readPage(PAGE.slice(0, n))));
+    expect(outcomes.map((r) => [r.outcome, failureOf(r), r.warnings.length])).toEqual(
+      cuts.map(() => [
+        "incomplete",
+        "completenessMarker: the UKHO page: the page does not end after the table of warnings",
+        20
+      ])
+    );
+    const first = applyRead(emptyState(), outcomes[2] ?? (await readPage(PAGE)), UKHO_RNW);
+    expect(projectAll(first, READ_AT).length).toBe(20);
   });
 
   test("the table cut to its first 19 warnings loses NAVAREA I 61/26 from the bulletin's list", async () => {
@@ -331,5 +349,73 @@ describe("UKHO text grammars", () => {
         }
       )
     );
+  });
+});
+
+/** `readBulletin` as it was written with a pattern, before its lists were read forward once. */
+function bulletinByPattern(text: string): string[] | undefined {
+  const upper = text.toUpperCase();
+  const at = upper.search(/NAVAREA I WARNINGS IN FORCE AT/);
+  if (at < 0) {
+    return undefined;
+  }
+  const keys: string[] = [];
+  let lists = 0;
+  for (const m of upper.slice(at).matchAll(/\b(\d{4}) SERIES:([^.]*)\./g)) {
+    lists += 1;
+    for (const item of (m[2] ?? "").split(/,|\bAND\b/)) {
+      const key = /^\s*\d{1,4}\s*$/.test(item)
+        ? warningKey({ authority: "NAVAREA I", number: Number(item), year: Number(m[1]) })
+        : undefined;
+      if (key === undefined) {
+        return undefined;
+      }
+      keys.push(key);
+    }
+  }
+  return lists > 0 ? keys : undefined;
+}
+
+/**
+ * The page is untrusted and read on the server's event loop: four times the text takes about
+ * four times as long, never sixteen.
+ */
+describe("UKHO bulletins are read in time linear in their text", () => {
+  test("a bulletin reads as the pattern read it, for any text", () => {
+    const piece = fc.constantFrom(
+      "NAVAREA I WARNINGS IN FORCE AT 111000 UTC DEC 2026:",
+      "2026 SERIES:",
+      "2025 SERIES:",
+      "12026 SERIES:",
+      " 61",
+      " 247",
+      "12345",
+      ",",
+      " AND ",
+      "BAND",
+      ".",
+      "\n",
+      "x"
+    );
+    fc.assert(
+      fc.property(fc.array(piece, { maxLength: 16 }), (pieces) => {
+        const text = pieces.join("");
+        return JSON.stringify(readBulletin(text)) === JSON.stringify(bulletinByPattern(text));
+      }),
+      { numRuns: 3000 }
+    );
+  });
+
+  test("lists that never end search the text once", async () => {
+    // Before the fix each `2026 SERIES:` with no `.` after it searched the rest of the text.
+    const texts = new Map(
+      [4_000, 16_000].map((n) => [
+        n,
+        `NAVAREA I WARNINGS IN FORCE AT 111000 UTC DEC 2026: ${"2026 SERIES: 61, ".repeat(n)}`
+      ])
+    );
+    expect(readBulletin(texts.get(4_000) ?? "")).toBeUndefined();
+    const g = await growth(async (n) => readBulletin(texts.get(n) ?? ""), 4_000, 16_000);
+    expect(g).toBeLessThan(8);
   });
 });
