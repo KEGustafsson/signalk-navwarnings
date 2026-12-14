@@ -11,7 +11,7 @@ import type { NavWarnIdentifier } from "../text/identifier";
 import { locateText, readTextEnd, type TextLocation } from "../text/warning-text";
 import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
 import { fetchText } from "./bounded-fetch";
-import { decodeHtml, slices } from "./html";
+import { decodeHtml, slices, withoutTags } from "./html";
 
 /**
  * The Argentine Naval Hydrographic Service's pages of radio warnings in force
@@ -68,10 +68,11 @@ interface Listing {
   readonly text: string;
 }
 
-/** One language's list as read whole: its stamp and its warnings. */
+/** One language's list: its stamp, its warnings, and why it is not the whole list, if it is not. */
 interface Section {
   readonly stampMs: number;
   readonly items: readonly Listing[];
+  readonly problem?: string;
 }
 
 interface Language {
@@ -95,9 +96,12 @@ export function argentineDateMs(day: string, month: string, year: string): numbe
 
 const STAMP_DATE = /^\s*(\d{2})\/(\d{2})\/(\d{4})\s*<\/p>/i;
 
-/** The text of a heading or a warning: `<br>` as a line break, other tags dropped. */
+/**
+ * The text of a heading or a warning: `<br>` as a line break, other tags dropped in one
+ * forward read.
+ */
 function textOf(html: string): string {
-  return decodeHtml(html.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]*>/g, ""))
+  return decodeHtml(withoutTags(html.replace(/<br\s*\/?>/gi, "\n")))
     .replace(/\r\n?/g, "\n")
     .trim();
 }
@@ -118,7 +122,9 @@ function itemsOf(pre: string): { items: Listing[]; before: string } {
 
 /**
  * One language's list: its stamp, then the first `<pre>` after it, which must close.
- * The English list comes first on the page and the Spanish one after it.
+ * The English list comes first on the page and the Spanish one after it. Only a list with no
+ * stamp that reads, or one that does not end, gives no warnings: a stamp over 2 days old or
+ * text before the first warning makes the read incomplete, and the warnings are still read.
  */
 function sectionOf(html: string, language: Language, nowMs: number): Section | string {
   const at = html.indexOf(language.stamp);
@@ -131,9 +137,6 @@ function sectionOf(html: string, language: Language, nowMs: number): Section | s
   if (stampMs === undefined) {
     return `the ${language.name} "${language.stamp}" stamp is no date`;
   }
-  if (nowMs > stampMs + DAY_MS + MAX_STAMP_AGE_MS) {
-    return `the ${language.name} list is stamped ${toIso(stampMs).slice(0, 10)}, over 2 days before the read`;
-  }
   const open = html.indexOf("<pre", at);
   const body = open < 0 ? -1 : html.indexOf(">", open) + 1;
   const close = body <= 0 ? -1 : html.indexOf("</pre>", body);
@@ -141,12 +144,17 @@ function sectionOf(html: string, language: Language, nowMs: number): Section | s
     return `the ${language.name} list does not end`;
   }
   const { items, before } = itemsOf(html.slice(body, close));
-  if (before !== "") {
-    return `the ${language.name} list holds "${before.slice(0, 60)}" before its first warning`;
-  }
   // How the page shows an empty list is not known: a list read as empty would withdraw
   // every warning, so it is no complete read until a recorded page shows the form.
-  return items.length === 0 ? `the ${language.name} list names no warning` : { stampMs, items };
+  const problem =
+    nowMs > stampMs + DAY_MS + MAX_STAMP_AGE_MS
+      ? `the ${language.name} list is stamped ${toIso(stampMs).slice(0, 10)}, over 2 days before the read`
+      : before !== ""
+        ? `the ${language.name} list holds "${before.slice(0, 60)}" before its first warning`
+        : items.length === 0
+          ? `the ${language.name} list names no warning`
+          : undefined;
+  return { stampMs, items, ...(problem === undefined ? {} : { problem }) };
 }
 
 /** How each page names its warnings. */
@@ -321,7 +329,10 @@ function failureOf(
   if (!html.trimEnd().toLowerCase().endsWith("</html>")) {
     return { kind: "completenessMarker", detail: `${label}: the page does not end` };
   }
-  const missing = sections.find((s): s is string => typeof s === "string") ?? pairing;
+  const missing =
+    sections
+      .map((s) => (typeof s === "string" ? s : s.problem))
+      .find((p): p is string => p !== undefined) ?? pairing;
   if (missing !== undefined) {
     return { kind: "completenessMarker", detail: `${label}: ${missing}` };
   }

@@ -15,6 +15,7 @@ import { applyRead } from "../../src/store/reduce";
 import { emptyState } from "../../src/store/state";
 import { plainText } from "../../src/text/plain";
 import { readPositions } from "../../src/text/position";
+import { growth } from "../helpers/growth";
 import { context, fixture } from "../helpers/make";
 
 /** Against the pages read on 2026-12-12 11:07 UTC, recorded in fixtures/shn-navarea-vi/ and fixtures/shn-coastal/. */
@@ -379,9 +380,10 @@ describe("SHN Argentina reads that are not the whole list", () => {
     });
   });
 
-  test("a stamp more than 2 days old is not the current list", async () => {
+  test("a stamp more than 2 days old is not the current list; its warnings are still added", async () => {
     expect((await readPage(shnCoastal, COASTAL, STALE - 1)).outcome).toBe("complete");
-    expect(await readPage(shnCoastal, COASTAL, STALE)).toMatchObject({
+    const stale = await readPage(shnCoastal, COASTAL, STALE);
+    expect(stale).toMatchObject({
       outcome: "incomplete",
       failure: {
         kind: "completenessMarker",
@@ -389,6 +391,26 @@ describe("SHN Argentina reads that are not the whole list", () => {
           "the SHN coastal page: the English list is stamped 2026-12-12, over 2 days before the read"
       }
     });
+    // A first read that finds only an old list shows its warnings rather than none.
+    const state = applyRead(emptyState(), stale, SHN_COASTAL);
+    expect(projectAll(state, STALE).filter((w) => w.state.status === "inForce")).toHaveLength(21);
+  });
+
+  test("text before the first heading of both lists still gives every warning", async () => {
+    const note = (p: string, stamp: string): string => {
+      const at = p.indexOf("<H2>", p.indexOf(stamp));
+      return `${p.slice(0, at)}THE LIST IS BEING UPDATED\r\n${p.slice(at)}`;
+    };
+    const read = await readPage(shnCoastal, note(note(COASTAL, "Updated on"), "Actualizado"));
+    expect([read.outcome, read.warnings.length]).toEqual(["incomplete", 21]);
+    expect(read).toMatchObject({
+      failure: {
+        detail:
+          'the SHN coastal page: the English list holds "THE LIST IS BEING UPDATED" before its first warning'
+      }
+    });
+    const state = applyRead(emptyState(), read, SHN_COASTAL);
+    expect(projectAll(state, READ_AT).filter((w) => w.state.status === "inForce")).toHaveLength(21);
   });
 
   test("after a complete read, every failed read keeps all 21 warnings in force", async () => {
@@ -520,5 +542,25 @@ describe("SHN Argentina grammar", () => {
       { numRuns: 200 }
     );
     expect(wrong).toEqual([]);
+  });
+});
+
+/**
+ * The page is untrusted and read on the server's event loop: four times the text takes about
+ * four times as long, never sixteen.
+ */
+describe("SHN pages are read in time linear in their text", () => {
+  test("a warning text of tags that never close is read once", async () => {
+    // Before the fix `<[^>]*>` searched the rest of the text again from each `<`.
+    const pages = new Map(
+      [4_000, 16_000].map((n) => [
+        n,
+        page([["NAVAREA - 0425-2026 - 11/12/2026", "<".repeat(n), "<".repeat(n)]])
+      ])
+    );
+    const read = await readPage(shnNavareaVi, pages.get(4_000) ?? "");
+    expect(read.warnings[0]?.text.en).toBe("<".repeat(4_000));
+    const g = await growth(async (n) => readPage(shnNavareaVi, pages.get(n) ?? ""), 4_000, 16_000);
+    expect(g).toBeLessThan(8);
   });
 });
