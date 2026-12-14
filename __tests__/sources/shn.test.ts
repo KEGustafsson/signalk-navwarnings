@@ -55,6 +55,14 @@ function withoutItem(page: string, stamp: string, header: string): string {
   return page.slice(0, at) + page.slice(end);
 }
 
+/** The item headed `header` in the list that starts at `stamp`, as the page writes it. */
+function itemOf(page: string, stamp: string, header: string): string {
+  const at = page.indexOf(`<H2>${header}`, page.indexOf(stamp));
+  const next = page.indexOf("<H2>", at + 4);
+  const pre = page.indexOf("</pre>", at);
+  return page.slice(at, next < 0 || pre < next ? pre : next);
+}
+
 /** A page of the recorded form with `items` as [heading, English text, Spanish text]. */
 function page(items: readonly (readonly [string, string, string])[], stamp = "12/12/2026"): string {
   const list = (lang: 1 | 2): string =>
@@ -344,6 +352,31 @@ describe("SHN Argentina reads that are not the whole list", () => {
     const read = await readPage(shnCoastal, body);
     expect(read).toMatchObject({ outcome: "incomplete", failure: { kind, detail } });
     expect(read.warnings).toHaveLength(kept);
+  });
+
+  test("a warning moved out of both lists, to a second copy or outside any list, is not gone", async () => {
+    // The two lists would agree without it; the page still holds it, so nothing is withdrawn.
+    const header = "COSTERO P - 0126-2026";
+    const en = itemOf(COASTAL, "Updated on", header);
+    const es = itemOf(COASTAL, "Actualizado", header);
+    const moved = withoutItem(withoutItem(COASTAL, "Updated on", header), "Actualizado", header);
+    const copies = moved.replace(
+      "</html>",
+      `<p>Updated on: 12/12/2026</p><pre>${en}</pre><p>Actualizado: 12/12/2026</p><pre>${es}</pre></html>`
+    );
+    const outside = moved.replace("</html>", `<pre>${en}${es}</pre></html>`);
+    const reads = [await readPage(shnCoastal, copies), await readPage(shnCoastal, outside)];
+    expect(
+      reads.map((r) => [r.outcome, r.outcome === "incomplete" ? r.failure.detail : ""])
+    ).toEqual([
+      ["incomplete", "the SHN coastal page: the page has more than one English list"],
+      ["incomplete", "the SHN coastal page: the page has 2 warning headings outside its two lists"]
+    ]);
+    let state = applyRead(emptyState(), await readPage(shnCoastal, COASTAL), SHN_COASTAL);
+    for (const r of reads) {
+      state = applyRead(state, r, SHN_COASTAL);
+    }
+    expect(projectAll(state, READ_AT).filter((w) => w.state.status === "inForce")).toHaveLength(21);
   });
 
   test("a heading listed twice keeps the text of its first listing", async () => {

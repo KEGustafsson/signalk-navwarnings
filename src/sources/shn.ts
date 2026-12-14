@@ -147,14 +147,25 @@ function sectionOf(html: string, language: Language, nowMs: number): Section | s
   // How the page shows an empty list is not known: a list read as empty would withdraw
   // every warning, so it is no complete read until a recorded page shows the form.
   const problem =
-    nowMs > stampMs + DAY_MS + MAX_STAMP_AGE_MS
-      ? `the ${language.name} list is stamped ${toIso(stampMs).slice(0, 10)}, over 2 days before the read`
-      : before !== ""
-        ? `the ${language.name} list holds "${before.slice(0, 60)}" before its first warning`
-        : items.length === 0
-          ? `the ${language.name} list names no warning`
-          : undefined;
+    html.indexOf(language.stamp, at + language.stamp.length) >= 0
+      ? `the page has more than one ${language.name} list`
+      : nowMs > stampMs + DAY_MS + MAX_STAMP_AGE_MS
+        ? `the ${language.name} list is stamped ${toIso(stampMs).slice(0, 10)}, over 2 days before the read`
+        : before !== ""
+          ? `the ${language.name} list holds "${before.slice(0, 60)}" before its first warning`
+          : items.length === 0
+            ? `the ${language.name} list names no warning`
+            : undefined;
   return { stampMs, items, ...(problem === undefined ? {} : { problem }) };
+}
+
+/** How many times `text` is in `html`. */
+function count(html: string, text: string): number {
+  let n = 0;
+  for (let at = html.indexOf(text); at >= 0; at = html.indexOf(text, at + text.length)) {
+    n += 1;
+  }
+  return n;
 }
 
 /** How each page names its warnings. */
@@ -368,7 +379,15 @@ function adapterFor(series: Series): SourceAdapter {
         warnings.push(mapped);
       }
     }
-    const failure = failureOf(label, html, [en, es], problem, unmapped);
+    // Every heading on the page is one of the two lists': a warning moved out of both, to a
+    // second copy or anywhere else, would leave two lists that agree and read as gone.
+    const read = items(en).length + items(es).length;
+    const headings = count(html, "<H2>");
+    const outside =
+      headings > read
+        ? `the page has ${headings - read} warning headings outside its two lists`
+        : undefined;
+    const failure = failureOf(label, html, [en, es], outside ?? problem, unmapped);
     return failure === undefined
       ? { outcome: "complete", sourceId: descriptor.id, at: toIso(nowMs), warnings }
       : incomplete(descriptor.id, nowMs, failure, warnings);
