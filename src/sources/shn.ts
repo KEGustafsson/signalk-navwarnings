@@ -8,7 +8,7 @@ import type {
 } from "../foundation/model";
 import { HOUR_MS, MINUTE_MS, toIso } from "../foundation/time";
 import type { NavWarnIdentifier } from "../text/identifier";
-import { locateText, readTextEnd, type TextLocation } from "../text/warning-text";
+import { locateText, readTextEnd, type TextEnd, type TextLocation } from "../text/warning-text";
 import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
 import { fetchText } from "./bounded-fetch";
 import { decodeHtml, slices, withoutTags } from "./html";
@@ -269,6 +269,10 @@ function locate(text: string, lang: string, series: Series): TextLocation {
   };
 }
 
+/** Why a warning read from its Spanish text has no geometry. */
+const SPANISH_ONLY =
+  "the warning has no English text, and positions are read from English text only";
+
 /** The heading's date, `11/12/2026`, as the start of that day in Argentina. */
 function issuedOf(header: string): number | undefined {
   const date = HEADER.exec(header);
@@ -291,9 +295,9 @@ function textsOf(en: Listing | undefined, es: Listing | undefined): Record<strin
 
 /**
  * A warning from its English and Spanish listings, or the reason it cannot be one.
- * Positions and end times are read from the English text, or from the Spanish one
- * when the English list does not have the warning. `nowMs`, the time of the read, places
- * an end time when the heading's date does not read.
+ * Positions and end times are read from the English text only. A warning with no English
+ * text keeps its Spanish text and is unlocated. `nowMs`, the time of the read, places an end
+ * time when the heading's date does not read.
  */
 export function mapListing(
   en: Listing | undefined,
@@ -316,8 +320,14 @@ export function mapListing(
     return `${first.header} has no text`;
   }
   const issuedMs = issuedOf(first.header);
-  const location = locate(first.text, lang, series);
-  const end = readTextEnd(first.text, id, issuedMs, nowMs);
+  // Positions, extents and end times are read in English wording only: a Spanish text would
+  // give its points without the distances that widen them, so it gives none.
+  const location: TextLocation =
+    lang === "en"
+      ? locate(first.text, lang, series)
+      : { geometry: [], unlocatedReason: SPANISH_ONLY };
+  const end: TextEnd =
+    lang === "en" ? readTextEnd(first.text, id, issuedMs, nowMs) : { cancels: [] };
   const locality = localityOf(first.text, id.area);
   return {
     key: id.key,

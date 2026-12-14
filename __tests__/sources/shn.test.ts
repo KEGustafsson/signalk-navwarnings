@@ -391,7 +391,9 @@ describe("SHN Argentina reads that are not the whole list", () => {
       "incomplete",
       "the SHN coastal page: the English list has no list of its own before the next stamp"
     ]);
-    expect(read.warnings.map((w) => Object.keys(w.text))).toEqual(Array(21).fill(["es"]));
+    expect(read.warnings.map((w) => [Object.keys(w.text), w.geometry.length])).toEqual(
+      Array(21).fill([["es"], 0])
+    );
     let state = applyRead(emptyState(), await readPage(shnCoastal, COASTAL), SHN_COASTAL);
     state = applyRead(
       state,
@@ -401,8 +403,10 @@ describe("SHN Argentina reads that are not the whole list", () => {
     expect(projectAll(state, READ_AT).filter((w) => w.state.status === "inForce")).toHaveLength(21);
   });
 
-  test("a warning whose English text is empty is read from its Spanish text", async () => {
-    const header = "COSTERO P - 0126-2026";
+  test("a warning whose English text is empty keeps its Spanish text and is unlocated", async () => {
+    // R-0234's Spanish text gives its points but not, in words the reader knows, the distances
+    // from the stern and bow that widen them: drawn from it, the warning would look smaller.
+    const header = "COSTERO R - 0234-2026";
     const en = itemOf(COASTAL, "Updated on", header);
     const heading = en.slice(0, en.indexOf("</H2>") + "</H2>".length);
     const read = await readPage(shnCoastal, COASTAL.replace(en, `${heading}\r\n`));
@@ -415,8 +419,16 @@ describe("SHN Argentina reads that are not the whole list", () => {
       `the SHN coastal page: 1 items not understood, first: ${header} has a listing with no text`,
       21
     ]);
-    const w = warning(read, "SHNCOSTERO-P-126-2026");
+    const w = warning(read, "SHNCOSTERO-R-234-2026");
     expect([Object.keys(w.text), w.text.es === undefined]).toEqual([["es"], false]);
+    expect([w.geometry, w.unlocatedReason, w.validUntil, w.cancels]).toEqual([
+      [],
+      "the warning has no English text, and positions are read from English text only",
+      undefined,
+      []
+    ]);
+    const english = warning(await readPage(shnCoastal, COASTAL), "SHNCOSTERO-R-234-2026");
+    expect(english.geometry.length).toBeGreaterThan(0);
   });
 
   test("a heading listed twice keeps the text of its first listing", async () => {
