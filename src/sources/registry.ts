@@ -8,6 +8,7 @@ import { kystverketNavareaXix, kystverketCoastal } from "./kystverket";
 import { amsa } from "./amsa";
 import { ukhoRnw } from "./ukho";
 import { hhiHr } from "./hhi";
+import { shnNavareaVi, shnCoastal } from "./shn";
 import { traficom } from "./traficom";
 
 /**
@@ -28,5 +29,7 @@ export const ADAPTERS: readonly SourceAdapter[] = [
   kystverketCoastal,
   amsa,
   ukhoRnw,
-  hhiHr
+  hhiHr,
+  shnNavareaVi,
+  shnCoastal
 ];

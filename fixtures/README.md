@@ -75,3 +75,5 @@ grave accent (`12-24.93` S`); AUSCOAST WARNING 389/26 writes a longitude without
 The UKHO page lists 20 warnings in force: 5 NAVAREA I (61, 247, 248, 259 and 260/26) and 15 WZ. It is stamped "were in force at: 111534 UTC Dec 26". NAVAREA I 260/26 is the in-force bulletin, `2026 SERIES: 61, 247, 248, 259, 260`. 61/26 is the table's last row. The page uses CRLF line endings.
 
 The HHI page of 2026-12-12 lists 10 warnings under "Radio Navigational Warnings in force 11. 12. 2026. 15:07 LT". Three give no position. The copy of 2026-06-18 lists 14, among them the bulletin 179/2026, which names 10 warnings in force; all 10 are on that page. 171/2026 is in the category `NAVAREA - NAVTEX`.
+
+The SHN NAVAREA VI page lists 3 warnings in force, 0391, 0424 and 0425 of 2026, in English and in Spanish, both lists stamped 12/12/2026. The Spanish text of 0424 has a beacon, `1718 ... BALIZA PATAGONIA`, that the English one lacks. The SHN coastal page lists 21 warnings in force in series M (2), N (3), O (2), P (9), Q (2) and R (3), both lists stamped 12/12/2026. `COSTERO Q - 0172-2026` writes its corners `35-20,680´(S) 056-26,320´(W)`.

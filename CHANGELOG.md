@@ -63,6 +63,7 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 - AMSA source (`amsa`): NAVAREA X, AUSCOAST and sea safety messages from AMSA's Maritime Safety Information page, read complete only when its stamp, its three parts and all eight AUSCOAST areas are there. Off by default.
 - Source `ukho-rnw`: NAVAREA I and UK coastal (WZ) warnings in force from the UK Hydrographic Office's page. A read is complete only when every warning of the NAVAREA I in-force bulletin is on the page. Off by default.
 - Source `hhi-hr`: Croatian radio navigational warnings in force from the Hydrographic Institute's page, which says it is not official information. An empty table, or a bulletin warning missing from the page, makes the read incomplete. Off by default.
+- SHN Argentina sources `shn-navarea-vi` and `shn-coastal`: the English and Spanish lists of NAVAREA VI and coastal warnings in force, complete when both lists are stamped within 2 days, close, and name the same warnings. Off by default.
 
 ### Changed
 
