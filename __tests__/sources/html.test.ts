@@ -1,4 +1,22 @@
+import fc from "fast-check";
 import { decodeHtml, htmlText, slices } from "../../src/sources/html";
+import { growth } from "../helpers/growth";
+
+/** `htmlText` as it was written with patterns, before its tags were read forward once. */
+function htmlTextByPatterns(html: string): string {
+  const flat = html
+    .replace(/\s+/g, " ")
+    .replace(/<\/(?:p|li|tr|div|table|ul|ol|h[1-6])\s*>|<br\s*\/?>/gi, "\n")
+    .replace(/<li(?:\s[^>]*)?>/gi, "- ")
+    .replace(/<\/td\s*>/gi, " ")
+    .replace(/<[^>]*>/g, "");
+  return decodeHtml(flat)
+    .split("\n")
+    .map((line) => line.replace(/[ \t\u00a0]+/g, " ").trim())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
 
 describe("page text", () => {
   test("character references become their characters", () => {
@@ -33,5 +51,51 @@ describe("page text", () => {
 
   test("slices end at the first closing tag and stop where one is missing", () => {
     expect(slices("<p>a</p> <p>b</p> <p>c", "<p>", "</p>").map((s) => s.inner)).toEqual(["a", "b"]);
+  });
+
+  test("tags are dropped as the patterns dropped them, for any text", () => {
+    const piece = fc.constantFrom(
+      "<",
+      ">",
+      "<li",
+      "<LI",
+      "<li>",
+      "<li class=x>",
+      "<lix>",
+      "</li>",
+      "<td>",
+      "</td>",
+      "</TD >",
+      "<br>",
+      "<br/>",
+      "<p>",
+      "</p>",
+      "<b",
+      "a",
+      "x y",
+      " ",
+      "\n",
+      "\t",
+      "&amp;",
+      "&lt;li&gt;",
+      "İ"
+    );
+    fc.assert(
+      fc.property(fc.array(piece, { maxLength: 40 }), (pieces) => {
+        const html = pieces.join("");
+        return htmlText(html) === htmlTextByPatterns(html);
+      }),
+      { numRuns: 3000 }
+    );
+  });
+
+  test("a run of tags that never close is read in time linear in its length", async () => {
+    // Before the fix each `<` or `<li ` with no `>` after it searched the rest of the text again.
+    for (const unit of ["<", "<li "]) {
+      const texts = new Map([5_000, 20_000].map((n) => [n, `a${unit.repeat(n)}b`]));
+      expect(htmlText(texts.get(5_000) ?? "")).toBe(htmlTextByPatterns(texts.get(5_000) ?? ""));
+      const g = await growth(async (n) => htmlText(texts.get(n) ?? ""), 5_000, 20_000);
+      expect([unit, g < 8]).toEqual([unit, true]);
+    }
   });
 });

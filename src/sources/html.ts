@@ -55,6 +55,49 @@ export function decodeHtml(text: string): string {
 /** Tags that end a line of text. */
 const LINE_END = /<\/(?:p|li|tr|div|table|ul|ol|h[1-6])\s*>|<br\s*\/?>/gi;
 
+const LI = /<li(?=[\s>])/gi;
+
+/**
+ * `text` with each `<li>` or `<li attributes>` as `- `, as `/<li(?:\s[^>]*)?>/gi` would give,
+ * read forward once: a `<li` with no `>` after it ends the search, since none after it can
+ * close either, where the pattern would search the rest of the text again for each one.
+ */
+function listItems(text: string): string {
+  const parts: string[] = [];
+  let kept = 0;
+  LI.lastIndex = 0;
+  for (let m = LI.exec(text); m !== null; m = LI.exec(text)) {
+    const end = text.indexOf(">", m.index);
+    if (end < 0) {
+      break;
+    }
+    parts.push(text.slice(kept, m.index), "- ");
+    kept = end + 1;
+    LI.lastIndex = kept;
+  }
+  parts.push(text.slice(kept));
+  return parts.join("");
+}
+
+/**
+ * `text` with each tag from a `<` to the first `>` after it dropped, as `/<[^>]*>/g` would
+ * give, read forward once: from a `<` with no `>` after it the text is kept as it is.
+ */
+function withoutTags(text: string): string {
+  const parts: string[] = [];
+  let kept = 0;
+  for (let at = text.indexOf("<"); at >= 0; at = text.indexOf("<", kept)) {
+    const end = text.indexOf(">", at);
+    if (end < 0) {
+      break;
+    }
+    parts.push(text.slice(kept, at));
+    kept = end + 1;
+  }
+  parts.push(text.slice(kept));
+  return parts.join("");
+}
+
 /**
  * The text of an HTML fragment as a reader sees it: white space collapsed as
  * HTML collapses it, a line break for each paragraph, list item, table row and
@@ -62,12 +105,9 @@ const LINE_END = /<\/(?:p|li|tr|div|table|ul|ol|h[1-6])\s*>|<br\s*\/?>/gi;
  * dropped and character references decoded. Nothing is evaluated.
  */
 export function htmlText(html: string): string {
-  const flat = html
-    .replace(/\s+/g, " ")
-    .replace(LINE_END, "\n")
-    .replace(/<li(?:\s[^>]*)?>/gi, "- ")
-    .replace(/<\/td\s*>/gi, " ")
-    .replace(/<[^>]*>/g, "");
+  const flat = withoutTags(
+    listItems(html.replace(/\s+/g, " ").replace(LINE_END, "\n")).replace(/<\/td\s*>/gi, " ")
+  );
   return decodeHtml(flat)
     .split("\n")
     .map((line) => line.replace(/[ \t\u00a0]+/g, " ").trim())

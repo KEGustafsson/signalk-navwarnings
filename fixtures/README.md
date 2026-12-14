@@ -61,3 +61,5 @@ features. `LITHUANIAN NAV WARN 092/26` is also on the Sjöfartsverket NAVTEX pag
 Transpordiamet read holds 11 warnings with 26 points, no line and 4 areas; `188/26` and `203/26`
 are on that page. The `metadata.json` files hold the coded values of `status`, `geometry_exists`,
 `warning_output` and Estonia's `area_eng`.
+
+The NAVAREA XIX page of 2026-12-12 holds 4 warnings, 145/26, 144/26, 142/26 and 114/26. 145/26 is the in-force bulletin and lists `2026 SERIES: 114, 142, 144, 145.`; its `__VIEWSTATE` states `_!ItemCount` 4. The coastal page holds 15 warnings, 427/2026 to 490/2026, each with Norwegian and English text and one position; its `__VIEWSTATE` states 15. 144/26 has an area with corners lettered `A:` to `E:`.
