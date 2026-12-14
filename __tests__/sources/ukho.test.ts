@@ -439,14 +439,19 @@ describe("UKHO bulletins are read in time linear in their text", () => {
 
   test("lists that never end search the text once", async () => {
     // Before the fix each `2026 SERIES:` with no `.` after it searched the rest of the text.
+    // The lists that end come first, so the time is reading them, not one scan of the rest:
+    // a scan alone takes a fraction of a millisecond and grew 9.6 times on a Windows runner,
+    // as the text outgrew a cache.
     const texts = new Map(
-      [4_000, 16_000].map((n) => [
+      [1_000, 4_000].map((n) => [
         n,
-        `NAVAREA I WARNINGS IN FORCE AT 111000 UTC DEC 2026: ${"2026 SERIES: 61, ".repeat(n)}`
+        "NAVAREA I WARNINGS IN FORCE AT 111000 UTC DEC 2026: " +
+          "2026 SERIES: 61, 247.\n".repeat(n) +
+          "2026 SERIES: 61, ".repeat(n)
       ])
     );
-    expect(readBulletin(texts.get(4_000) ?? "")).toBeUndefined();
-    const g = await growth(async (n) => readBulletin(texts.get(n) ?? ""), 4_000, 16_000);
+    expect(readBulletin(texts.get(1_000) ?? "")).toBeUndefined();
+    const g = await growth(async (n) => readBulletin(texts.get(n) ?? ""), 1_000, 4_000);
     expect(g).toBeLessThan(8);
   });
 });
