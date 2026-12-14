@@ -68,6 +68,7 @@ The Traficom server is the one `signalk-underkeel` already reads for depths, in 
 | Kystverket NAVAREA XIX and coastal warnings      | NAVAREA XIX (Norwegian Sea, Greenland Sea, western Barents Sea); Norwegian coast and Svalbard | `https://kyvreports.kystverket.no/NavcoReport/navareaxixvarsler.aspx`, `/navigasjonsvarsler.aspx` (§2.12) | HTML, ASP.NET GridView. NAVAREA: `Number:` `145/26`, `Date:` `120630 UTC dec 26`, the text with `<br>`; an in-force bulletin. Coastal: year, number, `12.12.2026 02:52 UTC`, Norwegian and English text; no end time                                                     |
 | AMSA, NAVAREA X and AUSCOAST                     | NAVAREA X and Australian coastal waters, AUSCOAST areas A to H                                | `https://www.operations.amsa.gov.au/AMSA.Web.MSIPublication/Home` (§2.13)                                 | HTML, 20 kB, all valid MSI in one GET: sea safety messages, NAVAREA X warnings, AUSCOAST warnings by area. Each message `SECURITE`, `FM JRCC AUSTRALIA DDHHMMZ MON YY`, `NAVAREA X nnn/yy`, text, `NNNN`; positions such as `11-18.67S 130-45.00E`. Terms not read (§13) |
 | UKHO, NAVAREA I and UK coastal warnings in force | NAVAREA I (North-East Atlantic, North Sea, Baltic) and UK coastal waters                      | `https://msi.admiralty.co.uk/RadioNavigationalWarnings` (§2.14, read 2026-12-12)                          | HTML, one table. Each warning: reference `NAVAREA I nnn/yy` or `WZ nnn/yy`, issue time `DDHHMM UTC Mon yy`, text with `&#xA;` line breaks and positions such as `53-31.3N 003-24.4W`; a NAVAREA I in-force bulletin; no end time                                         |
+| HHI, radio navigational warnings in force        | Croatian waters of the Adriatic                                                               | `https://www.hhi.hr/en/e-services/radio-navigational-warnings` (§2.15, read 2026-12-12)                   | HTML, one table. Each warning: number and year, category (`LOCAL`, `COASTAL - NAVTEX`, `NAVAREA - NAVTEX`), region and place, date `DD. MM. YYYY.`, text with positions such as `44-28,10N 014-32,45E`; no count; "not ... official information" (§2.15)                 |
 | Onboard NAVTEX receiver                          | wherever the boat receives                                                                    | serial or NMEA 0183 connection on Signal K                                                                | `ZCZC B1B2B3B4` … `NNNN` messages; the sentence a receiver uses is an open question (§13)                                                                                                                                                                                |
 
 The Sjöfartsverket page on 2026-12-06 listed Danish, German, Polish, Lithuanian, Latvian,
@@ -414,7 +415,7 @@ Read on 2026-12-12 11:07 UTC and recorded in `fixtures/kystverket-navarea-xix/20
 
   For NAVAREA XIX, the newest in-force bulletin (`1. NAVAREA XIX WARNINGS INFORCE AT …`, then `YYYY SERIES: n, n.` lines) must also read, and every number it lists must be on the page or cancelled by a warning on the page. On 2026-12-12, 145/26 listed 114, 142, 144 and 145, and the page held all four. A warning that ends at its own time leaves the page before the next bulletin, and until then the read is incomplete. The coastal page has no bulletin, so its row count is the only marker.
 
-  A page cut anywhere before `</html>`, a changed heading, a pager row, an unreadable bulletin or a listed number missing makes the read incomplete. So does a row that does not read, a number listed twice, or a time or date that does not read; the warnings it did read are kept. When the grid closes but the page is not whole as a page (no `</html>`, a changed or missing heading, a row of another kind), the warnings in its item rows are still read and added, wherever those rows stand, and nothing is withdrawn. Only a grid that does not close, or holds more than its rows, gives no warnings.
+  A page cut anywhere before `</html>`, a changed heading, a pager row, an unreadable bulletin or a listed number missing makes the read incomplete. So does a row that does not read, a number listed twice, or a time or date that does not read; the warnings it did read are kept. When the grid closes but the page is not whole as a page (no `</html>`, a changed or missing heading, a row of another kind), the warnings in its item rows are still read and added, wherever those rows stand, and nothing is withdrawn. Only a grid that does not close, holds more than its rows, or is not the only `id="GridView1"` on the page gives no warnings.
 
 - **Ids.** NAVAREA: `NAVAREA XIX 145/26`, key `NAVAREAXIX-145-2026`, kind `navarea`. The text's first line, when it is `NAVAREA XIX nnn/yy`, must name the row's number, or the row is not read. Coastal: authority `Kystverket`, identifier `490/2026`, key `KYSTVERKET-490-2026`, kind `coastal`.
 - **Text.** The cell's text with `<br>` as a line break, markup dropped and references decoded. Coastal text is kept as `en` and `no`; positions are read from `en`, or from `no` when there is no `en`.
@@ -484,13 +485,46 @@ Read on 2026-12-12 11:08 UTC and recorded in `fixtures/ukho-rnw/2026-12-12/`: 75
   - no key is listed twice;
   - every number of the newest NAVAREA I in-force bulletin on the page is on the page, or cancelled by a warning on it.
 
-  On 2026-12-12, NAVAREA I 260/26 lists `2026 SERIES: 61, 247, 248, 259, 260`, and all five are on the page. 61/26, issued on 23 March, is the last row, so a table cut short by rows loses it. The WZ series has no bulletin on the page, so its completeness rests on the table and the page's time (§13). A bulletin with a `YYYY SERIES:` list that has no full stop after it does not read, since its numbers may be cut short, and the read is incomplete. A gap in the row numbers makes the read incomplete; the rows after the gap are still read. A table body that does not end gives no warnings. A page that ends without `</table>` or `</html>` after a body that does end is incomplete, and its warnings are still read and added.
+  On 2026-12-12, NAVAREA I 260/26 lists `2026 SERIES: 61, 247, 248, 259, 260`, and all five are on the page. 61/26, issued on 23 March, is the last row, so a table cut short by rows loses it. The WZ series has no bulletin on the page, so its completeness rests on the table and the page's time (§13). A bulletin with a `YYYY SERIES:` list that has no full stop after it does not read, since its numbers may be cut short, and the read is incomplete. A gap in the row numbers makes the read incomplete; the rows after the gap are still read. A table body that does not end gives no warnings, and so does a second body of the table, closed or not. A page that ends without `</table>` or `</html>` after a body that does end is incomplete, and its warnings are still read and added.
 
 - **Identifiers.** `NAVAREA I 260/26` has the key `NAVAREAI-260-2026` and kind `navarea`. `WZ 802/26` has `WZ-802-2026` and kind `coastal`. The area is the details' type. The link is the page.
 - **Times.** The issue time is the details' `111409 UTC Dec 26`, which is UTC and carries its year. The page gives no end time. A cancel time in the text is read as §5 says; there was none on 2026-12-12.
 - **Cancels.** `CANCEL WZ 689/26` and `CANCEL NAVAREA I 258/26`, with several numbers parted by `,`, `AND` or `&`; a warning never cancels itself. This is not the `NAV WARN` form of §5, so the adapter reads it.
 - **Geometry.** Read from the text by §5, with the service area `[-36, 47, 33, 72]`. 19 of 20 are located; the bulletin 260/26 gives no position. 259/26, a list of rigs, gives 41 points and names 7 pieces not read, `55N` of `51N TO 55N` first, and the `500 METRE SAFETY ZONE` round each as not drawn. 767/26 names `49/26-CP` and 762/26 names `N1`.
 - **Licence.** The site links no terms of use. Its footer says "© Crown copyright 2026 UK Hydrographic Office". The About page says the UKHO "will attempt to keep this site up-to-date by adding and cancelling navigational warnings in real time, for reasons beyond its control, this may not always be possible", and that the page "is not intended to be a substitute for, or an alternative to" EGC or NAVTEX. `robots.txt` answers 404. The source is off until the user switches it on (§13).
+
+### 2.15 HHI radio navigational warnings as read
+
+Read on 2026-12-12 11:08 UTC and recorded in `fixtures/hhi-hr/2026-12-12/`: 67 722 bytes, 10 warnings, under the heading "Radio Navigational Warnings in force 11. 12. 2026. 15:07 LT" (local time, Europe/Zagreb). One GET, about 1 s.
+
+- **Form.** One table: a header row (`Issue`, `RNW`), then one row per warning with:
+  - its number (`455`) and year (`2026.`);
+  - `Category:` (`LOCAL`, `COASTAL - NAVTEX`, and `NAVAREA - NAVTEX` on 2026-06-18);
+  - `Region:` with a place (`NORTH ADRIATIC`, `- ILOVIČKA VRATA`);
+  - `Charts:`;
+  - `Date:` (`11. 12. 2026.`);
+  - the text in `<main>` paragraphs.
+
+  The Croatian page, `https://www.hhi.hr/e-servisi/navigacijski-radiooglasi`, listed the same 10 numbers. There is no paging, no count and no download.
+
+- **Completeness.** The page states no count. A read is complete when:
+  - the heading's date and time read;
+  - the table has its header row and ends, and the page ends with `</html>`;
+  - every other row is a `c-table__row` that reads: number, year, category, a date in the calendar, and text;
+  - no key is listed twice;
+  - the table is not empty. No empty list has been seen, so an empty table is not read as no warnings (§13).
+
+  Only a table that is missing, does not end or is not the only one gives no warnings: a second `<table class="c-table">`, closed or not, or a table inside the table, makes the read incomplete, since its rows would be left out without a reason. A changed or missing header row, or a page that does not end with `</html>` after its table, makes the read incomplete; the warnings of its rows are still read and added, and nothing is withdrawn.
+
+  Ten rows is not a page size: the Internet Archive's copies of the English and Croatian pages from 2024-11-08 to 2026-08-15 list 4, 5, 7, 8, 9, 10, 11, 14 and 15 warnings, with warnings of the year before among them (434/2025 and 423/2025 on 2026-02-06).
+
+- **Bulletin.** Now and then the page holds an in-force bulletin. On 2026-06-18, 179/2026 reads "RADIONAVIGATIONAL WARNINGS IN FORCE 180700 UTC JUN 26: 2026 SERIES: 091/26, 130/26, …, 178/26." When the page holds one, every warning of the newest must be on the page, or the read is incomplete. A `YYYY SERIES:` list with no full stop after it may be cut short, so the bulletin does not read and the read is incomplete. The Internet Archive's copy of 2026-06-18 (`fixtures/hhi-hr/2026-06-18/`) has all 10 of its bulletin's warnings among its 14.
+- **Identifiers.** There is one series a year for every category: 444/2026 is `COASTAL - NAVTEX`, 450 and 453/2026 are `LOCAL`. The key is `HHI-455-2026`, the identifier `455/2026`, the authority `HHI`. Kind from the category: `LOCAL` is local, `COASTAL…` coastal, `NAVAREA…` navarea, anything else other. Area is the region, locality the place. The link is the page.
+- **Times.** `Date:` is a local date without a time. It is read as the start of that day in UTC and is only shown, as the issue time. Times in the text (`FROM DECEMBER 09TH UNTIL 12TH 2026`, `0800 UNTIL 1700 LT (0700 UNTIL 1600 UTC)`) are not read (§5); a warning is in force while the page lists it.
+- **Cancels.** Not read. The Croatian page of 2025-09-09 writes a cancellation `PONIŠTAVA SE RADIOOGLAS BROJ: 283/25`, and 179/2026 says "RADIONAVIGATIONAL WARNING 179/26 IS CANCELLED AFTER FIRST BROADCAST", which names a time that has not come. A warning leaves the store when a complete read no longer lists it.
+- **Geometry.** Read from the text by §5, with `,` as the decimal mark (`44-28,10N 014-32,45E`) and the service area `[12, 39.5, 20, 46]`. 7 of 10 are located; 450, 393 and 384/2026 give no position. 455 and 453/2026 name the light-list numbers `264,6 / E3042,5` and `616,6 / E3405,5` as text not read. 436 and 437/2026 say `NAVIGATION IN RADIUS 2 MILES FROM POSITION`; `MILES` after a number is nautical miles (§5), so both are circles of 2 NM round the position named before.
+- **Status.** The page says: "Information published on the web pages of Radio Navigational Warnings e-Service shall not be considered as official information for the safety of navigation!" The source's area says so.
+- **Licence.** The page states no terms. Its footer says "Copyright 2026 by HHI". The pages "Copyright – Legal notices" and "Licensed use of data" (`/en/documents/…`) load their documents by script and were not read (§13). The source is off until the user switches it on.
 
 ## 3. Architecture
 
@@ -1367,3 +1401,7 @@ select the warning areas sees none, and the plugin status cannot tell.
 - Under which terms the UKHO's msi.admiralty.co.uk may be read automatically and its page kept in `fixtures/`. The site states only "© Crown copyright 2026 UK Hydrographic Office" (§2.14).
 - Whether the UKHO publishes a list of WZ warnings in force. Until one is read, WZ completeness rests on the page's table and its "in force at" time (§2.14).
 - A NAVAREA warning that ends before the next in-force bulletin is still listed in the current one, so every read is incomplete until a new bulletin replaces it (NAVAREA I, III, XIX, HHI). Whether to accept an absence explained by an end time that has passed.
+- Under which terms the HHI page may be read and kept in `fixtures/`, and what its "Copyright – Legal notices" and "Licensed use of data" documents say (§2.15).
+- How the HHI page shows an empty list. Today an empty table is an incomplete read.
+- Whether the HHI's `HHI-<n>-<yyyy>` numbers are the ones Split Radio broadcasts on NAVTEX, so that the receiver adapter (W6) merges with them.
+- Whether to read the HHI's cancellation wording ("IS CANCELLED", "PONIŠTAVA SE RADIOOGLAS BROJ"). "IS CANCELLED AFTER FIRST BROADCAST" names a time that has not yet come, so reading it as a cancellation could end a warning early.

@@ -218,6 +218,25 @@ describe("UKHO adapter failures: nothing is withdrawn", () => {
     expect(projectAll(first, READ_AT).length).toBe(20);
   });
 
+  test("a second table body, closed or not, gives no warnings", async () => {
+    // Only the first body is read; a pair moved to a second must not read as gone.
+    const [start, end] = pairRange(PAGE, 19);
+    const moved = withoutPair(PAGE, 19);
+    const open =
+      '<tbody class="scroll-content scroll-bar accordianTable" id="accordionAllwarning">';
+    const pages = ["", "</tbody>"].map((close) =>
+      moved.replace("</html>", `${open}${PAGE.slice(start, end)}${close}\n</html>`)
+    );
+    const outcomes = await Promise.all(pages.map((p) => readPage(p)));
+    expect(outcomes.map((r) => [r.outcome, failureOf(r), r.warnings.length])).toEqual(
+      pages.map(() => [
+        "incomplete",
+        "completenessMarker: the UKHO page: the table of warnings is not the only one",
+        0
+      ])
+    );
+  });
+
   test("the table cut to its first 19 warnings loses NAVAREA I 61/26 from the bulletin's list", async () => {
     const read = await readPage(withoutPair(PAGE, 19));
     expect([read.outcome, failureOf(read), read.warnings.length]).toEqual([

@@ -7,6 +7,7 @@ import { ltsaLt, transpordiametEe } from "./baltic-arcgis";
 import { kystverketNavareaXix, kystverketCoastal } from "./kystverket";
 import { amsa } from "./amsa";
 import { ukhoRnw } from "./ukho";
+import { hhiHr } from "./hhi";
 import { traficom } from "./traficom";
 
 /**
@@ -26,5 +27,6 @@ export const ADAPTERS: readonly SourceAdapter[] = [
   kystverketNavareaXix,
   kystverketCoastal,
   amsa,
-  ukhoRnw
+  ukhoRnw,
+  hhiHr
 ];
