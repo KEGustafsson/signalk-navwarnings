@@ -70,3 +70,5 @@ The AMSA page, stamped "current at 121107 UTC Dec 26", lists 20 messages: 1 sea 
 CRLF line ends are kept. NAVAREA X 129/26 and AUSCOAST WARNING 347/26 write the minute mark as a
 grave accent (`12-24.93` S`); AUSCOAST WARNING 389/26 writes a longitude without its dash
 (`15149.00 E`).
+
+The UKHO page lists 20 warnings in force: 5 NAVAREA I (61, 247, 248, 259 and 260/26) and 15 WZ. It is stamped "were in force at: 111534 UTC Dec 26". NAVAREA I 260/26 is the in-force bulletin, `2026 SERIES: 61, 247, 248, 259, 260`. 61/26 is the table's last row. The page uses CRLF line endings.
