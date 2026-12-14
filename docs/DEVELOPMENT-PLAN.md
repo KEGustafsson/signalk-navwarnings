@@ -598,14 +598,20 @@ Japan Coast Guard's Hydrographic and Oceanographic Department (JHOD) coordinates
 - **Completeness.** A read is complete when every year's list answers 200 and reads as XML with only
   `Member` children, each with a four-digit `number` and the `tana` of its year; no `tana` is listed
   twice; the rules above hold; and every listed warning's text is held. Anything else is incomplete
-  with the reason (§6.1).
+  with the reason (§6.1), and whatever did read is still reported. An item that does not read leaves
+  the other items of its year read. A year counts its items, read or not: a year whose items did not
+  read and that then answers empty is taken as empty only when the next read agrees.
 - **Texts.** The page's form POSTs `TYPE=<type>&TANA=<tana>:<tana>:...&LANG=EG` to
   `cgi/disp_warnings.cgi`. One HTML page comes back with every text asked for, in that order, each
   under `<STRONG>NO.26-0548 Date:2026/12/10 12 UTC</STRONG>` and parted by `<hr><br>`. Each line ends
   `\r\r<br>` and each text ends with a blank `\r<br>`. The adapter asks for up to 100 texts a request:
   9.3 kB for all 33 NAVAREA XI texts, 18.9 kB for the 60 NAVTEX ones. A text without that blank line,
   with other markup, or asked for and not given makes the read incomplete; a key the service does not
-  hold gives a page with no `<H1>`. Texts are kept by `tana` and `title` between reads, so a later read
+  hold gives a page with no `<H1>`. None of these stops the other texts: a text with other markup is
+  kept with the markup left out; a text cut off is not read, as its last points may be lost; a text
+  not asked for, or given twice, is passed over; a request that fails does not stop the next. A
+  listed warning whose text is not held is reported, unlocated, with the list's `title` in place of
+  its text, its identifier and its link; the next read asks for its text again. Texts are kept by `tana` and `title` between reads, so a later read
   is the 16 lists in 1.4 to 2 s. The text is kept as the page gives it: lines with their leading
   spaces, `\r` removed.
 - **Identity.** Identifier: the page's heading and number, `NAVAREA XI NO.26-0548`,

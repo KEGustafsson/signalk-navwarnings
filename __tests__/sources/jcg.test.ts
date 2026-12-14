@@ -25,6 +25,7 @@ import { projectAll } from "../../src/store/project";
 import { applyRead } from "../../src/store/reduce";
 import { emptyState } from "../../src/store/state";
 import { readTextEnd } from "../../src/text/warning-text";
+import { growth } from "../helpers/growth";
 import { context, fixture } from "../helpers/make";
 
 /** Against the reads of 2026-12-12 11:21 UTC, recorded in fixtures/jcg-navarea-xi/ and jcg-navtex/. */
@@ -358,7 +359,7 @@ describe("Japan Coast Guard reads that are not whole withdraw nothing (invariant
     [
       "an item of another year",
       list2025(recordedList(NAVAREA_XI_SERIES, 2025).replace("<tana>250437", "<tana>260437")),
-      /^unmappedItems: .*"0437" with the key "260437" is not a warning of 2025$/
+      /^unmappedItems: .*"0437" with the key "260437", which is not a warning of 2025$/
     ],
     [
       "a warning listed twice",
@@ -447,11 +448,151 @@ describe("Japan Coast Guard reads that are not whole withdraw nothing (invariant
     expect(third.warnings.filter((w) => w.key.endsWith("-2025"))).toEqual([]);
   });
 
+  test("a year whose items did not read, then empty, is not taken as emptied", async () => {
+    // Counted by the items that read, the year would have held none on the read before, and
+    // an empty answer, as to a request the service does not understand, would withdraw it.
+    const adapter = makeJcg(NAVAREA_XI_SERIES);
+    const first = await adapter.read(context(service(NAVAREA_XI_SERIES), READ_AT));
+    const unread = recordedList(NAVAREA_XI_SERIES, 2025).replaceAll("<tana>25", "<tana>27");
+    const second = await adapter.read(
+      context(
+        service(NAVAREA_XI_SERIES, (c) => (yearOf(c) === 2025 ? unread : undefined)),
+        READ_AT + 60_000
+      )
+    );
+    const third = await adapter.read(
+      context(
+        service(NAVAREA_XI_SERIES, (c) => (yearOf(c) === 2025 ? EMPTY : undefined)),
+        READ_AT + 120_000
+      )
+    );
+    expect([first.outcome, second.outcome, failureOf(third)]).toEqual([
+      "complete",
+      "incomplete",
+      expect.stringMatching(/the NAVAREA XI list of 2025 held warnings on the read before/)
+    ]);
+  });
+
   test("an incomplete read still reports the warnings whose lists and texts it read", async () => {
     const read = await readOnce(NAVAREA_XI_SERIES, (c) =>
       yearOf(c) === 2012 ? new Response("", { status: 503 }) : undefined
     );
     expect([read.outcome, read.warnings.length]).toEqual(["incomplete", 32]);
+  });
+});
+
+describe("Japan Coast Guard first reads that are not whole still show what they read", () => {
+  const texts =
+    (edit: (page: string, form: string) => string): Override =>
+    (c) =>
+      c.url === JCG_TEXT_URL ? edit(recordedTexts(NAVAREA_XI_SERIES, c.form), c.form) : undefined;
+  const UNTEXTED = "the text was not read: the list's title stands in its place";
+
+  // [name, fault, keys left out, keys shown by their list title]
+  test.each<[string, Override, string[], string[]]>([
+    [
+      "an item of another kind beside the warnings of its year",
+      (c) =>
+        yearOf(c) === 2025
+          ? recordedList(NAVAREA_XI_SERIES, 2025).replace("</opt>", "<Notice>busy</Notice></opt>")
+          : undefined,
+      [],
+      []
+    ],
+    [
+      "an item of another year beside the warnings of its year",
+      (c) =>
+        yearOf(c) === 2025
+          ? recordedList(NAVAREA_XI_SERIES, 2025).replace("<tana>250437", "<tana>260437")
+          : undefined,
+      ["NAVAREAXI-437-2025"],
+      []
+    ],
+    ["a text with markup in it", texts((p) => p.replace("SULU SEA.", "<b>SULU SEA.</b>")), [], []],
+    [
+      "the last text cut off",
+      texts(() => fixture("jcg-navarea-xi/2026-12-12/texts.html").replace(/\r<br>$/, "")),
+      [],
+      ["NAVAREAXI-262-2012"]
+    ],
+    [
+      "a text left out",
+      (c) =>
+        c.url === JCG_TEXT_URL
+          ? recordedTexts(NAVAREA_XI_SERIES, c.form.replace("260548:", ""))
+          : undefined,
+      [],
+      ["NAVAREAXI-548-2026"]
+    ],
+    [
+      "a text given twice",
+      (c) =>
+        c.url === JCG_TEXT_URL
+          ? recordedTexts(NAVAREA_XI_SERIES, c.form.replace("TANA=", "TANA=260548:"))
+          : undefined,
+      [],
+      []
+    ]
+  ])("%s", async (_name, fault, left, untexted) => {
+    const good = await readOnce(NAVAREA_XI_SERIES);
+    const bad = await readOnce(NAVAREA_XI_SERIES, fault);
+    expect(bad.outcome).toBe("incomplete");
+    expect(bad.warnings.map((w) => w.key).sort()).toEqual(
+      good.warnings
+        .map((w) => w.key)
+        .filter((k) => !left.includes(k))
+        .sort()
+    );
+    expect(bad.warnings.filter((w) => w.unlocatedReason === UNTEXTED).map((w) => w.key)).toEqual(
+      untexted
+    );
+    expect(bad.warnings.filter((w) => (w.text.en ?? "").includes("<"))).toEqual([]);
+  });
+
+  test("a warning whose text was not read is shown by its title, its link and no position", async () => {
+    const read = await readOnce(NAVAREA_XI_SERIES, (c) =>
+      c.url === JCG_TEXT_URL ? new Response("", { status: 500 }) : undefined
+    );
+    const w = warning(read, "NAVAREAXI-548-2026");
+    expect([read.outcome, read.warnings.length]).toEqual([
+      "incomplete",
+      (await readOnce(NAVAREA_XI_SERIES)).warnings.length
+    ]);
+    expect([w.text, w.geometry, w.cancels, w.validUntil, w.link, w.identifier]).toEqual([
+      { en: "SULU SEA. SPACE DEBRIS." },
+      [],
+      [],
+      undefined,
+      textLink(NAVAREA_XI_SERIES, "260548"),
+      "NAVAREA XI NO.26-0548"
+    ]);
+  });
+
+  test("a batch of texts that fails does not stop the batches after it", async () => {
+    const four = (n: number): string => String(n).padStart(4, "0");
+    const numbers = Array.from({ length: 600 }, (_, i) => i + 1);
+    const list = `<opt>${numbers
+      .map(
+        (n) =>
+          `<Member><number>${four(n)}</number><tana>26${four(n)}</tana><title>T</title></Member>`
+      )
+      .join("")}</opt>`;
+    const block = (tana: string): string =>
+      `<STRONG>NO.26-${tana.slice(2)}\r</STRONG><br>\r<br>WARNING ${tana}\r\r<br>\r<br>`;
+    const read = await readOnce(NAVTEX_SERIES, (c) => {
+      if (c.url === JCG_LIST_URL) {
+        return yearOf(c) === 2026 ? list : EMPTY;
+      }
+      const asked = (/TANA=([\d:]*)/.exec(c.form)?.[1] ?? "").split(":").filter((t) => t !== "");
+      return asked.includes("260001")
+        ? new Response("", { status: 500 })
+        : `<H1>NAVTEX</H1>${asked.map(block).join("<hr><br>")}`;
+    });
+    expect([
+      failureOf(read),
+      read.warnings.length,
+      read.warnings.filter((w) => w.unlocatedReason === UNTEXTED).length
+    ]).toEqual(["httpStatus: HTTP 500 from the NAVTEX texts", 600, 100]);
   });
 });
 
@@ -606,11 +747,16 @@ describe("Japan Coast Guard text grammar", () => {
           const read = readList(xml, year, "x");
           const good =
             read.ok &&
-            JSON.stringify(read.value.map((m) => [m.number, m.tana, m.title, m.category])) ===
-              JSON.stringify(numbers.map((n) => [n, `${yy}${pad(n, 4)}`, `T & ${n}`, "Other"]));
+            read.value.problem === undefined &&
+            read.value.listed === numbers.length &&
+            JSON.stringify(
+              read.value.members.map((m) => [m.number, m.tana, m.title, m.category])
+            ) === JSON.stringify(numbers.map((n) => [n, `${yy}${pad(n, 4)}`, `T & ${n}`, "Other"]));
           const other = pad(otherYy, 2);
           const wrong = readList(`<opt>${member(numbers[0] ?? 1, other)}</opt>`, year, "x");
-          return good && (other === yy ? wrong.ok : !wrong.ok);
+          const refused =
+            wrong.ok && wrong.value.members.length === 0 && wrong.value.problem !== undefined;
+          return good && (other === yy ? wrong.ok && !wrong.value.problem : refused);
         }
       )
     );
@@ -625,7 +771,11 @@ describe("Japan Coast Guard text grammar", () => {
           head + chosen.map((k) => blocks.get(k)).join("<hr><br>"),
           "NAVTEX"
         );
-        return page.ok && JSON.stringify(page.value.map((t) => t.tana)) === JSON.stringify(chosen);
+        return (
+          page.ok &&
+          page.value.problem === undefined &&
+          JSON.stringify(page.value.texts.map((t) => t.tana)) === JSON.stringify(chosen)
+        );
       })
     );
   });
@@ -634,5 +784,39 @@ describe("Japan Coast Guard text grammar", () => {
     const member = { tana: "260548", number: 548, year: 2026, title: "T" };
     const seen = observe(NAVAREA_XI_SERIES, member, { tana: "260548", text: "SULU SEA." }, READ_AT);
     expect(typeof seen === "string" ? seen : seen.link).toBe(textLink(NAVAREA_XI_SERIES, "260548"));
+  });
+});
+
+describe("Japan Coast Guard texts are read in time linear in their length", () => {
+  // Each text holds as many pieces that end at once as pieces that never end, so that the
+  // small one is not over in a single scan of memory.
+  const OWN = warningKey({ authority: "NAVAREA XI", number: 1, year: 2026 }) as WarningKey;
+  test.each<[string, (n: number) => string]>([
+    [
+      "a list of numbers that never ends",
+      (n) => "CANCEL 1/26. ".repeat(n) + "CANCEL " + "1, ".repeat(n)
+    ],
+    ["numbers apart by blanks", (n) => "CANCEL 1/26. ".repeat(n) + "CANCEL 1" + " ".repeat(n * 4)],
+    ["times with no month", (n) => "141200Z DEC ".repeat(n) + "141200Z" + " ".repeat(n * 4)]
+  ])("cancellations and times: %s", async (_name, text) => {
+    const texts = new Map([1000, 4000].map((n) => [n, text(n)]));
+    const g = await growth(
+      async (n) => [
+        readJcgCancels(texts.get(n) ?? "", "NAVAREA XI", OWN),
+        zuluAsUtc(texts.get(n) ?? "")
+      ],
+      1000,
+      4000
+    );
+    expect(g).toBeLessThan(8);
+  });
+
+  test("a text page of many texts, and lines of markup", async () => {
+    const block = "<STRONG>NO.26-0001\r</STRONG><br>\r<br>A <b\r\r<br>\r<br>";
+    const pages = new Map(
+      [1000, 4000].map((n) => [n, `<H1>NAVTEX</H1>${Array(n).fill(block).join("<hr><br>")}`])
+    );
+    const g = await growth(async (n) => readTextPage(pages.get(n) ?? "", "NAVTEX"), 1000, 4000);
+    expect(g).toBeLessThan(8);
   });
 });

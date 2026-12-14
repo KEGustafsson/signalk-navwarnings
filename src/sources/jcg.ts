@@ -1,4 +1,4 @@
-import { warningKey } from "../foundation/key";
+import { warningKey, type WarningKey } from "../foundation/key";
 import type {
   ReadFailure,
   SourceDescriptor,
@@ -134,7 +134,6 @@ export function observe(
   if (key === undefined) {
     return `${series.heading} ${member.tana} has no usable number`;
   }
-  const yy = member.tana.slice(0, 2);
   const id = {
     authority: series.authority,
     number: member.number,
@@ -150,21 +149,43 @@ export function observe(
   const cancels = new Set([...end.cancels, ...readJcgCancels(text.text, series.authority, key)]);
   const location = locateText(text.text, "en", series.descriptor.serviceArea);
   return {
-    key,
-    authority: series.authority,
-    identifier: `${series.heading} NO.${yy}-${member.tana.slice(2)}`,
-    kind: series.kind,
-    ...(member.category === undefined ? {} : { hazard: member.category }),
-    text: { en: text.text },
+    ...listed(series, member, key, text.text),
     ...(end.validUntil === undefined ? {} : { validUntil: end.validUntil }),
     cancels: [...cancels],
     geometry: location.geometry,
-    ...(location.unlocatedReason === undefined
-      ? {}
-      : { unlocatedReason: location.unlocatedReason }),
+    ...(location.unlocatedReason === undefined ? {} : { unlocatedReason: location.unlocatedReason })
+  };
+}
+
+/** What the list gives of a warning, with `text` as its text. */
+function listed(series: JcgSeries, member: ListMember, key: WarningKey, text: string) {
+  return {
+    key,
+    authority: series.authority,
+    identifier: `${series.heading} NO.${member.tana.slice(0, 2)}-${member.tana.slice(2)}`,
+    kind: series.kind,
+    ...(member.category === undefined ? {} : { hazard: member.category }),
+    text: { en: text },
     ...(series.kind === "navarea" ? { area: series.heading } : {}),
     link: textLink(series, member.tana)
   };
+}
+
+/**
+ * A listed warning whose text was not read: it is in force, so it is reported, unlocated, with
+ * the list's title in place of its text and the link to the text.
+ */
+function untexted(series: JcgSeries, member: ListMember): WarningObservation | undefined {
+  const key = warningKey({ authority: series.authority, number: member.number, year: member.year });
+  const title = member.title.trim();
+  return key === undefined
+    ? undefined
+    : {
+        ...listed(series, member, key, title === "" ? `${series.heading} ${member.tana}` : title),
+        cancels: [],
+        geometry: [],
+        unlocatedReason: "the text was not read: the list's title stands in its place"
+      };
 }
 
 /** Runs `job` over `items`, `PARALLEL` at a time; the first failure stands. */
@@ -187,6 +208,8 @@ async function eachLimited<T>(
 interface Lists {
   /** Members by year, for each year read. */
   readonly byYear: Map<number, ListMember[]>;
+  /** Items by year, read or not: a year whose items do not read has not emptied. */
+  readonly listed: Map<number, number>;
   readonly failure?: ReadFailure;
 }
 
@@ -200,7 +223,7 @@ async function readYear(
   ctx: ReadContext,
   series: JcgSeries,
   year: number,
-  byYear: Map<number, ListMember[]>
+  { byYear, listed }: Omit<Lists, "failure">
 ): Promise<ReadFailure | undefined> {
   const label = `the ${series.heading} list of ${year}`;
   const fetched = await fetchText(JCG_LIST_URL, ctx, label, LIMITS, {
@@ -213,8 +236,10 @@ async function readYear(
   if (!list.ok) {
     return list.failure;
   }
-  byYear.set(year, list.value);
-  return undefined;
+  // The items that read are reported even when others do not.
+  byYear.set(year, list.value.members);
+  listed.set(year, list.value.listed);
+  return list.value.problem;
 }
 
 /**
@@ -224,23 +249,25 @@ async function readYear(
  */
 async function readLists(ctx: ReadContext, series: JcgSeries, newestHeld: number): Promise<Lists> {
   const byYear = new Map<number, ListMember[]>();
+  const listed = new Map<number, number>();
+  const read = { byYear, listed };
   const years = yearsToRead(ctx.now(), newestHeld);
   let failure: ReadFailure | undefined;
   await eachLimited(years, async (y) => {
     // Awaited first: `failure ??= await ...` reads `failure` before the fetch and would put
     // back `undefined` over a failure another year gave meanwhile.
-    const f = await readYear(ctx, series, y, byYear);
+    const f = await readYear(ctx, series, y, read);
     failure ??= f;
     return undefined;
   });
   if (failure !== undefined) {
-    return { byYear, failure };
+    return { ...read, failure };
   }
   let last = years[years.length - 1] ?? FIRST_YEAR;
   for (let extra = 0; (byYear.get(last)?.length ?? 0) > 0; extra += 1) {
     if (extra === MAX_EXTRA_YEARS) {
       return {
-        byYear,
+        ...read,
         failure: {
           kind: "completenessMarker",
           detail: `the ${series.heading} lists go on past ${last}; the clock may be wrong`
@@ -248,12 +275,12 @@ async function readLists(ctx: ReadContext, series: JcgSeries, newestHeld: number
       };
     }
     last += 1;
-    const f = await readYear(ctx, series, last, byYear);
+    const f = await readYear(ctx, series, last, read);
     if (f !== undefined) {
-      return { byYear, failure: f };
+      return { ...read, failure: f };
     }
   }
-  return { byYear };
+  return read;
 }
 
 /**
@@ -299,8 +326,12 @@ interface Held {
   readonly text: JcgText;
 }
 
-/** Fetches the texts of `wanted`, as many per request as the page's form asks for. */
-function fetchTexts(
+/**
+ * Fetches the texts of `wanted`, as many per request as the page's form asks for. A batch
+ * that fails, or a text that does not read, does not stop the others; the first failure is
+ * returned.
+ */
+async function fetchTexts(
   ctx: ReadContext,
   series: JcgSeries,
   wanted: readonly ListMember[],
@@ -310,41 +341,57 @@ function fetchTexts(
   for (let i = 0; i < wanted.length; i += TEXTS_PER_REQUEST) {
     batches.push(wanted.slice(i, i + TEXTS_PER_REQUEST));
   }
-  return eachLimited(batches, async (batch) => {
-    const label = `the ${series.heading} texts`;
-    const fetched = await fetchText(JCG_TEXT_URL, ctx, label, LIMITS, {
-      form: textForm(
-        series,
-        batch.map((m) => m.tana)
-      )
-    });
-    if (!fetched.ok) {
-      return fetched.failure;
-    }
-    const page = readTextPage(fetched.body, series.heading);
-    if (!page.ok) {
-      return page.failure;
-    }
-    const asked = new Map(batch.map((m) => [m.tana, m]));
-    for (const text of page.value) {
-      const member = asked.get(text.tana);
-      if (member === undefined) {
-        return {
-          kind: "parse",
-          detail: `${label}: the service gave ${text.tana}, which was not asked for or was given twice`
-        };
-      }
-      asked.delete(text.tana);
-      held.set(text.tana, { title: member.title, text });
-    }
-    const missing = [...asked.keys()][0];
-    return missing === undefined
-      ? undefined
-      : {
-          kind: "completenessMarker",
-          detail: `${label}: the service gave no text for ${missing}`
-        };
+  let failure: ReadFailure | undefined;
+  await eachLimited(batches, async (batch) => {
+    const f = await fetchBatch(ctx, series, batch, held);
+    failure ??= f;
+    return undefined;
   });
+  return failure;
+}
+
+async function fetchBatch(
+  ctx: ReadContext,
+  series: JcgSeries,
+  batch: readonly ListMember[],
+  held: Map<string, Held>
+): Promise<ReadFailure | undefined> {
+  const label = `the ${series.heading} texts`;
+  const fetched = await fetchText(JCG_TEXT_URL, ctx, label, LIMITS, {
+    form: textForm(
+      series,
+      batch.map((m) => m.tana)
+    )
+  });
+  if (!fetched.ok) {
+    return fetched.failure;
+  }
+  const page = readTextPage(fetched.body, series.heading);
+  if (!page.ok) {
+    return page.failure;
+  }
+  const asked = new Map(batch.map((m) => [m.tana, m]));
+  let stray: string | undefined;
+  for (const text of page.value.texts) {
+    const member = asked.get(text.tana);
+    if (member === undefined) {
+      stray ??= `${label}: the service gave ${text.tana}, which was not asked for or was given twice`;
+      continue;
+    }
+    asked.delete(text.tana);
+    held.set(text.tana, { title: member.title, text });
+  }
+  const problem = page.value.problem ?? stray;
+  if (problem !== undefined) {
+    return { kind: "parse", detail: problem };
+  }
+  const missing = [...asked.keys()][0];
+  return missing === undefined
+    ? undefined
+    : {
+        kind: "completenessMarker",
+        detail: `${label}: the service gave no text for ${missing}`
+      };
 }
 
 /** Each listed warning whose text is held, as an observation, and the first that is not. */
@@ -363,6 +410,12 @@ function observeAll(
         kind: "completenessMarker",
         detail: `the text of ${series.heading} ${member.tana} was not read`
       };
+      // A text held under another title is the one the store holds; with none, the list's
+      // entry is all there is to show.
+      const shown = text === undefined ? untexted(series, member) : undefined;
+      if (shown !== undefined) {
+        warnings.push(shown);
+      }
       continue;
     }
     const seen = observe(series, member, text.text, nowMs);
@@ -375,13 +428,13 @@ function observeAll(
   return failure === undefined ? { warnings } : { warnings, failure };
 }
 
-/** The years whose list held warnings on the read before and holds none now. */
+/** The years whose list held items on the read before and holds none now. */
 function emptiedYears(
-  byYear: ReadonlyMap<number, readonly ListMember[]>,
+  listed: ReadonlyMap<number, number>,
   counts: ReadonlyMap<number, number>
 ): number[] {
-  return [...byYear.entries()]
-    .filter(([y, list]) => list.length === 0 && (counts.get(y) ?? 0) > 0)
+  return [...listed.entries()]
+    .filter(([y, n]) => n === 0 && (counts.get(y) ?? 0) > 0)
     .map(([y]) => y);
 }
 
@@ -403,9 +456,9 @@ export function makeJcg(series: JcgSeries): SourceAdapter {
     const members = [...lists.byYear.keys()]
       .sort((a, b) => b - a)
       .flatMap((y) => lists.byYear.get(y) ?? []);
-    const emptied = emptiedYears(lists.byYear, counts);
-    for (const [y, list] of lists.byYear) {
-      counts.set(y, list.length);
+    const emptied = emptiedYears(lists.listed, counts);
+    for (const [y, n] of lists.listed) {
+      counts.set(y, n);
     }
     if (lists.failure === undefined) {
       const listed = new Set(members.map((m) => m.tana));

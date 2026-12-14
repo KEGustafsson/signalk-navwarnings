@@ -1,7 +1,7 @@
 import { warningKey, type WarningKey } from "../foundation/key";
 import type { ReadFailure } from "../foundation/model";
 import { parseIso } from "../foundation/time";
-import { decodeHtml } from "./html";
+import { decodeHtml, withoutTags } from "./html";
 import { childrenNamed, localName, parseXml, textAt, XmlError, type XmlElement } from "./xml";
 
 /**
@@ -25,13 +25,22 @@ export interface ListMember {
   readonly category?: string;
 }
 
+/** A year's list: the members that read, and why the others do not. */
+export interface YearList {
+  readonly members: ListMember[];
+  /** Every item the list holds, read or not. */
+  readonly listed: number;
+  /** The first item that does not read; the others are still read. */
+  readonly problem?: ReadFailure;
+}
+
 /**
  * `<opt><Member><categoly/><number>0548</number><tana>260548</tana><title/><visual/></Member>
  * ...</opt>`. The service answers `<opt></opt>` to a year with no warnings and also to a request
  * it does not understand (a year `abc`, a `TYPE` it does not have), so an empty list is judged
  * by the adapter with the other years, not here.
  */
-export function readList(xml: string, year: number, label: string): Step<ListMember[]> {
+export function readList(xml: string, year: number, label: string): Step<YearList> {
   let root;
   try {
     root = parseXml(xml);
@@ -43,17 +52,26 @@ export function readList(xml: string, year: number, label: string): Step<ListMem
     return fail("parse", `${label} is not a list of warnings`);
   }
   const members: ListMember[] = [];
+  let problem: string | undefined;
   for (const child of root.children) {
     const member = localName(child.name) === "Member" ? readMember(child, year) : undefined;
-    if (member === undefined) {
-      return fail("unmappedItems", `${label} has an item it does not read: <${child.name}>`);
+    if (member === undefined || typeof member === "string") {
+      problem ??= member ?? `has an item it does not read: <${child.name}>`;
+    } else {
+      members.push(member);
     }
-    if (typeof member === "string") {
-      return fail("unmappedItems", `${label}: ${member}`);
-    }
-    members.push(member);
   }
-  return { ok: true, value: members };
+  const listed = root.children.length;
+  return problem === undefined
+    ? { ok: true, value: { members, listed } }
+    : {
+        ok: true,
+        value: {
+          members,
+          listed,
+          problem: { kind: "unmappedItems", detail: `${label} ${problem}` }
+        }
+      };
 }
 
 /** A member whose `tana` is not its year's two digits and its four-digit number does not read. */
@@ -64,7 +82,7 @@ function readMember(el: XmlElement, year: number): ListMember | string {
   const category = textAt(el, "categoly");
   const yy = String(year % 100).padStart(2, "0");
   if (!/^\d{4}$/.test(written) || tana !== `${yy}${written}` || Number(written) < 1) {
-    return `the item numbered "${written}" with the key "${tana}" is not a warning of ${year}`;
+    return `has the item numbered "${written}" with the key "${tana}", which is not a warning of ${year}`;
   }
   return {
     tana,
@@ -95,42 +113,56 @@ function postedMs(m: RegExpExecArray): number | undefined {
   return year === undefined ? undefined : parseIso(`${year}-${month}-${day}T${hour}:00:00Z`);
 }
 
+/** A text block as read: its text, or why it has none, or both when its markup is dropped. */
+interface Block {
+  readonly text?: JcgText;
+  readonly problem?: string;
+}
+
 /**
  * One text block: its header, then its lines, each ended by `\r\r<br>`, and one blank line
- * `\r<br>` that ends the text. A block cut off before that line, or with markup other than
- * `<br>` in it, does not read.
+ * `\r<br>` that ends the text. A block cut off before that line does not read: its text may
+ * have lost the points that close an area. Markup other than `<br>` is dropped from the text,
+ * and named as a problem.
  */
-function readBlock(block: string, last: boolean): JcgText | string {
+function readBlock(block: string, last: boolean): Block {
   const head = HEADER.exec(block);
   if (head === null) {
-    return `a text has no "NO.yy-nnnn" header: "${block.slice(0, 60).trim()}"`;
+    return { problem: `a text has no "NO.yy-nnnn" header: "${block.slice(0, 60).trim()}"` };
   }
   const tana = `${head[1] ?? ""}${head[2] ?? ""}`;
   const segments = block.slice(head[0].length).split("<br>");
   const after = segments.pop() ?? "";
   const lines = segments.map((s) => s.replace(/\r/g, ""));
   if (!(last ? PAGE_END.test(after) : after.trim() === "") || lines[lines.length - 1] !== "") {
-    return `the text of ${tana} does not end as the service ends a text`;
+    return { problem: `the text of ${tana} does not end as the service ends a text` };
   }
-  if (lines.some((l) => l.includes("<"))) {
-    return `the text of ${tana} holds markup the adapter does not read`;
-  }
-  const text = decodeHtml(lines.join("\n"))
+  const marked = lines.some((l) => l.includes("<"));
+  const text = decodeHtml(withoutTags(lines.join("\n")))
     .replace(/^\s*\n/, "")
     .trimEnd();
   if (text === "") {
-    return `the text of ${tana} is empty`;
+    return { problem: `the text of ${tana} is empty` };
   }
   const posted = postedMs(head);
-  return { tana, text, ...(posted === undefined ? {} : { postedMs: posted }) };
+  return {
+    text: { tana, text, ...(posted === undefined ? {} : { postedMs: posted }) },
+    ...(marked ? { problem: `the text of ${tana} holds markup, which is left out` } : {})
+  };
+}
+
+/** The texts of a text page that read, and the first problem. */
+export interface TextPage {
+  readonly texts: JcgText[];
+  readonly problem?: string;
 }
 
 /**
  * The texts of a text page, which holds one text or several (`TANA=a:b:`), each under the
  * page's one `<H1>` and parted by `<hr><br>`. A page for a key the service does not hold has
- * no `<H1>` and no text.
+ * no `<H1>` and no text. A block that does not read does not stop the others.
  */
-export function readTextPage(html: string, heading: string): Step<JcgText[]> {
+export function readTextPage(html: string, heading: string): Step<TextPage> {
   const h1 = `<H1>${heading}</H1>`;
   const at = html.indexOf(h1);
   if (at < 0 || html.indexOf(h1, at + h1.length) >= 0) {
@@ -138,14 +170,16 @@ export function readTextPage(html: string, heading: string): Step<JcgText[]> {
   }
   const blocks = html.slice(at + h1.length).split(SEPARATOR);
   const texts: JcgText[] = [];
+  let problem: string | undefined;
   for (const [i, block] of blocks.entries()) {
     const read = readBlock(block, i === blocks.length - 1);
-    if (typeof read === "string") {
-      return fail("parse", `the ${heading} text page: ${read}`);
+    if (read.text !== undefined) {
+      texts.push(read.text);
     }
-    texts.push(read);
+    problem ??=
+      read.problem === undefined ? undefined : `the ${heading} text page: ${read.problem}`;
   }
-  return { ok: true, value: texts };
+  return { ok: true, value: problem === undefined ? { texts } : { texts, problem } };
 }
 
 const MONTHS = "JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC";
