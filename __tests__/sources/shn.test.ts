@@ -389,7 +389,7 @@ describe("SHN Argentina reads that are not the whole list", () => {
     const read = await readPage(shnCoastal, page);
     expect([read.outcome, read.outcome === "incomplete" ? read.failure.detail : ""]).toEqual([
       "incomplete",
-      "the SHN coastal page: the English list has no list of its own before the next stamp"
+      "the SHN coastal page: the English list has no list of its own after its stamp"
     ]);
     expect(read.warnings.map((w) => [Object.keys(w.text), w.geometry.length])).toEqual(
       Array(21).fill([["es"], 0])
@@ -401,6 +401,37 @@ describe("SHN Argentina reads that are not the whole list", () => {
       SHN_COASTAL
     );
     expect(projectAll(state, READ_AT).filter((w) => w.state.status === "inForce")).toHaveLength(21);
+  });
+
+  test("an English list missing from its place is not read from a Spanish list with no stamp", async () => {
+    // With no Spanish stamp to stop it, the search would reach the Spanish `<pre>`: the page's
+    // own text between the English stamp and that list marks it as not the English one.
+    const stamp = COASTAL.indexOf("Updated on:");
+    const open = COASTAL.indexOf("<pre", stamp);
+    const close = COASTAL.indexOf("</pre>", open) + "</pre>".length;
+    const page = (COASTAL.slice(0, open) + COASTAL.slice(close)).replace("Actualizado:", "Fecha:");
+    const read = await readPage(shnCoastal, page);
+    expect([
+      read.outcome,
+      read.outcome === "complete" ? "" : read.failure.detail,
+      read.warnings.length
+    ]).toEqual([
+      "incomplete",
+      "the SHN coastal page: the English list has no list of its own after its stamp",
+      0
+    ]);
+    let state = applyRead(emptyState(), await readPage(shnCoastal, COASTAL), SHN_COASTAL);
+    state = applyRead(state, read, SHN_COASTAL);
+    expect(projectAll(state, READ_AT).filter((w) => w.state.status === "inForce")).toHaveLength(21);
+  });
+
+  test("markup between a stamp and its list does not stop the list being read", async () => {
+    const page = COASTAL.replace(
+      /(Updated on:|Actualizado:)( \d{2}\/\d{2}\/\d{4}<\/p>)/gi,
+      '$1$2<div class="x"><br></div>'
+    );
+    const read = await readPage(shnCoastal, page);
+    expect([read.outcome, read.warnings.length]).toEqual(["complete", 21]);
   });
 
   test("a warning whose English text is empty keeps its Spanish text and is unlocated", async () => {

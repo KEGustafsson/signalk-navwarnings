@@ -95,6 +95,8 @@ export function argentineDateMs(day: string, month: string, year: string): numbe
 }
 
 const STAMP_DATE = /^\s*(\d{2})\/(\d{2})\/(\d{4})\s*<\/p>/i;
+/** The text between a stamp and its list: the stamp's date alone. */
+const ONLY_DATE = /^\d{2}\/\d{2}\/\d{4}$/;
 
 /**
  * The text of a heading or a warning: `<br>` as a line break, other tags dropped in one
@@ -127,9 +129,10 @@ function stampAt(html: string, at: number, language: Language): number | undefin
 }
 
 /**
- * The inside of the list after the stamp at `at`, or why there is none: the first `<pre>`
- * after it and before the other language's stamp, so that a list missing from its place is
- * never read as the other language's list.
+ * The inside of the list after the stamp at `at`, or why there is none. The list is the
+ * `<pre>` that follows the stamp with only markup between, and it closes before the other
+ * language's stamp. A list missing from its place is then never read as the other
+ * language's list, even when that list's stamp is missing too: the page's text lies between.
  */
 function listAt(html: string, at: number, language: Language): { inner: string } | string {
   let limit = html.length;
@@ -142,8 +145,9 @@ function listAt(html: string, at: number, language: Language): { inner: string }
   const open = html.indexOf("<pre", at);
   const body = open < 0 ? -1 : html.indexOf(">", open) + 1;
   const close = body <= 0 ? -1 : html.indexOf("</pre>", body);
-  if (open >= limit || close >= limit) {
-    return `the ${language.name} list has no list of its own before the next stamp`;
+  const between = open < 0 ? "" : textOf(html.slice(at + language.stamp.length, open));
+  if (open >= limit || close >= limit || !ONLY_DATE.test(between)) {
+    return `the ${language.name} list has no list of its own after its stamp`;
   }
   return close < 0 ? `the ${language.name} list does not end` : { inner: html.slice(body, close) };
 }
