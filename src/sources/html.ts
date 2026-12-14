@@ -80,10 +80,11 @@ function listItems(text: string): string {
 }
 
 /**
- * `text` with each tag from a `<` to the first `>` after it dropped, as `/<[^>]*>/g` would
- * give, read forward once: from a `<` with no `>` after it the text is kept as it is.
+ * `text` with each tag from a `<` to the first `>` after it replaced by `by`, as
+ * `text.replace(/<[^>]*>/g, by)` would give, read forward once: from a `<` with no `>` after
+ * it the text is kept as it is.
  */
-function withoutTags(text: string): string {
+export function withoutTags(text: string, by = ""): string {
   const parts: string[] = [];
   let kept = 0;
   for (let at = text.indexOf("<"); at >= 0; at = text.indexOf("<", kept)) {
@@ -91,7 +92,7 @@ function withoutTags(text: string): string {
     if (end < 0) {
       break;
     }
-    parts.push(text.slice(kept, at));
+    parts.push(text.slice(kept, at), by);
     kept = end + 1;
   }
   parts.push(text.slice(kept));

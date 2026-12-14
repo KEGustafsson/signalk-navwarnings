@@ -664,8 +664,11 @@ describe("Kystverket page grammar", () => {
 describe("Kystverket pages are read in time linear in their size", () => {
   test("tags that never close after many rows end the search once", async () => {
     // Before the fix each unclosed `<tr ` searched the rest of the page for `>` (1.2 s at 64 kB).
+    // The rows ahead are as many at each size, so the time measured is that of the tags: one
+    // search now, where it was one for each tag. Rows growing with `n` made the ratio that of
+    // their memory, 8.8 on a macOS runner.
     const page = (n: number): string =>
-      `<table id="GridView1">${"<tr></tr>".repeat(n)}${"<tr ".repeat(n)}`;
+      `<table id="GridView1">${"<tr></tr>".repeat(1_000)}${"<tr ".repeat(n)}`;
     expect(gridRows(page(20_000))).toBe("the warning table does not close");
     const pages = new Map([5_000, 20_000].map((n) => [n, page(n)]));
     const g = await growth(async (n) => gridRows(pages.get(n) ?? ""), 5_000, 20_000);
@@ -674,10 +677,12 @@ describe("Kystverket pages are read in time linear in their size", () => {
 
   test("a row of many cells is refused without being copied once for each cell", async () => {
     // Before the fix the row was rebuilt for each cell before its five were counted.
+    // Each cell is still read once, so the shortest of five runs is taken to leave out a pause
+    // for memory. The old loop grew 54 times here.
     const row = (n: number): string => "<td>x</td> ".repeat(n);
     expect(coastalRow(row(20_000))).toMatch(/^a row that is not year, number, time and text/);
     const rows = new Map([5_000, 20_000].map((n) => [n, row(n)]));
-    const g = await growth(async (n) => coastalRow(rows.get(n) ?? ""), 5_000, 20_000);
+    const g = await growth(async (n) => coastalRow(rows.get(n) ?? ""), 5_000, 20_000, 5);
     expect(g).toBeLessThan(8);
   });
 });

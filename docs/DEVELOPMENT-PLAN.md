@@ -59,14 +59,15 @@ The Traficom server is the one `signalk-underkeel` already reads for depths, in 
 
 ### 2.2 Text
 
-| Source                                      | Area                                                                                          | Address                                                                                                   | Form                                                                                                                                                                                                                                                  |
-| ------------------------------------------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sjöfartsverket, NAVTEX warnings in force    | the Baltic NAVTEX areas, the Sound, the Belts, Kattegat, Skagerrak, Vänern and Mälaren        | `https://navvarn.sjofartsverket.se/en/Navigationsvarningar/Navtex`                                        | HTML. Each warning: issue time `DDHHMM UTC MON`, `<AUTHORITY> NAV WARN nnn/yy`, free text with positions such as `PSN 55-31.1N 012-44.7E` or `54-31,5N 011-18,5E`; grouped under area headings; one warning repeated under several areas; no end time |
-| Sjöfartsverket, VHF warnings                | Swedish waters                                                                                | `https://navvarn.sjofartsverket.se/en/Navigationsvarningar/VHF`                                           | HTML, same form                                                                                                                                                                                                                                       |
-| NGA MSI                                     | NAVAREA IV, XII, HYDROLANT, HYDROPAC, HYDROARC                                                | `https://msi.nga.mil/api/publications/broadcast-warn?output=json`                                         | JSON records (`msgYear`, `msgNumber`, `navArea`, `text`, `issueDate`, cancellation fields); positions only in `text`                                                                                                                                  |
-| IHM (Spain), NAVAREA III                    | the Mediterranean, the Black Sea and the Sea of Azov                                          | `https://armada.defensa.gob.es/ihm/XML/Index_navareas_eng.xml` (§2.10, read 2026-12-12)                   | XML: `<relacion fecha='DD/MM/YYYY'>`, one `<navarea id_nav fecha_emi asunto loca>` per warning, NAVTEX text as CDATA with `<br />`; a weekly in-force bulletin among the warnings; positions only in the text                                         |
-| Kystverket NAVAREA XIX and coastal warnings | NAVAREA XIX (Norwegian Sea, Greenland Sea, western Barents Sea); Norwegian coast and Svalbard | `https://kyvreports.kystverket.no/NavcoReport/navareaxixvarsler.aspx`, `/navigasjonsvarsler.aspx` (§2.12) | HTML, ASP.NET GridView. NAVAREA: `Number:` `145/26`, `Date:` `120630 UTC dec 26`, the text with `<br>`; an in-force bulletin. Coastal: year, number, `12.12.2026 02:52 UTC`, Norwegian and English text; no end time                                  |
-| Onboard NAVTEX receiver                     | wherever the boat receives                                                                    | serial or NMEA 0183 connection on Signal K                                                                | `ZCZC B1B2B3B4` … `NNNN` messages; the sentence a receiver uses is an open question (§13)                                                                                                                                                             |
+| Source                                      | Area                                                                                          | Address                                                                                                   | Form                                                                                                                                                                                                                                                                     |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Sjöfartsverket, NAVTEX warnings in force    | the Baltic NAVTEX areas, the Sound, the Belts, Kattegat, Skagerrak, Vänern and Mälaren        | `https://navvarn.sjofartsverket.se/en/Navigationsvarningar/Navtex`                                        | HTML. Each warning: issue time `DDHHMM UTC MON`, `<AUTHORITY> NAV WARN nnn/yy`, free text with positions such as `PSN 55-31.1N 012-44.7E` or `54-31,5N 011-18,5E`; grouped under area headings; one warning repeated under several areas; no end time                    |
+| Sjöfartsverket, VHF warnings                | Swedish waters                                                                                | `https://navvarn.sjofartsverket.se/en/Navigationsvarningar/VHF`                                           | HTML, same form                                                                                                                                                                                                                                                          |
+| NGA MSI                                     | NAVAREA IV, XII, HYDROLANT, HYDROPAC, HYDROARC                                                | `https://msi.nga.mil/api/publications/broadcast-warn?output=json`                                         | JSON records (`msgYear`, `msgNumber`, `navArea`, `text`, `issueDate`, cancellation fields); positions only in `text`                                                                                                                                                     |
+| IHM (Spain), NAVAREA III                    | the Mediterranean, the Black Sea and the Sea of Azov                                          | `https://armada.defensa.gob.es/ihm/XML/Index_navareas_eng.xml` (§2.10, read 2026-12-12)                   | XML: `<relacion fecha='DD/MM/YYYY'>`, one `<navarea id_nav fecha_emi asunto loca>` per warning, NAVTEX text as CDATA with `<br />`; a weekly in-force bulletin among the warnings; positions only in the text                                                            |
+| Kystverket NAVAREA XIX and coastal warnings | NAVAREA XIX (Norwegian Sea, Greenland Sea, western Barents Sea); Norwegian coast and Svalbard | `https://kyvreports.kystverket.no/NavcoReport/navareaxixvarsler.aspx`, `/navigasjonsvarsler.aspx` (§2.12) | HTML, ASP.NET GridView. NAVAREA: `Number:` `145/26`, `Date:` `120630 UTC dec 26`, the text with `<br>`; an in-force bulletin. Coastal: year, number, `12.12.2026 02:52 UTC`, Norwegian and English text; no end time                                                     |
+| AMSA, NAVAREA X and AUSCOAST                | NAVAREA X and Australian coastal waters, AUSCOAST areas A to H                                | `https://www.operations.amsa.gov.au/AMSA.Web.MSIPublication/Home` (§2.13)                                 | HTML, 20 kB, all valid MSI in one GET: sea safety messages, NAVAREA X warnings, AUSCOAST warnings by area. Each message `SECURITE`, `FM JRCC AUSTRALIA DDHHMMZ MON YY`, `NAVAREA X nnn/yy`, text, `NNNN`; positions such as `11-18.67S 130-45.00E`. Terms not read (§13) |
+| Onboard NAVTEX receiver                     | wherever the boat receives                                                                    | serial or NMEA 0183 connection on Signal K                                                                | `ZCZC B1B2B3B4` … `NNNN` messages; the sentence a receiver uses is an open question (§13)                                                                                                                                                                                |
 
 The Sjöfartsverket page on 2026-12-06 listed Danish, German, Polish, Lithuanian, Latvian,
 Estonian, Russian, Finnish, Swedish and Baltic-wide warnings. With the Traficom and Niord
@@ -424,6 +425,46 @@ Read on 2026-12-12 11:07 UTC and recorded in `fixtures/kystverket-navarea-xix/20
   - 144/26's area (`AREA BOUNDED BY:`, corners `A:` to `E:`) is one polygon (§5).
   - 145/26 and 114/26 give no position.
 - **Licence.** Neither page states a licence or terms of use. Both sources are off until the user switches them on.
+
+### 2.13 AMSA as read
+
+Read on 2026-12-12 11:07 UTC and recorded in `fixtures/amsa/2026-12-12/`: 20 messages, stamped
+"Maritime Safety Information current at 121107 UTC Dec 26".
+
+- **Address.** A GET of `https://www.operations.amsa.gov.au/AMSA.Web.MSIPublication/Home` gives
+  every valid message: 200 text/html, 20 510 B, 4 s. The page is a search form with "Select All
+  Valid Australian MSI" checked; the adapter sends no POST.
+- **Form.** Part 1 "Safety Messages", Part 2 "NAVAREA X warnings", Part 3 "Coastal warnings" with
+  one heading per AUSCOAST area, `AUSCOAST coastal warning - area C:`, or `area A: nil`. Parts 4
+  and 5 are tables of drilling rigs and special purpose vessels and are not read. Each part ends at
+  a rule (`<hr`). Each message is `<br />` lines from `SECURITE` to `NNNN`. The end may be written longer: NAVAREA X 135/26 of 2026-12-14 ends `NNNNNNNN`, so a run of four or more `N` ends a message, and the text keeps it as written. More after the run (`NNNNX`) is not a message.
+- **Completeness.** The page states no count. A read is complete when the stamp reads as a time,
+  "Select All" is checked, Parts 1, 2 and 3 are there in that order and each ends at its rule,
+  each holds only whole messages, Part 2 holds at least one (the weekly in-force list, NAVAREA X
+  133/26, is always in force), and Part 3 names areas A to H in order, each `nil` with no message
+  or not `nil` with at least one. A message with markup in it, an identifier that does not read,
+  one in another series' part, and one listed twice make the read incomplete. An empty Part 1 is
+  read as no safety message; its layout has not been seen (§13).
+- **One source.** The three parts come in one answer under one stamp and cannot fail apart, so
+  the source is one, `amsa`.
+- **Identity.** The third line: `NAVAREA X 129/26` has the key `NAVAREAX-129-2026`,
+  `AUSCOAST WARNING 389/26` `AUSCOASTWARNING-389-2026`, `SEA SAFETY MESSAGE 038/26`
+  `SEASAFETYMESSAGE-38-2026`. AUSCOAST numbers are one series across the areas. Kinds: `navarea`,
+  `coastal`, and `other` for safety messages (a ghost net at a position on 2026-12-12). Area:
+  `NAVAREA X`, `AUSCOAST area C`, `Safety Messages`. Link: the page; messages have no anchors.
+- **Times** are UTC. Issue: `FM JRCC AUSTRALIA 270633Z NOV 26` (also `FM RCC AUSTRALIA`). End:
+  `CANCEL THIS MSG 140030 UTC DEC 2026` through §5. `HAZARDOUS WINDOW 150200Z TO 150800Z DEC 2026`
+  and `UNTIL 01 APR 27` are not read (§5, Not read).
+- **Cancellations.** `CANCEL NAVAREA X nnn/yy`, `CANCEL AUSCOAST [WARNING] nnn/yy`, with several
+  numbers; none was on the page of 2026-12-12. The weekly in-force list is not used to cancel.
+- **Geometry** is read from the text (§5); a grave accent is read as a minute mark
+  (`12-24.93` S`). Service area `[60, -70, 175, 0]`: AMSA's space debris areas reach past NAVAREA X, as NAVAREA X 135/26 of 2026-12-14 does to 70°55'E (Cocos Keeling Islands to Île Saint-Paul). A position read in the wrong hemisphere still falls outside. On 2026-12-12, of 20, 17 are located. Unlocated: 126, 133
+(no position) and 390 (named places). Five AUSCOAST warnings in the box form
+`BOUNDED BY 39-36.00 S TO 41-00.00 S AND 146-36.00 E TO 146-57.00 E` are rectangles. AUSCOAST
+372/26, "5NM EITHER SIDE OF CENTRE LINE" with 9 positions, is a line whose reason names the width
+not drawn. The clearance asked round a site (`1.0NM CLEARANCE REQUESTED`) is named as not drawn. On 2026-12-14 (`fixtures/amsa/2026-12-14/`), 21 messages; 135/26 and 136/26 are polygons west of 90°E.
+- **Licence.** Not read: `https://www.amsa.gov.au/copyright` answered HTTP 403 (CloudFront) to an
+  automated GET on 2026-12-12 11:08 UTC. The source is off until the user switches it on.
 
 ## 3. Architecture
 
@@ -1293,3 +1334,7 @@ select the warning areas sees none, and the plugin status cannot tell.
 - Whether the coastal page lists every coastal warning in force or only part of them.
 - What the NAVAREA `Date:` field is (issue or last change); see 114/26.
 - Where the NAVAREA identifier and cancellation grammar should live in `src/text` for all NAVAREA sources.
+- Under which terms AMSA's MSI page may be read and kept in `fixtures/`: its copyright page refused automated reads.
+- How AMSA's page writes a Part 1 with no safety message. It is read as none today.
+- Whether `n NM EITHER SIDE OF CENTRE LINE` should be drawn as a corridor; today it is the line, with the width named.
+- Whether the "current at" stamp (time served) says anything about freshness.
