@@ -379,6 +379,46 @@ describe("SHN Argentina reads that are not the whole list", () => {
     expect(projectAll(state, READ_AT).filter((w) => w.state.status === "inForce")).toHaveLength(21);
   });
 
+  test("an English list missing from its place is not read from the Spanish one", async () => {
+    // The search for the English `<pre>` would find the Spanish one, and the two lists would
+    // be the same; a warning missing from it would then read as withdrawn.
+    const stamp = COASTAL.indexOf("Updated on:");
+    const open = COASTAL.indexOf("<pre", stamp);
+    const close = COASTAL.indexOf("</pre>", open) + "</pre>".length;
+    const page = COASTAL.slice(0, open) + COASTAL.slice(close);
+    const read = await readPage(shnCoastal, page);
+    expect([read.outcome, read.outcome === "incomplete" ? read.failure.detail : ""]).toEqual([
+      "incomplete",
+      "the SHN coastal page: the English list has no list of its own before the next stamp"
+    ]);
+    expect(read.warnings.map((w) => Object.keys(w.text))).toEqual(Array(21).fill(["es"]));
+    let state = applyRead(emptyState(), await readPage(shnCoastal, COASTAL), SHN_COASTAL);
+    state = applyRead(
+      state,
+      await readPage(shnCoastal, withoutItem(page, "Actualizado", "COSTERO P - 0126-2026")),
+      SHN_COASTAL
+    );
+    expect(projectAll(state, READ_AT).filter((w) => w.state.status === "inForce")).toHaveLength(21);
+  });
+
+  test("a warning whose English text is empty is read from its Spanish text", async () => {
+    const header = "COSTERO P - 0126-2026";
+    const en = itemOf(COASTAL, "Updated on", header);
+    const heading = en.slice(0, en.indexOf("</H2>") + "</H2>".length);
+    const read = await readPage(shnCoastal, COASTAL.replace(en, `${heading}\r\n`));
+    expect([
+      read.outcome,
+      read.outcome === "incomplete" ? read.failure.detail : "",
+      read.warnings.length
+    ]).toEqual([
+      "incomplete",
+      `the SHN coastal page: 1 items not understood, first: ${header} has a listing with no text`,
+      21
+    ]);
+    const w = warning(read, "SHNCOSTERO-P-126-2026");
+    expect([Object.keys(w.text), w.text.es === undefined]).toEqual([["es"], false]);
+  });
+
   test("a heading listed twice keeps the text of its first listing", async () => {
     const body = COASTAL.replace(
       "COSTERO M - 0020-2026 - 17/10/2026",

@@ -120,43 +120,83 @@ function itemsOf(pre: string): { items: Listing[]; before: string } {
   return { items, before: pre.slice(0, headings[0]?.start ?? pre.length).trim() };
 }
 
+/** The date of the stamp at `at`, or `undefined` when it is no date. */
+function stampAt(html: string, at: number, language: Language): number | undefined {
+  const date = STAMP_DATE.exec(html.slice(at + language.stamp.length, at + 64));
+  return date === null ? undefined : argentineDateMs(date[1] ?? "", date[2] ?? "", date[3] ?? "");
+}
+
+/**
+ * The inside of the list after the stamp at `at`, or why there is none: the first `<pre>`
+ * after it and before the other language's stamp, so that a list missing from its place is
+ * never read as the other language's list.
+ */
+function listAt(html: string, at: number, language: Language): { inner: string } | string {
+  let limit = html.length;
+  for (const other of [ENGLISH, SPANISH]) {
+    const i = other === language ? -1 : html.indexOf(other.stamp, at);
+    if (i > at && i < limit) {
+      limit = i;
+    }
+  }
+  const open = html.indexOf("<pre", at);
+  const body = open < 0 ? -1 : html.indexOf(">", open) + 1;
+  const close = body <= 0 ? -1 : html.indexOf("</pre>", body);
+  if (open >= limit || close >= limit) {
+    return `the ${language.name} list has no list of its own before the next stamp`;
+  }
+  return close < 0 ? `the ${language.name} list does not end` : { inner: html.slice(body, close) };
+}
+
+/** Why a list that reads is not the whole list, or `undefined` when it is. */
+function sectionProblem(
+  html: string,
+  at: number,
+  language: Language,
+  stale: string | undefined,
+  read: { items: readonly Listing[]; before: string }
+): string | undefined {
+  if (html.indexOf(language.stamp, at + language.stamp.length) >= 0) {
+    return `the page has more than one ${language.name} list`;
+  }
+  if (stale !== undefined) {
+    return stale;
+  }
+  if (read.before !== "") {
+    return `the ${language.name} list holds "${read.before.slice(0, 60)}" before its first warning`;
+  }
+  // How the page shows an empty list is not known: a list read as empty would withdraw
+  // every warning, so it is no complete read until a recorded page shows the form.
+  return read.items.length === 0 ? `the ${language.name} list names no warning` : undefined;
+}
+
 /**
  * One language's list: its stamp, then the first `<pre>` after it, which must close.
  * The English list comes first on the page and the Spanish one after it. Only a list with no
- * stamp that reads, or one that does not end, gives no warnings: a stamp over 2 days old or
- * text before the first warning makes the read incomplete, and the warnings are still read.
+ * stamp that reads, or one that is not in its place or does not end, gives no warnings: a
+ * stamp over 2 days old or text before the first warning makes the read incomplete, and the
+ * warnings are still read.
  */
 function sectionOf(html: string, language: Language, nowMs: number): Section | string {
   const at = html.indexOf(language.stamp);
   if (at < 0) {
     return `the ${language.name} list has no "${language.stamp}" stamp`;
   }
-  const date = STAMP_DATE.exec(html.slice(at + language.stamp.length, at + 64));
-  const stampMs =
-    date === null ? undefined : argentineDateMs(date[1] ?? "", date[2] ?? "", date[3] ?? "");
+  const stampMs = stampAt(html, at, language);
   if (stampMs === undefined) {
     return `the ${language.name} "${language.stamp}" stamp is no date`;
   }
-  const open = html.indexOf("<pre", at);
-  const body = open < 0 ? -1 : html.indexOf(">", open) + 1;
-  const close = body <= 0 ? -1 : html.indexOf("</pre>", body);
-  if (close < 0) {
-    return `the ${language.name} list does not end`;
+  const list = listAt(html, at, language);
+  if (typeof list === "string") {
+    return list;
   }
-  const { items, before } = itemsOf(html.slice(body, close));
-  // How the page shows an empty list is not known: a list read as empty would withdraw
-  // every warning, so it is no complete read until a recorded page shows the form.
-  const problem =
-    html.indexOf(language.stamp, at + language.stamp.length) >= 0
-      ? `the page has more than one ${language.name} list`
-      : nowMs > stampMs + DAY_MS + MAX_STAMP_AGE_MS
-        ? `the ${language.name} list is stamped ${toIso(stampMs).slice(0, 10)}, over 2 days before the read`
-        : before !== ""
-          ? `the ${language.name} list holds "${before.slice(0, 60)}" before its first warning`
-          : items.length === 0
-            ? `the ${language.name} list names no warning`
-            : undefined;
-  return { stampMs, items, ...(problem === undefined ? {} : { problem }) };
+  const read = itemsOf(list.inner);
+  const stale =
+    nowMs > stampMs + DAY_MS + MAX_STAMP_AGE_MS
+      ? `the ${language.name} list is stamped ${toIso(stampMs).slice(0, 10)}, over 2 days before the read`
+      : undefined;
+  const problem = sectionProblem(html, at, language, stale, read);
+  return { stampMs, items: read.items, ...(problem === undefined ? {} : { problem }) };
 }
 
 /** How many times `text` is in `html`. */
@@ -261,7 +301,9 @@ export function mapListing(
   series: Series,
   nowMs: number
 ): WarningObservation | string {
-  const first = en ?? es;
+  // The English listing, unless its text is empty and the Spanish one's is not.
+  const first =
+    en !== undefined && (en.text !== "" || es === undefined || es.text === "") ? en : es;
   if (first === undefined) {
     return "a warning with no listing";
   }
@@ -269,7 +311,7 @@ export function mapListing(
   if (id === undefined) {
     return `"${first.header}" is not a heading of ${series.label}`;
   }
-  const lang = en === undefined ? "es" : "en";
+  const lang = first === en ? "en" : "es";
   if (first.text === "") {
     return `${first.header} has no text`;
   }
@@ -375,8 +417,13 @@ function adapterFor(series: Series): SourceAdapter {
       const mapped = mapListing(pair.en, pair.es, series, nowMs);
       if (typeof mapped === "string") {
         unmapped.push(mapped);
-      } else {
-        warnings.push(mapped);
+        continue;
+      }
+      warnings.push(mapped);
+      // A listing with no text may be one cut short: the warning is read from the other.
+      const empty = [pair.en, pair.es].find((l) => l !== undefined && l.text === "");
+      if (empty !== undefined) {
+        unmapped.push(`${mapped.identifier} has a listing with no text`);
       }
     }
     // Every heading on the page is one of the two lists': a warning moved out of both, to a
