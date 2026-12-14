@@ -28,7 +28,9 @@ export const AMSA: SourceDescriptor = {
   id: "amsa",
   name: "AMSA NAVAREA X and AUSCOAST",
   area: "NAVAREA X and Australian coastal waters (AUSCOAST areas A to H), with AMSA's sea safety messages",
-  serviceArea: [90, -70, 175, 0],
+  // West to 60°E: NAVAREA X 135/26 of 2026-12-14 reaches 70°55'E (Cocos Keeling Islands to Île
+  // Saint-Paul). A position read in the wrong hemisphere still falls outside.
+  serviceArea: [60, -70, 175, 0],
   attribution: "Australian Maritime Safety Authority (AMSA), RCC Australia",
   licence: "terms not read: the copyright page refused automated reads",
   licenceUrl: "https://www.amsa.gov.au/copyright",
@@ -68,9 +70,12 @@ interface Section {
 }
 
 const BR = String.raw`<br\s*\/?>`;
-/** `<br />SECURITE<br />` ... `<br />NNNN`, with no other message's start or end inside. */
+/**
+ * `<br />SECURITE<br />` ... `<br />NNNN`, with no other message's start or end inside. The end
+ * may be written longer: NAVAREA X 135/26 of 2026-12-14 ends `NNNNNNNN`.
+ */
 const MESSAGE = new RegExp(
-  String.raw`${BR}[ \t]*SECURITE[ \t]*${BR}((?:(?!NNNN|SECURITE[ \t]*<br)[\s\S])*?)${BR}[ \t]*NNNN`,
+  String.raw`${BR}[ \t]*SECURITE[ \t]*${BR}((?:(?!NNNN|SECURITE[ \t]*<br)[\s\S])*?)${BR}[ \t]*(N{4,})`,
   "g"
 );
 
@@ -79,13 +84,16 @@ function quote(html: string): string {
   return `"${text.length > 60 ? `${text.slice(0, 60)}...` : text}"`;
 }
 
-/** The message's text, or `undefined` when a line holds markup, which is not read. */
-function messageText(inner: string): string | undefined {
+/**
+ * The message's text, ending with its end marker as written, or `undefined` when a line holds
+ * markup, which is not read.
+ */
+function messageText(inner: string, end: string): string | undefined {
   const lines = inner.split(new RegExp(BR));
   if (lines.some((line) => /[<>]/.test(line))) {
     return undefined;
   }
-  return decodeHtml(["SECURITE", ...lines, "NNNN"].join("\n")).replace(/\r\n?/g, "\n");
+  return decodeHtml(["SECURITE", ...lines, end].join("\n")).replace(/\r\n?/g, "\n");
 }
 
 /**
@@ -96,7 +104,7 @@ function messagesIn(html: string, area: string, listedAs: Series): Section {
   const messages: PageMessage[] = [];
   const problems: string[] = [];
   for (const m of html.matchAll(MESSAGE)) {
-    const text = messageText(m[1] ?? "");
+    const text = messageText(m[1] ?? "", m[2] ?? "NNNN");
     if (text === undefined) {
       problems.push(`a message in ${area} holds markup: ${quote(m[0])}`);
     } else {

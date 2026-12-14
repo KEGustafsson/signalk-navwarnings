@@ -437,7 +437,7 @@ Read on 2026-12-12 11:07 UTC and recorded in `fixtures/amsa/2026-12-12/`: 20 mes
 - **Form.** Part 1 "Safety Messages", Part 2 "NAVAREA X warnings", Part 3 "Coastal warnings" with
   one heading per AUSCOAST area, `AUSCOAST coastal warning - area C:`, or `area A: nil`. Parts 4
   and 5 are tables of drilling rigs and special purpose vessels and are not read. Each part ends at
-  a rule (`<hr`). Each message is `<br />` lines from `SECURITE` to `NNNN`.
+  a rule (`<hr`). Each message is `<br />` lines from `SECURITE` to `NNNN`. The end may be written longer: NAVAREA X 135/26 of 2026-12-14 ends `NNNNNNNN`, so a run of four or more `N` ends a message, and the text keeps it as written. More after the run (`NNNNX`) is not a message.
 - **Completeness.** The page states no count. A read is complete when the stamp reads as a time,
   "Select All" is checked, Parts 1, 2 and 3 are there in that order and each ends at its rule,
   each holds only whole messages, Part 2 holds at least one (the weekly in-force list, NAVAREA X
@@ -458,11 +458,11 @@ Read on 2026-12-12 11:07 UTC and recorded in `fixtures/amsa/2026-12-12/`: 20 mes
 - **Cancellations.** `CANCEL NAVAREA X nnn/yy`, `CANCEL AUSCOAST [WARNING] nnn/yy`, with several
   numbers; none was on the page of 2026-12-12. The weekly in-force list is not used to cancel.
 - **Geometry** is read from the text (§5); a grave accent is read as a minute mark
-  (`12-24.93` S`). Service area `[90, -70, 175, 0]`. Of 20, 17 are located. Unlocated: 126, 133
+  (`12-24.93` S`). Service area `[60, -70, 175, 0]`: AMSA's space debris areas reach past NAVAREA X, as NAVAREA X 135/26 of 2026-12-14 does to 70°55'E (Cocos Keeling Islands to Île Saint-Paul). A position read in the wrong hemisphere still falls outside. On 2026-12-12, of 20, 17 are located. Unlocated: 126, 133
 (no position) and 390 (named places). Five AUSCOAST warnings in the box form
 `BOUNDED BY 39-36.00 S TO 41-00.00 S AND 146-36.00 E TO 146-57.00 E` are rectangles. AUSCOAST
 372/26, "5NM EITHER SIDE OF CENTRE LINE" with 9 positions, is a line whose reason names the width
-not drawn. The clearance asked round a site (`1.0NM CLEARANCE REQUESTED`) is named as not drawn.
+not drawn. The clearance asked round a site (`1.0NM CLEARANCE REQUESTED`) is named as not drawn. On 2026-12-14 (`fixtures/amsa/2026-12-14/`), 21 messages; 135/26 and 136/26 are polygons west of 90°E.
 - **Licence.** Not read: `https://www.amsa.gov.au/copyright` answered HTTP 403 (CloudFront) to an
   automated GET on 2026-12-12 11:08 UTC. The source is off until the user switches it on.
 

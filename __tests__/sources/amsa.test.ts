@@ -270,6 +270,68 @@ describe("AMSA adapter on the recorded page", () => {
   });
 });
 
+/** The page read on 2026-12-14 01:39 UTC, recorded in fixtures/amsa/2026-12-14/. */
+describe("AMSA adapter on the page of 2026-12-14", () => {
+  const READ_AT_14 = Date.UTC(2026, 11, 14, 1, 40);
+  const PAGE_14 = fixture("amsa/2026-12-14/Home.html");
+  const read14 = (page: string): Promise<SourceRead> =>
+    amsa.read(context(answering(page), READ_AT_14));
+
+  test("a message ending NNNNNNNN is whole, and its text keeps the end as written", async () => {
+    const read = await read14(PAGE_14);
+    expect([read.outcome, read.warnings.length]).toEqual(["complete", 21]);
+    const t135 = warning(read, "NAVAREAX-135-2026").text.en ?? "";
+    expect([t135.split("\n").at(-1), t135.split("\n").at(-2)]).toEqual([
+      "NNNNNNNN",
+      "20 TO 22 DEC 2026 AND 04 TO 07 JAN 2027."
+    ]);
+  });
+
+  test("any run of four or more N ends a message; a message with more after its end does not read", async () => {
+    const end = "20 TO 22 DEC 2026 AND 04 TO 07 JAN 2027.<br />NNNNNNNN";
+    await fc.assert(
+      fc.asyncProperty(fc.integer({ min: 4, max: 16 }), async (n) => {
+        const read = await read14(
+          edit(PAGE_14, end, `20 TO 22 DEC 2026 AND 04 TO 07 JAN 2027.<br />${"N".repeat(n)}`)
+        );
+        const text = warning(read, "NAVAREAX-135-2026").text.en ?? "";
+        return read.outcome === "complete" && text.endsWith(`\n${"N".repeat(n)}`);
+      }),
+      { numRuns: 13 }
+    );
+    const after = await read14(
+      edit(PAGE_14, end, "20 TO 22 DEC 2026 AND 04 TO 07 JAN 2027.<br />NNNNX")
+    );
+    expect(after.outcome === "incomplete" && after.failure.detail).toBe(
+      'the AMSA MSI page: "X" in NAVAREA X is not a message'
+    );
+    expect(after.warnings.length).toBe(21);
+  });
+
+  test("space debris areas west of 90°E are located; one read in the wrong hemisphere is not", async () => {
+    const read = await read14(PAGE_14);
+    const west = (key: string): number =>
+      Math.min(
+        ...warning(read, key).geometry.flatMap((g) => shapePositions(g.shape).map((p) => p[0]))
+      );
+    expect([west("NAVAREAX-135-2026"), west("NAVAREAX-136-2026")]).toEqual([
+      70 + 55.71 * MINUTE,
+      85 + 1 * MINUTE
+    ]);
+    expect(
+      ["NAVAREAX-135-2026", "NAVAREAX-136-2026"].map(
+        (k) => warning(read, k).unlocatedReason ?? "located"
+      )
+    ).toEqual(["located", "located"]);
+    const flipped = await read14(edit(PAGE_14, "27-29.03S 072-07.66E", "27-29.03S 072-07.66W"));
+    const w135 = warning(flipped, "NAVAREAX-135-2026");
+    expect([w135.geometry.length, w135.unlocatedReason]).toEqual([
+      0,
+      expect.stringContaining("lies outside the source's service area")
+    ]);
+  });
+});
+
 describe("AMSA reads that are not the whole list withdraw nothing", () => {
   const ghostNet = messageOf(PAGE, "SEA SAFETY MESSAGE 038/26");
   const part2 = PAGE.slice(
