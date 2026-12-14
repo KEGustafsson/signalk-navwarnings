@@ -93,31 +93,41 @@ function linesOf(html: string): string[] {
     .split("\n");
 }
 
-/** How many times `text` is in `html`. */
-function count(html: string, text: string): number {
-  let n = 0;
-  for (let at = html.indexOf(text); at >= 0; at = html.indexOf(text, at + text.length)) {
-    n += 1;
-  }
-  return n;
-}
-
 const TITLE_OPEN = '<div class="accordion-title">';
 const CONTENT_OPEN = '<div class="accordion-content">';
 
 /**
+ * The inside of each `open` entry, or `undefined` when one does not end. An entry holds no
+ * `<div>`, so it ends at the first `</div>` and before the next `<div` opens: an entry that
+ * does not end would otherwise take the next one's close, or the page's, as its own.
+ */
+function closed(html: string, open: string): { inner: string }[] | undefined {
+  const entries: { inner: string }[] = [];
+  for (let at = html.indexOf(open); at >= 0; at = html.indexOf(open, at + open.length)) {
+    const body = at + open.length;
+    const close = html.indexOf("</div>", body);
+    const next = html.indexOf("<div", body);
+    if (close < 0 || (next >= 0 && next < close)) {
+      return undefined;
+    }
+    entries.push({ inner: html.slice(body, close) });
+  }
+  return entries;
+}
+
+/**
  * Every entry of the page's accordion, each title with its message, or why they do not pair.
- * `slices` takes only entries that close: one that does not, which may be the newest
- * bulletin, would leave an older one read as the list in force, so it leaves the page unread.
+ * An entry that does not end, which may be the newest bulletin, would leave an older one
+ * read as the list in force, so it leaves the page unread.
  */
 function entriesOf(html: string): Entry[] | string {
-  const titles = slices(html, TITLE_OPEN, "</div>");
-  const contents = slices(html, CONTENT_OPEN, "</div>");
+  const titles = closed(html, TITLE_OPEN);
+  const contents = closed(html, CONTENT_OPEN);
+  if (titles === undefined || contents === undefined) {
+    return "a bulletin on the page does not end";
+  }
   if (titles.length === 0) {
     return "the page lists no bulletin";
-  }
-  if (count(html, TITLE_OPEN) !== titles.length || count(html, CONTENT_OPEN) !== contents.length) {
-    return "a bulletin on the page does not end";
   }
   if (titles.length !== contents.length) {
     return `the page has ${titles.length} bulletin titles and ${contents.length} bulletins`;
@@ -241,23 +251,26 @@ interface InForce {
  * then only blank lines and warnings, each from its heading to the next heading or `NNNN`.
  */
 function inForce(bulletin: Dated): InForce | string {
-  const { lines } = bulletin;
+  const start = bulletin.lines.findIndex((line) => line.trim() === "ZCZC");
+  const end = bulletin.lines.findIndex((line, i) => i > start && line.trim() === "NNNN");
+  const date = bulletin.lines.findIndex((line) => line.startsWith("DATE:"));
+  if (start < 0 || end < 0 || date < start || date > end) {
+    return "the newest bulletin is not a whole message from ZCZC to NNNN";
+  }
+  // Only the message's own lines: a field outside ZCZC to NNNN is no field of it.
+  const lines = bulletin.lines.slice(start + 1, end);
   const read = fields(lines);
   if (typeof read === "string") {
     return read;
   }
   const { nro, year, serie } = read;
-  const end = lines.findIndex((line) => line.trim() === "NNNN");
-  if (!lines.some((line) => line.trim() === "ZCZC") || end < serie.at) {
-    return "the newest bulletin is not a whole message from ZCZC to NNNN";
-  }
   if (nro.value !== String(bulletin.number) || !/^\d{4}$/.test(year.value)) {
     return `the newest bulletin's NRO "${nro.value}" or IN FORCE "${year.value}" does not read`;
   }
   if (!/^\d{1,4}(?:\s+\d{1,4})*$/.test(serie.value)) {
     return `the newest bulletin's SERIE "${serie.value}" is not a list of numbers`;
   }
-  const { warnings, before } = listed(lines.slice(serie.at + 1, end));
+  const { warnings, before } = listed(lines.slice(serie.at + 1));
   return {
     year: Number(year.value),
     numbers: serie.value.split(/\s+/).map(Number),
@@ -327,6 +340,15 @@ function localityOf(text: string): string | undefined {
 }
 
 /**
+ * The year of a heading's `yy`: the latest year ending in it, not after the year in force.
+ * A warning of another year keeps its own key, so it never stands in for this year's.
+ */
+export function headingYear(yy: string, inForceYear: number): number {
+  const year = inForceYear - (inForceYear % 100) + Number(yy);
+  return year > inForceYear ? year - 100 : year;
+}
+
+/**
  * One warning of the bulletin as an observation, or the reason it cannot be one. The
  * bulletin gives no issue time; `nowMs`, the time of the read, places an end time
  * without a year.
@@ -389,10 +411,10 @@ function currentList(html: string, nowMs: number): { list?: InForce; problem?: s
   if (list.before !== undefined) {
     return { list, problem: list.before };
   }
-  if (nowMs - newest.dateMs > MAX_BULLETIN_AGE_MS) {
+  if (nowMs - newest.dateMs >= MAX_BULLETIN_AGE_MS) {
     return {
       list,
-      problem: `the newest bulletin, ${newest.title.replace(" MESSAGE IN FORCE", "")} of ${toIso(newest.dateMs)}, is over 36 h old`
+      problem: `the newest bulletin, ${newest.title.replace(" MESSAGE IN FORCE", "")} of ${toIso(newest.dateMs)}, is 36 h old or more`
     };
   }
   const wrong = mismatch(list);
@@ -410,7 +432,7 @@ async function read(ctx: ReadContext): Promise<SourceRead> {
   const warnings: WarningObservation[] = [];
   const unmapped: string[] = [];
   for (const w of list?.warnings ?? []) {
-    const mapped = mapListed(w, list?.year ?? 0, nowMs);
+    const mapped = mapListed(w, headingYear(w.yy, list?.year ?? 0), nowMs);
     if (typeof mapped === "string") {
       unmapped.push(mapped);
     } else {

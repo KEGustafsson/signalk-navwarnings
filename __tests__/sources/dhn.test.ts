@@ -39,13 +39,21 @@ function warning(read: SourceRead, key: string): WarningObservation {
   return found;
 }
 
+/** The page with each `from` replaced by its `to`, in turn, in the newest bulletin only. */
+function inNewestEach(edits: readonly (readonly [string, string])[]): string {
+  let entry = PAGE.slice(NEWEST, SECOND);
+  for (const [from, to] of edits) {
+    if (!entry.includes(from)) {
+      throw new Error(`${from} is not in the newest bulletin`);
+    }
+    entry = entry.replace(from, to);
+  }
+  return PAGE.slice(0, NEWEST) + entry + PAGE.slice(SECOND);
+}
+
 /** The page with `from` replaced by `to` in the newest bulletin only. */
 function inNewest(from: string, to: string): string {
-  const entry = PAGE.slice(NEWEST, SECOND);
-  if (!entry.includes(from)) {
-    throw new Error(`${from} is not in the newest bulletin`);
-  }
-  return PAGE.slice(0, NEWEST) + entry.replace(from, to) + PAGE.slice(SECOND);
+  return inNewestEach([[from, to]]);
 }
 
 /** The page without its newest bulletin: 690-2026 of 11 December 1700 UTC is then the newest. */
@@ -169,7 +177,7 @@ describe("DHN Peru NAVAREA XVI on the recorded page", () => {
 });
 
 describe("DHN Peru NAVAREA XVI reads that are not the whole list", () => {
-  const STALE = Date.UTC(2026, 11, 12, 5) + 36 * 3_600_000 + 1;
+  const STALE = Date.UTC(2026, 11, 12, 5) + 36 * 3_600_000;
   const cases: readonly (readonly [
     string,
     string | (() => Promise<Response>),
@@ -233,6 +241,36 @@ describe("DHN Peru NAVAREA XVI reads that are not the whole list", () => {
       inNewest("NNNN<br />", "<br />"),
       "completenessMarker",
       "the DHN NAVAREA XVI page: the newest bulletin is not a whole message from ZCZC to NNNN",
+      0
+    ],
+    [
+      "a newest bulletin whose ZCZC comes after its NNNN",
+      inNewestEach([
+        ["ZCZC<br />\r\n", ""],
+        ["NNNN<br />\r\n", "NNNN<br />\r\nZCZC<br />\r\n"]
+      ]),
+      "completenessMarker",
+      "the DHN NAVAREA XVI page: the newest bulletin is not a whole message from ZCZC to NNNN",
+      0
+    ],
+    [
+      "a newest bulletin dated before its ZCZC",
+      inNewestEach([
+        ["DATE:DEC 12 2026 TIME 0500 UTC<br />\r\n", ""],
+        ["ZCZC<br />", "DATE:DEC 12 2026 TIME 0500 UTC<br />\r\nZCZC<br />"]
+      ]),
+      "completenessMarker",
+      "the DHN NAVAREA XVI page: the newest bulletin is not a whole message from ZCZC to NNNN",
+      0
+    ],
+    [
+      "a newest bulletin whose NRO comes after its NNNN",
+      inNewestEach([
+        ["NRO:691<br />\r\n", ""],
+        ["NNNN<br />\r\n", "NNNN<br />\r\nNRO:691<br />\r\n"]
+      ]),
+      "completenessMarker",
+      'the DHN NAVAREA XVI page: the newest bulletin does not have one "NRO:" line',
       0
     ],
     [
@@ -316,6 +354,37 @@ describe("DHN Peru NAVAREA XVI reads that are not the whole list", () => {
     ]).toEqual(["incomplete", "the DHN NAVAREA XVI page: a bulletin on the page does not end", []]);
   });
 
+  test("a newest bulletin whose message does not end leaves the page unread", async () => {
+    // The message would take the next entry's `</div>` as its own, and every entry's count
+    // of opens and closes would still agree.
+    const entry = PAGE.slice(NEWEST, SECOND);
+    const at = entry.indexOf("</div>", entry.indexOf('<div class="accordion-content">'));
+    const read = await readPage(
+      PAGE.slice(0, NEWEST) +
+        entry.slice(0, at) +
+        entry.slice(at + "</div>".length) +
+        PAGE.slice(SECOND)
+    );
+    expect([
+      read.outcome,
+      read.outcome === "incomplete" ? read.failure.detail : "",
+      read.warnings
+    ]).toEqual(["incomplete", "the DHN NAVAREA XVI page: a bulletin on the page does not end", []]);
+  });
+
+  test("a heading of another year keeps its own key, and the 2026 warning is unchanged", async () => {
+    let state = applyRead(emptyState(), await readPage(PAGE), DHN_NAVAREA_XVI);
+    const before = projectAll(state, READ_AT).find((w) => w.key === "NAVAREAXVI-110-2026");
+    const read = await readPage(inNewest("NAVAREA XVI 110/26<br />", "NAVAREA XVI 110/25<br />"));
+    state = applyRead(state, read, DHN_NAVAREA_XVI);
+    const after = projectAll(state, READ_AT).find((w) => w.key === "NAVAREAXVI-110-2026");
+    expect([read.outcome, read.warnings.map((w) => [w.key, w.identifier]), after]).toEqual([
+      "incomplete",
+      [["NAVAREAXVI-110-2025", "NAVAREA XVI 110/25"]],
+      before
+    ]);
+  });
+
   test("a page cut off after its bulletins keeps the newest one's warnings, and a first read adds them", async () => {
     const end = PAGE.indexOf("</html>");
     const read = await readPage(PAGE.slice(0, end - 2));
@@ -338,7 +407,7 @@ describe("DHN Peru NAVAREA XVI reads that are not the whole list", () => {
     expect(read.warnings).toHaveLength(kept);
   });
 
-  test("a newest bulletin more than 36 hours old is not the current list", async () => {
+  test("a newest bulletin 36 hours old or more is not the current list", async () => {
     expect((await readPage(PAGE, STALE - 1)).outcome).toBe("complete");
     expect(await readPage(PAGE, STALE)).toMatchObject({
       outcome: "incomplete",
@@ -346,7 +415,7 @@ describe("DHN Peru NAVAREA XVI reads that are not the whole list", () => {
       failure: {
         kind: "completenessMarker",
         detail:
-          "the DHN NAVAREA XVI page: the newest bulletin, 691-2026 of 2026-12-12T05:00:00.000Z, is over 36 h old"
+          "the DHN NAVAREA XVI page: the newest bulletin, 691-2026 of 2026-12-12T05:00:00.000Z, is 36 h old or more"
       }
     });
   });
@@ -361,8 +430,10 @@ describe("DHN Peru NAVAREA XVI reads that are not the whole list", () => {
       state = applyRead(state, failed, DHN_NAVAREA_XVI);
     }
     expect(outcomes).toEqual(Array(cases.length).fill("incomplete"));
+    // The bulletin that heads 110 as of 2025 gives it its own key, beside the 2026 one.
     expect(projectAll(state, earlier + 60_000).map((w) => [w.key, w.state.status])).toEqual([
       ["NAVAREAXVI-108-2026", "inForce"],
+      ["NAVAREAXVI-110-2025", "inForce"],
       ["NAVAREAXVI-110-2026", "inForce"]
     ]);
   });
@@ -376,10 +447,17 @@ describe("DHN Peru NAVAREA XVI reads that are not the whole list", () => {
     const later = await readPage(PAGE);
     expect(later.outcome).toBe("complete");
     state = applyRead(state, later, DHN_NAVAREA_XVI);
-    // 108/26 ended at 01:00 by its own text, before the next bulletin dropped it.
-    expect(projectAll(state, READ_AT).map((w) => [w.key, w.state.status])).toEqual([
-      ["NAVAREAXVI-108-2026", "expired"],
-      ["NAVAREAXVI-110-2026", "inForce"]
+    // 108/26 ended at 01:00 by its own text, before the next bulletin dropped it: its
+    // status is expired either way, so the withdrawal is checked on its report.
+    expect(
+      projectAll(state, READ_AT).map((w) => [
+        w.key,
+        w.state.status,
+        w.reports.map((r) => r.withdrawnAt)
+      ])
+    ).toEqual([
+      ["NAVAREAXVI-108-2026", "expired", [later.at]],
+      ["NAVAREAXVI-110-2026", "inForce", [undefined]]
     ]);
   });
 });
