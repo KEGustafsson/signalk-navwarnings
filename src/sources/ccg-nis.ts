@@ -6,12 +6,23 @@ import type {
   WarningObservation
 } from "../foundation/model";
 import { MINUTE_MS, parseIso, toIso } from "../foundation/time";
-import { dateTimeGroupIn, readDateTimeGroups } from "../text/dtg";
-import { plainText } from "../text/plain";
 import { locateText, readTextEnd } from "../text/warning-text";
 import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
 import { fetchText } from "./bounded-fetch";
+import {
+  cancelsOf,
+  IDENTIFIER,
+  keyOf,
+  NAVAREAS,
+  navareaOf,
+  readBulletin,
+  words,
+  type Bulletin,
+  type Navarea
+} from "./ccg-text";
 import { elements, htmlText, slices } from "./html";
+
+export { headingOf, readBulletin, type Bulletin } from "./ccg-text";
 
 /**
  * The Canadian Coast Guard's NAVAREA XVII and XVIII warnings in force, from the search page of
@@ -48,133 +59,41 @@ export const navareaPageUrl = (page: number): string =>
   `${BASE}/search-navareas?page=${page}&maxHits=${PER_PAGE}`;
 export const messageUrl = (id: string): string => `${BASE}/message/${id}`;
 
-const NAVAREAS = ["XVII", "XVIII"] as const;
-type Navarea = (typeof NAVAREAS)[number];
-
 interface ListedWarning {
   readonly observation: WarningObservation;
   readonly navarea: Navarea;
   readonly messageId: string;
   readonly issuedMs?: number;
   readonly bulletin?: Bulletin;
-}
-
-/** An in-force bulletin: the warnings of one NAVAREA in force at a time (plan §6.1). */
-export interface Bulletin {
-  readonly navarea: Navarea;
-  readonly atMs: number;
-  readonly inForce: ReadonlySet<WarningKey>;
-}
-
-const words = (text: string): string => text.replace(/\s+/g, " ").trim();
-
-const navareaOf = (written: string): Navarea | undefined => NAVAREAS.find((n) => n === written);
-
-function keyOf(navarea: string, number: string, year: string): WarningKey | undefined {
-  const y = year.length === 2 ? 2000 + Number(year) : Number(year);
-  return warningKey({ authority: `NAVAREA ${navarea}`, number: Number(number), year: y });
-}
-
-// `NAVAREA XVII 155/2026`, `NAVAREA XVIII 91/26`. XVIII before XVII, so the longer is tried first.
-const CITED = String.raw`NAVAREA\s+(XVIII|XVII)\s+(\d{1,4})\/(\d{4}|\d{2})(?!\d)`;
-const IDENTIFIER = new RegExp(`^${CITED}$`);
-// `CANCEL NAVAREA XVII 152/2026`, `CANCELS NAVAREA XVIII 91/26 AND NAVAREA XVIII 92/26`.
-const CANCELS = new RegExp(String.raw`\bCANCELS?\s+((?:${CITED}(?:\s*(?:,|AND|&)\s*)?)+)`, "g");
-
-function citedKeys(text: string): WarningKey[] {
-  const keys: WarningKey[] = [];
-  for (const m of text.matchAll(new RegExp(CITED, "g"))) {
-    const k = keyOf(m[1] ?? "", m[2] ?? "", m[3] ?? "");
-    if (k !== undefined) {
-      keys.push(k);
-    }
-  }
-  return keys;
-}
-
-/**
- * The warnings a message cancels: those its text names after `CANCEL` and those the page's
- * `Cancels` line names. Both are read since they differ: on 2026-12-12 `NAVAREA XVIII 93/2026`
- * says `CANCELS NAVAREA XVIII 91/26 AND NAVAREA XVIII 92/26` and its `Cancels` line names 92 only.
- */
-function cancelsOf(text: string, description: string, own: WarningKey): WarningKey[] {
-  const keys = new Set<WarningKey>();
-  for (const m of plainText(text).matchAll(CANCELS)) {
-    citedKeys(m[1] ?? "").forEach((k) => keys.add(k));
-  }
-  for (const div of elements(description, "div")) {
-    const line = words(htmlText(div.inner));
-    if (line.startsWith("Cancels ")) {
-      citedKeys(line).forEach((k) => keys.add(k));
-    }
-  }
-  keys.delete(own);
-  return [...keys];
-}
-
-const BULLETIN_HEAD = /NAVAREA (XVIII|XVII) WARNINGS IN FORCE AT ([^:\n]*):\n([\s\S]*?)\nNOTES:/;
-const SERIES = /^(\d{4}) SERIES: (\d{1,4}(?:, \d{1,4})*)\.$/;
-
-/**
- * The bulletin a text is, `undefined` when it is none, or why it does not read. Every line from
- * the heading to `NOTES:` is `<year> SERIES: n, n, n.`, and the time is a date-time group with
- * its year: a bulletin read in part would make a complete read withdraw what it left out.
- */
-function bulletinHead(plain: string): { navarea: Navarea; atMs: number; body: string } | undefined {
-  const m = BULLETIN_HEAD.exec(plain);
-  const navarea = navareaOf(m?.[1] ?? "");
-  const group = readDateTimeGroups(m?.[2] ?? "")[0];
-  const atMs = group?.year === undefined ? undefined : dateTimeGroupIn(group, group.year);
-  return navarea === undefined || atMs === undefined
-    ? undefined
-    : { navarea, atMs, body: m?.[3] ?? "" };
-}
-
-function seriesKeys(navarea: Navarea, body: string): Set<WarningKey> | string {
-  const inForce = new Set<WarningKey>();
-  for (const line of body.split("\n")) {
-    const s = SERIES.exec(line.trim());
-    if (s === null) {
-      return `NAVAREA ${navarea} in-force bulletin: "${line.trim()}" is not a series line`;
-    }
-    for (const n of (s[2] ?? "").split(", ")) {
-      const k = keyOf(navarea, n, s[1] ?? "");
-      if (k === undefined) {
-        return `NAVAREA ${navarea} in-force bulletin: ${n}/${s[1] ?? ""} is not a warning number`;
-      }
-      inForce.add(k);
-    }
-  }
-  return inForce;
-}
-
-/**
- * The bulletin a text is, `undefined` when it is none, or why it does not read. Every line from
- * the heading to `NOTES:` is `<year> SERIES: n, n, n.`, and the time is a date-time group with
- * its year: a bulletin read in part would make a complete read withdraw what it left out.
- */
-export function readBulletin(text: string): Bulletin | string | undefined {
-  const plain = plainText(text);
-  if (!plain.includes("WARNINGS IN FORCE AT")) {
-    return undefined;
-  }
-  const head = bulletinHead(plain);
-  if (head === undefined) {
-    return "an in-force bulletin's heading does not read";
-  }
-  const inForce = seriesKeys(head.navarea, head.body);
-  if (typeof inForce === "string") {
-    return inForce;
-  }
-  return inForce.size > 0
-    ? { navarea: head.navarea, atMs: head.atMs, inForce }
-    : "an in-force bulletin lists no warning";
+  /** Why the row is not read whole, when it is not: a bulletin that does not read. */
+  readonly unread?: string;
 }
 
 const MESSAGE_LINK = /href="\/public\/rest\/messages\/en\/message\/(\d{1,12})"/;
 const ISSUED = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) UTC$/;
 
-const withoutDivs = (html: string): string => html.replace(/<div[\s>][\s\S]*?<\/div>/g, "");
+/**
+ * `html` without each `<div` and what follows it up to the first `</div>`, as
+ * `/<div[\s>][\s\S]*?<\/div>/g` would remove, read forward once: a `<div` with no `</div>`
+ * after it ends the search, since no later one has one either.
+ */
+export function withoutDivs(html: string): string {
+  let out = "";
+  let from = 0;
+  for (let at = html.indexOf("<div", from); at >= 0; at = html.indexOf("<div", at + 4)) {
+    if (!/[\s>]/.test(html.charAt(at + 4))) {
+      continue;
+    }
+    const close = html.indexOf("</div>", at + 5);
+    if (close < 0) {
+      break;
+    }
+    out += html.slice(from, at);
+    from = close + "</div>".length;
+    at = from - 4;
+  }
+  return out + html.slice(from);
+}
 
 /**
  * The warning's text: the description's paragraphs, then the aids the page lists after them
@@ -313,8 +232,8 @@ export function readRow(
   }
   const text = textOf(description);
   const bulletin = readBulletin(text);
-  if (text === "" || typeof bulletin === "string") {
-    return `${id.identifier}: ${bulletin ?? "the warning has no text"}`;
+  if (text === "") {
+    return `${id.identifier}: the warning has no text`;
   }
   const cells = { first, date, title, areas, description };
   const observation = observationOf(id, cells, text, serviceArea, nowMs);
@@ -324,7 +243,10 @@ export function readRow(
     navarea: id.navarea,
     messageId: id.messageId,
     ...(issuedMs === undefined ? {} : { issuedMs }),
-    ...(bulletin === undefined ? {} : { bulletin })
+    // A bulletin that does not read is still a warning in force, with its text: it is read,
+    // and the read is incomplete.
+    ...(typeof bulletin === "string" ? { unread: `${id.identifier}: ${bulletin}` } : {}),
+    ...(bulletin === undefined || typeof bulletin === "string" ? {} : { bulletin })
   };
 }
 
@@ -335,6 +257,8 @@ interface Page {
   readonly last: number;
   readonly total: number;
   readonly rows: readonly string[];
+  /** Why the page is not the part of the list it should be; its rows are still read. */
+  readonly problem?: string;
 }
 
 const count = (written: string): number => Number(written.replace(/,/g, ""));
@@ -346,23 +270,31 @@ const count = (written: string): number => Number(written.replace(/,/g, ""));
 export function readPage(html: string): Page | string {
   const stated = new Set([...html.matchAll(SHOWING)].map((m) => m.slice(1, 4).join(" ")));
   const only = stated.size === 1 ? [...stated][0] : undefined;
-  if (only === undefined) {
-    return stated.size === 0
-      ? "the page states no result count"
-      : "the page's result counts differ";
-  }
-  const [first = 0, last = 0, total = 0] = only.split(" ").map(count);
   const view = html.indexOf('<details id="view-details">');
   const end = html.indexOf("</details>", view);
   const body = slices(view < 0 || end < 0 ? "" : html.slice(view, end), "<tbody>", "</tbody>")[0];
-  if (body === undefined) {
+  const rows =
+    body === undefined ? undefined : slices(body.inner, "<tr>", "</tr>").map((s) => s.inner);
+  if (only === undefined) {
+    const why =
+      stated.size === 0 ? "the page states no result count" : "the page's result counts differ";
+    // The rows of a view that reads are warnings all the same: they are read, and the read
+    // stops here, incomplete.
+    return rows === undefined ? why : { first: 0, last: 0, total: 0, rows, problem: why };
+  }
+  if (rows === undefined) {
     return "the page has no Details view";
   }
-  const rows = slices(body.inner, "<tr>", "</tr>").map((s) => s.inner);
-  if (rows.length !== last - first + 1) {
-    return `the page says results ${first} to ${last} and holds ${rows.length}`;
-  }
-  return { first, last, total, rows };
+  const [first = 0, last = 0, total = 0] = only.split(" ").map(count);
+  return rows.length === last - first + 1
+    ? { first, last, total, rows }
+    : {
+        first,
+        last,
+        total,
+        rows,
+        problem: `the page says results ${first} to ${last} and holds ${rows.length}`
+      };
 }
 
 function issuedSince(w: ListedWarning, bulletins: ReadonlyMap<Navarea, Bulletin>): boolean {
@@ -433,13 +365,16 @@ interface Gathered {
  */
 function pageAt(html: string, page: number, total: number | undefined): Page | string {
   const read = readPage(html);
-  if (typeof read === "string") {
+  if (typeof read === "string" || read.problem !== undefined) {
     return read;
   }
-  if (read.first !== (page - 1) * PER_PAGE + 1 || (total !== undefined && read.total !== total)) {
-    return `it says results ${read.first} to ${read.last} of ${read.total}; the list changed while read`;
-  }
-  return read.total > MAX_TOTAL ? `it lists ${read.total}, more than ${MAX_TOTAL}` : read;
+  const problem =
+    read.first !== (page - 1) * PER_PAGE + 1 || (total !== undefined && read.total !== total)
+      ? `it says results ${read.first} to ${read.last} of ${read.total}; the list changed while read`
+      : read.total > MAX_TOTAL
+        ? `it lists ${read.total}, more than ${MAX_TOTAL}`
+        : undefined;
+  return problem === undefined ? read : { ...read, problem };
 }
 
 async function gather(ctx: ReadContext, nowMs: number): Promise<Gathered> {
@@ -465,9 +400,19 @@ async function gather(ctx: ReadContext, nowMs: number): Promise<Gathered> {
       const mapped = readRow(row, CCG_NAVAREA.serviceArea, nowMs);
       if (typeof mapped === "string") {
         unmapped.push(mapped);
-      } else {
-        listed.push(mapped);
+        continue;
       }
+      listed.push(mapped);
+      if (mapped.unread !== undefined) {
+        unmapped.push(mapped.unread);
+      }
+    }
+    if (read.problem !== undefined) {
+      return {
+        listed,
+        unmapped,
+        failure: { kind: "completenessMarker", detail: `${label}: ${read.problem}` }
+      };
     }
   }
   // A row not understood is the failure to name: the counts it upsets follow from it.

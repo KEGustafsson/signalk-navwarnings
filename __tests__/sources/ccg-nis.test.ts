@@ -5,9 +5,11 @@ import { toIso } from "../../src/foundation/time";
 import {
   CCG_NAVAREA,
   ccgNavarea,
+  headingOf,
   navareaPageUrl,
   readBulletin,
-  readRow
+  readRow,
+  withoutDivs
 } from "../../src/sources/ccg-nis";
 import { projectAll } from "../../src/store/project";
 import { applyRead } from "../../src/store/reduce";
@@ -15,6 +17,7 @@ import { emptyState } from "../../src/store/state";
 import { plainText } from "../../src/text/plain";
 import { readPositions } from "../../src/text/position";
 import { locateText } from "../../src/text/warning-text";
+import { growth } from "../helpers/growth";
 import { context, fixture } from "../helpers/make";
 
 /** Against the two pages of the NAVAREA list read on 2026-12-12 11:10 UTC, in fixtures/ccg-navarea/. */
@@ -245,9 +248,11 @@ describe("Canadian Coast Guard NAVAREA reads that are not the whole list", () =>
       PAGE_2.indexOf("<tbody>", PAGE_2.indexOf('id="view-details"'))
     );
     const dropped = PAGE_2.slice(0, rowAt) + PAGE_2.slice(PAGE_2.indexOf("</tr>", rowAt) + 5);
-    expect(failure(await readWith([PAGE_1, dropped]))).toBe(
-      "completenessMarker: the NAVAREA list page 2: the page says results 41 to 69 and holds 28"
-    );
+    const short = await readWith([PAGE_1, dropped]);
+    expect([failure(short), short.warnings.length]).toEqual([
+      "completenessMarker: the NAVAREA list page 2: the page says results 41 to 69 and holds 28",
+      68
+    ]);
     const garbled = await readWith(["<html><body>Service unavailable</body></html>", PAGE_2]);
     expect(failure(garbled)).toBe(
       "completenessMarker: the NAVAREA list page 1: the page states no result count"
@@ -260,13 +265,16 @@ describe("Canadian Coast Guard NAVAREA reads that are not the whole list", () =>
 
   test("a total that changes between pages, or counts that differ on one page, is incomplete", async () => {
     const changed = await readWith([PAGE_1, swap(PAGE_2, "from 69 total", "from 70 total")]);
-    expect(failure(changed)).toBe(
-      "completenessMarker: the NAVAREA list page 2: it says results 41 to 69 of 70; the list changed while read"
-    );
+    // The rows of a page that does not add up are warnings all the same: they are read.
+    expect([failure(changed), changed.warnings.length]).toEqual([
+      "completenessMarker: the NAVAREA list page 2: it says results 41 to 69 of 70; the list changed while read",
+      69
+    ]);
     const differ = await readWith([PAGE_1.replace("from 69 total", "from 70 total"), PAGE_2]);
-    expect(failure(differ)).toBe(
-      "completenessMarker: the NAVAREA list page 1: the page's result counts differ"
-    );
+    expect([failure(differ), differ.warnings.length]).toEqual([
+      "completenessMarker: the NAVAREA list page 1: the page's result counts differ",
+      40
+    ]);
     const many = await readWith([swap(PAGE_1, "from 69 total", "from 401 total"), PAGE_2]);
     expect(failure(many)).toBe(
       "completenessMarker: the NAVAREA list page 1: it lists 401, more than 400"
@@ -332,7 +340,8 @@ describe("Canadian Coast Guard NAVAREA reads that are not the whole list", () =>
     expect(failure(garbled)).toBe(
       'unmappedItems: the NAVAREA list: 1 items not understood, first: NAVAREA XVII 155/2026: NAVAREA XVII in-force bulletin: "2023 SERIES: 53 AND 54." is not a series line'
     );
-    expect(garbled.warnings.length).toBe(68);
+    // The bulletin that does not read is still a warning in force, with its text.
+    expect(garbled.warnings.length).toBe(69);
   });
 
   test("a row that does not read is not mapped, and the read is incomplete", async () => {
@@ -425,5 +434,86 @@ describe("Canadian Coast Guard NAVAREA grammar", () => {
       { numRuns: 500 }
     );
     expect(wrong).toEqual([]);
+  });
+});
+
+/**
+ * The pages are untrusted and read on the server's event loop: four times the text takes about
+ * four times as long, never sixteen. Each reader gives what the pattern it replaced gave.
+ */
+describe("Canadian Coast Guard pages are read in time linear in their text", () => {
+  const HEAD = /NAVAREA (XVIII|XVII) WARNINGS IN FORCE AT ([^:\n]*):\n([\s\S]*?)\nNOTES:/;
+  const DIVS = /<div[\s>][\s\S]*?<\/div>/g;
+
+  test("a bulletin heading reads as the pattern read it, for any text", () => {
+    const piece = fc.constantFrom(
+      "NAVAREA XVII WARNINGS IN FORCE AT ",
+      "NAVAREA XVIII WARNINGS IN FORCE AT ",
+      "111130 UTC DEC 26",
+      ":",
+      "\n",
+      "NOTES:",
+      "2026 SERIES: 84.",
+      "x"
+    );
+    fc.assert(
+      fc.property(fc.array(piece, { maxLength: 16 }), (pieces) => {
+        const text = pieces.join("");
+        const m = HEAD.exec(text);
+        const want = m === null ? undefined : [m[0], m[1], m[2], m[3]];
+        return JSON.stringify(headingOf(text)) === JSON.stringify(want);
+      }),
+      { numRuns: 3000 }
+    );
+  });
+
+  test("divisions are taken out as the pattern took them, for any text", () => {
+    const piece = fc.constantFrom(
+      "<div>",
+      "<div ",
+      "<divx>",
+      "</div>",
+      "<div\n",
+      "a",
+      " ",
+      ">",
+      "<"
+    );
+    fc.assert(
+      fc.property(fc.array(piece, { maxLength: 16 }), (pieces) => {
+        const html = pieces.join("");
+        return withoutDivs(html) === html.replace(DIVS, "");
+      }),
+      { numRuns: 3000 }
+    );
+  });
+
+  // Each text starts with as many pieces that end at once, so the time is reading them and
+  // not one scan of the rest, which takes a fraction of a millisecond and grows with the
+  // caches the text outgrows.
+  const QUICK = "NAVAREA XVII WARNINGS IN FORCE AT 1: X\n";
+
+  test.each([
+    [
+      "headings with no NOTES after them",
+      "NAVAREA XVII WARNINGS IN FORCE AT 111130 UTC DEC 26:\n2026 SERIES: 84.\n"
+    ],
+    ["headings with no colon on their line", "NAVAREA XVII WARNINGS IN FORCE AT "]
+  ])("%s search the text once", async (_name, heading) => {
+    // Before the fix each heading searched the rest of the text again.
+    const texts = new Map([1_000, 4_000].map((n) => [n, QUICK.repeat(n) + heading.repeat(n)]));
+    expect(headingOf(texts.get(1_000) ?? "")).toBeUndefined();
+    const g = await growth(async (n) => headingOf(texts.get(n) ?? ""), 1_000, 4_000);
+    expect(g).toBeLessThan(8);
+  });
+
+  test("divisions that never close are passed once", async () => {
+    // Before the fix each `<div` with no `</div>` after it searched the rest of the text.
+    const texts = new Map(
+      [1_000, 4_000].map((n) => [n, "<div>a</div>b".repeat(n) + "<div>".repeat(n)])
+    );
+    expect(withoutDivs(texts.get(1_000) ?? "")).toBe("b".repeat(1_000) + "<div>".repeat(1_000));
+    const g = await growth(async (n) => withoutDivs(texts.get(n) ?? ""), 1_000, 4_000);
+    expect(g).toBeLessThan(8);
   });
 });
