@@ -13,7 +13,7 @@ import { plainText } from "../text/plain";
 import { locateText, readTextEnd } from "../text/warning-text";
 import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
 import { fetchText } from "./bounded-fetch";
-import { decodeHtml } from "./html";
+import { decodeHtml, withoutTags } from "./html";
 
 /**
  * The Australian Maritime Safety Authority's page of all valid Maritime Safety Information
@@ -75,9 +75,7 @@ const MESSAGE = new RegExp(
 );
 
 function quote(html: string): string {
-  const text = decodeHtml(html.replace(/<[^>]*>/g, " "))
-    .replace(/\s+/g, " ")
-    .trim();
+  const text = decodeHtml(withoutTags(html, " ")).replace(/\s+/g, " ").trim();
   return `"${text.length > 60 ? `${text.slice(0, 60)}...` : text}"`;
 }
 
@@ -189,7 +187,29 @@ export function currentAtMs(html: string): number | undefined {
   return dateTimeGroupIn(group, group.year);
 }
 
-const SELECT_ALL = /<input checked="checked"[^>]*\bid="SelectAll"/;
+const CHECKED = '<input checked="checked"';
+const SELECT_ALL_ID = /\bid="SelectAll"/;
+
+/**
+ * Whether a checked `<input>` has the id `SelectAll` before its `>`, as
+ * `/<input checked="checked"[^>]*\bid="SelectAll"/` would tell, read forward once: an input
+ * with no `>` after it is the last one looked at, since each after it runs to the page's end
+ * as well, where the pattern would search the rest of the page again for each.
+ */
+function selectsAll(html: string): boolean {
+  for (let at = html.indexOf(CHECKED); at >= 0;) {
+    const end = html.indexOf(">", at);
+    // From the `"` that ends CHECKED, so that `\b` sees the character before `id`.
+    if (SELECT_ALL_ID.test(html.slice(at + CHECKED.length - 1, end < 0 ? html.length : end))) {
+      return true;
+    }
+    if (end < 0) {
+      return false;
+    }
+    at = html.indexOf(CHECKED, end);
+  }
+  return false;
+}
 
 interface PageRead {
   readonly messages: readonly PageMessage[];
@@ -210,7 +230,7 @@ export function readPage(html: string): PageRead {
   if (currentAtMs(html) === undefined) {
     problems.push("the page has no 'current at' stamp that reads as a time");
   }
-  if (!SELECT_ALL.test(html)) {
+  if (!selectsAll(html)) {
     problems.push("the page is filtered: 'Select All Valid Australian MSI' is not checked");
   }
   let from = 0;

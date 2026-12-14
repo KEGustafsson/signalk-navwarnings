@@ -10,11 +10,13 @@ import {
   mapMessage,
   readAmsaCancellations,
   readIssueTime,
+  readPage,
   type PageMessage
 } from "../../src/sources/amsa";
 import { plainText } from "../../src/text/plain";
 import { readBoxes } from "../../src/text/box";
 import { readPositions } from "../../src/text/position";
+import { growth } from "../helpers/growth";
 import { context, fixture } from "../helpers/make";
 
 /** Against the page read on 2026-12-12 11:07 UTC, recorded in fixtures/amsa/2026-12-12/. */
@@ -553,5 +555,57 @@ describe("AMSA text grammar", () => {
       ),
       { numRuns: 400 }
     );
+  });
+});
+
+/**
+ * The page is untrusted and read on the server's event loop: four times the page takes about
+ * four times as long, never sixteen. Both inputs fit well under the 5 MiB fetch limit.
+ */
+describe("AMSA pages are read in time linear in their size", () => {
+  const FILTERED = "the page is filtered: 'Select All Valid Australian MSI' is not checked";
+
+  test("the filter is read as the pattern read it, for any run of inputs", () => {
+    const piece = fc.constantFrom(
+      '<input checked="checked"',
+      ' id="SelectAll"',
+      'xid="SelectAll"',
+      'id="SelectAll"',
+      ">",
+      " ",
+      "a"
+    );
+    fc.assert(
+      fc.property(fc.array(piece, { maxLength: 12 }), (pieces) => {
+        const html = pieces.join("");
+        const filtered = !/<input checked="checked"[^>]*\bid="SelectAll"/.test(html);
+        return readPage(html).problems.includes(FILTERED) === filtered;
+      }),
+      { numRuns: 3000 }
+    );
+  });
+
+  test("checked inputs that never close end the search once", async () => {
+    // Before the fix each one searched the rest of the page for its id.
+    const pages = new Map([5_000, 20_000].map((n) => [n, '<input checked="checked" '.repeat(n)]));
+    expect(readPage(pages.get(5_000) ?? "").problems).toContain(FILTERED);
+    const g = await growth(async (n) => readPage(pages.get(n) ?? ""), 5_000, 20_000);
+    expect(g).toBeLessThan(8);
+  });
+
+  test("a run of tags that never close in a part is quoted once", async () => {
+    // Before the fix the quote of what is not a message searched for a `>` from each `<`.
+    const part1End = PAGE.indexOf("<hr", PAGE.indexOf("<p>Part 1. Safety Messages:</p>"));
+    const pages = new Map(
+      [5_000, 20_000].map((n) => [
+        n,
+        `${PAGE.slice(0, part1End)}${"<".repeat(n)}${PAGE.slice(part1End)}`
+      ])
+    );
+    expect(readPage(pages.get(5_000) ?? "").problems[0]).toMatch(
+      /^"<{60}\.\.\." in Safety Messages is not a message$/
+    );
+    const g = await growth(async (n) => readPage(pages.get(n) ?? ""), 5_000, 20_000);
+    expect(g).toBeLessThan(8);
   });
 });
