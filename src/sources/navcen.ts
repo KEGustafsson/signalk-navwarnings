@@ -73,7 +73,10 @@ const NOT_READ: ReadonlySet<string> = new Set([
   "changePropPoly"
 ]);
 
-/** A layer of more files than this reads as incomplete. The read of 2026-12-12 had at most one. */
+/**
+ * A layer of more files than this reads as incomplete, and only its first `MAX_FILES` files
+ * are read. The read of 2026-12-12 had at most one.
+ */
 const MAX_FILES = 20;
 const PARALLEL = 4;
 const DAY_MS = 24 * HOUR_MS;
@@ -93,12 +96,14 @@ interface Index {
   readonly body: string;
   /** Files per layer read. */
   readonly files: ReadonlyMap<string, number>;
+  /** Why the index does not name the whole list; the layers it names are still read. */
+  readonly problem?: ReadFailure;
 }
 
 /**
- * The index, or why it does not say which files make up the list. A layer this module does
- * not know makes the read incomplete: its notices would be missing without a word
- * (invariant 2).
+ * The index, or why it does not read. A layer this module does not know, a layer with no file
+ * count, a layer missing or one of too many files makes the read incomplete: its notices would
+ * be missing without a word (invariant 2). The other layers are still read.
  */
 export async function readIndex(ctx: ReadContext): Promise<Step<Index>> {
   const fetched = await fetchText(NAVCEN_INDEX_URL, ctx, "the NAVCEN file index");
@@ -114,28 +119,42 @@ export async function readIndex(ctx: ReadContext): Promise<Step<Index>> {
   if (!isObject(body)) {
     return fail("parse", "the NAVCEN file index is not a JSON object");
   }
+  const { files, problem } = indexFiles(body);
+  return { ok: true, value: { body: fetched.body, files, ...(problem ? { problem } : {}) } };
+}
+
+/** The files of each layer read, and the first reason the index does not name them all. */
+function indexFiles(body: Json): { files: Map<string, number>; problem?: ReadFailure } {
   const files = new Map<string, number>();
+  const problems: ReadFailure[] = [];
+  const note = (kind: ReadFailure["kind"], detail: string): number =>
+    problems.push({ kind, detail });
+  const seen = new Set<string>();
   for (const [name, entry] of Object.entries(body)) {
     const layer = name.endsWith("_") ? name.slice(0, -1) : name;
+    seen.add(layer);
     const counter = isObject(entry) ? entry.counter : undefined;
-    if (typeof counter !== "number" || !Number.isSafeInteger(counter) || counter < 0) {
-      return fail("parse", `the NAVCEN file index gives ${name} no file count`);
-    }
-    if (NAVCEN_LAYERS.includes(layer)) {
+    const counted = typeof counter === "number" && Number.isSafeInteger(counter) && counter >= 0;
+    if (NOT_READ.has(layer)) {
+      continue;
+    } else if (!NAVCEN_LAYERS.includes(layer)) {
+      note("completenessMarker", `the NAVCEN file index lists ${name}, a layer not known`);
+    } else if (!counted) {
+      note("parse", `the NAVCEN file index gives ${name} no file count`);
+    } else {
       files.set(layer, counter);
-    } else if (!NOT_READ.has(layer)) {
-      return fail("completenessMarker", `the NAVCEN file index lists ${name}, a layer not known`);
     }
   }
-  const missing = NAVCEN_LAYERS.find((l) => !files.has(l));
+  const missing = NAVCEN_LAYERS.find((l) => !seen.has(l));
   if (missing !== undefined) {
-    return fail("completenessMarker", `the NAVCEN file index does not list ${missing}_`);
+    note("completenessMarker", `the NAVCEN file index does not list ${missing}_`);
   }
   const over = [...files].find(([, n]) => n > MAX_FILES);
   if (over !== undefined) {
-    return fail("completenessMarker", `${over[0]} has ${over[1]} files, more than ${MAX_FILES}`);
+    note("completenessMarker", `${over[0]} has ${over[1]} files, more than ${MAX_FILES}`);
   }
-  return { ok: true, value: { body: fetched.body, files } };
+  const [first] = problems;
+  return first === undefined ? { files } : { files, problem: first };
 }
 
 interface FileRead {
@@ -194,7 +213,7 @@ async function readFiles(
 ): Promise<FileRead[]> {
   const jobs: { layer: string; n: number; count: number }[] = [];
   for (const [layer, count] of files) {
-    for (let n = 1; n <= count; n += 1) {
+    for (let n = 1; n <= Math.min(count, MAX_FILES); n += 1) {
       jobs.push({ layer, n, count });
     }
   }
@@ -391,7 +410,7 @@ async function read(ctx: ReadContext): Promise<SourceRead> {
   }
   const files = await readFiles(index.value.files, ctx);
   const mapped = mapFiles(files);
-  let failure = mapped.failure;
+  let failure = index.value.problem ?? mapped.failure;
   if (failure === undefined) {
     const after = await fetchText(NAVCEN_INDEX_URL, ctx, "the NAVCEN file index");
     if (!after.ok) {

@@ -413,6 +413,38 @@ describe("USCG NAVCEN adapter: incomplete reads (invariant 1)", () => {
     expect(read).toMatchObject({ outcome: "incomplete", failure: { kind, detail } });
   });
 
+  // [case, the index as sent, the layer whose notices the read cannot have]
+  test.each<[string, (i: Index) => void, string | undefined]>([
+    [
+      "an index entry with no file count",
+      (i) => (i.hazNav_ = { timestamp: 1 } as unknown as Index[string]),
+      "hazNav"
+    ],
+    ["an index that does not list a layer read", (i) => delete i.marEventPoly_, "marEventPoly"],
+    [
+      "an index that lists a layer not known",
+      (i) => (i.dredging_ = { counter: 1, timestamp: 1 }),
+      undefined
+    ],
+    [
+      "a layer of more files than read",
+      (i) => (i.hazNav_ = { counter: 21, timestamp: 1 }),
+      undefined
+    ]
+  ])("%s keeps the notices of every other layer", async (_label, edit, lost) => {
+    const good = await readWith(navcenFetch());
+    const read = await readWith(
+      navcenFetch((name) => (name === "fileIndexNew.json" ? respond(index(edit)) : undefined))
+    );
+    expect(read.outcome).toBe("incomplete");
+    expect(read.warnings.map((w) => w.key).sort()).toEqual(
+      good.warnings
+        .filter((w) => lost === undefined || !w.link.endsWith(`/${lost}_1.geojson`))
+        .map((w) => w.key)
+        .sort()
+    );
+  });
+
   test("a failed file keeps the notices of every other file", async () => {
     const read = await readWith(
       navcenFetch((name) =>
