@@ -145,6 +145,9 @@ function outside(body: string, taken: readonly Slice[]): string {
   return rest + body.slice(from);
 }
 
+/** The opening tag of the table of warnings. */
+const TABLE = '<table class="c-table">';
+
 /**
  * The table: one header row (`Issue`, `RNW`) and then rows of class `c-table__row`, in a page
  * that ends. Anything else in the table is unread. Only a table that is missing, does not end
@@ -152,10 +155,15 @@ function outside(body: string, taken: readonly Slice[]): string {
  * the table still gives the warnings of its rows, with the reason the read is not whole.
  */
 export function readTable(html: string): Table {
-  const tables = slices(html, '<table class="c-table">', "</table>");
+  const tables = slices(html, TABLE, "</table>");
   const table = tables[0];
-  if (tables.length !== 1 || table === undefined) {
+  if (table === undefined) {
     return { warnings: [], unread: [], broken: "the table of warnings is missing or does not end" };
+  }
+  // `slices` takes only tables that close: a second opener, closed or not, or a table inside
+  // the table, would leave rows out of the read without a reason.
+  if (html.indexOf(TABLE, table.end) >= 0 || table.inner.includes("<table")) {
+    return { warnings: [], unread: [], broken: "the table of warnings is not the only one" };
   }
   const rows = elements(table.inner, "tr");
   const openTag = (row: Slice): string =>

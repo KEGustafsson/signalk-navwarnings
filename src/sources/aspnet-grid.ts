@@ -73,6 +73,11 @@ export function gridRows(html: string): GridRow[] | string {
   if (id < 0 || from === 0 || html.lastIndexOf("<table", id) < 0) {
     return "the page has no warning table";
   }
+  // Only the first grid is read: a second one, closed or not, would leave its rows out of the
+  // read without a reason.
+  if (html.indexOf('id="GridView1"', from) >= 0) {
+    return "the page has more than one warning table";
+  }
   const scan: Scan = { html, rows: [], depth: 0, gap: from };
   // Each `<` once, forward: a tag that does not close at a `>` ends the search, since no tag
   // after it can close either, so the rest of the page is never searched again for each one.

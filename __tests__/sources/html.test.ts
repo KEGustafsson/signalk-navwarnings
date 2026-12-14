@@ -31,6 +31,8 @@ describe("page text", () => {
       decodeHtml("Hulleb&aelig;k &AElig;r&oslash; &Oslash; &aring;&Aring; &auml;&Auml;&ouml;&Ouml;")
     ).toBe("Hullebæk Ærø Ø åÅ äÄöÖ");
     expect(decodeHtml("55&deg; 01'N &ndash; &mdash;")).toBe("55° 01'N – —");
+    // The Croatian quotation marks, low then high: HHI 182/2026 of 2026-06-18.
+    expect(decodeHtml("&bdquo;PLOVPUT SPLIT&ldquo; &sbquo;x&lsquo;")).toBe("„PLOVPUT SPLIT“ ‚x‘");
   });
 
   test("HTML as text: words and line breaks kept, markup dropped", () => {

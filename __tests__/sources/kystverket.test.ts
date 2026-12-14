@@ -281,6 +281,33 @@ describe("Kystverket reads that are not whole are incomplete and keep what they 
     ]);
   });
 
+  test("a second warning grid, closed or not, gives no warnings", async () => {
+    // Only the first grid is read; a row moved to a second, with the row count to match the
+    // first, must not read as gone from the list.
+    const { start, end } = rowOf(COASTAL, ">489</td>");
+    const moved = withCount(withoutRow(COASTAL, ">489</td>"), 14);
+    const pages = ["", "</table>"].map((close) =>
+      moved.replace(
+        "</html>",
+        `<table id="GridView1">${COASTAL.slice(start, end)}${close}\n</html>`
+      )
+    );
+    const outcomes = await Promise.all(pages.map((p) => readPage(kystverketCoastal, p)));
+    expect(
+      outcomes.map((r) => [
+        r.outcome,
+        r.outcome === "incomplete" ? r.failure : undefined,
+        r.warnings.length
+      ])
+    ).toEqual(
+      pages.map(() => [
+        "incomplete",
+        { kind: "parse", detail: "the coastal page: the page has more than one warning table" },
+        0
+      ])
+    );
+  });
+
   test("a page cut off anywhere before its end is never complete", async () => {
     const end = (page: string): number => page.indexOf("</html>") + "</html>".length;
     await fc.assert(

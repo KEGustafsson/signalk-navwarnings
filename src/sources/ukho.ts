@@ -173,6 +173,11 @@ export function readTable(html: string): Table {
   if (close < 0) {
     return { warnings: [], unread: [], broken: "the table of warnings is missing or does not end" };
   }
+  // Only the first body is read: a second one, closed or not, would leave its rows out of the
+  // read without a reason.
+  if (html.indexOf(TBODY, close) >= 0) {
+    return { warnings: [], unread: [], broken: "the table of warnings is not the only one" };
+  }
   const pageEnds = html.indexOf("</table>", close) >= 0 && html.trimEnd().endsWith("</html>");
   const body = html.slice(open + 1, close);
   const rows = elements(body, "tr");

@@ -57,6 +57,13 @@ function withoutRow(page: string, number: number): string {
   return page.slice(0, start) + page.slice(end);
 }
 
+/** The row of warning `number`, as the page writes it. */
+function rowOf(page: string, number: number): string {
+  const at = page.indexOf(`<h4 class="o-item-id">${number}</h4>`);
+  const start = page.lastIndexOf('<tr class="c-table__row">', at);
+  return page.slice(start, page.indexOf("</tr>", at) + "</tr>".length);
+}
+
 const DECEMBER = [455, 453, 450, 444, 437, 436, 423, 399, 393, 384];
 
 describe("HHI adapter on the recorded pages", () => {
@@ -160,6 +167,13 @@ describe("HHI adapter on the recorded pages", () => {
     expect(unspanned).toEqual([]);
   });
 
+  test("the page of 2026-06-18 writes its quotation marks by name, and they read", async () => {
+    const read = await readPage(JUNE);
+    expect(warning(read, "HHI-182-2026").text.en).toBe(
+      "JUNE 18TH 2026, M/V „PLOVPUT SPLIT“ PERFORMS WORKS IN PASSAGE PRIVLAČKI GAZ.\nWIDE BERTH REQUESTED."
+    );
+  });
+
   test("the page of 2026-06-18 is complete: its bulletin 179/2026 lists 10 warnings, all on the page", async () => {
     const read = await readPage(JUNE);
     expect([read.outcome, failureOf(read), read.warnings.length]).toEqual(["complete", "", 14]);
@@ -261,6 +275,34 @@ describe("HHI adapter failures: nothing is withdrawn", () => {
         10
       ])
     );
+  });
+
+  test("a second warning table, closed or not, or a table in the table, gives no warnings", async () => {
+    // `slices` takes only tables that close; a row moved to a second table must not read as
+    // gone from the list.
+    const moved = withoutRow(PAGE, 455);
+    const second = (close: string): string =>
+      moved.replace("</html>", `<table class="c-table">${rowOf(PAGE, 455)}${close}\n</html>`);
+    const pages = [
+      second(""),
+      second("</table>"),
+      PAGE.replace(
+        '<tr class="c-table__row">',
+        '<table class="c-note"><tr><td>x</td></tr></table><tr class="c-table__row">'
+      )
+    ];
+    const first = applyRead(emptyState(), await readPage(PAGE), HHI_HR);
+    const outcomes = await Promise.all(pages.map(readPage));
+    expect(outcomes.map((r) => [r.outcome, failureOf(r), r.warnings.length])).toEqual(
+      pages.map(() => [
+        "incomplete",
+        "completenessMarker: the HHI page: the table of warnings is not the only one",
+        0
+      ])
+    );
+    const after = outcomes.reduce((state, r) => applyRead(state, r, HHI_HR), first);
+    const inForce = projectAll(after, READ_AT).filter((w) => w.state.status === "inForce");
+    expect(inForce).toHaveLength(10);
   });
 
   test("an empty table is not read as no warnings", async () => {

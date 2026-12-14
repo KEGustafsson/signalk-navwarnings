@@ -14,6 +14,8 @@ const NAMED: Readonly<Record<string, string>> = {
   gt: ">",
   quot: '"',
   apos: "'",
+  sbquo: String.fromCharCode(0x201a),
+  bdquo: String.fromCharCode(0x201e),
   ndash: String.fromCharCode(0x2013),
   mdash: String.fromCharCode(0x2014),
   lsquo: String.fromCharCode(0x2018),
