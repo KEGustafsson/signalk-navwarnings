@@ -95,8 +95,6 @@ export function argentineDateMs(day: string, month: string, year: string): numbe
 }
 
 const STAMP_DATE = /^\s*(\d{2})\/(\d{2})\/(\d{4})\s*<\/p>/i;
-/** The text between a stamp and its list: the stamp's date alone. */
-const ONLY_DATE = /^\d{2}\/\d{2}\/\d{4}$/;
 
 /**
  * The text of a heading or a warning: `<br>` as a line break, other tags dropped in one
@@ -129,10 +127,10 @@ function stampAt(html: string, at: number, language: Language): number | undefin
 }
 
 /**
- * The inside of the list after the stamp at `at`, or why there is none. The list is the
- * `<pre>` that follows the stamp with only markup between, and it closes before the other
- * language's stamp. A list missing from its place is then never read as the other
- * language's list, even when that list's stamp is missing too: the page's text lies between.
+ * The inside of the list after the stamp at `at`, or why there is none: the first `<pre>`
+ * after the stamp, closing before the other language's stamp. The English list comes first
+ * on the page, and only the Spanish stamp after it shows it is not the Spanish list: with
+ * no Spanish stamp, a page missing its English list would give the Spanish one as English.
  */
 function listAt(html: string, at: number, language: Language): { inner: string } | string {
   let limit = html.length;
@@ -145,9 +143,11 @@ function listAt(html: string, at: number, language: Language): { inner: string }
   const open = html.indexOf("<pre", at);
   const body = open < 0 ? -1 : html.indexOf(">", open) + 1;
   const close = body <= 0 ? -1 : html.indexOf("</pre>", body);
-  const between = open < 0 ? "" : textOf(html.slice(at + language.stamp.length, open));
-  if (open >= limit || close >= limit || !ONLY_DATE.test(between)) {
-    return `the ${language.name} list has no list of its own after its stamp`;
+  if (language === ENGLISH && limit === html.length) {
+    return `the English list is not followed by the "${SPANISH.stamp}" stamp, so it may be the Spanish list`;
+  }
+  if (open >= limit || close >= limit) {
+    return `the ${language.name} list has no list of its own before the next stamp`;
   }
   return close < 0 ? `the ${language.name} list does not end` : { inner: html.slice(body, close) };
 }

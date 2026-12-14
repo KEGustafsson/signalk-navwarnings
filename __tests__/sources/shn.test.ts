@@ -389,7 +389,7 @@ describe("SHN Argentina reads that are not the whole list", () => {
     const read = await readPage(shnCoastal, page);
     expect([read.outcome, read.outcome === "incomplete" ? read.failure.detail : ""]).toEqual([
       "incomplete",
-      "the SHN coastal page: the English list has no list of its own after its stamp"
+      "the SHN coastal page: the English list has no list of its own before the next stamp"
     ]);
     expect(read.warnings.map((w) => [Object.keys(w.text), w.geometry.length])).toEqual(
       Array(21).fill([["es"], 0])
@@ -403,13 +403,21 @@ describe("SHN Argentina reads that are not the whole list", () => {
     expect(projectAll(state, READ_AT).filter((w) => w.state.status === "inForce")).toHaveLength(21);
   });
 
-  test("an English list missing from its place is not read from a Spanish list with no stamp", async () => {
-    // With no Spanish stamp to stop it, the search would reach the Spanish `<pre>`: the page's
-    // own text between the English stamp and that list marks it as not the English one.
-    const stamp = COASTAL.indexOf("Updated on:");
-    const open = COASTAL.indexOf("<pre", stamp);
-    const close = COASTAL.indexOf("</pre>", open) + "</pre>".length;
-    const page = (COASTAL.slice(0, open) + COASTAL.slice(close)).replace("Actualizado:", "Fecha:");
+  // Only the Spanish stamp after the English list shows that list is not the Spanish one.
+  const enOpen = COASTAL.indexOf("<pre", COASTAL.indexOf("Updated on:"));
+  const enClose = COASTAL.indexOf("</pre>", enOpen) + "</pre>".length;
+  const esStamp = COASTAL.indexOf("Actualizado:");
+  test.each([
+    [
+      "with the English list gone",
+      (COASTAL.slice(0, enOpen) + COASTAL.slice(enClose)).replace("Actualizado:", "Fecha:")
+    ],
+    [
+      "with all from the English list to the Spanish stamp gone",
+      COASTAL.slice(0, enOpen) + COASTAL.slice(esStamp + "Actualizado:".length)
+    ],
+    ["with the English list in place", COASTAL.replace("Actualizado:", "Fecha:")]
+  ])("a page with no Spanish stamp gives no warnings %s", async (_, page) => {
     const read = await readPage(shnCoastal, page);
     expect([
       read.outcome,
@@ -417,7 +425,7 @@ describe("SHN Argentina reads that are not the whole list", () => {
       read.warnings.length
     ]).toEqual([
       "incomplete",
-      "the SHN coastal page: the English list has no list of its own after its stamp",
+      'the SHN coastal page: the English list is not followed by the "Actualizado:" stamp, so it may be the Spanish list',
       0
     ]);
     let state = applyRead(emptyState(), await readPage(shnCoastal, COASTAL), SHN_COASTAL);
