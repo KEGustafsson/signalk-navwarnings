@@ -259,7 +259,10 @@ function drawSources(/** @type {any[]} */ sources) {
       const li = el("li", "region");
       const section = /** @type {HTMLDetailsElement} */ (el("details"));
       section.dataset.region = group.id;
+      // Decided once: a section that closed when its last source was switched off would take
+      // the focus from that switch, and would undo a choice whose toggle event never ran.
       section.open = groupOpen(group, page.regions);
+      page.regions.set(group.id, section.open);
       section.dataset.drawn = String(section.open);
       section.addEventListener("toggle", () => keepChoice(section));
       const summary = el("summary");
