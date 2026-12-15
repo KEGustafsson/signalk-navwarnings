@@ -12,7 +12,7 @@ All notable changes to signalk-navwarnings are documented here.
 - Store: per-source reports, merge, lifecycle (cancelled, expired, withdrawn, 24 h retention) and
   per-source coverage; persisted to `warnings.json` in the plugin's data directory.
 - Traficom open WFS adapter for the Finnish warnings in force, read on its own setting
-  (`sources.traficom.enabled`, off by default), every 15 minutes by default.
+  (`sources.baltic.traficom.enabled`, off by default), every 15 minutes by default.
 - Plugin status per source, and REST routes `/v1/warnings`, `/v1/warnings/{key}` and
   `/v1/sources` under `/plugins/signalk-navwarnings`.
 - Warnings in force as read-only Signal K `notes` (points, and each position of a line) and
@@ -21,11 +21,11 @@ All notable changes to signalk-navwarnings are documented here.
   each with the span of text it was read from; points, lines, polygons and circles; identifiers,
   issue times, cancellations of other warnings and the time a warning cancels itself.
 - Sjöfartsverket NAVTEX and VHF adapters for the warnings in force on its two pages, read on
-  their own settings (`sources.sjofartsverket-navtex.enabled`, `sources.sjofartsverket-vhf.enabled`,
+  their own settings (`sources.baltic.sjofartsverket-navtex.enabled`, `sources.baltic.sjofartsverket-vhf.enabled`,
   off by default), every 30 minutes by default. A page is a complete read only with its "Latest
   Update" stamp and every listed area with as many warnings as its list says.
 - Niord adapter for the Danish navigational and local warnings in force
-  (`sources.niord-dk.enabled`, off by default), every 15 minutes by default, with the
+  (`sources.baltic.niord-dk.enabled`, off by default), every 15 minutes by default, with the
   geometry Niord gives. A Danish warning in Niord and on the Sjöfartsverket page is one warning
   with two reports. Firing exercises are not read. Its warnings are attributed to the Danish
   Emergency Management Agency, under CC BY 4.0.
@@ -38,7 +38,7 @@ All notable changes to signalk-navwarnings are documented here.
   `globalThis[Symbol.for("signalk-navwarnings.warnings")]` while the plugin runs: `query(area,
 from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 - `scripts/live-read.js`: reads every source once from the network and prints what it got.
-- Canadian Coast Guard S-124 trial adapter (`sources.ccg-s124.enabled`, off by default, every 30
+- Canadian Coast Guard S-124 trial adapter (`sources.north-america.ccg-s124.enabled`, off by default, every 30
   minutes): S-124 v2.0.0 datasets over SECOM, read with the plugin's own XML reader. After the
   first read, each read fetches the summary and only the datasets that changed. Each dataset's
   SECOM signature must match its bytes and name the Canadian Coast Guard as signer; one that
@@ -74,6 +74,10 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 
 ### Changed
 
+- The settings form lists the sources by sea region, each with the NAVAREA of its waters, and a
+  source's settings are saved at `sources.<region>.<id>`. Settings an earlier version saved at
+  `sources.<id>` are still read, and the plugin moves them under their regions at start (plan
+  §7.5).
 - Node 24 or later is required (`engines`), and CI tests Node 24 and 26. Node 22 is no longer
   tested or supported.
 

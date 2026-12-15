@@ -4,7 +4,13 @@ import type { Delta, Plugin, ServerAPI } from "@signalk/server-api";
 import { extensionProvider, serveExtensionAssets, type AssetRouter } from "./api/plotter-extension";
 import { registerRoutes, type RouterLike, type SourceSwitch } from "./api/routes";
 import { registerService, warningsService } from "./api/service";
-import { readNotificationSettings, readSettings, settingsSchema, withSource } from "./api/settings";
+import {
+  readNotificationSettings,
+  readSettings,
+  regrouped,
+  settingsSchema,
+  withSource
+} from "./api/settings";
 import { statusLine } from "./api/status";
 import { NOT_A_SUBSTITUTE, PLUGIN_ID } from "./foundation/ids";
 import type { WarningsAnswer } from "./foundation/model";
@@ -279,6 +285,22 @@ function saveOptions(app: ServerAPI, config: object): Promise<void> {
   });
 }
 
+/**
+ * Saves settings moved under their sea regions. Until they are saved, the settings form may show a
+ * source as off that is read, so a failure is a plugin problem.
+ */
+async function saveMoved(app: ServerAPI, moved: object, held: Held): Promise<void> {
+  try {
+    await saveOptions(app, moved);
+  } catch (e) {
+    held.problems.set(
+      "settings",
+      `the source settings could not be moved under their sea regions (${describe(e)}): the settings form may show a source as off that is read`
+    );
+    held.shown.refresh?.();
+  }
+}
+
 function navWarnings(app: ServerAPI): Plugin {
   let held: Held | undefined;
   let runtime: Runtime | undefined;
@@ -297,20 +319,29 @@ function navWarnings(app: ServerAPI): Plugin {
     return done;
   }
 
+  /** In turn with the switches; a start or stop before its turn has settings of its own. */
+  function saveRegrouped(moved: object, to: Held): void {
+    const at = lifecycle;
+    switches = switches.then(() => (lifecycle === at ? saveMoved(app, moved, to) : undefined));
+  }
+
   async function switchSource(id: string, enabled: boolean): Promise<SourceSwitch> {
-    if (!ADAPTERS.some((a) => a.descriptor.id === id)) {
+    const adapter = ADAPTERS.find((a) => a.descriptor.id === id);
+    if (adapter === undefined) {
       return { ok: false, status: 404, error: `no source ${id}` };
     }
     if (held === undefined || runtime === undefined) {
       return { ok: false, status: 503, error: `${PLUGIN_ID} is not running` };
     }
     const at = lifecycle;
-    const next = withSource(config, id, enabled);
+    const next = withSource(config, adapter.descriptor, enabled);
     try {
       await saveOptions(app, next);
     } catch (e) {
       return { ok: false, status: 500, error: `the settings could not be saved: ${describe(e)}` };
     }
+    // The settings saved are those of this start, moved under their regions.
+    held.problems.delete("settings");
     if (lifecycle !== at) {
       // Stopped or started while saving: the settings that start read stand, and the
       // switch is said to be undecided rather than taken as done.
@@ -333,16 +364,21 @@ function navWarnings(app: ServerAPI): Plugin {
     schema: () => settingsSchema(ADAPTERS),
     start: (saved: unknown) => {
       lifecycle += 1;
-      config = saved;
+      const moved = regrouped(saved, ADAPTERS);
+      config = moved ?? saved;
       runtime?.stop();
       if (held === undefined) {
         held = openStore(app);
       } else {
-        // What went wrong loading the file belongs to the start that loaded it.
+        // What went wrong loading the file, or moving the settings, belongs to the start that did.
         held.problems.delete("load");
+        held.problems.delete("settings");
       }
       registerResources(app, held.problems, () => runtime?.answer());
-      runtime = startRuntime(app, saved, held);
+      runtime = startRuntime(app, config, held);
+      if (moved !== undefined) {
+        saveRegrouped(moved, held);
+      }
     },
     stop: () => {
       lifecycle += 1;

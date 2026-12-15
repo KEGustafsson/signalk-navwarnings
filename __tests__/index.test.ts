@@ -164,7 +164,9 @@ describe("plugin lifecycle", () => {
       type: "object",
       properties: {
         sources: {
-          properties: { traficom: { properties: { enabled: { default: false } } } }
+          properties: {
+            baltic: { properties: { traficom: { properties: { enabled: { default: false } } } } }
+          }
         }
       }
     });
@@ -332,7 +334,7 @@ describe("plugin with Traficom enabled", () => {
     expect((await put("traficom", true)).status).toBe(200);
     await settle();
     expect(shown()).toEqual([11, "current"]);
-    expect(f.saved).toEqual([{ ...saved, sources: { traficom: { enabled: true } } }]);
+    expect(f.saved).toEqual([{ ...saved, sources: { baltic: { traficom: { enabled: true } } } }]);
     // Off: not read, not shown; the store keeps what it held (plan §6.5).
     expect((await put("traficom", false)).status).toBe(200);
     expect(shown()).toEqual([0, "off"]);
@@ -373,7 +375,7 @@ describe("plugin with Traficom enabled", () => {
     plugin.stop();
     expect([answers.map((a) => a.status), f.saved.at(-1)]).toEqual([
       [200, 200],
-      { sources: { traficom: { enabled: true }, "niord-dk": { enabled: true } } }
+      { sources: { baltic: { traficom: { enabled: true }, "niord-dk": { enabled: true } } } }
     ]);
   });
 
@@ -403,6 +405,84 @@ describe("plugin with Traficom enabled", () => {
       .map((s) => s.sourceId);
     plugin.stop();
     expect([answer.status, states]).toEqual([409, ["niord-dk"]]);
+  });
+
+  test("settings an earlier version saved are moved under their sea regions at start, and the source stays read", async () => {
+    globalThis.fetch = traficomFetch();
+    const f = fakeApp(dir);
+    const plugin = navWarnings(f.app as never);
+    const get = routesOf(plugin);
+    plugin.start({ notifications: { alertDistanceNm: 2 }, ...config }, () => undefined);
+    await settle();
+    const read = (
+      get("/v1/sources").body as { sources: { sourceId: string; state: string }[] }
+    ).sources
+      .filter((s) => s.state !== "off")
+      .map((s) => [s.sourceId, s.state]);
+    // Started again with what was saved: nothing is left to move.
+    plugin.start(f.saved[0] as object, () => undefined);
+    await jest.advanceTimersByTimeAsync(0);
+    plugin.stop();
+    expect([read, f.saved, f.errors]).toEqual([
+      [["traficom", "current"]],
+      [
+        {
+          notifications: { alertDistanceNm: 2 },
+          sources: { baltic: { traficom: { enabled: true } } }
+        }
+      ],
+      []
+    ]);
+  });
+
+  test("a move of the settings that cannot be saved is a plugin problem until a switch saves them", async () => {
+    globalThis.fetch = traficomFetch();
+    const f = fakeApp(dir);
+    let refuse = true;
+    f.app.savePluginOptions = (c, cb) => {
+      f.saved.push(c);
+      cb(refuse ? new Error("read-only file system") : null);
+    };
+    const plugin = navWarnings(f.app as never);
+    const put = sourceSwitchOf(plugin);
+    // No source is read, so nothing but the failed save can change the status.
+    plugin.start({ sources: { traficom: { enabled: false } } }, () => undefined);
+    await jest.advanceTimersByTimeAsync(0);
+    const refused = f.statuses.at(-1);
+    refuse = false;
+    expect((await put("traficom", true)).status).toBe(200);
+    await settle();
+    plugin.stop();
+    expect([refused, f.statuses.at(-1)?.includes("sea regions"), f.saved.at(-1)]).toEqual([
+      expect.stringContaining(
+        "; the source settings could not be moved under their sea regions (read-only file system): the settings form may show a source as off that is read"
+      ),
+      false,
+      { sources: { baltic: { traficom: { enabled: true } } } }
+    ]);
+  });
+
+  test("a move of the settings is not saved over the settings of a start that came before its turn", async () => {
+    globalThis.fetch = traficomFetch();
+    const f = fakeApp(dir);
+    const pending: (() => void)[] = [];
+    f.app.savePluginOptions = (c, cb) => {
+      f.saved.push(c);
+      pending.push(() => cb(null));
+    };
+    const plugin = navWarnings(f.app as never);
+    const put = sourceSwitchOf(plugin);
+    plugin.start({}, () => undefined);
+    // A switch is being saved when the plugin starts with settings an earlier version saved.
+    const asked = put("niord-dk", true);
+    await jest.advanceTimersByTimeAsync(0);
+    plugin.start(config, () => undefined);
+    plugin.start({ sources: { baltic: { traficom: { enabled: false } } } }, () => undefined);
+    pending.shift()?.();
+    await asked;
+    await jest.advanceTimersByTimeAsync(0);
+    plugin.stop();
+    expect(f.saved).toEqual([{ sources: { baltic: { "niord-dk": { enabled: true } } } }]);
   });
 
   test("invariants 1 and 2: a failing source is a plugin error and its warnings stay", async () => {

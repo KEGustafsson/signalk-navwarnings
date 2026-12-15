@@ -33,6 +33,7 @@ export const CCG_S124: SourceDescriptor = {
   licence: "terms not stated by the trial service; the CCG Open Information Licence is the closest",
   licenceUrl:
     "https://www.canada.ca/en/canadian-coast-guard/corporate/publications/open-information-licence.html",
+  region: "north-america",
   defaultIntervalMs: 30 * MINUTE_MS
 };
 

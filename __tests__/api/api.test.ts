@@ -60,23 +60,27 @@ describe("settings", () => {
   });
 
   test("switching a source keeps every other setting as saved", () => {
+    const [a, b] = adapters.map((x) => x.descriptor);
+    if (a === undefined || b === undefined) {
+      throw new Error("two test sources");
+    }
     const saved = {
       notifications: { alertDistanceNm: 2 },
-      sources: { a: { enabled: false, intervalMinutes: 30 }, b: { enabled: true } }
+      sources: { baltic: { a: { enabled: false, intervalMinutes: 30 }, b: { enabled: true } } }
     };
     expect([
-      withSource(saved, "a", true),
-      withSource(undefined, "b", true),
-      withSource({ sources: [] }, "a", false)
+      withSource(saved, a, true),
+      withSource(undefined, b, true),
+      withSource({ sources: [] }, a, false)
     ]).toEqual([
       {
         notifications: { alertDistanceNm: 2 },
-        sources: { a: { enabled: true, intervalMinutes: 30 }, b: { enabled: true } }
+        sources: { baltic: { a: { enabled: true, intervalMinutes: 30 }, b: { enabled: true } } }
       },
-      { sources: { b: { enabled: true } } },
-      { sources: { a: { enabled: false } } }
+      { sources: { baltic: { b: { enabled: true } } } },
+      { sources: { baltic: { a: { enabled: false } } } }
     ]);
-    expect(saved.sources.a.enabled).toBe(false);
+    expect(saved.sources.baltic.a.enabled).toBe(false);
   });
 
   test("the interval is the saved minutes within 5 to 720, else the source's default", () => {
@@ -94,21 +98,26 @@ describe("settings", () => {
     });
   });
 
-  test("the schema has one section per source, off by default, with its licence", () => {
+  test("the schema has one section per source under its sea region, off by default, with its licence", () => {
     expect(settingsSchema(adapters)).toMatchObject({
       type: "object",
       properties: {
         sources: {
           properties: {
-            a: {
-              title: "A (test water)",
-              description: "Data: a authority, test licence (https://example.invalid/licence).",
+            baltic: {
+              title: "Baltic Sea and the Danish straits (NAVAREA I)",
               properties: {
-                enabled: { type: "boolean", default: false },
-                intervalMinutes: { default: 15, minimum: 5, maximum: 720 }
+                a: {
+                  title: "A (test water)",
+                  description: "Data: a authority, test licence (https://example.invalid/licence).",
+                  properties: {
+                    enabled: { type: "boolean", default: false },
+                    intervalMinutes: { default: 15, minimum: 5, maximum: 720 }
+                  }
+                },
+                b: { title: "B (test water)" }
               }
-            },
-            b: { title: "B (test water)" }
+            }
           }
         }
       }

@@ -34,6 +34,7 @@ export function source(id: string): SourceDescriptor {
     name: id.toUpperCase(),
     area: "test water",
     serviceArea: [0, 0, 40, 70],
+    region: "baltic",
     attribution: `${id} authority`,
     licence: "test licence",
     licenceUrl: "https://example.invalid/licence",

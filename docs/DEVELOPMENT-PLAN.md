@@ -1419,6 +1419,26 @@ force are drawn without that step in a chart plotter that speaks the Plotter Ext
 - Notes are not selected one by one in Freeboard-SK: it draws those within 37 km of the map
   centre. Points and lines stay notes (§7.1).
 
+### 7.5 Settings
+
+The settings form lists the sources by sea region (`src/foundation/regions.ts`), each region
+titled with the NAVAREA of its sources' waters: in one list of services, the one that reports
+for the boat's waters is easy to miss. A source is in the region of the waters it reports for,
+and in that region only. A NAVAREA service may cover more than its region (UKHO's NAVAREA I
+covers the Baltic too), and NGA's long-range warnings are under `oceans`; the form says to look
+in the regions next to the boat's. The region is part of each source's descriptor, so a source
+cannot be added without one. A test checks that every source is listed once and that every
+region has a source.
+
+A source's settings are saved at `sources.<region>.<id>`. Earlier versions saved them at
+`sources.<id>`. Those are still read, and at start the plugin moves them under their regions
+and saves them with every value kept, so that the form shows what is read. Where both are
+saved, the region's entry is read, since the form shows that one. The move is saved in turn
+with the panel's switches (§7.3), and not over the settings of a start that came before its
+turn. A move that cannot be saved is named in the plugin status until a switch saves the
+settings or the plugin starts again, since until then the form may show a source as off that
+is read (invariant 2).
+
 ## 8. Use in signalk-underkeel and signalk-route-planner
 
 ### 8.1 Warnings service v1
@@ -1603,6 +1623,9 @@ select the warning areas sees none, and the plugin status cannot tell.
 
 ## 13. Open questions
 
+- Whether the settings form should mark the region the boat is in (§7.5). The sources' service
+  areas are too coarse for it: the boxes of USCG NAVCEN and NGA NAVAREA XII both hold Finland.
+  The regions would need areas of their own.
 - What `INTSERVICE` means on the Traficom features (§2.6).
 - Whether a complete read that lists nothing, from a source that listed warnings on the read
   before, withdraws them at once or only when a second read agrees. Today it withdraws at once:

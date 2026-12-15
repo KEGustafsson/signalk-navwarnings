@@ -32,6 +32,7 @@ export const KYSTVERKET_NAVAREA_XIX: SourceDescriptor = {
   attribution: ATTRIBUTION,
   licence: LICENCE,
   licenceUrl: `${BASE}/navareaxixvarsler.aspx`,
+  region: "arctic",
   defaultIntervalMs: 30 * MINUTE_MS
 };
 
@@ -43,6 +44,7 @@ export const KYSTVERKET_COASTAL: SourceDescriptor = {
   attribution: ATTRIBUTION,
   licence: LICENCE,
   licenceUrl: `${BASE}/navigasjonsvarsler.aspx`,
+  region: "north-sea",
   defaultIntervalMs: 30 * MINUTE_MS
 };
 

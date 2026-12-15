@@ -5,6 +5,7 @@ import type {
   SourceRead,
   WarningObservation
 } from "../foundation/model";
+import type { SeaRegion } from "../foundation/regions";
 import { HOUR_MS, MINUTE_MS, toIso } from "../foundation/time";
 import { dateTimeGroupIn, dateTimeGroupMs, type DateTimeGroup } from "../text/dtg";
 import { readSeriesCancellations, type NavWarnIdentifier } from "../text/identifier";
@@ -42,7 +43,8 @@ function series(
   written: string,
   file: string,
   area: string,
-  serviceArea: SourceDescriptor["serviceArea"]
+  serviceArea: SourceDescriptor["serviceArea"],
+  region: SeaRegion
 ): NgaSeries {
   return {
     descriptor: {
@@ -50,6 +52,7 @@ function series(
       name: `NGA ${written}`,
       area,
       serviceArea,
+      region,
       attribution: ATTRIBUTION,
       licence: LICENCE,
       licenceUrl: LICENCE_URL,
@@ -67,7 +70,8 @@ export const NGA_NAVAREA_IV = series(
   "NAVAREA IV: the western North Atlantic, the Caribbean and the Gulf of Mexico, to 35W, and the iceberg limit beyond it",
   // The North American Ice Service's iceberg limit runs east of 35W (NAVAREA IV 1190/26 to
   // 65-00N 028-00W).
-  [-100, 0, -20, 70]
+  [-100, 0, -20, 70],
+  "north-america"
 );
 export const NGA_NAVAREA_XII = series(
   "nga-navarea-xii",
@@ -76,7 +80,8 @@ export const NGA_NAVAREA_XII = series(
   "NAVAREA XII: the eastern North Pacific, from the Americas to 180, and the western Aleutians",
   // Every longitude: the western Aleutians lie west of 180 (NAVAREA XII 52-43.00N 174-07.00E),
   // and a box here cannot cross it.
-  [-180, -10, 180, 70]
+  [-180, -10, 180, 70],
+  "north-america"
 );
 export const NGA_HYDROLANT = series(
   "nga-hydrolant",
@@ -85,21 +90,24 @@ export const NGA_HYDROLANT = series(
   "HYDROLANT: NGA's long-range warnings for the Atlantic and its seas outside NAVAREA IV, and Antarctic ice",
   // Its Antarctic iceberg reports reach the South Pacific (HYDROLANT 1279/26, 72-21.00S
   // 108-36.00W), and a box cannot cross 180.
-  [-180, -90, 80, 90]
+  [-180, -90, 80, 90],
+  "oceans"
 );
 export const NGA_HYDROPAC = series(
   "nga-hydropac",
   "HYDROPAC",
   "PAC",
   "HYDROPAC: NGA's long-range warnings for the Pacific and Indian Oceans outside NAVAREA XII",
-  [-180, -90, 180, 90]
+  [-180, -90, 180, 90],
+  "oceans"
 );
 export const NGA_HYDROARC = series(
   "nga-hydroarc",
   "HYDROARC",
   "ARC",
   "HYDROARC: NGA's long-range warnings for the Arctic Ocean",
-  [-180, 40, 180, 90]
+  [-180, 40, 180, 90],
+  "arctic"
 );
 
 /**

@@ -34,6 +34,7 @@ export const AMSA: SourceDescriptor = {
   attribution: "Australian Maritime Safety Authority (AMSA), RCC Australia",
   licence: "terms not read: the copyright page refused automated reads",
   licenceUrl: "https://www.amsa.gov.au/copyright",
+  region: "asia-pacific",
   defaultIntervalMs: 30 * MINUTE_MS
 };
 
