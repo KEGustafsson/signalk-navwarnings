@@ -740,21 +740,26 @@ force in 21 series, and the 7 series PING also gives in English read in English 
   BREST); they carry no `content-length`. The GeoServer WFS that signalk-avurnav reads
   (`https://services.ping-info-nautique.fr/geoserver/nw/wfs`) gave the same warnings for 18 of
   the series, none for La Réunion, in EPSG:3857, one feature per part; it is not read.
-- **Sources.** One source per series, each off by default, every 60 minutes: `ping-navarea-ii`;
-  `ping-avurnav-<port>`, `ping-avurnav-local-<port>` and `ping-avinav-<port>` for Cherbourg,
-  Brest, Toulon, Fort de France, Cayenne and La Réunion; and `ping-avirade-cherbourg` and
-  `ping-avirade-brest`. Each region's box holds every position its series gave, with a margin:
-  NAVAREA II reaches the Gulf of Guinea (`05-40S 012-05E`), and La Réunion's series reach Mayotte
-  and Kerguelen (`49-22S 070-05E`). The reads are given 60 s, as AVINAV BREST took 17 s.
+- **Sources.** One source per series, each off by default (`PING_SERIES` in
+  `src/sources/ping.ts`): NAVAREA II; AVURNAV, AVURNAV LOCAL and AVINAV for Cherbourg, Brest,
+  Toulon, Fort de France, Cayenne and La Réunion; and AVIRADE for Cherbourg and Brest. A series is
+  the unit PING lists in force, so each is complete or not on its own, and a user switches on the
+  series for the waters sailed. Each region's box holds every position its series gave, with a
+  margin: NAVAREA II reaches the Gulf of Guinea (`05-40S 012-05E`), and La Réunion's series reach
+  Mayotte and Kerguelen (`49-22S 070-05E`). A read is given longer than the default (`LIMITS`), as
+  AVINAV BREST took 17 s for 1.4 MB.
 - **Form.** An S-124 v2.0.0 exchange set, one `Dataset` per warning, each read by the §2.9 reader
-  on its own: every dataset gives its references the same ids (`Warning_Cancellation`).
+  on its own: every dataset gives its references the same ids (`Warning_Cancellation`). A
+  cancellation reference may name several warnings (AVINAV CHERBOURG 130/2026 cancels 122, 48 and
+  58/2026); an `In-Force` reference names the series' warnings in force and cancels none.
 - **Completeness.** A read is complete when the answer is an S-124 exchange set, every dataset
-  gives a warning, every warning is of the list's series and listed once, and, for a series also
-  in English, both lists read and name the same warnings. Anything else is incomplete with the
+  is of S-124 edition 2.0.0 in its namespace and gives a warning, every warning is of the list's
+  series and listed once, and, for a series also in English, both lists read and name the same
+  warnings. Anything else is incomplete with the
   reason, and the warnings that read are still reported. A list has no count and no end mark: a
   body cut short does not read as XML. A series may have no warning in force, so an empty list is
   complete, but only when the read before it was empty too: one empty answer does not withdraw
-  every warning of a series.
+  every warning of a series. A list of datasets that do not map is not an empty list.
 - **Identity.** By series: key `NAVAREAII-437-2026`, `AVINAVBREST-132-2022`; the authority is the
   series. The agency field (`FR00` to `FR06`) is empty in 341 of the warnings, in 7 series (169
   of AVINAV BREST's 401), so a key from it would change as the field is filled in. Identifier

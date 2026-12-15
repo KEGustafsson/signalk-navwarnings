@@ -180,6 +180,23 @@ describe("PING series on the recorded read", () => {
     expect(warning(nav as SourceRead, "NAVAREAII-418-2026").cancels).toEqual([
       "NAVAREAII-389-2026"
     ]);
+    // One reference may name several warnings it cancels; an in-force list names many and
+    // cancels none of them.
+    const cherbourg = await makePing(seriesNamed("AVINAV CHERBOURG")).read(
+      context(serving(seriesNamed("AVINAV CHERBOURG")), AT)
+    );
+    const brestList = await makePing(seriesNamed("AVURNAV BREST")).read(
+      context(serving(seriesNamed("AVURNAV BREST")), AT)
+    );
+    expect([
+      [...warning(cherbourg, "AVINAVCHERBOURG-130-2026").cancels].sort(),
+      warning(brestList, "AVURNAVBREST-467-2026").cancels.filter((k) =>
+        ["AVURNAVBREST-447-2026", "AVURNAVBREST-425-2026"].includes(k)
+      )
+    ]).toEqual([
+      ["AVINAVCHERBOURG-122-2026", "AVINAVCHERBOURG-48-2026", "AVINAVCHERBOURG-58-2026"],
+      []
+    ]);
     // AVINAV BREST 132/2022 leaves its agency empty; keyed by its agency it would not read.
     const brest = await makePing(AVINAV_BREST).read(context(serving(AVINAV_BREST), AT));
     expect(warning(brest, "AVINAVBREST-132-2022").kind).toBe("local");
@@ -256,6 +273,21 @@ describe("PING reads that are not whole withdraw nothing (invariant 1)", () => {
       /dataset NW\.NAVAREA_II\.437\.2026\.fra gives no warning$/
     ],
     [
+      "another S-124 edition",
+      FR.replace(
+        "<S100:productEdition>2.0.0</S100:productEdition>",
+        "<S100:productEdition>1.0.0</S100:productEdition>"
+      ),
+      EN,
+      /dataset NW\.NAVAREA_II\.437\.2026\.fra is S-124 edition 1\.0\.0, not S-124 2\.0\.0$/
+    ],
+    [
+      "another namespace",
+      FR.replace(/http:\/\/www\.iho\.int\/S124\/gml\/2\.0/g, "http://www.iho.int/S124/gml/1.0"),
+      EN,
+      /is in the namespace http:\/\/www\.iho\.int\/S124\/gml\/1\.0, not http:\/\/www\.iho\.int\/S124\/gml\/2\.0$/
+    ],
+    [
       "a warning the English list gives twice",
       FR,
       EN.replace(firstOf(EN), firstOf(EN) + firstOf(EN)),
@@ -327,6 +359,8 @@ describe("PING reads that are not whole withdraw nothing (invariant 1)", () => {
   test("an empty list is complete only when the read before was empty too", async () => {
     const EMPTY =
       '<S124:ExchangeSet xmlns:S124="http://www.iho.int/S124/gml/2.0"></S124:ExchangeSet>';
+    // Datasets whose warnings give no series: nothing maps, and that is no empty list.
+    const UNMAPPED = exchangeSet([dataset("", 7, 2026, "AVIS")]);
     const adapter = makePing(NAVAREA_II);
     const outcomes: string[] = [];
     for (const [fr, en] of [
@@ -335,6 +369,8 @@ describe("PING reads that are not whole withdraw nothing (invariant 1)", () => {
       [FR, EN],
       [EMPTY, EMPTY],
       [new Response("", { status: 500 }), EMPTY],
+      [EMPTY, EMPTY],
+      [UNMAPPED, UNMAPPED],
       [EMPTY, EMPTY]
     ] as const) {
       outcomes.push((await adapter.read(context(serving(NAVAREA_II, fr, en), AT))).outcome);
@@ -343,6 +379,8 @@ describe("PING reads that are not whole withdraw nothing (invariant 1)", () => {
       "incomplete",
       "complete",
       "complete",
+      "incomplete",
+      "incomplete",
       "incomplete",
       "incomplete",
       "incomplete"
@@ -376,6 +414,7 @@ function dataset(series: string, number: number, year: number, text: string, age
   const escaped = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   return (
     `<S124:Dataset xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:S124="http://www.iho.int/S124/gml/2.0" xmlns:xlink="http://www.w3.org/1999/xlink" gml:id="NW.${id}">` +
+    `<S100:DatasetIdentificationInformation xmlns:S100="http://www.iho.int/s100gml/5.0"><S100:productIdentifier>S-124</S100:productIdentifier><S100:productEdition>2.0.0</S100:productEdition></S100:DatasetIdentificationInformation>` +
     `<S124:members><S124:NavwarnPreamble gml:id="PR.${id}"><S124:messageSeriesIdentifier>` +
     `<S124:agencyResponsibleForProduction>${agency}</S124:agencyResponsibleForProduction>` +
     `<S124:nameOfSeries>${series}</S124:nameOfSeries><S124:warningNumber>${number}</S124:warningNumber>` +

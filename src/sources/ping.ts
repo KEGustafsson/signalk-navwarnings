@@ -11,7 +11,7 @@ import { locateText } from "../text/warning-text";
 import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
 import { DEFAULT_LIMITS, fetchText, type FetchLimits } from "./bounded-fetch";
 import { readS124Dataset } from "./s124";
-import { childrenNamed, localName, parseXml, XmlError } from "./xml";
+import { childrenNamed, localName, parseXml, textAt, XmlError, type XmlElement } from "./xml";
 
 /**
  * PING, France's platform of nautical information, run by the Shom and the DGAMPA (plan
@@ -106,7 +106,6 @@ export const PING_SERIES: readonly PingSeries[] = [
   series("AVINAV LA REUNION", REGIONS.reunion)
 ];
 
-/** The address of one series in one language, `fr` or `en`. */
 export function pingUrl(s: PingSeries, lang: "fr" | "en"): string {
   return `${PING_BASE}?nameOfSeries=${encodeURIComponent(s.series)}&lang=${lang}`;
 }
@@ -120,28 +119,59 @@ interface PingList {
   readonly unmapped: string[];
 }
 
+/** The namespace of S-124 edition 2.0, the only edition read. */
+const S124_NS = "http://www.iho.int/S124/gml/2.0";
+
+/** The namespace of an element's prefix, declared on it or on `outer`. */
+function namespaceOf(el: XmlElement, outer?: XmlElement): string | undefined {
+  const colon = el.name.indexOf(":");
+  const attr = colon < 0 ? "xmlns" : `xmlns:${el.name.slice(0, colon)}`;
+  return el.attrs[attr] ?? outer?.attrs[attr];
+}
+
 /**
- * The warnings of one exchange set. Each dataset is read on its own, as its members' ids are
- * its own. A dataset that gives no warning, a warning of another series, or one listed twice
- * makes the list one that does not stand for the series in force; each warning read is still
- * given.
+ * Why a dataset is not one of S-124 edition 2.0.0, the edition this reader knows: another
+ * edition may name the same fields for other things, and its read must not withdraw.
  */
-export function readPingList(body: string, s: PingSeries, link: string): PingList {
+function formatProblem(dataset: XmlElement, root: XmlElement): string | undefined {
+  const id = dataset.attrs["gml:id"] ?? "without an id";
+  const ns = namespaceOf(dataset, root);
+  if (ns !== S124_NS) {
+    return `dataset ${id} is in the namespace ${ns ?? "none"}, not ${S124_NS}`;
+  }
+  const product = textAt(dataset, "DatasetIdentificationInformation", "productIdentifier");
+  const edition = textAt(dataset, "DatasetIdentificationInformation", "productEdition");
+  return product === "S-124" && edition === "2.0.0"
+    ? undefined
+    : `dataset ${id} is ${product ?? "no product"} edition ${edition ?? "none"}, not S-124 2.0.0`;
+}
+
+/** The root of an S-124 exchange set, or why the body is none. */
+function exchangeSet(body: string): XmlElement | string {
   let root;
   try {
     root = parseXml(body);
   } catch (error) {
     if (error instanceof XmlError) {
-      return { warnings: [], unmapped: [], problem: `it does not read as XML: ${error.message}` };
+      return `it does not read as XML: ${error.message}`;
     }
     throw error;
   }
-  if (localName(root.name) !== "ExchangeSet") {
-    return {
-      warnings: [],
-      unmapped: [],
-      problem: `it is a ${root.name}, not an S-124 exchange set`
-    };
+  return localName(root.name) === "ExchangeSet"
+    ? root
+    : `it is a ${root.name}, not an S-124 exchange set`;
+}
+
+/**
+ * The warnings of one exchange set. Each dataset is read on its own, as its members' ids are
+ * its own. A dataset of another format, one that gives no warning, a warning of another series,
+ * or one listed twice makes the list one that does not stand for the series in force; each
+ * warning read is still given.
+ */
+export function readPingList(body: string, s: PingSeries, link: string): PingList {
+  const root = exchangeSet(body);
+  if (typeof root === "string") {
+    return { warnings: [], unmapped: [], problem: root };
   }
   const own = normaliseKeyPart(s.series);
   const warnings: WarningObservation[] = [];
@@ -149,6 +179,10 @@ export function readPingList(body: string, s: PingSeries, link: string): PingLis
   const problems: string[] = [];
   const seen = new Set<string>();
   for (const dataset of childrenNamed(root, "Dataset")) {
+    const format = formatProblem(dataset, root);
+    if (format !== undefined) {
+      problems.push(format);
+    }
     const read = readS124Dataset(dataset, link, s.descriptor.serviceArea, "series");
     for (const p of read.problems) {
       unmapped.push(p);
@@ -272,7 +306,9 @@ export function makePing(s: PingSeries): SourceAdapter {
       ...both,
       warnings: both.warnings.map((w) => locatedFromText(w, s.descriptor.serviceArea))
     };
-    const empty = list.problem === undefined && list.warnings.length === 0;
+    // A list whose datasets did not map is no empty list: it must not prime the next read.
+    const empty =
+      list.problem === undefined && list.warnings.length === 0 && list.unmapped.length === 0;
     const unconfirmed = empty && !emptyBefore;
     emptyBefore = empty;
     const failure = unconfirmed
@@ -289,5 +325,4 @@ export function makePing(s: PingSeries): SourceAdapter {
   return { descriptor: s.descriptor, read };
 }
 
-/** One adapter per series, in `PING_SERIES` order. */
 export const PING_ADAPTERS: readonly SourceAdapter[] = PING_SERIES.map(makePing);

@@ -193,7 +193,11 @@ interface SeriesId {
 export type S124KeyBy = "agency" | "series";
 
 function seriesId(el: XmlElement | undefined, keyBy: S124KeyBy): SeriesId | string {
-  const m = find(el, ["messageSeriesIdentifier"]);
+  return idOf(find(el, ["messageSeriesIdentifier"]), keyBy);
+}
+
+/** The identity one `messageSeriesIdentifier` gives. */
+function idOf(m: XmlElement | undefined, keyBy: S124KeyBy): SeriesId | string {
   const number = Number(textAt(m, "warningNumber"));
   const year = Number(textAt(m, "year"));
   const series = textAt(m, "nameOfSeries");
@@ -330,11 +334,15 @@ function isPart(m: XmlElement): boolean {
   return localName(m.name) === "NavwarnPart";
 }
 
+/**
+ * The warnings each cancellation reference names. One reference may name several: AVINAV
+ * CHERBOURG 130/2026 cancels 122, 48 and 58/2026 in one.
+ */
 function cancelsOf(linked: readonly XmlElement[], keyBy: S124KeyBy): WarningKey[] {
   return linked
     .filter((m) => localName(m.name) === "References")
     .filter((r) => /cancel/i.test(textAt(r, "referenceCategory") ?? ""))
-    .map((r) => seriesId(r, keyBy))
+    .flatMap((r) => childrenNamed(r, "messageSeriesIdentifier").map((m) => idOf(m, keyBy)))
     .filter((s): s is SeriesId => typeof s !== "string")
     .map((s) => s.key);
 }
@@ -443,7 +451,6 @@ export function readS124Dataset(
   return { warnings, problems };
 }
 
-/** `readS124Dataset` of a dataset written as XML. */
 export function readS124(xml: string, link: string, serviceArea: BBox): S124Read {
   return readS124Dataset(parseXml(xml), link, serviceArea);
 }
