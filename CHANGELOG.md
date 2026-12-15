@@ -68,6 +68,8 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 - `ccg-navarea`: the Canadian Coast Guard's NAVAREA XVII and XVIII warnings in force, read from its NIS search page and checked against each NAVAREA's in-force bulletin. Off by default.
 - Japan Coast Guard sources `jcg-navarea-xi` and `jcg-navtex`: the NAVAREA XI and Japanese NAVTEX warnings in force, every year's list from 2012 and their texts, with positions, end times and cancellations read from the text (plan §2.19). Off by default.
 - USCG NAVCEN MSI source (`uscg-navcen`), off by default: the Coast Guard's Local Notice to Mariners notices in U.S. waters from the GeoJSON files `navcen.uscg.gov/msi` loads, complete only when every file its index counts for the 33 notice layers has been read and the index has not changed during the read.
+- NGA sources `nga-navarea-iv`, `nga-navarea-xii`, `nga-hydrolant`, `nga-hydropac` and `nga-hydroarc`, off by default: NGA's daily lists of the broadcast warnings in force, read from the plain text files its MSI portal links during its maintenance, complete only when the list's stamp is under 36 h old (plan §2.21).
+- Text: a distance of a position, `11 MILES OF a`, is a circle around it; a radius over 50 NM, which no circle takes, is named as not drawn; `CANCEL HYDROLANT`, `HYDROPAC` and `HYDROARC` cancel by series.
 
 ### Changed
 

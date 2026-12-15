@@ -13,6 +13,7 @@ import { dhnNavareaXvi } from "./dhn";
 import { ccgNavarea } from "./ccg-nis";
 import { jcgNavareaXi, jcgNavtex } from "./jcg";
 import { uscgNavcen } from "./navcen";
+import { ngaHydroarc, ngaHydrolant, ngaHydropac, ngaNavareaIv, ngaNavareaXii } from "./nga";
 import { traficom } from "./traficom";
 
 /**
@@ -40,5 +41,10 @@ export const ADAPTERS: readonly SourceAdapter[] = [
   ccgNavarea,
   jcgNavareaXi,
   jcgNavtex,
-  uscgNavcen
+  uscgNavcen,
+  ngaNavareaIv,
+  ngaNavareaXii,
+  ngaHydrolant,
+  ngaHydropac,
+  ngaHydroarc
 ];
