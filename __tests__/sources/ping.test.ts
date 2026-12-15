@@ -220,6 +220,11 @@ describe("PING reads that are not whole withdraw nothing (invariant 1)", () => {
   const FIRST =
     /<S124:Dataset [^>]*gml:id="NW\.NAVAREA_II\.437\.2026\.(?:fra|eng)">[\s\S]*?<\/S124:Dataset>/;
   const firstOf = (xml: string): string => FIRST.exec(xml)?.[0] ?? "";
+  // The members of the dataset after the first, to be read inside the first.
+  const secondMembers = (xml: string): string =>
+    /<S124:Dataset [\s\S]*?<S124:Dataset [\s\S]*?<S124:members>([\s\S]*?)<\/S124:members>/.exec(
+      xml
+    )?.[1] ?? "";
   const EMPTY =
     '<?xml version="1.0" encoding="UTF-8"?><S124:ExchangeSet xmlns:S124="http://www.iho.int/S124/gml/2.0"></S124:ExchangeSet>';
   // [case, French answer, English answer, the reason]
@@ -272,6 +277,15 @@ describe("PING reads that are not whole withdraw nothing (invariant 1)", () => {
       ),
       EN,
       /dataset NW\.NAVAREA_II\.437\.2026\.fra gives no warning$/
+    ],
+    [
+      "a dataset that gives two warnings",
+      FR.replace(
+        /(gml:id="NW\.NAVAREA_II\.437\.2026\.fra">[\s\S]*?)(<\/S124:members>)/,
+        (_, head: string, end: string) => `${head}${secondMembers(FR)}${end}`
+      ),
+      EN,
+      /dataset NW\.NAVAREA_II\.437\.2026\.fra gives 2 warnings$/
     ],
     [
       "another S-124 edition",

@@ -753,7 +753,7 @@ force in 21 series, and the 7 series PING also gives in English read in English 
   cancellation reference may name several warnings (AVINAV CHERBOURG 130/2026 cancels 122, 48 and
   58/2026); an `In-Force` reference names the series' warnings in force and cancels none.
 - **Completeness.** A read is complete when the answer is an exchange set in the S-124 2.0
-  namespace, every dataset is of S-124 edition 2.0.0 in its namespace and gives a warning, every warning is of the list's
+  namespace, every dataset is of S-124 edition 2.0.0 in its namespace and gives one warning, every warning is of the list's
   series and listed once, and, for a series also in English, both lists read and name the same
   warnings. Anything else is incomplete with the
   reason, and the warnings that read are still reported. A list has no count and no end mark: a

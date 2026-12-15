@@ -166,9 +166,9 @@ function exchangeSet(body: string): XmlElement | string {
 
 /**
  * The warnings of one exchange set. Each dataset is read on its own, as its members' ids are
- * its own. A dataset of another format, one that gives no warning, a warning of another series,
- * or one listed twice makes the list one that does not stand for the series in force; each
- * warning read is still given.
+ * its own. A dataset of another format, one that gives no warning or more than one, a warning
+ * of another series, or one listed twice makes the list one that does not stand for the series
+ * in force; each warning read is still given.
  */
 export function readPingList(body: string, s: PingSeries, link: string): PingList {
   const root = exchangeSet(body);
@@ -189,8 +189,11 @@ export function readPingList(body: string, s: PingSeries, link: string): PingLis
     for (const p of read.problems) {
       unmapped.push(p);
     }
+    const name = dataset.attrs["gml:id"] ?? "without an id";
     if (read.warnings.length === 0 && read.problems.length === 0) {
-      problems.push(`dataset ${dataset.attrs["gml:id"] ?? "without an id"} gives no warning`);
+      problems.push(`dataset ${name} gives no warning`);
+    } else if (read.warnings.length > 1) {
+      problems.push(`dataset ${name} gives ${read.warnings.length} warnings`);
     }
     for (const w of read.warnings) {
       if (keyAuthority(w.key) !== own) {
