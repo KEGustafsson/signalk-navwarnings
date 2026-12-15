@@ -595,7 +595,8 @@ Japan Coast Guard's Hydrographic and Oceanographic Department (JHOD) coordinates
   in which every year is empty is therefore incomplete. So is a read in which a year that listed
   warnings on the read before lists none, until the next read agrees. Each year that listed
   warnings is read on every read until two reads in a row find it empty, so its warnings are
-  withdrawn only on an answer for that year. A read that is stopped is not counted. That count is
+  withdrawn only on an answer for that year. A year that does not answer between two empty answers
+  starts its count again. A read that is stopped is not counted. That count is
   kept in memory only, so the first read after a start has nothing to compare.
 - **Completeness.** A read is complete when every year's list answers 200 and reads as XML with only
   `Member` children, each with a four-digit `number` and the `tana` of its year; no `tana` is listed
@@ -628,7 +629,8 @@ Japan Coast Guard's Hydrographic and Oceanographic Department (JHOD) coordinates
   so `issued` is not set; NAVTEX 2408/26 has none. Texts write `141200Z DEC`. The end is read from
   `CANCEL THIS MSG 141200Z DEC` as `141200 UTC DEC` (§5): the first such time after the "Date", or,
   when there is none, after the read that first gave the text, so a later read does not move an end
-  that has passed a year ahead. After a restart the text is read again, and such an end can move a
+  that has passed a year ahead. A text given again unchanged, under a new title or with its markup
+  gone, keeps that time. After a restart the text is read again, and such an end can move a
   year later: the warning is shown longer, never ended early. The times are UTC, so ends are not read late.
 - **Cancellations.** `CANCEL 0541/26, 0542/26 AND THIS MSG` and `CANCEL 1982, 1983, 2098, 2994/13`
   name warnings of the same series; a number without a year takes the next year written. The texts

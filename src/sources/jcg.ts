@@ -326,7 +326,8 @@ function listsFailure(
 interface Held {
   readonly title: string;
   readonly text: JcgText;
-  /** When the text was read. */
+  /** When the text was first read as it reads now: given again unchanged, under a new title
+   *  or once its markup is gone, it keeps this time, which ends without a year are read after. */
   readonly readMs: number;
 }
 
@@ -383,7 +384,9 @@ async function fetchBatch(
       continue;
     }
     asked.delete(text.tana);
-    held.set(text.tana, { title: member.title, text, readMs: ctx.now() });
+    const before = held.get(text.tana);
+    const readMs = before?.text.text === text.text ? before.readMs : ctx.now();
+    held.set(text.tana, { title: member.title, text, readMs });
   }
   const problem = page.value.problem ?? stray;
   if (problem !== undefined) {

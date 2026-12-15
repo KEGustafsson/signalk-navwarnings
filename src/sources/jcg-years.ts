@@ -17,8 +17,14 @@ export function emptiedYears(listed: ReadonlyMap<number, number>, years: YearCou
     .map(([y]) => y);
 }
 
-/** Records the counts of a read that was not stopped: a year empty twice in a row is dropped. */
+/**
+ * Records the counts of a read that was not stopped: a year empty on two reads in a row is
+ * dropped. A year found empty once that did not answer this time starts its count again.
+ */
 export function recordCounts(listed: ReadonlyMap<number, number>, years: YearCounts): void {
+  for (const y of [...years.emptiedOnce].filter((e) => !listed.has(e))) {
+    years.emptiedOnce.delete(y);
+  }
   for (const [y, n] of listed) {
     if (n > 0) {
       years.counts.set(y, n);

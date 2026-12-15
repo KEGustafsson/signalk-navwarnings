@@ -343,6 +343,31 @@ describe("Japan Coast Guard adapters keep texts between reads", () => {
     ]);
   });
 
+  test("a text given again unchanged keeps the time it was first read", async () => {
+    // 2408/26 with markup, then clean at 14:00: the same text, so `121330Z DEC` stays in 2026.
+    const adapter = makeJcg(NAVTEX_SERIES);
+    const marked: Override = (c) =>
+      c.url === JCG_TEXT_URL
+        ? recordedTexts(NAVTEX_SERIES, c.form).replace("TUG TSURUGI", "<b>TUG TSURUGI</b>")
+        : undefined;
+    const first = await adapter.read(context(service(NAVTEX_SERIES, marked), READ_AT));
+    const calls: Call[] = [];
+    const clean = await adapter.read(
+      context(service(NAVTEX_SERIES, undefined, calls), Date.UTC(2026, 11, 12, 14))
+    );
+    expect([
+      first.outcome,
+      clean.outcome,
+      calls.filter((c) => c.url === JCG_TEXT_URL).map((c) => c.form),
+      warning(clean, "JCGNAVTEX-2408-2026").validUntil
+    ]).toEqual([
+      "incomplete",
+      "complete",
+      ["TYPE=NAVTEX&TANA=262408:&LANG=EG"],
+      "2026-12-12T13:30:00.000Z"
+    ]);
+  });
+
   test("a text that held markup is asked for again, and is whole only once it reads", async () => {
     const adapter = makeJcg(NAVAREA_XI_SERIES);
     const marked: Override = (c) =>
@@ -521,6 +546,57 @@ describe("Japan Coast Guard reads that are not whole withdraw nothing (invariant
       projectAll(applyRead(emptyState(), good, JCG_NAVAREA_XI), READ_AT + 60_000)
         .filter((w) => w.state.status === "inForce")
         .map((w) => w.key)
+    );
+  });
+
+  test("a list that does not answer in 30 s is a timeout, and withdraws nothing", async () => {
+    const good = await readOnce(NAVAREA_XI_SERIES);
+    const answering = service(NAVAREA_XI_SERIES);
+    const hanging = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) =>
+      typeof init?.body === "string" && init.body.includes("YEAR=2025")
+        ? new Promise<Response>((_, reject) => {
+            init.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+          })
+        : answering(input, init)) as typeof fetch;
+    jest.useFakeTimers();
+    let bad: SourceRead;
+    try {
+      const pending = makeJcg(NAVAREA_XI_SERIES).read(context(hanging, READ_AT + 60_000));
+      await jest.advanceTimersByTimeAsync(30_000);
+      bad = await pending;
+    } finally {
+      jest.useRealTimers();
+    }
+    const state = applyRead(applyRead(emptyState(), good, JCG_NAVAREA_XI), bad, JCG_NAVAREA_XI);
+    const inForce = projectAll(state, READ_AT + 60_000).filter((w) => w.state.status === "inForce");
+    expect([failureOf(bad), inForce.length]).toEqual([
+      expect.stringMatching(/^timeout: the NAVAREA XI list of 2025 /),
+      good.warnings.length
+    ]);
+  });
+
+  test("a year that does not answer between two empty answers is not taken as emptied", async () => {
+    const adapter = makeJcg(NAVAREA_XI_SERIES);
+    const answers: Override[] = [
+      () => undefined,
+      (c) => (yearOf(c) === 2025 ? EMPTY : undefined),
+      (c) => (yearOf(c) === 2025 ? new Response("", { status: 503 }) : undefined),
+      (c) => (yearOf(c) === 2025 ? EMPTY : undefined)
+    ];
+    const reads: SourceRead[] = [];
+    for (const [i, answer] of answers.entries()) {
+      reads.push(
+        await adapter.read(context(service(NAVAREA_XI_SERIES, answer), READ_AT + i * 60_000))
+      );
+    }
+    expect(reads.map(failureOf).map((f) => f.split(":")[0])).toEqual([
+      "",
+      "completenessMarker",
+      "httpStatus",
+      "completenessMarker"
+    ]);
+    expect(failureOf(reads[3] as SourceRead)).toMatch(
+      /list of 2025 held warnings on the read before/
     );
   });
 
