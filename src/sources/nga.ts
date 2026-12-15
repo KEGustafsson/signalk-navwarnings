@@ -29,7 +29,6 @@ const LICENCE_URL = "https://www.law.cornell.edu/uscode/text/17/105";
 const ATTRIBUTION =
   "Source: U.S. National Geospatial-Intelligence Agency, Maritime Safety Information, https://msi.nga.mil/; positions, shapes, end times and cancellations read from the text are this plugin's, not NGA's";
 
-/** One of the memoranda. */
 export interface NgaSeries {
   readonly descriptor: SourceDescriptor;
   /** The series as the list writes it: `NAVAREA IV`, `HYDROLANT`. */
@@ -65,8 +64,10 @@ export const NGA_NAVAREA_IV = series(
   "nga-navarea-iv",
   "NAVAREA IV",
   "IV",
-  "NAVAREA IV: the western North Atlantic, the Caribbean and the Gulf of Mexico, to 35W",
-  [-100, 0, -30, 70]
+  "NAVAREA IV: the western North Atlantic, the Caribbean and the Gulf of Mexico, to 35W, and the iceberg limit beyond it",
+  // The North American Ice Service's iceberg limit runs east of 35W (NAVAREA IV 1190/26 to
+  // 65-00N 028-00W).
+  [-100, 0, -20, 70]
 );
 export const NGA_NAVAREA_XII = series(
   "nga-navarea-xii",
@@ -81,8 +82,10 @@ export const NGA_HYDROLANT = series(
   "nga-hydrolant",
   "HYDROLANT",
   "LAN",
-  "HYDROLANT: NGA's long-range warnings for the Atlantic and its seas outside NAVAREA IV",
-  [-100, -90, 80, 90]
+  "HYDROLANT: NGA's long-range warnings for the Atlantic and its seas outside NAVAREA IV, and Antarctic ice",
+  // Its Antarctic iceberg reports reach the South Pacific (HYDROLANT 1279/26, 72-21.00S
+  // 108-36.00W), and a box cannot cross 180.
+  [-180, -90, 80, 90]
 );
 export const NGA_HYDROPAC = series(
   "nga-hydropac",
@@ -293,7 +296,6 @@ function listProblem(list: NgaList, nowMs: number): string | undefined {
   return undefined;
 }
 
-/** The adapter of one memorandum. */
 export function makeNga(s: NgaSeries): SourceAdapter {
   const id = s.descriptor.id;
   const label = `the NGA ${s.series} list`;

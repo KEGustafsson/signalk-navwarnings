@@ -36,7 +36,7 @@ const ALL: readonly NgaSeries[] = [
 
 const recorded = (s: NgaSeries): string => fixture(`nga-msi/2026-12-15/${s.file}`);
 
-/** A fetch that answers `body` for the series' file, and 404 for anything else. */
+/** A fetch that answers only the series' own file: a read that asked for another would fail. */
 function serving(s: NgaSeries, body: string | Response = recorded(s)): typeof fetch {
   return (async (input: Parameters<typeof fetch>[0]) =>
     String(input) === `${NGA_BASE}/${s.file}`
@@ -135,6 +135,17 @@ describe("NGA broadcast warnings on the recorded read", () => {
       ["Polygon", "Point", "Point", "Point"],
       'the shapes do not show all the text states: "106 MILES OF" is a radius that is not drawn, and 2 more'
     ]);
+    // `WITHIN ONE MILE OF`, a circle; the iceberg limit east of 35W; Antarctic icebergs at 108W.
+    const xii = warning(reads[1] as SourceRead, "NAVAREAXII-843-2026");
+    const ice = warning(reads[0] as SourceRead, "NAVAREAIV-1190-2026");
+    const bergs = warning(reads[2] as SourceRead, "HYDROLANT-1279-2026");
+    expect([
+      xii.geometry.map((g) => g.shape.type),
+      ice.geometry
+        .flatMap((g) => (g.shape.type === "LineString" ? g.shape.coordinates.map((c) => c[0]) : []))
+        .some((lon) => lon === -28),
+      bergs.geometry.some((g) => g.shape.type === "Point" && g.shape.coordinates[0] === -108.6)
+    ]).toEqual([["Polygon"], true, true]);
     // The western Aleutians, west of 180, are in NAVAREA XII.
     const aleutians = (reads[1] as SourceRead).warnings.filter((w) =>
       (w.text.en ?? "").includes("174-07.00E")

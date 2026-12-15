@@ -690,7 +690,10 @@ force in five lists, each stamped `IN FORCE AS OF 091440Z DEC`.
   NAVAREA IV and XII are the areas NGA coordinates; HYDROLANT, HYDROPAC and HYDROARC are its
   long-range warnings for the waters outside them. A box cannot cross 180, so NAVAREA XII's
   service area takes every longitude: three of its warnings lie in the western Aleutians at 174E,
-  and an unlocated warning there must still meet a box there. HYDROPAC's is the whole world.
+  and an unlocated warning there must still meet a box there. HYDROLANT's reaches 180W too: its
+  Antarctic iceberg reports run into the South Pacific (1279/26, `72-21.00S 108-36.00W`). NAVAREA
+  IV's reaches 20W: the North American Ice Service's iceberg limit runs east of 35W (1190/26,
+  `65-00N 028-00W`). HYDROPAC's is the whole world.
 - **Form.** The stamp line, a notice on subscriptions and SOLAS, then each warning: the time it
   was sent (`091347Z DEC 26`, also `041739Z DEC 26.` and once `041659 DEC 26.` with no `Z`, read
   as UTC), or `MSGID/GENADMIN/NGA NAVSAFETY WASHINGTON DC//` and `RMKS/` for 7 older warnings,
@@ -712,9 +715,12 @@ force in five lists, each stamped `IN FORCE AS OF 091440Z DEC`.
   year is read after the time sent. `CANCEL HYDROPAC 1586/26` and `CANCEL NAVAREA IV 1180/26 AND
 1181/26` cancel by series (§5). Two lists' bulletins in force (`HYDROLANT 2457/26`) cancel by
   number too.
-- **Geometry.** From the text (§5): 409 of the 422 warnings are located. 17 are located with a
-  reason naming what is not drawn, among them NAVAREA IV 1194/26, a launch with circles of 11,
-  106, 256 and 446 miles: the first is drawn, the others are points (§5). 13 give no position:
+- **Geometry.** From the text (§5): 409 of the 422 warnings are located. 49 are located with a
+  reason naming what is not drawn: 35 a berth to keep (`TWO MILE BERTH`), and NAVAREA IV 1194/26, a
+  launch with circles of 11, 106, 256 and 446 miles, of which the first is drawn and the others
+  are points (§5). Numbers are also written as words (`WITHIN ONE MILE OF`, NAVAREA XII 843/26),
+  and HYDROLANT's Black Sea routes are lines `WITHIN THREE MILES OF TRACKLINE JOINING` their
+  positions. 13 give no position:
   the five bulletins in force, the five "NGA maritime dissemination advisories" on the outage,
   HYDROLANT 2305/26 (drifting mines in the Black Sea) and the two `(GEN)` warnings.
 - **Licence.** A work of the U.S. Government, not under copyright in the U.S. (17 U.S.C. § 105).
@@ -913,7 +919,7 @@ first> B. <four corners>`) belongs to a list with no position read and breaks no
   Nothing is asked of the notation, so a corner damaged in a way no pattern names still breaks
   its list; a fuzzing run of 150 000 lists with one corner damaged by one or two edits left no
   smaller area or line and no member lost without a reason. Finding
-  these pieces takes time in proportion to the text. One position is a point. Two or more after `BETWEEN`, `ALONG`, `CABLE`, `PIPELINE` or `LINE JOINING` are a line; `CABLES`
+  these pieces takes time in proportion to the text. One position is a point. Two or more after `BETWEEN`, `ALONG`, `CABLE`, `PIPELINE`, `LINE JOINING` or `TRACKLINE JOINING` are a line; `CABLES`
   after a number is a distance (`WITHIN 5 CABLES`), not a cable, unless the number is the cable's
   own after `NO`, `NR` or `NUMBER` (`NO. 2 CABLE`).
   Three or more after `AREA`, `BOUNDED BY`, `WITHIN` are a polygon, closed if the text does not
@@ -931,7 +937,9 @@ LINES A. WITHIN 9 NM OF PSN a B. b c d` is a circle and a line, and with no head
 AREAS WITHIN: A. 11 MILES OF a B. 106 MILES OF b`), makes one position a circle
   of 36 sides, stored as a polygon; a radius over 50 NM is not used, and its wording is named in
   the reason as a radius not drawn (`WITHIN 106 MILES`, `106 MILES OF`). The number has up to five
-  digits, with decimals, or a space before its thousands (`2 500 M`). The parser looks for it only near the position, after it first,
+  digits, with decimals, or a space before its thousands (`2 500 M`), or a whole number written as
+  a word, `ONE` to `TEN`, `TWELVE`, `FIFTEEN` or `TWENTY` (`WITHIN ONE MILE OF`, NGA NAVAREA XII
+  843/26), also in the distances §5 names as not drawn (`TWO MILE BERTH`). The parser looks for it only near the position, after it first,
   so a radius farther away in a long sentence is not read and the position stays a point. A
   sentence ends at a full stop that is not a decimal point (one between two digits) and does not
   end `POS.`, `PSN.` or `APPROX.`, not at a line break. A number is read whole, so `1000.5 NM AROUND` is not a radius of 5 NM, and
@@ -1009,7 +1017,7 @@ becomes a fixture before the fix.
 
 A source is read one of two ways:
 
-- **In-force list** (Traficom WFS, Niord, Sjöfartsverket, Portugal, NGA with `status=active`): a
+- **In-force list** (Traficom WFS, Niord, Sjöfartsverket, Portugal, NGA's daily memoranda, §2.21): a
   complete read is the full list. A warning absent from a complete read is withdrawn by that
   source. A read is complete only when the HTTP status is 200, the body parses, and the source's
   own completeness marker holds: `numberMatched` equals the features read for WFS, each once; for the

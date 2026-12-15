@@ -365,6 +365,37 @@ describe("shapes", () => {
     ]);
   });
 
+  test("a whole number written as a word is an amount; a trackline joining positions is a line", () => {
+    // NGA NAVAREA XII 843/26 and the HYDROLANT routes in the Black Sea.
+    const cases = [
+      "IN AREA WITHIN ONE MILE OF 55-00.0N 020-00.0E.",
+      "IN AREA WITHIN TWENTY MILES OF 55-00.0N 020-00.0E.",
+      "DRAFT WITHIN THREE MILES OF TRACKLINE JOINING\n   55-00.0N 020-00.0E, 55-30.0N 020-30.0E,\n   56-00.0N 021-00.0E.",
+      "WRECK 55-00.0N 020-00.0E. TWO MILE BERTH REQUESTED.",
+      "SIX MILES SOUTH OF 55-00.0N 020-00.0E.",
+      "ONE M/V AT 55-00.0N 020-00.0E.",
+      "STONEWALL 55-00.0N 020-00.0E."
+    ].map((text) => {
+      const located = locateText(text, "en", BALTIC);
+      return [located.geometry.map((g) => g.shape.type), located.unlocatedReason];
+    });
+    expect(cases).toEqual([
+      [["Polygon"], undefined],
+      [["Polygon"], undefined],
+      [
+        ["LineString"],
+        'the shapes do not show all the text states: "WITHIN THREE MILES" is a radius that is not drawn'
+      ],
+      [
+        ["Point"],
+        'the shapes do not show all the text states: "TWO MILE BERTH" is a distance to keep clear, which is not drawn'
+      ],
+      [["Point"], undefined],
+      [["Point"], undefined],
+      [["Point"], undefined]
+    ]);
+  });
+
   test("a circle's corners are its radius from the centre", () => {
     const ring = circle([20.88, 56.72], 9 * 1852);
     const metres = ring.map(([lon, lat]) => {

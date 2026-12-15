@@ -7,8 +7,13 @@
  * (plan §5), so it is named too: the shape is a platform's box and the berth asked is wider.
  */
 
-/** A distance: an amount and its unit, maybe parted by a hyphen (`5-CABLE`, `450-METRE`). */
-const DISTANCE = String.raw`\b\d+(?:[.,]\d+)?[ \t]*(?:-[ \t]*)?(?:NM|MN|NAUTICAL\s+MILES?|MILES?|CABLES?|CBLS?|METRES?|METERS?|M|KM)\b`;
+import { NUMBER_WORD } from "./radius";
+
+/**
+ * A distance: an amount, in figures or a word, and its unit, maybe parted by a hyphen (`5-CABLE`,
+ * `450-METRE`, `THREE MILES`).
+ */
+const DISTANCE = String.raw`\b(?:\d+(?:[.,]\d+)?|${NUMBER_WORD})[ \t]*(?:-[ \t]*)?(?:NM|MN|NAUTICAL\s+MILES?|MILES?|CABLES?|CBLS?|METRES?|METERS?|M|KM)\b`;
 
 const DIRECTION = String.raw`(?:(?:NORTH|SOUTH)[ -]?(?:EAST|WEST)|NORTH|SOUTH|EAST|WEST)(?:ERN|ERLY|WARDS?)?`;
 /**
