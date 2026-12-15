@@ -48,7 +48,7 @@ what is not, and why.
 | Niord public API (Denmark)       | Danish waters                       | `https://niord.dma.dk/rest/public/v1/messages?mainType=NW&lang=en` (§2.8)                                                                  | JSON; each message part's geometry is a GeoJSON FeatureCollection; filters `areaId`, `wkt`; `dateFormat=ISO_8601`; no paging                                                             | none; no CORS (server-side only) | CC BY 4.0, Danish Emergency Management Agency (§2.8)     |
 | BarentsWatch FishInfo API        | Norway                              | paths in the FishInfo documentation, not read                                                                                              | JSON                                                                                                                                                                                     | OpenID Connect app registration  | NLOD                                                     |
 | Instituto Hidrográfico           | Portugal                            | `https://api-features.hidrografico.pt/collections/nav_warning_local`                                                                       | OGC API Features, GeoJSON, local warnings in force                                                                                                                                       | none                             | linked from the collection, not read                     |
-| PING (SHOM, DGAMPA)              | France and NAVAREA II               | WFS, address in signalk-avurnav, not read                                                                                                  | WFS                                                                                                                                                                                      | none                             | not read                                                 |
+| PING (SHOM, DGAMPA)              | France and NAVAREA II               | `https://services.ping-info-nautique.fr/nw/v2/Get_NW_Messages?nameOfSeries=<series>&lang=fr` (§2.22, read 2026-12-15)                      | S-124 v2.0.0 exchange sets, one dataset per warning; 21 series, 7 also in English                                                                                                        | none                             | Licence Ouverte 2.0 (Etalab) (§2.22)                     |
 | Canadian Coast Guard S-124 trial | Canadian waters                     | `https://s124.ccg-gcc.gc.ca/api/secom/v1/object` and `/object/summary` (§2.9, read 2026-12-12)                                             | S-124 v2.0.0 datasets over SECOM 1.0.0, 1 547 local warnings; a trial, not official                                                                                                      | none                             | not stated; CCG Open Information Licence closest (§2.9)  |
 | USCG NAVCEN MSI                  | U.S. waters by Coast Guard district | `https://navcen.uscg.gov/sites/default/files/msi/fileIndexNew.json` and the `<layer>_<n>.geojson` files it counts (§2.20, read 2026-12-12) | GeoJSON from ArcGIS queries; 33 notice layers with `MSI_UID`, `BEGIN_DATE`, `END_DATE`; 1 319 notices, 2.5 MB; rewritten layer by layer several times an hour                            | none                             | not stated; the site's policy pages answered 403 (§2.20) |
 | LTSA (Lithuania)                 | Lithuanian waters                   | `https://hydro.eltsa.lt/arcgis/rest/services/Hosted/MaritimeWarnings_LT/FeatureServer`, table 3, layers 0–2 (§2.11)                        | ArcGIS REST 11.5; JSON and GeoJSON; `returnCountOnly`; 288 rows, 10 in force (`status` 2)                                                                                                | none                             | not stated (§2.11)                                       |
@@ -727,6 +727,58 @@ force in five lists, each stamped `IN FORCE AS OF 091440Z DEC`.
   The outage page states no terms. Each list says the warnings it holds do not relieve a master
   of receiving them through the IMO broadcast services, as the plugin's resources say too.
 
+### 2.22 PING (France) as read
+
+Read on 2026-12-15 at 10:26 UTC and recorded in `fixtures/ping/2026-12-15/`: 1 080 warnings in
+force in 21 series, and the 7 series PING also gives in English read in English too.
+
+- **Address.** PING's data-services page names three services for warnings: a REST API v2, S-124
+  over SECOM (experimental) and WMS-vector; its WFS is listed for regulations. The REST API,
+  `https://services.ping-info-nautique.fr/nw/v2/Get_NW_Messages?nameOfSeries=<series>&lang=fr`,
+  gives "all current ANs in a series", and the adapter reads it, in French and, for the series
+  marked so, with `lang=en`. The answers were 1.6 kB to 1.37 MB and took 0.4 to 17 s (AVINAV
+  BREST); they carry no `content-length`. The GeoServer WFS that signalk-avurnav reads
+  (`https://services.ping-info-nautique.fr/geoserver/nw/wfs`) gave the same warnings for 18 of
+  the series, none for La Réunion, in EPSG:3857, one feature per part; it is not read.
+- **Sources.** One source per series, each off by default, every 60 minutes: `ping-navarea-ii`;
+  `ping-avurnav-<port>`, `ping-avurnav-local-<port>` and `ping-avinav-<port>` for Cherbourg,
+  Brest, Toulon, Fort de France, Cayenne and La Réunion; and `ping-avirade-cherbourg` and
+  `ping-avirade-brest`. Each region's box holds every position its series gave, with a margin:
+  NAVAREA II reaches the Gulf of Guinea (`05-40S 012-05E`), and La Réunion's series reach Mayotte
+  and Kerguelen (`49-22S 070-05E`). The reads are given 60 s, as AVINAV BREST took 17 s.
+- **Form.** An S-124 v2.0.0 exchange set, one `Dataset` per warning, each read by the §2.9 reader
+  on its own: every dataset gives its references the same ids (`Warning_Cancellation`).
+- **Completeness.** A read is complete when the answer is an S-124 exchange set, every dataset
+  gives a warning, every warning is of the list's series and listed once, and, for a series also
+  in English, both lists read and name the same warnings. Anything else is incomplete with the
+  reason, and the warnings that read are still reported. A list has no count and no end mark: a
+  body cut short does not read as XML. A series may have no warning in force, so an empty list is
+  complete, but only when the read before it was empty too: one empty answer does not withdraw
+  every warning of a series.
+- **Identity.** By series: key `NAVAREAII-437-2026`, `AVINAVBREST-132-2022`; the authority is the
+  series. The agency field (`FR00` to `FR06`) is empty in 341 of the warnings, in 7 series (169
+  of AVINAV BREST's 401), so a key from it would change as the field is filled in. Identifier
+  `NAVAREA II 437/2026`. Kind: `navarea` for NAVAREA II, `coastal` for AVURNAV, `local` for the
+  others, from the warning type.
+- **Text.** French, the reference (PING's terms §8.2: the English display is partial), and English
+  for the 7 series given in it. Each text is kept under the language it is tagged with: 39 texts
+  of AVURNAV LOCAL CHERBOURG are tagged `eng`, some of them written in French.
+- **Times and cancellations.** Issued: `publicationTime`. End: `cancellationDate`, given for all
+  52 warnings of AVURNAV LOCAL TOULON. Cancellations: the references of the cancellation category,
+  keyed by series (NAVAREA II 418/26 cancels 389/26).
+- **Geometry.** From the source, in EPSG:4326: 1 531 shapes (1 324 points, 184 polygons, 23
+  lines). 13 warnings give none, and their French text is read (§5): AVINAV BREST 399/2023,
+  401/2023 and 109/2023 are located from it, the shapes labelled as parsed with their spans. The
+  10 others give no position: 7 in-force bulletins and 3 notices of a light or a signal.
+- **In-force bulletins.** Seven series carry one (`NAVAREA II en vigueur le 131630 UTC DEC 26 :
+215/26, 257/26, ... et ce MSG`). They lag the list by days and name warnings it no longer holds
+  (NAVAREA II 434/26; AVURNAV BREST 454, 461, 462 and 466/26), so they are not used to check a
+  read. They are kept as warnings, unlocated.
+- **Licence.** PING's terms of use §8.3: the content of its data services is under the Licence
+  Ouverte 2.0 (Etalab), "free use subject to citing the sources as follows: 'PING (site link),
+  date (where possible)'". The attribution names PING and its address, and each report carries
+  the time it was read.
+
 ## 3. Architecture
 
 ```text
@@ -1017,7 +1069,8 @@ becomes a fixture before the fix.
 
 A source is read one of two ways:
 
-- **In-force list** (Traficom WFS, Niord, Sjöfartsverket, Portugal, NGA's daily memoranda, §2.21): a
+- **In-force list** (Traficom WFS, Niord, Sjöfartsverket, Portugal, NGA's daily memoranda, §2.21,
+  PING's series, §2.22): a
   complete read is the full list. A warning absent from a complete read is withdrawn by that
   source. A read is complete only when the HTTP status is 200, the body parses, and the source's
   own completeness marker holds: `numberMatched` equals the features read for WFS, each once; for the
@@ -1623,6 +1676,7 @@ select the warning areas sees none, and the plugin status cannot tell.
 - Whether the non-commercial Government of Canada terms cover a plugin that keeps and republishes the warnings, and whether the CCG Open Information Licence applies to NIS (§2.18).
 - **Latitudes and longitudes written apart** (`AREA BETWEEN 31-47-12N 32-20-12N AND 128-45-52E 129-09-52E`) are not in the §5 grammar. They leave JCG NAVTEX 2324/26 and 2267/26 unlocated.
 - **`JCG NAVTEX` authority:** whether it is the right key authority for the Coast Guard's NAVTEX numbers, and how a receiver's NAVTEX message maps to it.
+- **PING over SECOM:** whether to read PING's S-124 over SECOM instead of the REST API v2 once it is no longer experimental: it is the same S-124, as base64 ZIP exchange sets, one per warning (§2.22).
 - **NGA's address after the outage:** whether the daily memoranda stay at `apology_objects/` once the MSI portal is back, or the adapter should read them, or the `broadcast-warn` JSON, from the portal's API (§2.21). The address read failing shows as a failing source.
 - **Remembering emptied years:** whether the count of each year's list should be stored in `warnings.json`, so the first read after a restart can also tell an emptied year from a failed answer.
 - **GeoJSON service:** whether the visual page's GeoJSON service gives source geometry for `visual=1` warnings.

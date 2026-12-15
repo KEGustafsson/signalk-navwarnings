@@ -14,6 +14,7 @@ import { ccgNavarea } from "./ccg-nis";
 import { jcgNavareaXi, jcgNavtex } from "./jcg";
 import { uscgNavcen } from "./navcen";
 import { ngaHydroarc, ngaHydrolant, ngaHydropac, ngaNavareaIv, ngaNavareaXii } from "./nga";
+import { PING_ADAPTERS } from "./ping";
 import { traficom } from "./traficom";
 
 /**
@@ -46,5 +47,6 @@ export const ADAPTERS: readonly SourceAdapter[] = [
   ngaNavareaXii,
   ngaHydrolant,
   ngaHydropac,
-  ngaHydroarc
+  ngaHydroarc,
+  ...PING_ADAPTERS
 ];

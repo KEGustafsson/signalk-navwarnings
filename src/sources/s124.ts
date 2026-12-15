@@ -184,22 +184,36 @@ interface SeriesId {
   readonly kind: WarningKind;
 }
 
-function seriesId(el: XmlElement | undefined): SeriesId | string {
+/**
+ * What a warning is known by. `agency`: the producing agency, then the series, as the
+ * Canadian trial writes them. `series`: the series alone, for a service whose series are
+ * national and whose agency field is left empty in some of its warnings and filled in others
+ * (PING, plan §2.22): a key from the agency would change as the field does.
+ */
+export type S124KeyBy = "agency" | "series";
+
+function seriesId(el: XmlElement | undefined, keyBy: S124KeyBy): SeriesId | string {
   const m = find(el, ["messageSeriesIdentifier"]);
-  const authority = textAt(m, "agencyResponsibleForProduction");
   const number = Number(textAt(m, "warningNumber"));
   const year = Number(textAt(m, "year"));
   const series = textAt(m, "nameOfSeries");
+  const authority = keyBy === "series" ? series : textAt(m, "agencyResponsibleForProduction");
   const key =
     authority === undefined
       ? undefined
-      : warningKey({ authority, ...(series === undefined ? {} : { series }), number, year });
+      : keyBy === "series"
+        ? warningKey({ authority, number, year })
+        : warningKey({ authority, ...(series === undefined ? {} : { series }), number, year });
   if (authority === undefined || key === undefined) {
-    return "a warning without an agency, number or year";
+    return keyBy === "series"
+      ? "a warning without a series, number or year"
+      : "a warning without an agency, number or year";
   }
   const identifier =
     textAt(m, "interoperabilityIdentifier") ??
-    `${authority} ${series ?? ""} ${number}/${year}`.replace(/\s+/g, " ");
+    (keyBy === "series"
+      ? `${authority} ${number}/${year}`
+      : `${authority} ${series ?? ""} ${number}/${year}`.replace(/\s+/g, " "));
   return { key, authority, identifier, kind: kindOf(textAt(m, "warningType")) };
 }
 
@@ -316,11 +330,11 @@ function isPart(m: XmlElement): boolean {
   return localName(m.name) === "NavwarnPart";
 }
 
-function cancelsOf(linked: readonly XmlElement[]): WarningKey[] {
+function cancelsOf(linked: readonly XmlElement[], keyBy: S124KeyBy): WarningKey[] {
   return linked
     .filter((m) => localName(m.name) === "References")
     .filter((r) => /cancel/i.test(textAt(r, "referenceCategory") ?? ""))
-    .map((r) => seriesId(r))
+    .map((r) => seriesId(r, keyBy))
     .filter((s): s is SeriesId => typeof s !== "string")
     .map((s) => s.key);
 }
@@ -354,9 +368,10 @@ function warningOf(
   preamble: XmlElement,
   members: Members,
   link: string,
-  serviceArea: BBox
+  serviceArea: BBox,
+  keyBy: S124KeyBy
 ): WarningObservation | string {
-  const id = seriesId(preamble);
+  const id = seriesId(preamble, keyBy);
   if (typeof id === "string") {
     return id;
   }
@@ -386,24 +401,31 @@ function warningOf(
     identifier: id.identifier,
     kind: id.kind,
     text,
-    cancels: cancelsOf(linked),
+    cancels: cancelsOf(linked, keyBy),
     geometry: located.geometry,
     link,
     ...Object.fromEntries(Object.entries(optional).filter(([, v]) => v !== undefined))
   };
 }
 
+/** The warnings of one dataset, and why it or one of its warnings cannot be read. */
+export interface S124Read {
+  readonly warnings: WarningObservation[];
+  readonly problems: string[];
+}
+
 /**
- * The warnings of one dataset, each with `link`, or the reason the dataset or one
- * of its warnings cannot be read. A warning whose geometry cannot be used is kept
- * with its text and the reason (invariant 4).
+ * The warnings of one parsed `Dataset` element, each with `link`, or the reason the dataset or
+ * one of its warnings cannot be read. A warning whose geometry cannot be used is kept with its
+ * text and the reason (invariant 4). The members' ids are the dataset's own: PING gives every
+ * dataset of an exchange set the same `Warning_Cancellation` id.
  */
-export function readS124(
-  xml: string,
+export function readS124Dataset(
+  root: XmlElement,
   link: string,
-  serviceArea: BBox
-): { warnings: WarningObservation[]; problems: string[] } {
-  const root = parseXml(xml);
+  serviceArea: BBox,
+  keyBy: S124KeyBy = "agency"
+): S124Read {
   if (localName(root.name) !== "Dataset") {
     return { warnings: [], problems: [`the root element is ${root.name}, not an S-124 Dataset`] };
   }
@@ -411,7 +433,7 @@ export function readS124(
   const warnings: WarningObservation[] = [];
   const problems: string[] = [];
   for (const preamble of members.all.filter((m) => localName(m.name) === "NavwarnPreamble")) {
-    const w = warningOf(preamble, members, link, serviceArea);
+    const w = warningOf(preamble, members, link, serviceArea, keyBy);
     if (typeof w === "string") {
       problems.push(w);
     } else {
@@ -419,4 +441,9 @@ export function readS124(
     }
   }
   return { warnings, problems };
+}
+
+/** `readS124Dataset` of a dataset written as XML. */
+export function readS124(xml: string, link: string, serviceArea: BBox): S124Read {
+  return readS124Dataset(parseXml(xml), link, serviceArea);
 }

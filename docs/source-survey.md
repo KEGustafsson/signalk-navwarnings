@@ -47,9 +47,11 @@ coordinators and national services that publish warnings, checked live on 2026-1
   address or terms. It is launched, but its address is not public.
 - **Transpordiamet.** The data behind its warning map is the ArcGIS service above.
 - **PING, France.** The README of `github.com/shom-fr/ping-web` says PING serves S-124 over
-  SECOM, beside WMS and WFS. Its address was not found.
+  SECOM, beside WMS and WFS. Its address was not found on 2026-12-12.
   - `https://services.ping-info-nautique.fr/` answered 200 text/html 70 B.
   - The IHO's NAVAREA II page, `https://diffusion.shom.fr/navarea-en-vigueur`, answered 404.
+  - On 2026-12-15 the portal's data-services pages gave the REST API v2 address, which the
+    adapter reads, and the SECOM service instances (plan §2.22).
 - **Unchanged.**
 
   | Service                                                                                     | Result                                                    |
@@ -111,7 +113,7 @@ otherwise. Adapters are added one pull request at a time, each with a live read 
 
 ## Not confirmed
 
-- The address and terms of the Fintraffic S-124 service; the PING S-124 address; the DEMA S-124
+- The address and terms of the Fintraffic S-124 service; the DEMA S-124
   service. Niord's `/api/secom/v1/capability` and `/rest/secom/v1/capability` both answered 404.
 - The terms of AMSA, Lithuania, Estonia, Croatia, Argentina, Peru, Chile and Kystverket.
 - Whether the Lithuanian table's 288 rows include warnings no longer in force.
