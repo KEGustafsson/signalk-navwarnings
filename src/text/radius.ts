@@ -42,15 +42,13 @@ const UNIT = String.raw`(NM|MN|NAUTICAL\s+MILES?|MILES?|CABLES?|CBLS?|METRES|MET
  * position, `11 MILES OF 37-45.92N 075-19.38W`, as the members of a list under `IN AREAS
  * WITHIN:` write it (NGA NAVAREA IV 1194/26). Group 1 is the amount, group 2 the unit, and group
  * 3, `OF`, marks a distance of a position. The second pattern reads both wordings that start with
- * the amount, so the text is scanned once for them (`list-cost.test.ts`). An amount written after
- * another number and spaces or a tab is the end of that number, not one of its own (`1  005 NM`).
+ * the amount, so the text is scanned once for them (`list-cost.test.ts`). Whether an amount is a
+ * number of its own (`1  005 NM` is not) is `standsAlone`'s to say, in the whole text: a look back
+ * in the pattern read a whole run of spaces from each of its spaces, in quadratic time.
  */
 const RADIUS: readonly RegExp[] = [
   new RegExp(String.raw`\b(?:WITHIN|RADIUS(?:\s+OF|:)?)\s+${AMOUNT}\s*${UNIT}\b`, "gd"),
-  new RegExp(
-    String.raw`(?<![\w.,]|\d[ \t]+)${AMOUNT}\s*${UNIT}\s+(?:(?:RADIUS|AROUND)\b|(OF))`,
-    "gd"
-  )
+  new RegExp(String.raw`${AMOUNT}\s*${UNIT}\s+(?:(?:RADIUS|AROUND)\b|(OF))`, "gd")
 ];
 /**
  * The words before an amount that make the first pattern read it, so the second does not read
