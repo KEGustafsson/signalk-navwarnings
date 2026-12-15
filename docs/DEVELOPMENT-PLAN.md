@@ -593,8 +593,10 @@ Japan Coast Guard's Hydrographic and Oceanographic Department (JHOD) coordinates
 - **Empty answers.** The service answers `<opt></opt>` (HTTP 200, 13 bytes) to an empty year, and
   also to `YEAR=abc`, a missing `YEAR`, an unknown `TYPE` or a `LANG` other than `EG` or `JP`. A read
   in which every year is empty is therefore incomplete. So is a read in which a year that listed
-  warnings on the read before lists none, until the next read agrees. That count is kept in memory
-  only, so the first read after a start has nothing to compare.
+  warnings on the read before lists none, until the next read agrees. Each year that listed
+  warnings is read on every read until two reads in a row find it empty, so its warnings are
+  withdrawn only on an answer for that year. A read that is stopped is not counted. That count is
+  kept in memory only, so the first read after a start has nothing to compare.
 - **Completeness.** A read is complete when every year's list answers 200 and reads as XML with only
   `Member` children, each with a four-digit `number` and the `tana` of its year; no `tana` is listed
   twice; the rules above hold; and every listed warning's text is held. Anything else is incomplete
@@ -608,10 +610,13 @@ Japan Coast Guard's Hydrographic and Oceanographic Department (JHOD) coordinates
   9.3 kB for all 33 NAVAREA XI texts, 18.9 kB for the 60 NAVTEX ones. A text without that blank line,
   with other markup, or asked for and not given makes the read incomplete; a key the service does not
   hold gives a page with no `<H1>`. None of these stops the other texts: a text with other markup is
-  kept with the markup left out; a text cut off is not read, as its last points may be lost; a text
+  kept with the markup left out, and asked for again on each read, which stays incomplete until it
+  reads without; a text cut off is not read, as its last points may be lost; a text
   not asked for, or given twice, is passed over; a request that fails does not stop the next. A
   listed warning whose text is not held is reported, unlocated, with the list's `title` in place of
-  its text, its identifier and its link; the next read asks for its text again. Texts are kept by `tana` and `title` between reads, so a later read
+  its text, its identifier and its link; the next read asks for its text again. The text of a
+  warning no longer listed is dropped only on a complete read. Lists of more than 5 000 warnings are
+  incomplete, and no text is asked for. Texts are kept by `tana` and `title` between reads, so a later read
   is the 16 lists in 1.4 to 2 s. The text is kept as the page gives it: lines with their leading
   spaces, `\r` removed.
 - **Identity.** Identifier: the page's heading and number, `NAVAREA XI NO.26-0548`,
@@ -621,8 +626,10 @@ Japan Coast Guard's Hydrographic and Oceanographic Department (JHOD) coordinates
   page's list links it.
 - **Times.** The page says its "Date" is when the text was put on the site, rounded down to the hour,
   so `issued` is not set; NAVTEX 2408/26 has none. Texts write `141200Z DEC`. The end is read from
-  `CANCEL THIS MSG 141200Z DEC` as `141200 UTC DEC` (§5): the first such time after the "Date", or
-  after the read when there is none. The times are UTC, so ends are not read late.
+  `CANCEL THIS MSG 141200Z DEC` as `141200 UTC DEC` (§5): the first such time after the "Date", or,
+  when there is none, after the read that first gave the text, so a later read does not move an end
+  that has passed a year ahead. After a restart the text is read again, and such an end can move a
+  year later: the warning is shown longer, never ended early. The times are UTC, so ends are not read late.
 - **Cancellations.** `CANCEL 0541/26, 0542/26 AND THIS MSG` and `CANCEL 1982, 1983, 2098, 2994/13`
   name warnings of the same series; a number without a year takes the next year written. The texts
   never write `NAV WARN`.
@@ -633,8 +640,8 @@ Japan Coast Guard's Hydrographic and Oceanographic Department (JHOD) coordinates
   NAVTEX), and NAVTEX 2324/26 and 2267/26, written with latitudes and longitudes apart (`AREA BETWEEN
 31-47-12N 32-20-12N AND 128-45-52E 129-09-52E`), which §5 does not read.
 
-  `WITHIN 3 MILES OF` is a circle of 3 NM (§5): 2399/26, 2396/26 and 2379/26. `LINE JOINING` is not
-  a line word, so 1721/15 is four points.
+  `WITHIN 3 MILES OF` is a circle of 3 NM (§5): 2399/26, 2396/26 and 2379/26. `IN VICINITY OF LINE
+JOINING` is a line (§5): 1721/15 is one line through its four positions.
 
 - **Licence.** `https://www1.kaiho.mlit.go.jp/copyright.html`, in Japanese, set 2016-01-27 under the
   Government of Japan Standard Terms of Use 2.0. Anyone may copy, transmit, translate and adapt the
@@ -841,7 +848,7 @@ first> B. <four corners>`) belongs to a list with no position read and breaks no
   Nothing is asked of the notation, so a corner damaged in a way no pattern names still breaks
   its list; a fuzzing run of 150 000 lists with one corner damaged by one or two edits left no
   smaller area or line and no member lost without a reason. Finding
-  these pieces takes time in proportion to the text. One position is a point. Two or more after `BETWEEN`, `ALONG`, `CABLE` or `PIPELINE` are a line; `CABLES`
+  these pieces takes time in proportion to the text. One position is a point. Two or more after `BETWEEN`, `ALONG`, `CABLE`, `PIPELINE` or `LINE JOINING` are a line; `CABLES`
   after a number is a distance (`WITHIN 5 CABLES`), not a cable, unless the number is the cable's
   own after `NO`, `NR` or `NUMBER` (`NO. 2 CABLE`).
   Three or more after `AREA`, `BOUNDED BY`, `WITHIN` are a polygon, closed if the text does not
@@ -1539,7 +1546,6 @@ select the warning areas sees none, and the plugin status cannot tell.
 - Whether the in-force bulletins, numbered warnings with no hazard, should be shown as warnings. Today they are kept, unlocated (all NAVAREA sources).
 - Whether the non-commercial Government of Canada terms cover a plugin that keeps and republishes the warnings, and whether the CCG Open Information Licence applies to NIS (§2.18).
 - **Latitudes and longitudes written apart** (`AREA BETWEEN 31-47-12N 32-20-12N AND 128-45-52E 129-09-52E`) are not in the §5 grammar. They leave JCG NAVTEX 2324/26 and 2267/26 unlocated.
-- **`LINE JOINING` as a line word** is not in the §5 grammar. Today JCG NAVTEX 1721/15 becomes four points, with no reason saying a line was not read.
 - **`JCG NAVTEX` authority:** whether it is the right key authority for the Coast Guard's NAVTEX numbers, and how a receiver's NAVTEX message maps to it.
 - **Remembering emptied years:** whether the count of each year's list should be stored in `warnings.json`, so the first read after a restart can also tell an emptied year from a failed answer.
 - **GeoJSON service:** whether the visual page's GeoJSON service gives source geometry for `visual=1` warnings.

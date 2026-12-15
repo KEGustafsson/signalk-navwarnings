@@ -29,10 +29,11 @@ const AREA_WORDS = /\b(?:AREAS?|BOUNDED\s+BY|WITHIN)\b/g;
  * so is a length of cable (`110 METRES OF CABLE`, SHN P-0014/26). A centre line (`5NM EITHER
  * SIDE OF CENTRE LINE`, AMSA AUSCOAST 372/26; `CENTERLINE COORDINATES`), a dotted line (IHM
  * NAVAREA III 0169/26), the line one side of which is meant (`TO NORTHERN OF LINE`, IHM
- * 0124/22) and an ice limit are lines: never closed into an area, which would be a smaller one.
+ * 0124/22), a line joining positions (`IN VICINITY OF LINE JOINING`, JCG NAVTEX 1721/15) and an
+ * ice limit are lines: never closed into an area, which would be a smaller one.
  */
 const LINE_WORDS = new RegExp(
-  String.raw`\b(?:BETWEEN|ALONG|PIPELINE)S?\b|(?<!(?<!\b(?:NO|NR|NUMBER)\.?\s*)\b\d+(?:[.,]\d+)?\s*(?:(?:M|METRES?|METERS?|NM|KM)\s+OF\s+)?)\bCABLES?\b|\b(?:CENT(?:RE|ER)\s*|DOTTED\s+)LINES?\b|${SIDE_OF_LINE}`,
+  String.raw`\b(?:BETWEEN|ALONG|PIPELINE)S?\b|\bLINES?\s+(?:JOINING|CONNECTING)\b|(?<!(?<!\b(?:NO|NR|NUMBER)\.?\s*)\b\d+(?:[.,]\d+)?\s*(?:(?:M|METRES?|METERS?|NM|KM)\s+OF\s+)?)\bCABLES?\b|\b(?:CENT(?:RE|ER)\s*|DOTTED\s+)LINES?\b|${SIDE_OF_LINE}`,
   "g"
 );
 

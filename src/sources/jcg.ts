@@ -18,6 +18,7 @@ import {
   type JcgText,
   type ListMember
 } from "./jcg-pages";
+import { emptiedYears, recordCounts, type YearCounts } from "./jcg-years";
 
 /**
  * The Japan Coast Guard's warnings in force (plan §2.2), as its NAVAREA XI and NAVTEX pages
@@ -123,12 +124,12 @@ export const textForm = (series: JcgSeries, tanas: readonly string[]): string =>
 export const textLink = (series: JcgSeries, tana: string): string =>
   `${JCG_TEXT_URL}?TYPE=${series.type}&TANA=${tana}&LANG=EG`;
 
-/** One listed warning and its text as an observation. */
+/** One listed warning and its text, first read at `readMs`, as an observation. */
 export function observe(
   series: JcgSeries,
   member: ListMember,
   text: JcgText,
-  nowMs: number
+  readMs: number
 ): WarningObservation | string {
   const key = warningKey({ authority: series.authority, number: member.number, year: member.year });
   if (key === undefined) {
@@ -144,8 +145,9 @@ export function observe(
   // are read from this copy: positions and their spans come from the text as written.
   const forEnds = zuluAsUtc(text.text);
   // No issue time is stated: the page's "Date" is when the text was put on the site. An end
-  // without a year is the first such time after it, or after the read when there is none.
-  const end = readTextEnd(forEnds, id, text.postedMs, nowMs);
+  // without a year is the first such time after it, or, when there is none, after the read
+  // that first gave this text: a later read would move an end that has passed a year ahead.
+  const end = readTextEnd(forEnds, id, text.postedMs, readMs);
   const cancels = new Set([...end.cancels, ...readJcgCancels(text.text, series.authority, key)]);
   const location = locateText(text.text, "en", series.descriptor.serviceArea);
   return {
@@ -324,6 +326,8 @@ function listsFailure(
 interface Held {
   readonly title: string;
   readonly text: JcgText;
+  /** When the text was read. */
+  readonly readMs: number;
 }
 
 /**
@@ -379,7 +383,7 @@ async function fetchBatch(
       continue;
     }
     asked.delete(text.tana);
-    held.set(text.tana, { title: member.title, text });
+    held.set(text.tana, { title: member.title, text, readMs: ctx.now() });
   }
   const problem = page.value.problem ?? stray;
   if (problem !== undefined) {
@@ -394,12 +398,14 @@ async function fetchBatch(
       };
 }
 
-/** Each listed warning whose text is held, as an observation, and the first that is not. */
+/**
+ * Each listed warning whose text is held, as an observation, and the first that is not, or
+ * whose text did not all read: that one is shown, and its text asked for again.
+ */
 function observeAll(
   series: JcgSeries,
   members: readonly ListMember[],
-  held: ReadonlyMap<string, Held>,
-  nowMs: number
+  held: ReadonlyMap<string, Held>
 ): { warnings: WarningObservation[]; failure?: ReadFailure } {
   const warnings: WarningObservation[] = [];
   let failure: ReadFailure | undefined;
@@ -418,7 +424,10 @@ function observeAll(
       }
       continue;
     }
-    const seen = observe(series, member, text.text, nowMs);
+    if (text.text.flaw !== undefined) {
+      failure ??= { kind: "parse", detail: `the ${series.heading} text page: ${text.text.flaw}` };
+    }
+    const seen = observe(series, member, text.text, text.readMs);
     if (typeof seen === "string") {
       failure ??= { kind: "unmappedItems", detail: seen };
     } else {
@@ -428,14 +437,12 @@ function observeAll(
   return failure === undefined ? { warnings } : { warnings, failure };
 }
 
-/** The years whose list held items on the read before and holds none now. */
-function emptiedYears(
-  listed: ReadonlyMap<number, number>,
-  counts: ReadonlyMap<number, number>
-): number[] {
-  return [...listed.entries()]
-    .filter(([y, n]) => n === 0 && (counts.get(y) ?? 0) > 0)
-    .map(([y]) => y);
+/** Drops the texts of warnings no longer listed. */
+function prune(held: Map<string, Held>, members: readonly ListMember[]): void {
+  const listed = new Set(members.map((m) => m.tana));
+  for (const tana of [...held.keys()].filter((t) => !listed.has(t))) {
+    held.delete(tana);
+  }
 }
 
 /**
@@ -445,35 +452,38 @@ function emptiedYears(
  */
 export function makeJcg(series: JcgSeries): SourceAdapter {
   const held = new Map<string, Held>();
-  const counts = new Map<number, number>();
+  const years: YearCounts = { counts: new Map(), emptiedOnce: new Set() };
   const id = series.descriptor.id;
 
   async function read(ctx: ReadContext): Promise<SourceRead> {
-    const newest = [...counts.entries()]
-      .filter(([, n]) => n > 0)
-      .reduce((a, [y]) => Math.max(a, y), FIRST_YEAR);
+    const newest = [...years.counts.keys()].reduce((a, y) => Math.max(a, y), FIRST_YEAR);
     const lists = await readLists(ctx, series, newest);
     const members = [...lists.byYear.keys()]
       .sort((a, b) => b - a)
       .flatMap((y) => lists.byYear.get(y) ?? []);
-    const emptied = emptiedYears(lists.listed, counts);
-    for (const [y, n] of lists.listed) {
-      counts.set(y, n);
-    }
-    if (lists.failure === undefined) {
-      const listed = new Set(members.map((m) => m.tana));
-      for (const tana of [...held.keys()].filter((t) => !listed.has(t))) {
-        held.delete(tana);
-      }
-    }
+    const emptied = emptiedYears(lists.listed, years);
     // Texts are fetched for every warning listed, also when the lists are not whole, so a new
-    // warning is shown from the first read that names it.
-    const wanted = members.filter((m) => held.get(m.tana)?.title !== m.title);
+    // warning is shown from the first read that names it; none for lists past the limit.
+    const wanted =
+      members.length > MAX_MEMBERS
+        ? []
+        : members.filter((m) => {
+            const h = held.get(m.tana);
+            return h?.title !== m.title || h.text.flaw !== undefined;
+          });
     const textFailure = await fetchTexts(ctx, series, wanted, held);
     const nowMs = ctx.now();
-    const seen = observeAll(series, members, held, nowMs);
+    const seen = observeAll(series, members, held);
     const failure =
       lists.failure ?? listsFailure(series, members, emptied) ?? textFailure ?? seen.failure;
+    // A stopped read's answers are not counted: the poller drops it, and the next would take
+    // a year it found empty as confirmed. Texts are dropped only on a read that is whole.
+    if (!ctx.signal.aborted) {
+      recordCounts(lists.listed, years);
+      if (failure === undefined) {
+        prune(held, members);
+      }
+    }
     return failure === undefined
       ? { outcome: "complete", sourceId: id, at: toIso(nowMs), warnings: seen.warnings }
       : incomplete(id, nowMs, failure, seen.warnings);

@@ -256,6 +256,10 @@ describe("Japan Coast Guard adapters on the recorded read", () => {
     expect(warning(navarea, "NAVAREAXI-539-2026").geometry.map((g) => g.shape.type)).toEqual([
       "LineString"
     ]);
+    // `IN VICINITY OF LINE JOINING` four positions: one line, not four points.
+    expect(warning(navtex, "JCGNAVTEX-1721-2015").geometry.map((g) => g.shape.type)).toEqual([
+      "LineString"
+    ]);
   });
 
   test("end times and cancellations read from the texts", async () => {
@@ -325,6 +329,102 @@ describe("Japan Coast Guard adapters keep texts between reads", () => {
     expect(third.outcome).toBe("complete");
     expect(calls.filter((c) => c.url === JCG_TEXT_URL).map((c) => c.form)).toEqual([
       "TYPE=NAVAREA11&TANA=260549:&LANG=EG"
+    ]);
+  });
+
+  test("an end with no year stays where the read that gave the text put it", async () => {
+    // 2408/26 has no "Date"; `CANCEL THIS MSG 121330Z DEC` is still listed after 13:30.
+    const adapter = makeJcg(NAVTEX_SERIES);
+    const before = await adapter.read(context(service(NAVTEX_SERIES), READ_AT));
+    const after = await adapter.read(context(service(NAVTEX_SERIES), Date.UTC(2026, 11, 12, 14)));
+    expect([before, after].map((r) => warning(r, "JCGNAVTEX-2408-2026").validUntil)).toEqual([
+      "2026-12-12T13:30:00.000Z",
+      "2026-12-12T13:30:00.000Z"
+    ]);
+  });
+
+  test("a text that held markup is asked for again, and is whole only once it reads", async () => {
+    const adapter = makeJcg(NAVAREA_XI_SERIES);
+    const marked: Override = (c) =>
+      c.url === JCG_TEXT_URL
+        ? recordedTexts(NAVAREA_XI_SERIES, c.form).replace("SULU SEA.", "<b>SULU SEA.</b>")
+        : undefined;
+    const calls: Call[] = [];
+    const reads: SourceRead[] = [];
+    for (const override of [marked, marked, undefined]) {
+      calls.length = 0;
+      reads.push(await adapter.read(context(service(NAVAREA_XI_SERIES, override, calls), READ_AT)));
+    }
+    expect(
+      reads.map((r) => [r.outcome, r.warnings.some((w) => w.key === "NAVAREAXI-548-2026")])
+    ).toEqual([
+      ["incomplete", true],
+      ["incomplete", true],
+      ["complete", true]
+    ]);
+    expect(failureOf(reads[1] as SourceRead)).toMatch(/^parse: .*the text of 260548 holds markup/);
+    expect(calls.filter((c) => c.url === JCG_TEXT_URL).map((c) => c.form)).toEqual([
+      "TYPE=NAVAREA11&TANA=260548:&LANG=EG"
+    ]);
+  });
+
+  test("a read stopped while it runs does not count a year it found empty", async () => {
+    const adapter = makeJcg(NAVAREA_XI_SERIES);
+    await adapter.read(context(service(NAVAREA_XI_SERIES), READ_AT));
+    const stop = new AbortController();
+    // 2025 answers empty, and the read is stopped while it asks for a retitled text.
+    const stopped: Override = (c) => {
+      if (c.url === JCG_TEXT_URL) {
+        stop.abort();
+        return new Response("", { status: 503 });
+      }
+      return yearOf(c) === 2025
+        ? EMPTY
+        : yearOf(c) === 2026
+          ? recordedList(NAVAREA_XI_SERIES, 2026).replace(/<title>[^<]*/, "<title>CHANGED")
+          : undefined;
+    };
+    await adapter.read(context(service(NAVAREA_XI_SERIES, stopped), READ_AT + 60_000, stop.signal));
+    const emptied = service(NAVAREA_XI_SERIES, (c) => (yearOf(c) === 2025 ? EMPTY : undefined));
+    const next = await adapter.read(context(emptied, READ_AT + 120_000));
+    expect(failureOf(next)).toMatch(/the NAVAREA XI list of 2025 held warnings on the read before/);
+  });
+
+  test("a read that is not whole keeps the texts of warnings it does not list", async () => {
+    const adapter = makeJcg(NAVAREA_XI_SERIES);
+    const first = await adapter.read(context(service(NAVAREA_XI_SERIES), READ_AT));
+    // Every list empty, as the service answers a request it does not understand.
+    const allEmpty = service(NAVAREA_XI_SERIES, (c) =>
+      c.url === JCG_LIST_URL ? EMPTY : undefined
+    );
+    const second = await adapter.read(context(allEmpty, READ_AT + 60_000));
+    const calls: Call[] = [];
+    const refused: Override = (c) =>
+      c.url === JCG_TEXT_URL ? new Response("", { status: 500 }) : undefined;
+    const third = await adapter.read(
+      context(service(NAVAREA_XI_SERIES, refused, calls), READ_AT + 120_000)
+    );
+    expect([second.outcome, third.outcome, calls.filter((c) => c.url === JCG_TEXT_URL)]).toEqual([
+      "incomplete",
+      "complete",
+      []
+    ]);
+    expect(third.warnings).toEqual(first.warnings);
+  });
+
+  test("lists of more than 5000 warnings are not whole, and ask for no text", async () => {
+    const member = (year: number, n: number): string =>
+      `<Member><number>${String(n).padStart(4, "0")}</number><tana>${year % 100}${String(n).padStart(4, "0")}</tana><title>T</title></Member>`;
+    // 14 years of 358: 5012 warnings.
+    const big: Override = (c) =>
+      c.url === JCG_LIST_URL && yearOf(c) >= 2013 && yearOf(c) <= 2026
+        ? `<opt>${Array.from({ length: 358 }, (_, i) => member(yearOf(c), i + 1)).join("")}</opt>`
+        : undefined;
+    const calls: Call[] = [];
+    const read = await readOnce(NAVTEX_SERIES, big, READ_AT, calls);
+    expect([failureOf(read), calls.filter((c) => c.url === JCG_TEXT_URL).length]).toEqual([
+      "completenessMarker: the NAVTEX lists hold 5012 warnings, more than 5000",
+      0
     ]);
   });
 });
@@ -656,6 +756,37 @@ describe("Japan Coast Guard years to read", () => {
     expect(failureOf(read)).toBe(
       "completenessMarker: the NAVAREA XI lists go on past 2032; the clock may be wrong"
     );
+  });
+
+  test("a year found empty once is asked for again before its warnings are withdrawn", async () => {
+    const adapter = makeJcg(NAVAREA_XI_SERIES);
+    await adapter.read(
+      context(
+        service(
+          NAVAREA_XI_SERIES,
+          listedIn((y) => y >= 2027 && y <= 2029)
+        ),
+        READ_AT
+      )
+    );
+    const calls: Call[] = [];
+    const emptied = service(NAVAREA_XI_SERIES, undefined, calls);
+    const second = await adapter.read(context(emptied, READ_AT + 60_000));
+    calls.length = 0;
+    const third = await adapter.read(context(emptied, READ_AT + 120_000));
+    expect([
+      failureOf(second),
+      third.outcome,
+      calls
+        .filter((c) => c.url === JCG_LIST_URL)
+        .map(yearOf)
+        .sort((a, b) => a - b)
+        .at(-1)
+    ]).toEqual([
+      expect.stringMatching(/list of 2027 held warnings on the read before/),
+      "complete",
+      2030
+    ]);
   });
 });
 

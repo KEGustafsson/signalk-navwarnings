@@ -99,6 +99,8 @@ export interface JcgText {
   readonly text: string;
   /** The page's "Date", when the text was put on the site, rounded down to the hour. */
   readonly postedMs?: number;
+  /** What did not read of the text, which is kept: markup, which is left out. */
+  readonly flaw?: string;
 }
 
 const HEADER =
@@ -145,9 +147,15 @@ function readBlock(block: string, last: boolean): Block {
     return { problem: `the text of ${tana} is empty` };
   }
   const posted = postedMs(head);
+  const flaw = marked ? `the text of ${tana} holds markup, which is left out` : undefined;
   return {
-    text: { tana, text, ...(posted === undefined ? {} : { postedMs: posted }) },
-    ...(marked ? { problem: `the text of ${tana} holds markup, which is left out` } : {})
+    text: {
+      tana,
+      text,
+      ...(posted === undefined ? {} : { postedMs: posted }),
+      ...(flaw === undefined ? {} : { flaw })
+    },
+    ...(flaw === undefined ? {} : { problem: flaw })
   };
 }
 
