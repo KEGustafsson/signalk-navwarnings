@@ -157,9 +157,11 @@ function exchangeSet(body: string): XmlElement | string {
     }
     throw error;
   }
-  return localName(root.name) === "ExchangeSet"
-    ? root
-    : `it is a ${root.name}, not an S-124 exchange set`;
+  if (localName(root.name) !== "ExchangeSet") {
+    return `it is a ${root.name}, not an S-124 exchange set`;
+  }
+  const ns = namespaceOf(root);
+  return ns === S124_NS ? root : `it is in the namespace ${ns ?? "none"}, not ${S124_NS}`;
 }
 
 /**
@@ -291,14 +293,15 @@ export function makePing(s: PingSeries): SourceAdapter {
     return fetched.ok ? { ok: true as const, list: readPingList(fetched.body, s, url) } : fetched;
   }
   async function read(ctx: ReadContext): Promise<SourceRead> {
+    // Taken and cleared first: a read that fails, or throws, leaves no confirmation behind.
+    const before = emptyBefore;
+    emptyBefore = false;
     const fr = await fetchList(ctx, "fr");
     if (!fr.ok) {
-      emptyBefore = false;
       return incomplete(id, ctx.now(), fr.failure);
     }
     const en = s.english ? await fetchList(ctx, "en") : undefined;
     if (en !== undefined && !en.ok) {
-      emptyBefore = false;
       return incomplete(id, ctx.now(), en.failure, fr.list.warnings);
     }
     const both = en === undefined ? fr.list : withEnglish(fr.list, en.list);
@@ -309,8 +312,7 @@ export function makePing(s: PingSeries): SourceAdapter {
     // A list whose datasets did not map is no empty list: it must not prime the next read.
     const empty =
       list.problem === undefined && list.warnings.length === 0 && list.unmapped.length === 0;
-    const unconfirmed = empty && !emptyBefore;
-    emptyBefore = empty;
+    const unconfirmed = empty && !before;
     const failure = unconfirmed
       ? {
           kind: "completenessMarker" as const,
@@ -318,6 +320,7 @@ export function makePing(s: PingSeries): SourceAdapter {
         }
       : failureOf(label, list);
     const nowMs = ctx.now();
+    emptyBefore = empty;
     return failure === undefined
       ? { outcome: "complete", sourceId: id, at: toIso(nowMs), warnings: list.warnings }
       : incomplete(id, nowMs, failure, list.warnings);

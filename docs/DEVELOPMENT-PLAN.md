@@ -752,14 +752,15 @@ force in 21 series, and the 7 series PING also gives in English read in English 
   on its own: every dataset gives its references the same ids (`Warning_Cancellation`). A
   cancellation reference may name several warnings (AVINAV CHERBOURG 130/2026 cancels 122, 48 and
   58/2026); an `In-Force` reference names the series' warnings in force and cancels none.
-- **Completeness.** A read is complete when the answer is an S-124 exchange set, every dataset
-  is of S-124 edition 2.0.0 in its namespace and gives a warning, every warning is of the list's
+- **Completeness.** A read is complete when the answer is an exchange set in the S-124 2.0
+  namespace, every dataset is of S-124 edition 2.0.0 in its namespace and gives a warning, every warning is of the list's
   series and listed once, and, for a series also in English, both lists read and name the same
   warnings. Anything else is incomplete with the
   reason, and the warnings that read are still reported. A list has no count and no end mark: a
   body cut short does not read as XML. A series may have no warning in force, so an empty list is
   complete, but only when the read before it was empty too: one empty answer does not withdraw
-  every warning of a series. A list of datasets that do not map is not an empty list.
+  every warning of a series. A list of datasets that do not map is not an empty list, and a read
+  that fails or throws leaves no empty list behind to confirm.
 - **Identity.** By series: key `NAVAREAII-437-2026`, `AVINAVBREST-132-2022`; the authority is the
   series. The agency field (`FR00` to `FR06`) is empty in 341 of the warnings, in 7 series (169
   of AVINAV BREST's 401), so a key from it would change as the field is filled in. Identifier

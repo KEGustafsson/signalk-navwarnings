@@ -1,5 +1,6 @@
 import fc from "fast-check";
 import type { SourceRead, WarningObservation } from "../../src/foundation/model";
+import { safeRead, type ReadContext } from "../../src/sources/adapter";
 import { ADAPTERS } from "../../src/sources/registry";
 import {
   makePing,
@@ -385,6 +386,65 @@ describe("PING reads that are not whole withdraw nothing (invariant 1)", () => {
       "incomplete",
       "incomplete"
     ]);
+  });
+
+  test("a foreign root, and a read that throws, leave no empty list to confirm", async () => {
+    const EMPTY =
+      '<S124:ExchangeSet xmlns:S124="http://www.iho.int/S124/gml/2.0"></S124:ExchangeSet>';
+    const FOREIGN = '<S124:ExchangeSet xmlns:S124="urn:other"></S124:ExchangeSet>';
+    const foreign = makePing(NAVAREA_II);
+    const twice = [];
+    for (let i = 0; i < 2; i++) {
+      twice.push(await foreign.read(context(serving(NAVAREA_II, FOREIGN, FOREIGN), AT)));
+    }
+    // A context whose signal cannot be read makes the read throw before it fetches.
+    const throwing: ReadContext = {
+      fetch: serving(NAVAREA_II, EMPTY, EMPTY),
+      now: () => AT,
+      get signal(): AbortSignal {
+        throw new Error("no signal");
+      }
+    };
+    const adapter = makePing(NAVAREA_II);
+    const outcomes: string[] = [];
+    for (const ctx of [
+      context(serving(NAVAREA_II, EMPTY, EMPTY), AT),
+      context(serving(NAVAREA_II, EMPTY, EMPTY), AT),
+      throwing,
+      context(serving(NAVAREA_II, EMPTY, EMPTY), AT)
+    ]) {
+      outcomes.push((await safeRead(adapter, ctx)).outcome);
+    }
+    expect([twice.map(failureOf), outcomes]).toEqual([
+      [
+        expect.stringMatching(
+          /it is in the namespace urn:other, not http:\/\/www\.iho\.int\/S124\/gml\/2\.0$/
+        ),
+        expect.stringMatching(/it is in the namespace urn:other/)
+      ],
+      ["incomplete", "complete", "incomplete", "incomplete"]
+    ]);
+  });
+
+  test("a geometry or a language named as what every object inherits is read as unknown", async () => {
+    const first = firstOf(FR);
+    const odd = first
+      .replace(/S100:pointProperty/g, "S100:__proto__")
+      .replace(
+        /<S124:language>fra<\/S124:language>/g,
+        "<S124:language>constructor</S124:language>"
+      );
+    const read = await makePing(NAVAREA_II).read(
+      context(serving(NAVAREA_II, FR.replace(first, odd), EN), AT)
+    );
+    const w = warning(read, "NAVAREAII-437-2026");
+    // The point the source gave is no use; the position is read from the text instead.
+    expect([
+      read.outcome,
+      read.warnings.length,
+      Object.keys(w.text).sort(),
+      w.geometry.map((g) => g.provenance)
+    ]).toEqual(["complete", 10, ["constructor", "en"], ["parsed"]]);
   });
 
   test("a complete read that no longer lists a warning withdraws that one only", async () => {

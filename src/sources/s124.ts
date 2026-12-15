@@ -23,6 +23,14 @@ import {
 
 const NM_M = 1852;
 
+/**
+ * The entry of `table` named by a name read from a dataset, only when the table holds it itself:
+ * `__proto__` or `constructor` in a dataset must not reach what every object inherits.
+ */
+function ownEntry<T>(table: Readonly<Record<string, T>>, name: string): T | undefined {
+  return Object.hasOwn(table, name) ? table[name] : undefined;
+}
+
 /** ISO 639-2 codes S-124 uses, as the two-letter codes the model keys text by. */
 const LANGS: Readonly<Record<string, string>> = { eng: "en", fra: "fr", fre: "fr" };
 
@@ -111,7 +119,7 @@ function circleRing(el: XmlElement): Position[] | undefined {
   }
   const centre = coords(find(c, ["pos"]))?.[0];
   const radius = find(c, ["radius"]);
-  const metres = Number(radius?.text.trim()) * (UNIT_M[radius?.attrs.uom ?? "NM"] ?? NaN);
+  const metres = Number(radius?.text.trim()) * (ownEntry(UNIT_M, radius?.attrs.uom ?? "NM") ?? NaN);
   const angle = Math.abs(Number(textAt(c, "angularDistance") ?? "360"));
   return centre === undefined || !(metres > 0) || angle !== 360
     ? undefined
@@ -164,7 +172,7 @@ function shapesOf(geometry: XmlElement): WarningShape[] | undefined {
   const shapes: WarningShape[] = [];
   for (const prop of geometry.children) {
     const body = prop.children[0];
-    const reader = READERS[localName(prop.name)];
+    const reader = ownEntry(READERS, localName(prop.name));
     const read =
       body === undefined || reader === undefined || !wgs84(body) ? undefined : reader(body);
     if (read === undefined) {
@@ -228,7 +236,7 @@ function textsOf(preamble: XmlElement, parts: readonly XmlElement[]): Record<str
     const lang = textAt(holder, "language") ?? "eng";
     const text = textAt(holder, "text");
     if (text !== undefined) {
-      const code = LANGS[lang] ?? lang;
+      const code = ownEntry(LANGS, lang) ?? lang;
       const own = lines.get(code);
       if (own === undefined) {
         lines.set(code, [text]);
