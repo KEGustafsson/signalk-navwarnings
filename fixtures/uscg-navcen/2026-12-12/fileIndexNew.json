@@ -1,0 +1,190 @@
+{
+    "buoys_": {
+        "counter": 12,
+        "timestamp": 1797073514
+    },
+    "discFedAid_": {
+        "counter": 3,
+        "timestamp": 1797074159
+    },
+    "discFedAidCor_": {
+        "counter": 1,
+        "timestamp": 1797074123
+    },
+    "discPriAid_": {
+        "counter": 3,
+        "timestamp": 1797074165
+    },
+    "discPriAidCor_": {
+        "counter": 1,
+        "timestamp": 1797074119
+    },
+    "tmpChange_": {
+        "counter": 1,
+        "timestamp": 1797074163
+    },
+    "tmpChangeCor_": {
+        "counter": 1,
+        "timestamp": 1797074101
+    },
+    "bridge_": {
+        "counter": 1,
+        "timestamp": 1797074161
+    },
+    "bridgePoly_": {
+        "counter": 1,
+        "timestamp": 1797074120
+    },
+    "bridgeLine_": {
+        "counter": 0,
+        "timestamp": 1785159382
+    },
+    "change_": {
+        "counter": 1,
+        "timestamp": 1797074153
+    },
+    "changeAdvNot_": {
+        "counter": 1,
+        "timestamp": 1797074120
+    },
+    "changeAdvNotLine_": {
+        "counter": 0,
+        "timestamp": 1785159382
+    },
+    "changeAdvNotPoly_": {
+        "counter": 0,
+        "timestamp": 1785159382
+    },
+    "changeProp_": {
+        "counter": 1,
+        "timestamp": 1797074152
+    },
+    "changePropLine_": {
+        "counter": 0,
+        "timestamp": 1785159382
+    },
+    "changePropPoly_": {
+        "counter": 0,
+        "timestamp": 1785159382
+    },
+    "hazNav_": {
+        "counter": 1,
+        "timestamp": 1797074153
+    },
+    "hazNavLine_": {
+        "counter": 1,
+        "timestamp": 1797074127
+    },
+    "hazNavPoly_": {
+        "counter": 1,
+        "timestamp": 1797074101
+    },
+    "marCon_": {
+        "counter": 1,
+        "timestamp": 1797074125
+    },
+    "marConLine_": {
+        "counter": 1,
+        "timestamp": 1797074151
+    },
+    "marConPoly_": {
+        "counter": 1,
+        "timestamp": 1797074124
+    },
+    "marEvent_": {
+        "counter": 1,
+        "timestamp": 1797074154
+    },
+    "marEventLine_": {
+        "counter": 1,
+        "timestamp": 1797074121
+    },
+    "marEventPoly_": {
+        "counter": 1,
+        "timestamp": 1797074126
+    },
+    "misc_": {
+        "counter": 1,
+        "timestamp": 1797074163
+    },
+    "miscLine_": {
+        "counter": 1,
+        "timestamp": 1797074157
+    },
+    "miscPoly_": {
+        "counter": 1,
+        "timestamp": 1797074118
+    },
+    "msib_": {
+        "counter": 1,
+        "timestamp": 1797074155
+    },
+    "msibLine_": {
+        "counter": 1,
+        "timestamp": 1797074160
+    },
+    "msibPoly_": {
+        "counter": 1,
+        "timestamp": 1797074125
+    },
+    "navalAct_": {
+        "counter": 1,
+        "timestamp": 1797074154
+    },
+    "navalActLine_": {
+        "counter": 1,
+        "timestamp": 1797074121
+    },
+    "navalActPoly_": {
+        "counter": 1,
+        "timestamp": 1797074157
+    },
+    "safeZone_": {
+        "counter": 1,
+        "timestamp": 1797074160
+    },
+    "safeZoneLine_": {
+        "counter": 1,
+        "timestamp": 1796845533
+    },
+    "safeZonePoly_": {
+        "counter": 1,
+        "timestamp": 1797074155
+    },
+    "tessAdv_": {
+        "counter": 0,
+        "timestamp": 1785159382
+    },
+    "tessAdvLine_": {
+        "counter": 0,
+        "timestamp": 1785159382
+    },
+    "tessAdvPoly_": {
+        "counter": 1,
+        "timestamp": 1797074118
+    },
+    "spaceOps_": {
+        "counter": 1,
+        "timestamp": 1795608002
+    },
+    "spaceOpsLine_": {
+        "counter": 0,
+        "timestamp": 1785159382
+    },
+    "spaceOpsPoly_": {
+        "counter": 1,
+        "timestamp": 1797074108
+    },
+    "autoVesselPoint_": {
+        "counter": 1,
+        "timestamp": 1797074152
+    },
+    "autoVesselLine_": {
+        "counter": 1,
+        "timestamp": 1795096800
+    },
+    "autoVesselPoly_": {
+        "counter": 1,
+        "timestamp": 1797074162
+    }
+}

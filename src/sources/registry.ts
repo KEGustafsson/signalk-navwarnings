@@ -12,6 +12,7 @@ import { shnNavareaVi, shnCoastal } from "./shn";
 import { dhnNavareaXvi } from "./dhn";
 import { ccgNavarea } from "./ccg-nis";
 import { jcgNavareaXi, jcgNavtex } from "./jcg";
+import { uscgNavcen } from "./navcen";
 import { traficom } from "./traficom";
 
 /**
@@ -38,5 +39,6 @@ export const ADAPTERS: readonly SourceAdapter[] = [
   dhnNavareaXvi,
   ccgNavarea,
   jcgNavareaXi,
-  jcgNavtex
+  jcgNavtex,
+  uscgNavcen
 ];
