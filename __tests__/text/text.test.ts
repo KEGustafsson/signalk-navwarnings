@@ -336,6 +336,35 @@ describe("shapes", () => {
     ]);
   });
 
+  test("a distance of a position is a circle; one over 50 NM, or of no position, is not", () => {
+    // NGA NAVAREA IV 1194/26: `IN AREAS WITHIN: A. 11 MILES OF a B. 106 MILES OF b`.
+    const launch =
+      "IN AREAS WITHIN:\n   A. 11 MILES OF 55-00.0N 020-00.0E.\n   B. 106 MILES OF 56-00.0N 018-00.0E.";
+    const cases = [
+      "11 MILES OF 55-00.0N 020-00.0E.",
+      "WITHIN 11 MILES OF 55-00.0N 020-00.0E.",
+      "WITHIN 106 MILES OF 55-00.0N 020-00.0E.",
+      "110 METRES OF CABLE AT 55-00.0N 020-00.0E.",
+      launch
+    ].map((text) => {
+      const located = locateText(text, "en", BALTIC);
+      return [located.geometry.map((g) => g.shape.type), located.unlocatedReason];
+    });
+    expect(cases).toEqual([
+      [["Polygon"], undefined],
+      [["Polygon"], undefined],
+      [
+        ["Point"],
+        'the shapes do not show all the text states: "WITHIN 106 MILES" is a radius that is not drawn'
+      ],
+      [["Point"], undefined],
+      [
+        ["Polygon", "Point"],
+        'the shapes do not show all the text states: "106 MILES OF" is a radius that is not drawn'
+      ]
+    ]);
+  });
+
   test("a circle's corners are its radius from the centre", () => {
     const ring = circle([20.88, 56.72], 9 * 1852);
     const metres = ring.map(([lon, lat]) => {

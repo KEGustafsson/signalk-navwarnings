@@ -17,14 +17,23 @@ const UNIT = String.raw`(NM|MN|NAUTICAL\s+MILES?|MILES?|CABLES?|CBLS?|METRES|MET
 
 /**
  * `WITHIN 2 NM OF`, `RADIUS OF 9 NM`, `RADIUS 9 NM`, `RADIUS: 5 NM`, `WITHIN 5
- * CABLES`, `2 NM RADIUS`, `5 CABLES AROUND`, `1500 METRES RADIUS`. Group 1 is
- * the amount and group 2 the unit. An amount written after another number and
+ * CABLES`, `2 NM RADIUS`, `5 CABLES AROUND`, `1500 METRES RADIUS`, and a distance of a
+ * position, `11 MILES OF 37-45.92N 075-19.38W`, as the members of a list under `IN AREAS
+ * WITHIN:` write it (NGA NAVAREA IV 1194/26). Group 1 is the amount and group 2 the unit. An amount written after another number and
  * spaces or a tab is the end of that number, not one of its own (`1  005 NM`).
  */
 const RADIUS: readonly RegExp[] = [
   new RegExp(String.raw`\b(?:WITHIN|RADIUS(?:\s+OF|:)?)\s+${AMOUNT}\s*${UNIT}\b`, "gd"),
-  new RegExp(String.raw`(?<![\w.,]|\d[ \t]+)${AMOUNT}\s*${UNIT}\s+(?:RADIUS|AROUND)\b`, "gd")
+  new RegExp(String.raw`(?<![\w.,]|\d[ \t]+)${AMOUNT}\s*${UNIT}\s+(?:RADIUS|AROUND)\b`, "gd"),
+  new RegExp(
+    String.raw`(?<![\w.,]|\d[ \t]+)(?<!\b(?:WITHIN|RADIUS(?:\s+OF|:)?)\s+)${AMOUNT}\s*${UNIT}\s+OF`,
+    "gd"
+  )
 ];
+/** The wording of a distance of a position, which only a position straight after it makes one. */
+const OF_POSITION = RADIUS[2];
+/** A position after the wording, in the whole text: a search may end where the position starts. */
+const POSITION_AFTER = /\s+\d/y;
 
 /** How much of the text before a search is read with it, to see where a number there starts. */
 const LOOK_BEHIND = 8;
@@ -61,7 +70,7 @@ export function radiusWordings(text: string, from = 0, to = text.length): Radius
         amount === undefined ||
         unit === undefined ||
         start < from ||
-        /\w/.test(text[end] ?? "") ||
+        !endsWording(text, pattern, end) ||
         !standsAlone(text, offset + amount[0])
       ) {
         continue;
@@ -77,6 +86,15 @@ export function radiusWordings(text: string, from = 0, to = text.length): Radius
     }
   }
   return found;
+}
+
+/**
+ * Whether a wording of `pattern` that ends at `end` ends where the text's word does, and, for a
+ * distance of a position, has the position straight after it.
+ */
+function endsWording(text: string, pattern: RegExp, end: number): boolean {
+  POSITION_AFTER.lastIndex = end;
+  return !/\w/.test(text[end] ?? "") && (pattern !== OF_POSITION || POSITION_AFTER.test(text));
 }
 
 /**

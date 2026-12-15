@@ -72,9 +72,13 @@ const EXTENTS: readonly (readonly [pattern: RegExp, what: string])[] = [
   ]
 ];
 
-/** `450-METRE RADIUS` (SHN P-0057/26), `RADIUS 2 MILES`, `RADIUS OF 5 NM`. */
+/**
+ * `450-METRE RADIUS` (SHN P-0057/26), `RADIUS 2 MILES`, `RADIUS OF 5 NM`, `WITHIN 106 MILES OF`
+ * and `446 MILES OF 09-12.35N 041-36.43W` (NGA NAVAREA IV 1194/26): over 50 NM, no circle takes
+ * them.
+ */
 const RADIUS = new RegExp(
-  String.raw`${DISTANCE}\s+RADIUS\b|\bRADIUS\s*(?:OF\s+|:\s*)?${DISTANCE}`,
+  String.raw`${DISTANCE}\s+RADIUS\b|\bRADIUS\s*(?:OF\s+|:\s*)?${DISTANCE}|\bWITHIN\s+${DISTANCE}|${DISTANCE}\s+OF(?=\s+\d)`,
   "g"
 );
 
