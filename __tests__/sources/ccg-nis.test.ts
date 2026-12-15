@@ -281,6 +281,33 @@ describe("Canadian Coast Guard NAVAREA reads that are not the whole list", () =>
     );
   });
 
+  test("pages that each add up but skip a row between them are incomplete", async () => {
+    // Page 1's last row moved to the head of page 2, the counts changed to match each page:
+    // 1 to 39 and 41 to 70 hold 39 and 30 rows, and row 40 is in neither range.
+    const view = PAGE_1.indexOf('<details id="view-details">');
+    const rowAt = PAGE_1.lastIndexOf("<tr>", PAGE_1.indexOf("</tbody>", view));
+    const rowEnd = PAGE_1.indexOf("</tr>", rowAt) + "</tr>".length;
+    const row = PAGE_1.slice(rowAt, rowEnd);
+    const page1 = swap(
+      PAGE_1.slice(0, rowAt) + PAGE_1.slice(rowEnd),
+      "results 1 to 40, from 69",
+      "results 1 to 39, from 69"
+    );
+    const body2 = PAGE_2.indexOf("<tbody>", PAGE_2.indexOf('<details id="view-details">'));
+    const at2 = body2 + "<tbody>".length;
+    const page2 = swap(
+      PAGE_2.slice(0, at2) + row + PAGE_2.slice(at2),
+      "results 41 to 69, from 69",
+      "results 41 to 70, from 69"
+    );
+    const read = await readWith([page1, page2]);
+    expect([failure(read), read.warnings.length]).toEqual([
+      "completenessMarker: the NAVAREA list page 1: it says results 1 to 39 of 69; the list changed while read",
+      39
+    ]);
+    expect((await readWith([PAGE_1, PAGE_2])).outcome).toBe("complete");
+  });
+
   test("a row listed twice, as when the list moves between pages, is incomplete", async () => {
     // Page 1's last row, NAVAREA XVIII 102/2026, again at the head of page 2 in place of
     // NAVAREA XVII 90/2026, as after a new warning pushed every row one place down.
@@ -496,12 +523,23 @@ describe("Canadian Coast Guard pages are read in time linear in their text", () 
   test.each([
     [
       "headings with no NOTES after them",
-      "NAVAREA XVII WARNINGS IN FORCE AT 111130 UTC DEC 26:\n2026 SERIES: 84.\n"
+      "NAVAREA XVII WARNINGS IN FORCE AT 111130 UTC DEC 26:\n2026 SERIES: 84.\n",
+      ""
     ],
-    ["headings with no colon on their line", "NAVAREA XVII WARNINGS IN FORCE AT "]
-  ])("%s search the text once", async (_name, heading) => {
+    ["headings with no colon on their line", "NAVAREA XVII WARNINGS IN FORCE AT ", ""],
+    // A colon at the very end: each line ends first, and the colon lies far on.
+    [
+      "headings whose line ends before a colon far on",
+      "NAVAREA XVII WARNINGS IN FORCE AT x\n",
+      ":"
+    ],
+    // A line end at the very end: each colon comes first, and the line end lies far on.
+    ["headings with a colon and a line end far on", "NAVAREA XVII WARNINGS IN FORCE AT x: ", "\n"]
+  ])("%s search the text once", async (_name, heading, tail) => {
     // Before the fix each heading searched the rest of the text again.
-    const texts = new Map([1_000, 4_000].map((n) => [n, QUICK.repeat(n) + heading.repeat(n)]));
+    const texts = new Map(
+      [1_000, 4_000].map((n) => [n, QUICK.repeat(n) + heading.repeat(n) + tail])
+    );
     expect(headingOf(texts.get(1_000) ?? "")).toBeUndefined();
     const g = await growth(async (n) => headingOf(texts.get(n) ?? ""), 1_000, 4_000);
     expect(g).toBeLessThan(8);

@@ -361,7 +361,8 @@ interface Gathered {
 
 /**
  * Page `page` of the list, or why it is not the page that follows the ones read: it starts at
- * the row after them and states the total the first page stated.
+ * the row after them, ends at its last place or the total, and states the total the first page
+ * stated. Pages that each add up could otherwise skip a row between them.
  */
 function pageAt(html: string, page: number, total: number | undefined): Page | string {
   const read = readPage(html);
@@ -369,7 +370,9 @@ function pageAt(html: string, page: number, total: number | undefined): Page | s
     return read;
   }
   const problem =
-    read.first !== (page - 1) * PER_PAGE + 1 || (total !== undefined && read.total !== total)
+    read.first !== (page - 1) * PER_PAGE + 1 ||
+    read.last !== Math.min(page * PER_PAGE, read.total) ||
+    (total !== undefined && read.total !== total)
       ? `it says results ${read.first} to ${read.last} of ${read.total}; the list changed while read`
       : read.total > MAX_TOTAL
         ? `it lists ${read.total}, more than ${MAX_TOTAL}`

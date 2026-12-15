@@ -66,6 +66,7 @@ export function cancelsOf(text: string, description: string, own: WarningKey): W
 }
 
 const HEADING = /NAVAREA (XVIII|XVII) WARNINGS IN FORCE AT /g;
+const COLON_OR_LINE_END = /[:\n]/g;
 const SERIES = /^(\d{4}) SERIES: (\d{1,4}(?:, \d{1,4})*)\.$/;
 
 /**
@@ -93,17 +94,20 @@ function bulletinHead(plain: string): { navarea: Navarea; atMs: number; body: st
 export function headingOf(plain: string): [string, string, string, string] | undefined {
   HEADING.lastIndex = 0;
   for (let m = HEADING.exec(plain); m !== null; m = HEADING.exec(plain)) {
+    // The first colon or line end, whichever comes first: searched for apart, one of them
+    // could lie far on and be searched for again from each heading.
     const from = m.index + m[0].length;
-    const colon = plain.indexOf(":", from);
-    const line = plain.indexOf("\n", from);
-    if (colon < 0 || (line >= 0 && line < colon)) {
+    COLON_OR_LINE_END.lastIndex = from;
+    const stop = COLON_OR_LINE_END.exec(plain);
+    if (stop === null) {
+      return undefined;
+    }
+    if (stop[0] === "\n") {
       // No colon before the line ends: no heading starts before that line ends either.
-      if (line < 0) {
-        return undefined;
-      }
-      HEADING.lastIndex = line;
+      HEADING.lastIndex = stop.index;
       continue;
     }
+    const colon = stop.index;
     if (plain[colon + 1] !== "\n") {
       // The colon does not end the line: a heading after the colon may still.
       HEADING.lastIndex = colon + 1;
