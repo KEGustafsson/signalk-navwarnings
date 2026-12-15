@@ -287,12 +287,21 @@ function saveOptions(app: ServerAPI, config: object): Promise<void> {
 
 /**
  * Saves settings moved under their sea regions. Until they are saved, the settings form may show a
- * source as off that is read, so a failure is a plugin problem.
+ * source as off that is read, so a failure is a plugin problem; one that ends after a start or a
+ * stop belongs to settings no longer in use.
  */
-async function saveMoved(app: ServerAPI, moved: object, held: Held): Promise<void> {
+async function saveMoved(
+  app: ServerAPI,
+  moved: object,
+  held: Held,
+  current: () => boolean
+): Promise<void> {
   try {
     await saveOptions(app, moved);
   } catch (e) {
+    if (!current()) {
+      return;
+    }
     held.problems.set(
       "settings",
       `the source settings could not be moved under their sea regions (${describe(e)}): the settings form may show a source as off that is read`
@@ -322,7 +331,8 @@ function navWarnings(app: ServerAPI): Plugin {
   /** In turn with the switches; a start or stop before its turn has settings of its own. */
   function saveRegrouped(moved: object, to: Held): void {
     const at = lifecycle;
-    switches = switches.then(() => (lifecycle === at ? saveMoved(app, moved, to) : undefined));
+    const current = (): boolean => lifecycle === at;
+    switches = switches.then(() => (current() ? saveMoved(app, moved, to, current) : undefined));
   }
 
   async function switchSource(id: string, enabled: boolean): Promise<SourceSwitch> {

@@ -485,6 +485,24 @@ describe("plugin with Traficom enabled", () => {
     expect(f.saved).toEqual([{ sources: { baltic: { "niord-dk": { enabled: true } } } }]);
   });
 
+  test("a move of the settings that fails after a later start is not that start's problem", async () => {
+    const f = fakeApp(dir);
+    const pending: ((err: Error | null) => void)[] = [];
+    f.app.savePluginOptions = (c, cb) => {
+      f.saved.push(c);
+      pending.push(cb);
+    };
+    const plugin = navWarnings(f.app as never);
+    // No source is read, so nothing but the failed save could change the status.
+    plugin.start({ sources: { traficom: { enabled: false } } }, () => undefined);
+    await jest.advanceTimersByTimeAsync(0);
+    plugin.start({ sources: { baltic: { traficom: { enabled: false } } } }, () => undefined);
+    pending.shift()?.(new Error("read-only file system"));
+    await jest.advanceTimersByTimeAsync(60_000);
+    plugin.stop();
+    expect([f.saved.length, f.statuses.some((s) => s.includes("sea regions"))]).toEqual([1, false]);
+  });
+
   test("invariants 1 and 2: a failing source is a plugin error and its warnings stay", async () => {
     let failing = false;
     globalThis.fetch = traficomFetch(() =>

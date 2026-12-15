@@ -21,7 +21,6 @@ function isObject(value: unknown): value is Record<string, unknown> {
 
 type Entries = Record<string, unknown>;
 
-/** A copy of `entries` without `key`. */
 function without(entries: Entries, key: string): Entries {
   const kept: Entries = {};
   for (const [k, v] of Object.entries(entries)) {
@@ -159,10 +158,6 @@ function sourceSchema(d: SourceDescriptor): object {
   };
 }
 
-/**
- * The JSON schema of the settings form: the notifications, then the sources, one section per
- * sea region that has any.
- */
 export function settingsSchema(adapters: readonly SourceAdapter[]): object {
   const regions: Record<string, object> = {};
   for (const region of SEA_REGIONS) {

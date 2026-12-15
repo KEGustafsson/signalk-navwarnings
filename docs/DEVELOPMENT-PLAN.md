@@ -1435,9 +1435,9 @@ A source's settings are saved at `sources.<region>.<id>`. Earlier versions saved
 and saves them with every value kept, so that the form shows what is read. Where both are
 saved, the region's entry is read, since the form shows that one. The move is saved in turn
 with the panel's switches (§7.3), and not over the settings of a start that came before its
-turn. A move that cannot be saved is named in the plugin status until a switch saves the
-settings or the plugin starts again, since until then the form may show a source as off that
-is read (invariant 2).
+turn; a save that fails after such a start is not named in its status. A move that cannot be
+saved is named in the plugin status until a switch saves the settings or the plugin starts
+again, since until then the form may show a source as off that is read (invariant 2).
 
 ## 8. Use in signalk-underkeel and signalk-route-planner
 

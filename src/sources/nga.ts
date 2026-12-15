@@ -107,7 +107,7 @@ export const NGA_HYDROARC = series(
   "ARC",
   "HYDROARC: NGA's long-range warnings for the Arctic Ocean",
   [-180, 40, 180, 90],
-  "arctic"
+  "oceans"
 );
 
 /**
