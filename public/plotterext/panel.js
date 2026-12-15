@@ -248,14 +248,20 @@ function drawAll() {
  * current, so a closed section hides no failing source.
  */
 function drawSources(/** @type {any[]} */ sources) {
+  // A section the user opened or closed whose toggle event has not run yet.
+  for (const shown of document.querySelectorAll("#sources details")) {
+    keepChoice(/** @type {HTMLDetailsElement} */ (shown));
+  }
   const on = sources.filter((s) => s.on).length;
   $("tab-sources").textContent = `Sources (${on} of ${sources.length} on)`;
   $("sources").replaceChildren(
     ...sourceGroups(sources).map((group) => {
       const li = el("li", "region");
       const section = /** @type {HTMLDetailsElement} */ (el("details"));
+      section.dataset.region = group.id;
       section.open = groupOpen(group, page.regions);
-      section.addEventListener("toggle", () => page.regions.set(group.id, section.open));
+      section.dataset.drawn = String(section.open);
+      section.addEventListener("toggle", () => keepChoice(section));
       const summary = el("summary");
       summary.dataset.focus = `region ${group.id}`;
       summary.append(
@@ -272,6 +278,19 @@ function drawSources(/** @type {any[]} */ sources) {
       return li;
     })
   );
+}
+
+/**
+ * Keeps a section's state as the user's choice when it differs from the state it was drawn
+ * in: opening it by drawing is no choice, and a section a redraw replaced has no say.
+ */
+function keepChoice(/** @type {HTMLDetailsElement} */ section) {
+  const id = section.dataset.region;
+  if (id === undefined || !section.isConnected || String(section.open) === section.dataset.drawn) {
+    return;
+  }
+  page.regions.set(id, section.open);
+  section.dataset.drawn = String(section.open);
 }
 
 /** One source: its switch, state, area, counts and terms. */
