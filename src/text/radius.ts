@@ -7,8 +7,29 @@
  * unread text beside a position.
  */
 
-/** A number of up to five digits, with decimals or with a space before its thousands (`2 500`). */
-const AMOUNT = String.raw`(\d{1,2} \d{3}|\d{1,5}(?:[.,]\d{1,2})?)`;
+/** Whole numbers written as words: `WITHIN ONE MILE OF` (NGA NAVAREA XII 843/26). */
+const WORDS: Readonly<Record<string, number>> = {
+  ONE: 1,
+  TWO: 2,
+  THREE: 3,
+  FOUR: 4,
+  FIVE: 5,
+  SIX: 6,
+  SEVEN: 7,
+  EIGHT: 8,
+  NINE: 9,
+  TEN: 10,
+  TWELVE: 12,
+  FIFTEEN: 15,
+  TWENTY: 20
+};
+/** A whole number written as a word, ended where the word does. */
+export const NUMBER_WORD = String.raw`(?:${Object.keys(WORDS).join("|")})(?![A-Z])`;
+/**
+ * A number of up to five digits, with decimals or with a space before its thousands (`2 500`),
+ * or a whole number written as a word.
+ */
+const AMOUNT = String.raw`(\d{1,2} \d{3}|\d{1,5}(?:[.,]\d{1,2})?|${NUMBER_WORD})`;
 /**
  * Nautical miles also as `MN` (IHM NAVAREA III 0170/26, `10 MN`) and `MILES` (HHI 436/26,
  * `RADIUS 2 MILES`): a mile at sea is a nautical mile.
@@ -17,14 +38,27 @@ const UNIT = String.raw`(NM|MN|NAUTICAL\s+MILES?|MILES?|CABLES?|CBLS?|METRES|MET
 
 /**
  * `WITHIN 2 NM OF`, `RADIUS OF 9 NM`, `RADIUS 9 NM`, `RADIUS: 5 NM`, `WITHIN 5
- * CABLES`, `2 NM RADIUS`, `5 CABLES AROUND`, `1500 METRES RADIUS`. Group 1 is
- * the amount and group 2 the unit. An amount written after another number and
- * spaces or a tab is the end of that number, not one of its own (`1  005 NM`).
+ * CABLES`, `2 NM RADIUS`, `5 CABLES AROUND`, `1500 METRES RADIUS`, and a distance of a
+ * position, `11 MILES OF 37-45.92N 075-19.38W`, as the members of a list under `IN AREAS
+ * WITHIN:` write it (NGA NAVAREA IV 1194/26). Group 1 is the amount, group 2 the unit, and group
+ * 3, `OF`, marks a distance of a position. The second pattern reads both wordings that start with
+ * the amount, so the text is scanned once for them (`list-cost.test.ts`). Whether an amount is a
+ * number of its own (`1  005 NM` is not) is `standsAlone`'s to say, in the whole text: a look back
+ * in the pattern read a whole run of spaces from each of its spaces, in quadratic time.
  */
 const RADIUS: readonly RegExp[] = [
   new RegExp(String.raw`\b(?:WITHIN|RADIUS(?:\s+OF|:)?)\s+${AMOUNT}\s*${UNIT}\b`, "gd"),
-  new RegExp(String.raw`(?<![\w.,]|\d[ \t]+)${AMOUNT}\s*${UNIT}\s+(?:RADIUS|AROUND)\b`, "gd")
+  new RegExp(String.raw`${AMOUNT}\s*${UNIT}\s+(?:(?:RADIUS|AROUND)\b|(OF))`, "gd")
 ];
+/**
+ * The words before an amount that make the first pattern read it, so the second does not read
+ * it again as a distance of a position (`WITHIN 2 NM OF`).
+ */
+const RADIUS_WORDS_BEFORE = /\b(?:WITHIN|RADIUS(?:\s+OF|:)?)\s+$/;
+/** How much of the text before a distance of a position is read for those words. */
+const WORDS_BEFORE_SPAN = 40;
+/** A position after the wording, in the whole text: a search may end where the position starts. */
+const POSITION_AFTER = /\s+\d/y;
 
 /** How much of the text before a search is read with it, to see where a number there starts. */
 const LOOK_BEHIND = 8;
@@ -61,7 +95,7 @@ export function radiusWordings(text: string, from = 0, to = text.length): Radius
         amount === undefined ||
         unit === undefined ||
         start < from ||
-        /\w/.test(text[end] ?? "") ||
+        !endsWording(text, m[3] !== undefined, start, end) ||
         !standsAlone(text, offset + amount[0])
       ) {
         continue;
@@ -77,6 +111,24 @@ export function radiusWordings(text: string, from = 0, to = text.length): Radius
     }
   }
   return found;
+}
+
+/**
+ * A distance with no position after it is no radius: `110 METRES OF CABLE` measures the cable.
+ * The search may end where the position starts, so the position is looked for in all the text.
+ */
+function endsWording(text: string, distanceOf: boolean, start: number, end: number): boolean {
+  if (/\w/.test(text[end] ?? "")) {
+    return false;
+  }
+  if (!distanceOf) {
+    return true;
+  }
+  POSITION_AFTER.lastIndex = end;
+  return (
+    POSITION_AFTER.test(text) &&
+    !RADIUS_WORDS_BEFORE.test(text.slice(Math.max(0, start - WORDS_BEFORE_SPAN), start))
+  );
 }
 
 /**
@@ -144,7 +196,8 @@ function unitMetres(unit: string): number {
  * part numbered corners into centres either.
  */
 export function radiusMetres(w: RadiusWording): number | undefined {
-  const metres = Number(w.amount.replace(" ", "").replace(",", ".")) * unitMetres(w.unit);
+  const amount = WORDS[w.amount] ?? Number(w.amount.replace(" ", "").replace(",", "."));
+  const metres = amount * unitMetres(w.unit);
   return metres > 0 && metres <= MAX_RADIUS_M ? metres : undefined;
 }
 

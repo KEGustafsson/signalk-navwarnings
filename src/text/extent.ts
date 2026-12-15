@@ -7,8 +7,13 @@
  * (plan §5), so it is named too: the shape is a platform's box and the berth asked is wider.
  */
 
-/** A distance: an amount and its unit, maybe parted by a hyphen (`5-CABLE`, `450-METRE`). */
-const DISTANCE = String.raw`\b\d+(?:[.,]\d+)?[ \t]*(?:-[ \t]*)?(?:NM|MN|NAUTICAL\s+MILES?|MILES?|CABLES?|CBLS?|METRES?|METERS?|M|KM)\b`;
+import { NUMBER_WORD } from "./radius";
+
+/**
+ * A distance: an amount, in figures or a word, and its unit, maybe parted by a hyphen (`5-CABLE`,
+ * `450-METRE`, `THREE MILES`).
+ */
+const DISTANCE = String.raw`\b(?:\d+(?:[.,]\d+)?|${NUMBER_WORD})[ \t]*(?:-[ \t]*)?(?:NM|MN|NAUTICAL\s+MILES?|MILES?|CABLES?|CBLS?|METRES?|METERS?|M|KM)\b`;
 
 const DIRECTION = String.raw`(?:(?:NORTH|SOUTH)[ -]?(?:EAST|WEST)|NORTH|SOUTH|EAST|WEST)(?:ERN|ERLY|WARDS?)?`;
 /**
@@ -72,9 +77,13 @@ const EXTENTS: readonly (readonly [pattern: RegExp, what: string])[] = [
   ]
 ];
 
-/** `450-METRE RADIUS` (SHN P-0057/26), `RADIUS 2 MILES`, `RADIUS OF 5 NM`. */
+/**
+ * `450-METRE RADIUS` (SHN P-0057/26), `RADIUS 2 MILES`, `RADIUS OF 5 NM`, `WITHIN 106 MILES OF`
+ * and `446 MILES OF 09-12.35N 041-36.43W` (NGA NAVAREA IV 1194/26): over 50 NM, no circle takes
+ * them.
+ */
 const RADIUS = new RegExp(
-  String.raw`${DISTANCE}\s+RADIUS\b|\bRADIUS\s*(?:OF\s+|:\s*)?${DISTANCE}`,
+  String.raw`${DISTANCE}\s+RADIUS\b|\bRADIUS\s*(?:OF\s+|:\s*)?${DISTANCE}|\bWITHIN\s+${DISTANCE}|${DISTANCE}\s+OF(?=\s+\d)`,
   "g"
 );
 

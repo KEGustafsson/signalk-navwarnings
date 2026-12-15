@@ -1,6 +1,7 @@
 import { readPositions } from "../../src/text/position";
 import { readBoxes } from "../../src/text/box";
 import { unshownExtents } from "../../src/text/extent";
+import { radiusWordings } from "../../src/text/radius";
 import { readShapes } from "../../src/text/shape";
 import { locateText } from "../../src/text/warning-text";
 import { growth } from "../helpers/growth";
@@ -256,4 +257,25 @@ test("many drawn radii are checked in time linear in their number", async () => 
   expect(count).toBe(1);
   // Before the fix: 20 000 radii compared 200 million times.
   await linear((k) => timed(k), 20000);
+});
+
+/**
+ * A long run of spaces with no amount, read by the radius patterns after a short text: a look
+ * back for a number before the amount was tried at each space, back over the whole run (2 s at
+ * 24 000 spaces), once V8 had compiled the pattern of an amount that may be a word. V8 compiles a
+ * pattern from the text it first runs on, so a look back put back fails this test when it runs
+ * alone, and may not after the tests above.
+ */
+test("a long space run is read by the radius patterns in time linear in it, once they are compiled", async () => {
+  radiusWordings("5 NM RADIUS 55-00N 020-00E. FIVE NM OF 55-00N 020-00E.");
+  unshownExtents("WITHIN FIVE NM, 106 MILES OF 55-00N 020-00E.", []);
+  const timed = (n: number): [number, number] => {
+    const text = `PSN X${" ".repeat(n)}X 1${"\t".repeat(n)}X`;
+    const started = performance.now();
+    const found = radiusWordings(text).length + unshownExtents(text, []).length;
+    return [performance.now() - started, found];
+  };
+  const [, found] = timed(24000);
+  expect(found).toBe(0);
+  await linear((k) => timed(k), 24000);
 });

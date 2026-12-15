@@ -598,7 +598,20 @@ describe("7 and 12. cancellations by series", () => {
     // fixtures/ukho-rnw/2026-12-12/RadioNavigationalWarnings.html, WZ 802/26 and NAVAREA I 260/26.
     ["WZ-802-2026", "2. CANCEL WZ 689/26.", ["WZ-689-2026"]],
     ["NAVAREAI-260-2026", "2. CANCEL NAVAREA I 258/26.", ["NAVAREAI-258-2026"]],
-    ["NAVAREAI-260-2026", "2. cancel navarea i 258/26.", ["NAVAREAI-258-2026"]]
+    ["NAVAREAI-260-2026", "2. cancel navarea i 258/26.", ["NAVAREAI-258-2026"]],
+    // fixtures/nga-msi/2026-12-15/: HYDROPAC 1772/26, HYDROLANT 585/26, a list over two lines.
+    ["HYDROPAC-1772-2026", "2. CANCEL HYDROPAC 1586/26.", ["HYDROPAC-1586-2026"]],
+    ["HYDROLANT-585-2026", "2. CANCEL HYDROLANT 579/26.", ["HYDROLANT-579-2026"]],
+    [
+      "HYDROARC-1-2026",
+      "CANCEL HYDROARC 101/25, 102/25,\n   103/25.",
+      ["HYDROARC-101-2025", "HYDROARC-102-2025", "HYDROARC-103-2025"]
+    ],
+    [
+      "NAVAREAIV-1194-2026",
+      "2. CANCEL NAVAREA IV 1180/26 AND 1181/26.",
+      ["NAVAREAIV-1180-2026", "NAVAREAIV-1181-2026"]
+    ]
   ])("%s: `%s`", (key, text, keys) => {
     expect(readSeriesCancellations(text, key as WarningKey)).toEqual(keys);
   });
