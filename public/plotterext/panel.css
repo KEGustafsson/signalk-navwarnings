@@ -175,6 +175,31 @@ select {
 .sources a {
   color: var(--accent);
 }
+.regions {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.regions > li {
+  border-bottom: 1px solid var(--line);
+}
+.regions summary {
+  padding: 6px 4px;
+  cursor: pointer;
+}
+.regions summary:hover,
+.regions summary:focus-visible {
+  background: var(--hover);
+}
+.regions summary .badge {
+  margin-left: 6px;
+}
+.regions .sources {
+  margin-left: 18px;
+}
+.regions .sources li:last-child {
+  border-bottom: none;
+}
 .tabs {
   display: flex;
   gap: 0;

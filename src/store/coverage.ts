@@ -1,4 +1,5 @@
 import type { NavWarning, SourceCoverage, SourceDescriptor } from "../foundation/model";
+import { seaRegion } from "../foundation/regions";
 import { parseIso } from "../foundation/time";
 import { deriveState } from "./project";
 import { readRecord, type IsRead } from "./read-sources";
@@ -106,6 +107,7 @@ export function coverage(
       name: d.name,
       area: d.area,
       serviceArea: d.serviceArea,
+      region: seaRegion(d.region),
       ...verdict(setting, health, nowMs),
       ...(health?.lastAttempt === undefined ? {} : { lastAttempt: health.lastAttempt }),
       ...(health?.lastCompleteRead === undefined

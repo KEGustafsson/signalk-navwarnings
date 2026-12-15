@@ -43,6 +43,15 @@
  * @property {string} licence
  * @property {string} [licenceUrl]  only an http or https address
  * @property {boolean} on         switched on in the plugin's settings
+ * @property {string} regionId    empty for a source this version does not read
+ * @property {string} region      the sea region's title
+ *
+ * @typedef {object} SourceGroup
+ * @property {string} id
+ * @property {string} title
+ * @property {SourceLine[]} sources
+ * @property {number} on          how many of its sources are switched on
+ * @property {number} notCurrent  how many that are switched on are not current
  *
  * @typedef {object} ListView
  * @property {Row[]} located
@@ -74,6 +83,8 @@ export function switchMessage(status, error) {
   }
   return `The source was not switched (HTTP ${status}${error ? `: ${error}` : ""}).`;
 }
+
+const OTHER_SOURCES = "Sources this version does not read";
 
 const NOTICE =
   "Not a substitute for the official broadcasts. No warning listed here does not mean the water is clear.";
@@ -372,7 +383,9 @@ export function listView(answer, filter, view, langs) {
     area: str(c?.area) ?? "",
     licence: str(c?.licence) ?? "",
     ...(/^https?:\/\//i.test(str(c?.licenceUrl) ?? "") ? { licenceUrl: str(c?.licenceUrl) } : {}),
-    on: str(c?.state) !== "off"
+    on: str(c?.state) !== "off",
+    regionId: str(c?.region?.id) ?? "",
+    region: str(c?.region?.title) ?? OTHER_SOURCES
   }));
   const names = new Map(sources.map((s) => [s.id, s.name]));
   const rows = a.warnings.map((/** @type {any} */ w) => rowOf(w, langs, names));
@@ -414,6 +427,43 @@ export function listView(answer, filter, view, langs) {
     degraded: sources.some((s) => s.state !== "current" && s.state !== "off"),
     notice: str(a.notice) ?? NOTICE
   };
+}
+
+/**
+ * The sources by sea region, the regions in the order of their titles and the sources that
+ * this version does not read last.
+ * @param {SourceLine[]} sources
+ * @returns {SourceGroup[]}
+ */
+export function sourceGroups(sources) {
+  /** @type {Map<string, SourceGroup>} */
+  const groups = new Map();
+  for (const s of sources) {
+    const group = groups.get(s.regionId) ?? {
+      id: s.regionId,
+      title: s.region,
+      sources: [],
+      on: 0,
+      notCurrent: 0
+    };
+    group.sources.push(s);
+    group.on += s.on ? 1 : 0;
+    group.notCurrent += s.on && s.state !== "current" ? 1 : 0;
+    groups.set(s.regionId, group);
+  }
+  return [...groups.values()].sort(
+    (x, y) => Number(x.id === "") - Number(y.id === "") || x.title.localeCompare(y.title)
+  );
+}
+
+/**
+ * Whether a region's section is open: as the user left it, else when a source in it is
+ * switched on, so that a source that is read is never out of sight unasked.
+ * @param {SourceGroup} group
+ * @param {Map<string, boolean>} chosen  the sections the user opened or closed
+ */
+export function groupOpen(group, chosen) {
+  return chosen.get(group.id) ?? group.on > 0;
 }
 
 /** Where the panel keeps the range, read by the background page too (same origin). */

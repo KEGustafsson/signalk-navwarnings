@@ -4,6 +4,7 @@ import {
   boatPosition,
   boxOf,
   goTo,
+  groupOpen,
   inRange,
   listView,
   meets,
@@ -14,6 +15,7 @@ import {
   regionBox,
   regionIdsFor,
   rowOf,
+  sourceGroups,
   switchMessage,
   textOf
 } from "../../public/plotterext/warning-list.js";
@@ -367,7 +369,8 @@ test("the Sources tab: each source's switch state, area and terms; only a web ad
       area: "test water",
       attribution: "A authority",
       licence: "open",
-      licenceUrl: "https://example.invalid/terms"
+      licenceUrl: "https://example.invalid/terms",
+      region: { id: "baltic", title: "Baltic Sea" }
     },
     { sourceId: "b", name: "B", state: "off", licenceUrl: "javascript:alert(1)" },
     { sourceId: "c", state: "failing", reason: "HTTP 503" },
@@ -393,7 +396,9 @@ test("the Sources tab: each source's switch state, area and terms; only a web ad
       area: "test water",
       licence: "open",
       licenceUrl: "https://example.invalid/terms",
-      on: true
+      on: true,
+      regionId: "baltic",
+      region: "Baltic Sea"
     },
     {
       id: "b",
@@ -405,7 +410,9 @@ test("the Sources tab: each source's switch state, area and terms; only a web ad
       attribution: "",
       area: "",
       licence: "",
-      on: false
+      on: false,
+      regionId: "",
+      region: "Sources this version does not read"
     },
     expect.objectContaining({ id: "c", state: "failing", reason: "HTTP 503", on: true }),
     expect.objectContaining({ id: "d", state: "stale", badge: "not read yet", on: true }),
@@ -413,6 +420,48 @@ test("the Sources tab: each source's switch state, area and terms; only a web ad
   ]);
   // Not yet read is still not current: the list says the sources are degraded (invariant 2).
   expect(view?.degraded).toBe(true);
+});
+
+test("the Sources tab by sea region: regions by title, then the sources this version does not read; each counts what is on and not current", () => {
+  const line = (id: string, state: string, region?: { id: string; title: string }) => ({
+    sourceId: id,
+    state,
+    ...(region ? { region } : {})
+  });
+  const baltic = { id: "baltic", title: "Baltic Sea" };
+  const arctic = { id: "arctic", title: "Arctic" };
+  const oceans = { id: "oceans", title: "Whole oceans" };
+  const coverage = [
+    line("traficom", "current", baltic),
+    line("gone", "off"),
+    line("niord", "failing", baltic),
+    line("kyst", "off", arctic),
+    line("sjo", "off", baltic),
+    line("arc", "stale", oceans)
+  ];
+  const groups = sourceGroups(listView({ warnings: [], coverage }, {}, undefined, [])?.sources ?? []);
+  const none = new Map<string, boolean>();
+  expect(
+    groups.map((g) => [
+      g.id,
+      g.title,
+      g.sources.map((s) => s.id),
+      g.on,
+      g.notCurrent,
+      groupOpen(g, none)
+    ])
+  ).toEqual([
+    ["arctic", "Arctic", ["kyst"], 0, 0, false],
+    ["baltic", "Baltic Sea", ["traficom", "niord", "sjo"], 2, 1, true],
+    ["oceans", "Whole oceans", ["arc"], 1, 1, true],
+    ["", "Sources this version does not read", ["gone"], 0, 0, false]
+  ]);
+  // A section stays as the user left it.
+  const chosen = new Map([
+    ["baltic", false],
+    ["arctic", true]
+  ]);
+  expect(groups.map((g) => groupOpen(g, chosen))).toEqual([true, false, true, false]);
 });
 
 test("what the panel says after asking to switch a source", () => {
