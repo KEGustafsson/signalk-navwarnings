@@ -9,6 +9,7 @@ import { HOUR_MS, MINUTE_MS, toIso } from "../foundation/time";
 import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
 import { fetchText } from "./bounded-fetch";
 import { geojsonShapes, isObject, sourceGeometry, type Json, type Located } from "./geojson";
+import { decodeHtml } from "./html";
 
 /**
  * The U.S. Coast Guard Navigation Center's MSI layers (plan §2.1): the notices of the Local
@@ -132,6 +133,11 @@ function indexFiles(body: Json): { files: Map<string, number>; problem?: ReadFai
   const seen = new Set<string>();
   for (const [name, entry] of Object.entries(body)) {
     const layer = name.endsWith("_") ? name.slice(0, -1) : name;
+    if (seen.has(layer)) {
+      // A second count for a layer would hide the first, and the files it counts.
+      note("completenessMarker", `the NAVCEN file index lists ${name}, a layer it lists already`);
+      continue;
+    }
     seen.add(layer);
     const counter = isObject(entry) ? entry.counter : undefined;
     const counted = typeof counter === "number" && Number.isSafeInteger(counter) && counter >= 0;
@@ -206,7 +212,11 @@ async function readFile(
   return { url, features };
 }
 
-/** Each file of each layer, `PARALLEL` at a time, in index order. */
+/**
+ * Each file of each layer. `PARALLEL` at a time, so the server is not sent some 30 requests at
+ * once; in index order, so the failure named first and the notice kept of a key listed twice
+ * are the same on every read.
+ */
 async function readFiles(
   files: ReadonlyMap<string, number>,
   ctx: ReadContext
@@ -302,8 +312,27 @@ function positive(value: unknown): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : undefined;
 }
 
+/**
+ * A text field with its character references decoded. The files encode each `&` twice
+ * (`H &amp;amp; L Contracting`, 80 times on 2026-12-12), so references are decoded until none
+ * is left, at most 3 times.
+ */
 function words(value: unknown): string | undefined {
-  return typeof value === "string" && value.trim() !== "" ? value : undefined;
+  if (typeof value !== "string" || value.trim() === "") {
+    return undefined;
+  }
+  let text = value;
+  for (let i = 0; i < 3 && text.includes("&"); i += 1) {
+    text = decodeHtml(text);
+  }
+  return text;
+}
+
+/** A source value as a reason names it: a scalar as written, anything else by its kind. */
+function named(value: unknown): string {
+  return typeof value === "object" && value !== null
+    ? `a JSON ${Array.isArray(value) ? "array" : "object"}`
+    : String(value);
 }
 
 function locate(geometry: unknown): Located {
@@ -325,10 +354,10 @@ export function mapFeature(feature: unknown, link: string): WarningObservation |
   }
   const uid = positive(p.MSI_UID);
   if (uid === undefined) {
-    return `feature ${String(feature.id)} has no MSI_UID`;
+    return `feature ${named(feature.id)} has no MSI_UID`;
   }
   if (p.STATUS !== "Approved") {
-    return `MSI ${uid} has the status ${String(p.STATUS)}`;
+    return `MSI ${uid} has the status ${named(p.STATUS)}`;
   }
   const created = epochMs(p.CREATE_DATE);
   const year = created === undefined ? NaN : new Date(created).getUTCFullYear();

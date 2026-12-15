@@ -198,6 +198,16 @@ describe("USCG NAVCEN adapter on the recorded read", () => {
     expect(byUid(read, 58).text.en).toContain("39-28-26.868N/074-17-41.568W");
   });
 
+  test("character references, which the files encode twice, are decoded in the text", async () => {
+    const read = await readWith(navcenFetch());
+    const texts = read.warnings.map((w) => w.text.en ?? "");
+    expect([
+      texts.filter((t) => /&(?:amp|lt|gt|quot|#\d+);/.test(t)).length,
+      texts.filter((t) => t.includes("H & L Contracting")).length > 0,
+      byUid(read, 59502).text.en
+    ]).toEqual([0, true, expect.stringContaining("district=8&subdistrict=r,g")]);
+  });
+
   test("lines, areas and the MultiPolygon keep their shapes", async () => {
     const read = await readWith(navcenFetch());
     const types = (uid: number): string[] => byUid(read, uid).geometry.map((g) => g.shape.type);
@@ -276,7 +286,8 @@ describe("USCG NAVCEN adapter on the recorded read", () => {
   });
 });
 
-/** The recorded index with `edit` applied, as the server would send it. */
+/** The recorded index with `edit` applied, indented 4 as the server writes it: the adapter
+ *  compares the index read before and after the files byte for byte. */
 function index(edit: (i: Index) => void): string {
   const i = recordedIndex();
   edit(i);
@@ -314,6 +325,15 @@ describe("USCG NAVCEN adapter: incomplete reads (invariant 1)", () => {
         name === "fileIndexNew.json" ? respond(index((i) => delete i.marEventPoly_)) : undefined,
       "completenessMarker",
       "the NAVCEN file index does not list marEventPoly_"
+    ],
+    [
+      "an index that lists a layer twice, with and without its underscore",
+      (name) =>
+        name === "fileIndexNew.json"
+          ? respond(index((i) => (i.hazNav = { counter: 0, timestamp: 1 })))
+          : undefined,
+      "completenessMarker",
+      "the NAVCEN file index lists hazNav, a layer it lists already"
     ],
     [
       "an index that lists a layer not known",
@@ -427,6 +447,11 @@ describe("USCG NAVCEN adapter: incomplete reads (invariant 1)", () => {
       undefined
     ],
     [
+      "an index that lists a layer twice, the second time with no file",
+      (i) => (i.hazNav = { counter: 0, timestamp: 1 }),
+      undefined
+    ],
+    [
       "a layer of more files than read",
       (i) => (i.hazNav_ = { counter: 21, timestamp: 1 }),
       undefined
@@ -475,6 +500,20 @@ describe("USCG NAVCEN adapter: incomplete reads (invariant 1)", () => {
       }
     });
     expect(read.warnings).toHaveLength(1317);
+  });
+
+  test("a feature whose id or status is a JSON object is named by its kind, not mapped", () => {
+    expect([
+      mapFeature({ id: { toString: null }, properties: {} }, "u"),
+      mapFeature({ properties: { MSI_UID: 5, STATUS: { toString: null } } }, "u"),
+      mapFeature({ id: [1], properties: {} }, "u"),
+      mapFeature({ id: 7, properties: { MSI_UID: 5, STATUS: null } }, "u")
+    ]).toEqual([
+      "feature a JSON object has no MSI_UID",
+      "MSI 5 has the status a JSON object",
+      "feature a JSON array has no MSI_UID",
+      "MSI 5 has the status null"
+    ]);
   });
 
   test("a read stopped by the plugin is incomplete", async () => {
