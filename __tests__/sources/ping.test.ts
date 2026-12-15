@@ -542,9 +542,12 @@ describe("PING exchange sets", () => {
     );
   });
 
+  // 16 times the datasets: the reading measured 17 to 19.5 here, and 67 to 70 with a
+  // duplicate check that compares each warning with those before it. A limit of 8 at 4 times
+  // the datasets failed the reading at 8.2 on a macOS runner.
   test("an exchange set is read in time linear in its datasets", async () => {
     const sets = new Map(
-      [500, 2000].map((n) => [
+      [125, 2000].map((n) => [
         n,
         exchangeSet(
           Array.from({ length: n }, (_, i) =>
@@ -560,9 +563,9 @@ describe("PING exchange sets", () => {
     );
     const g = await growth(
       async (n) => readPingList(sets.get(n) ?? "", AVINAV_BREST, "x"),
-      500,
+      125,
       2000
     );
-    expect(g).toBeLessThan(8);
+    expect(g).toBeLessThan(40);
   });
 });

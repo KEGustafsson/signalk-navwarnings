@@ -39,6 +39,7 @@ export const IHM_NAVAREA_III: SourceDescriptor = {
     "terms not stated by the service; the Armada's legal notice reserves all intellectual property rights and does not address reuse",
   licenceUrl:
     "https://armada.defensa.gob.es/ArmadaPortal/page/Portal/ArmadaEspannola/iniciolegal/prefLang-es/",
+  region: "mediterranean",
   defaultIntervalMs: 60 * MINUTE_MS
 };
 

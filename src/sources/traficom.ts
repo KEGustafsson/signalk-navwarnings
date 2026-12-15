@@ -24,6 +24,7 @@ export const TRAFICOM: SourceDescriptor = {
   attribution: "Finnish Transport and Communications Agency Traficom",
   licence: "CC BY 4.0",
   licenceUrl: "https://creativecommons.org/licenses/by/4.0/",
+  region: "baltic",
   defaultIntervalMs: 15 * MINUTE_MS
 };
 

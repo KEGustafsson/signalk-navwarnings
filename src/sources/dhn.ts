@@ -31,6 +31,7 @@ export const DHN_NAVAREA_XVI: SourceDescriptor = {
   attribution: "Dirección de Hidrografía y Navegación (DIHIDRONAV), Marina de Guerra del Perú",
   licence: "terms not stated by the service",
   licenceUrl: DHN_PAGE,
+  region: "south-america",
   defaultIntervalMs: 60 * MINUTE_MS
 };
 

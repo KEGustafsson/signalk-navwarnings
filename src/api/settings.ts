@@ -1,3 +1,5 @@
+import type { SourceDescriptor } from "../foundation/model";
+import { SEA_REGIONS } from "../foundation/regions";
 import { MINUTE_MS } from "../foundation/time";
 import type { RelevanceSettings } from "../publish/relevance";
 import type { SourceAdapter } from "../sources/adapter";
@@ -17,6 +19,44 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+type Entries = Record<string, unknown>;
+
+function without(entries: Entries, key: string): Entries {
+  const kept: Entries = {};
+  for (const [k, v] of Object.entries(entries)) {
+    if (k !== key) {
+      kept[k] = v;
+    }
+  }
+  return kept;
+}
+
+/**
+ * A source's saved entry: under its sea region, or at `sources.<id>` where versions before the
+ * regions kept it. The region's entry wins, as it is the one the settings form shows.
+ */
+function savedEntry(sources: Entries, d: SourceDescriptor): Entries {
+  const region = sources[d.region];
+  const grouped = isObject(region) && Object.hasOwn(region, d.id) ? region[d.id] : undefined;
+  if (isObject(grouped)) {
+    return grouped;
+  }
+  const flat = Object.hasOwn(sources, d.id) ? sources[d.id] : undefined;
+  return isObject(flat) ? flat : {};
+}
+
+/** The saved settings with `entry` as the source's entry under its region, and none at `sources.<id>`. */
+function withEntry(config: unknown, d: SourceDescriptor, entry: Entries): Entries {
+  const base = isObject(config) ? config : {};
+  const sources = isObject(base.sources) ? base.sources : {};
+  const region = sources[d.region];
+  const grouped = isObject(region) ? region : {};
+  return {
+    ...base,
+    sources: { ...without(sources, d.id), [d.region]: { ...grouped, [d.id]: entry } }
+  };
+}
+
 /**
  * The plugin's saved settings as one entry per known source. A source is read
  * only when its `enabled` is `true`; anything else leaves it off, and it stays
@@ -29,8 +69,7 @@ export function readSettings(
   const sources = isObject(config) && isObject(config.sources) ? config.sources : {};
   return adapters.map((adapter) => {
     const descriptor = adapter.descriptor;
-    const saved = sources[descriptor.id];
-    const entry = isObject(saved) ? saved : {};
+    const entry = savedEntry(sources, descriptor);
     const minutes = entry.intervalMinutes;
     const intervalMs =
       typeof minutes === "number" && minutes >= MIN_INTERVAL_MIN && minutes <= MAX_INTERVAL_MIN
@@ -50,11 +89,30 @@ export function readSettings(
  * The saved settings with one source switched on or off. Everything else, the source's
  * interval included, is kept as saved.
  */
-export function withSource(config: unknown, id: string, enabled: boolean): Record<string, unknown> {
-  const base = isObject(config) ? config : {};
-  const sources = isObject(base.sources) ? base.sources : {};
-  const entry = isObject(sources[id]) ? sources[id] : {};
-  return { ...base, sources: { ...sources, [id]: { ...entry, enabled } } };
+export function withSource(config: unknown, d: SourceDescriptor, enabled: boolean): Entries {
+  const sources = isObject(config) && isObject(config.sources) ? config.sources : {};
+  return withEntry(config, d, { ...savedEntry(sources, d), enabled });
+}
+
+/**
+ * The saved settings with every source's entry moved from `sources.<id>` to its sea region, or
+ * undefined when no entry is left at `sources.<id>`. Until moved, the settings form shows such a
+ * source with its defaults, off, while it is read.
+ */
+export function regrouped(
+  config: unknown,
+  adapters: readonly SourceAdapter[]
+): Entries | undefined {
+  let next = config;
+  let moved = false;
+  for (const { descriptor: d } of adapters) {
+    const sources = isObject(next) && isObject(next.sources) ? next.sources : {};
+    if (Object.hasOwn(sources, d.id)) {
+      next = withEntry(next, d, savedEntry(sources, d));
+      moved = true;
+    }
+  }
+  return moved && isObject(next) ? next : undefined;
 }
 
 const NM = 1852;
@@ -82,25 +140,36 @@ export function readNotificationSettings(config: unknown): RelevanceSettings {
   return { alertDistanceM: alertNm * NM, lookAheadS: lookAheadMin * 60 };
 }
 
-/** The JSON schema of the settings form: the notifications, then one section per known source. */
-export function settingsSchema(adapters: readonly SourceAdapter[]): object {
-  const sources: Record<string, object> = {};
-  for (const { descriptor: d } of adapters) {
-    sources[d.id] = {
-      type: "object",
-      title: `${d.name} (${d.area})`,
-      description: `Data: ${d.attribution}, ${d.licence} (${d.licenceUrl}).`,
-      properties: {
-        enabled: { type: "boolean", title: "Read this source", default: false },
-        intervalMinutes: {
-          type: "number",
-          title: "Minutes between reads",
-          default: d.defaultIntervalMs / MINUTE_MS,
-          minimum: MIN_INTERVAL_MIN,
-          maximum: MAX_INTERVAL_MIN
-        }
+function sourceSchema(d: SourceDescriptor): object {
+  return {
+    type: "object",
+    title: `${d.name} (${d.area})`,
+    description: `Data: ${d.attribution}, ${d.licence} (${d.licenceUrl}).`,
+    properties: {
+      enabled: { type: "boolean", title: "Read this source", default: false },
+      intervalMinutes: {
+        type: "number",
+        title: "Minutes between reads",
+        default: d.defaultIntervalMs / MINUTE_MS,
+        minimum: MIN_INTERVAL_MIN,
+        maximum: MAX_INTERVAL_MIN
       }
-    };
+    }
+  };
+}
+
+export function settingsSchema(adapters: readonly SourceAdapter[]): object {
+  const regions: Record<string, object> = {};
+  for (const region of SEA_REGIONS) {
+    const properties: Record<string, object> = {};
+    for (const { descriptor: d } of adapters) {
+      if (d.region === region.id) {
+        properties[d.id] = sourceSchema(d);
+      }
+    }
+    if (Object.keys(properties).length > 0) {
+      regions[region.id] = { type: "object", title: region.title, properties };
+    }
   }
   return {
     type: "object",
@@ -128,7 +197,15 @@ export function settingsSchema(adapters: readonly SourceAdapter[]): object {
           }
         }
       },
-      sources: { type: "object", title: "Warning sources", properties: sources }
+      sources: {
+        type: "object",
+        title: "Warning sources",
+        description:
+          "Each source is under the region of the waters it reports for. A NAVAREA source and " +
+          "NGA's long-range warnings may cover more than their region: look in the regions " +
+          "next to yours too.",
+        properties: regions
+      }
     }
   };
 }

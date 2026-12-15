@@ -38,6 +38,7 @@ export const SJOFARTSVERKET_NAVTEX: SourceDescriptor = {
   attribution: ATTRIBUTION,
   licence: LICENCE,
   licenceUrl: LICENCE_URL,
+  region: "baltic",
   defaultIntervalMs: 30 * MINUTE_MS
 };
 
@@ -49,6 +50,7 @@ export const SJOFARTSVERKET_VHF: SourceDescriptor = {
   attribution: ATTRIBUTION,
   licence: LICENCE,
   licenceUrl: LICENCE_URL,
+  region: "baltic",
   defaultIntervalMs: 30 * MINUTE_MS
 };
 

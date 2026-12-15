@@ -38,6 +38,7 @@ export const SHN_NAVAREA_VI: SourceDescriptor = {
   attribution: ATTRIBUTION,
   licence: LICENCE,
   licenceUrl: `${SHN_PAGE}?op=8`,
+  region: "south-america",
   defaultIntervalMs: 30 * MINUTE_MS
 };
 
@@ -49,6 +50,7 @@ export const SHN_COASTAL: SourceDescriptor = {
   attribution: ATTRIBUTION,
   licence: LICENCE,
   licenceUrl: `${SHN_PAGE}?op=9`,
+  region: "south-america",
   defaultIntervalMs: 30 * MINUTE_MS
 };
 

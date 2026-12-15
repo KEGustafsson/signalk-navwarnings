@@ -46,6 +46,7 @@ export const CCG_NAVAREA: SourceDescriptor = {
   licence:
     "Government of Canada terms and conditions: non-commercial reproduction with the title, the author and the address of the original; commercial redistribution needs written permission",
   licenceUrl: "https://www.canada.ca/en/transparency/terms.html",
+  region: "arctic",
   defaultIntervalMs: 60 * MINUTE_MS
 };
 

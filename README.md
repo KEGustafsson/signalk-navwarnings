@@ -28,7 +28,8 @@ stated there. In outline:
 ## Using the plugin
 
 Each source is switched on in the plugin's settings, and none is read until then; the settings
-list the sources the installed version reads. Warnings are kept across restarts in the plugin's
+list the sources the installed version reads, by sea region. A source covering a whole NAVAREA
+or ocean may report for waters in the regions next to it too. Warnings are kept across restarts in the plugin's
 data directory. The plugin status names every source with its state and the time of its last
 complete read.
 

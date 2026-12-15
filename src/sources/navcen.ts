@@ -34,6 +34,7 @@ export const USCG_NAVCEN: SourceDescriptor = {
   attribution: "U.S. Coast Guard Navigation Center (NAVCEN)",
   licence: "terms not stated by the service",
   licenceUrl: "https://navcen.uscg.gov/msi",
+  region: "north-america",
   defaultIntervalMs: 60 * MINUTE_MS
 };
 

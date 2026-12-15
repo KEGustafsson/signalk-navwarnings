@@ -35,12 +35,12 @@ export async function growth(
   while (runs < MAX_RUNS && (await batch(small, runs)) < BATCH_MS) {
     runs *= 2;
   }
-  const shortest = async (n: number): Promise<number> => {
-    let best = Infinity;
-    for (let i = 0; i < tries; i++) {
-      best = Math.min(best, await batch(n, runs));
-    }
-    return best;
-  };
-  return (await shortest(large)) / (await shortest(small));
+  // The sizes take turns, so a runner that slows down part way through slows both.
+  let bestLarge = Infinity;
+  let bestSmall = Infinity;
+  for (let i = 0; i < tries; i++) {
+    bestLarge = Math.min(bestLarge, await batch(large, runs));
+    bestSmall = Math.min(bestSmall, await batch(small, runs));
+  }
+  return bestLarge / bestSmall;
 }

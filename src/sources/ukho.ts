@@ -31,6 +31,7 @@ export const UKHO_RNW: SourceDescriptor = {
   licence:
     "terms not stated by the service; its pages say © Crown copyright UK Hydrographic Office",
   licenceUrl: `${UKHO_PAGE}/About`,
+  region: "north-sea",
   defaultIntervalMs: 30 * MINUTE_MS
 };
 

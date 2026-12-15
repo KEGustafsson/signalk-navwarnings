@@ -6,6 +6,7 @@ import type {
   SourceRead,
   WarningObservation
 } from "../foundation/model";
+import type { SeaRegion } from "../foundation/regions";
 import { MINUTE_MS, toIso } from "../foundation/time";
 import { locateText } from "../text/warning-text";
 import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
@@ -36,6 +37,7 @@ const LIMITS: FetchLimits = { ...DEFAULT_LIMITS, timeoutMs: 60_000 };
 interface Region {
   readonly area: string;
   readonly box: BBox;
+  readonly sea: SeaRegion;
 }
 
 /**
@@ -46,15 +48,28 @@ const REGIONS = {
   // To 05-40S 012-05E in the Gulf of Guinea, and 43-22N 008-27W off Spain.
   navarea: {
     area: "NAVAREA II: the eastern Atlantic, from France to the Gulf of Guinea",
-    box: [-35, -10, 15, 49]
+    box: [-35, -10, 15, 49],
+    sea: "east-atlantic"
   },
-  cherbourg: { area: "the Channel and the North Sea coast of France", box: [-6, 48, 3, 52] },
-  brest: { area: "the Atlantic coast of France", box: [-10, 43, 0, 49.5] },
-  toulon: { area: "the Mediterranean coast of France and Corsica", box: [2.5, 41, 10.5, 44.5] },
-  antilles: { area: "the French Antilles", box: [-64, 13.5, -59.5, 18.5] },
-  guiana: { area: "French Guiana", box: [-55, 2, -50, 8] },
+  cherbourg: {
+    area: "the Channel and the North Sea coast of France",
+    box: [-6, 48, 3, 52],
+    sea: "north-sea"
+  },
+  brest: { area: "the Atlantic coast of France", box: [-10, 43, 0, 49.5], sea: "east-atlantic" },
+  toulon: {
+    area: "the Mediterranean coast of France and Corsica",
+    box: [2.5, 41, 10.5, 44.5],
+    sea: "mediterranean"
+  },
+  antilles: { area: "the French Antilles", box: [-64, 13.5, -59.5, 18.5], sea: "north-america" },
+  guiana: { area: "French Guiana", box: [-55, 2, -50, 8], sea: "south-america" },
   // Mayotte at 12-46S 042-43E to Kerguelen at 49-22S 070-05E.
-  reunion: { area: "La Réunion, Mayotte and the French Southern Lands", box: [38, -52, 80, -10] }
+  reunion: {
+    area: "La Réunion, Mayotte and the French Southern Lands",
+    box: [38, -52, 80, -10],
+    sea: "indian-ocean"
+  }
 } as const satisfies Record<string, Region>;
 
 export interface PingSeries {
@@ -72,6 +87,7 @@ function series(written: string, region: Region, english = false): PingSeries {
       name: `PING ${written}`,
       area: region.area,
       serviceArea: region.box,
+      region: region.sea,
       attribution: ATTRIBUTION,
       licence: LICENCE,
       licenceUrl: LICENCE_URL,

@@ -28,6 +28,7 @@ export const NIORD: SourceDescriptor = {
   attribution: "Danish Emergency Management Agency (Beredskabsstyrelsen)",
   licence: "CC BY 4.0",
   licenceUrl: "https://creativecommons.org/licenses/by/4.0/",
+  region: "baltic",
   defaultIntervalMs: 15 * MINUTE_MS
 };
 

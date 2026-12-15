@@ -32,6 +32,7 @@ export const LTSA_LT: SourceDescriptor = {
   licence: NO_TERMS,
   licenceUrl:
     "https://hydro.eltsa.lt/arcgis/rest/services/Hosted/MaritimeWarnings_LT/FeatureServer",
+  region: "baltic",
   defaultIntervalMs: 30 * MINUTE_MS
 };
 
@@ -44,6 +45,7 @@ export const TRANSPORDIAMET_EE: SourceDescriptor = {
   licence: NO_TERMS,
   licenceUrl:
     "https://gis.transpordiamet.ee/arcgis/rest/services/navigatsioonihoiatused/nav_hoiatused_avalik/MapServer",
+  region: "baltic",
   defaultIntervalMs: 30 * MINUTE_MS
 };
 

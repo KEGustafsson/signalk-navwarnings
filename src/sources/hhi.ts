@@ -30,6 +30,7 @@ export const HHI_HR: SourceDescriptor = {
   attribution: "Hydrographic Institute of the Republic of Croatia (HHI)",
   licence: "terms not stated by the service",
   licenceUrl: HHI_PAGE,
+  region: "mediterranean",
   defaultIntervalMs: 30 * MINUTE_MS
 };
 

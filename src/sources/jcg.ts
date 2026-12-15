@@ -55,6 +55,7 @@ export const JCG_NAVAREA_XI: SourceDescriptor = {
   attribution: `Source: Japan Coast Guard, Hydrographic and Oceanographic Department, ${BASE}/navarea11_en.html; ${ATTRIBUTION_EDITED}`,
   licence: LICENCE,
   licenceUrl: LICENCE_URL,
+  region: "asia-pacific",
   defaultIntervalMs: 30 * MINUTE_MS
 };
 
@@ -66,6 +67,7 @@ export const JCG_NAVTEX: SourceDescriptor = {
   attribution: `Source: Japan Coast Guard, Hydrographic and Oceanographic Department, ${BASE}/navtex_en.html; ${ATTRIBUTION_EDITED}`,
   licence: LICENCE,
   licenceUrl: LICENCE_URL,
+  region: "asia-pacific",
   defaultIntervalMs: 30 * MINUTE_MS
 };
 

@@ -1,5 +1,6 @@
 import type { BBox, WarningGeometry } from "./geometry";
 import type { WarningKey } from "./key";
+import type { SeaRegion } from "./regions";
 import type { IsoTime } from "./time";
 
 /** S-124 `warningType` (plan §4). */
@@ -86,6 +87,8 @@ export interface SourceDescriptor {
   readonly area: string;
   /** A box around the service area. Source geometry outside it is not used. */
   readonly serviceArea: BBox;
+  /** The sea region the settings form shows the source under. */
+  readonly region: SeaRegion;
   readonly attribution: string;
   readonly licence: string;
   readonly licenceUrl: string;
