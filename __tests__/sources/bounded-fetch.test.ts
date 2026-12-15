@@ -22,6 +22,27 @@ describe("fetchText (fetched content is untrusted)", () => {
     expect(result).toEqual({ ok: true, body: "häll" });
   });
 
+  test("a form is POSTed url-encoded; without one the request is a plain GET", async () => {
+    const seen: RequestInit[] = [];
+    const record = async (_url: string, init: RequestInit): Promise<Response> => {
+      seen.push(init);
+      return new Response("ok");
+    };
+    const posted = await fetchText("https://x.invalid/", ctx(record), "x", undefined, {
+      form: "YEAR=2026&TYPE=NAVAREA11&LANG=EG"
+    });
+    await fetchText("https://x.invalid/", ctx(record), "x");
+    expect(posted).toEqual({ ok: true, body: "ok" });
+    expect(seen.map((s) => [s.method, s.headers, s.body])).toEqual([
+      [
+        "POST",
+        { "content-type": "application/x-www-form-urlencoded" },
+        "YEAR=2026&TYPE=NAVAREA11&LANG=EG"
+      ],
+      [undefined, undefined, undefined]
+    ]);
+  });
+
   test("an answer with no body is empty text", async () => {
     const result = await fetchText(
       "https://x.invalid/",

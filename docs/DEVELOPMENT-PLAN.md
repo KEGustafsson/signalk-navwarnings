@@ -59,20 +59,21 @@ The Traficom server is the one `signalk-underkeel` already reads for depths, in 
 
 ### 2.2 Text
 
-| Source                                           | Area                                                                                             | Address                                                                                                   | Form                                                                                                                                                                                                                                                                              |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sjöfartsverket, NAVTEX warnings in force         | the Baltic NAVTEX areas, the Sound, the Belts, Kattegat, Skagerrak, Vänern and Mälaren           | `https://navvarn.sjofartsverket.se/en/Navigationsvarningar/Navtex`                                        | HTML. Each warning: issue time `DDHHMM UTC MON`, `<AUTHORITY> NAV WARN nnn/yy`, free text with positions such as `PSN 55-31.1N 012-44.7E` or `54-31,5N 011-18,5E`; grouped under area headings; one warning repeated under several areas; no end time                             |
-| Sjöfartsverket, VHF warnings                     | Swedish waters                                                                                   | `https://navvarn.sjofartsverket.se/en/Navigationsvarningar/VHF`                                           | HTML, same form                                                                                                                                                                                                                                                                   |
-| NGA MSI                                          | NAVAREA IV, XII, HYDROLANT, HYDROPAC, HYDROARC                                                   | `https://msi.nga.mil/api/publications/broadcast-warn?output=json`                                         | JSON records (`msgYear`, `msgNumber`, `navArea`, `text`, `issueDate`, cancellation fields); positions only in `text`                                                                                                                                                              |
-| IHM (Spain), NAVAREA III                         | the Mediterranean, the Black Sea and the Sea of Azov                                             | `https://armada.defensa.gob.es/ihm/XML/Index_navareas_eng.xml` (§2.10, read 2026-12-12)                   | XML: `<relacion fecha='DD/MM/YYYY'>`, one `<navarea id_nav fecha_emi asunto loca>` per warning, NAVTEX text as CDATA with `<br />`; a weekly in-force bulletin among the warnings; positions only in the text                                                                     |
-| Kystverket NAVAREA XIX and coastal warnings      | NAVAREA XIX (Norwegian Sea, Greenland Sea, western Barents Sea); Norwegian coast and Svalbard    | `https://kyvreports.kystverket.no/NavcoReport/navareaxixvarsler.aspx`, `/navigasjonsvarsler.aspx` (§2.12) | HTML, ASP.NET GridView. NAVAREA: `Number:` `145/26`, `Date:` `120630 UTC dec 26`, the text with `<br>`; an in-force bulletin. Coastal: year, number, `12.12.2026 02:52 UTC`, Norwegian and English text; no end time                                                              |
-| AMSA, NAVAREA X and AUSCOAST                     | NAVAREA X and Australian coastal waters, AUSCOAST areas A to H                                   | `https://www.operations.amsa.gov.au/AMSA.Web.MSIPublication/Home` (§2.13)                                 | HTML, 20 kB, all valid MSI in one GET: sea safety messages, NAVAREA X warnings, AUSCOAST warnings by area. Each message `SECURITE`, `FM JRCC AUSTRALIA DDHHMMZ MON YY`, `NAVAREA X nnn/yy`, text, `NNNN`; positions such as `11-18.67S 130-45.00E`. Terms not read (§13)          |
-| UKHO, NAVAREA I and UK coastal warnings in force | NAVAREA I (North-East Atlantic, North Sea, Baltic) and UK coastal waters                         | `https://msi.admiralty.co.uk/RadioNavigationalWarnings` (§2.14, read 2026-12-12)                          | HTML, one table. Each warning: reference `NAVAREA I nnn/yy` or `WZ nnn/yy`, issue time `DDHHMM UTC Mon yy`, text with `&#xA;` line breaks and positions such as `53-31.3N 003-24.4W`; a NAVAREA I in-force bulletin; no end time                                                  |
-| HHI, radio navigational warnings in force        | Croatian waters of the Adriatic                                                                  | `https://www.hhi.hr/en/e-services/radio-navigational-warnings` (§2.15, read 2026-12-12)                   | HTML, one table. Each warning: number and year, category (`LOCAL`, `COASTAL - NAVTEX`, `NAVAREA - NAVTEX`), region and place, date `DD. MM. YYYY.`, text with positions such as `44-28,10N 014-32,45E`; no count; "not ... official information" (§2.15)                          |
-| SHN Argentina, NAVAREA VI and coastal            | South-West Atlantic off Argentina and Uruguay, the Antarctic; the Argentine and Uruguayan coasts | `https://www.hidro.gov.ar/nautica/RadioavisosNauticos.asp?op=8` and `?op=9` (§2.16)                       | HTML. An English and a Spanish list, each under an "Updated on: DD/MM/YYYY" / "Actualizado:" stamp, in a `<pre>` of `<H2>NAVAREA - 0425-2026 - 11/12/2026</H2>` or `COSTERO M - 0022-2026 - 10/12/2026` headings and texts; positions such as `60-45.00S 044-41.00W`; no end time |
-| DHN Peru, NAVAREA XVI                            | South-East Pacific off Peru                                                                      | `https://www.dhn.mil.pe/portal/navarea/radioavisos-warnings` (§2.17)                                      | HTML. The last 12 "MESSAGE IN FORCE" bulletins, `ZCZC` to `NNNN`, each with `IN FORCE:2026`, `SERIE:<numbers>` and the text of each warning under `NAVAREA XVI 110/26`; positions in degrees, minutes and seconds (`12-02-55.0S 077-09-37.5W`)                                    |
-| Canadian Coast Guard NIS, NAVAREA XVII and XVIII | Canadian Arctic                                                                                  | `https://nis.ccg-gcc.gc.ca/public/rest/messages/en/search-navareas` (§2.18)                               | HTML, 40 warnings a page, 1.1 MB a page. Each warning: identifier `NAVAREA XVII 137/2026`, issue time `2025-10-25 12:45 UTC`, title, areas, text with positions such as `75-05.83N 167-59.91W`, a `Cancels` line; one in-force bulletin per NAVAREA; no end time                  |
-| Onboard NAVTEX receiver                          | wherever the boat receives                                                                       | serial or NMEA 0183 connection on Signal K                                                                | `ZCZC B1B2B3B4` … `NNNN` messages; the sentence a receiver uses is an open question (§13)                                                                                                                                                                                         |
+| Source                                                            | Area                                                                                                                 | Address                                                                                                      | Form                                                                                                                                                                                                                                                                                                                     |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Sjöfartsverket, NAVTEX warnings in force                          | the Baltic NAVTEX areas, the Sound, the Belts, Kattegat, Skagerrak, Vänern and Mälaren                               | `https://navvarn.sjofartsverket.se/en/Navigationsvarningar/Navtex`                                           | HTML. Each warning: issue time `DDHHMM UTC MON`, `<AUTHORITY> NAV WARN nnn/yy`, free text with positions such as `PSN 55-31.1N 012-44.7E` or `54-31,5N 011-18,5E`; grouped under area headings; one warning repeated under several areas; no end time                                                                    |
+| Sjöfartsverket, VHF warnings                                      | Swedish waters                                                                                                       | `https://navvarn.sjofartsverket.se/en/Navigationsvarningar/VHF`                                              | HTML, same form                                                                                                                                                                                                                                                                                                          |
+| NGA MSI                                                           | NAVAREA IV, XII, HYDROLANT, HYDROPAC, HYDROARC                                                                       | `https://msi.nga.mil/api/publications/broadcast-warn?output=json`                                            | JSON records (`msgYear`, `msgNumber`, `navArea`, `text`, `issueDate`, cancellation fields); positions only in `text`                                                                                                                                                                                                     |
+| IHM (Spain), NAVAREA III                                          | the Mediterranean, the Black Sea and the Sea of Azov                                                                 | `https://armada.defensa.gob.es/ihm/XML/Index_navareas_eng.xml` (§2.10, read 2026-12-12)                      | XML: `<relacion fecha='DD/MM/YYYY'>`, one `<navarea id_nav fecha_emi asunto loca>` per warning, NAVTEX text as CDATA with `<br />`; a weekly in-force bulletin among the warnings; positions only in the text                                                                                                            |
+| Kystverket NAVAREA XIX and coastal warnings                       | NAVAREA XIX (Norwegian Sea, Greenland Sea, western Barents Sea); Norwegian coast and Svalbard                        | `https://kyvreports.kystverket.no/NavcoReport/navareaxixvarsler.aspx`, `/navigasjonsvarsler.aspx` (§2.12)    | HTML, ASP.NET GridView. NAVAREA: `Number:` `145/26`, `Date:` `120630 UTC dec 26`, the text with `<br>`; an in-force bulletin. Coastal: year, number, `12.12.2026 02:52 UTC`, Norwegian and English text; no end time                                                                                                     |
+| AMSA, NAVAREA X and AUSCOAST                                      | NAVAREA X and Australian coastal waters, AUSCOAST areas A to H                                                       | `https://www.operations.amsa.gov.au/AMSA.Web.MSIPublication/Home` (§2.13)                                    | HTML, 20 kB, all valid MSI in one GET: sea safety messages, NAVAREA X warnings, AUSCOAST warnings by area. Each message `SECURITE`, `FM JRCC AUSTRALIA DDHHMMZ MON YY`, `NAVAREA X nnn/yy`, text, `NNNN`; positions such as `11-18.67S 130-45.00E`. Terms not read (§13)                                                 |
+| UKHO, NAVAREA I and UK coastal warnings in force                  | NAVAREA I (North-East Atlantic, North Sea, Baltic) and UK coastal waters                                             | `https://msi.admiralty.co.uk/RadioNavigationalWarnings` (§2.14, read 2026-12-12)                             | HTML, one table. Each warning: reference `NAVAREA I nnn/yy` or `WZ nnn/yy`, issue time `DDHHMM UTC Mon yy`, text with `&#xA;` line breaks and positions such as `53-31.3N 003-24.4W`; a NAVAREA I in-force bulletin; no end time                                                                                         |
+| HHI, radio navigational warnings in force                         | Croatian waters of the Adriatic                                                                                      | `https://www.hhi.hr/en/e-services/radio-navigational-warnings` (§2.15, read 2026-12-12)                      | HTML, one table. Each warning: number and year, category (`LOCAL`, `COASTAL - NAVTEX`, `NAVAREA - NAVTEX`), region and place, date `DD. MM. YYYY.`, text with positions such as `44-28,10N 014-32,45E`; no count; "not ... official information" (§2.15)                                                                 |
+| SHN Argentina, NAVAREA VI and coastal                             | South-West Atlantic off Argentina and Uruguay, the Antarctic; the Argentine and Uruguayan coasts                     | `https://www.hidro.gov.ar/nautica/RadioavisosNauticos.asp?op=8` and `?op=9` (§2.16)                          | HTML. An English and a Spanish list, each under an "Updated on: DD/MM/YYYY" / "Actualizado:" stamp, in a `<pre>` of `<H2>NAVAREA - 0425-2026 - 11/12/2026</H2>` or `COSTERO M - 0022-2026 - 10/12/2026` headings and texts; positions such as `60-45.00S 044-41.00W`; no end time                                        |
+| DHN Peru, NAVAREA XVI                                             | South-East Pacific off Peru                                                                                          | `https://www.dhn.mil.pe/portal/navarea/radioavisos-warnings` (§2.17)                                         | HTML. The last 12 "MESSAGE IN FORCE" bulletins, `ZCZC` to `NNNN`, each with `IN FORCE:2026`, `SERIE:<numbers>` and the text of each warning under `NAVAREA XVI 110/26`; positions in degrees, minutes and seconds (`12-02-55.0S 077-09-37.5W`)                                                                           |
+| Canadian Coast Guard NIS, NAVAREA XVII and XVIII                  | Canadian Arctic                                                                                                      | `https://nis.ccg-gcc.gc.ca/public/rest/messages/en/search-navareas` (§2.18)                                  | HTML, 40 warnings a page, 1.1 MB a page. Each warning: identifier `NAVAREA XVII 137/2026`, issue time `2025-10-25 12:45 UTC`, title, areas, text with positions such as `75-05.83N 167-59.91W`, a `Cancels` line; one in-force bulletin per NAVAREA; no end time                                                         |
+| Japan Coast Guard (JHOD), NAVAREA XI and NAVTEX warnings in force | NAVAREA XI: the north-west Pacific and East and South-East Asia, Java Sea to Japan; Japanese coastal waters (NAVTEX) | `https://www1.kaiho.mlit.go.jp/TUHO/keiho/cgi/warnings.cgi` and `disp_warnings.cgi` (§2.19, read 2026-12-12) | one XML list a year, POSTed as the page posts it (`Member`: `tana`, `number`, `categoly`, `title`, `visual`); texts as HTML under `NO.yy-nnnn Date:yyyy/mm/dd hh UTC`, positions `dd-mm.mN ddd-mm.mE` and `dd-mm-ssN ddd-mm-ssE`, times `ddhhmmZ MON`; JHOD terms of use (Government of Japan Standard Terms of Use 2.0) |
+| Onboard NAVTEX receiver                                           | wherever the boat receives                                                                                           | serial or NMEA 0183 connection on Signal K                                                                   | `ZCZC B1B2B3B4` … `NNNN` messages; the sentence a receiver uses is an open question (§13)                                                                                                                                                                                                                                |
 
 The Sjöfartsverket page on 2026-12-06 listed Danish, German, Polish, Lithuanian, Latvian,
 Estonian, Russian, Finnish, Swedish and Baltic-wide warnings. With the Traficom and Niord
@@ -569,6 +570,94 @@ Read on 2026-12-12 at 11:10 UTC and recorded in `fixtures/ccg-navarea/2026-12-12
 - **Overlap.** NAVWARNs are at `/public/rest/messages/en/search` (type `LOCAL_WARNING`): 1 547, the S-124 trial's count and form (§2.9). The NAVAREA list holds none of them. 6 of 8 NAVAREA message pages sampled say `Copied from NW-A-nnnn-yy` (`NAVAREA XVIII 155/2026` from `NW-A-0420-26`, with the same three positions and its own text); all 6 are in the trial's summary. The keys differ, so each is two warnings in the store. The link is only on the message page.
 - **Licence.** NIS links the Government of Canada terms and conditions (`https://www.canada.ca/en/transparency/terms.html`, dated 2025-09-05): non-commercial reproduction is allowed with due diligence on accuracy, the title, the author and a note that it is a copy of the version at its address; commercial redistribution needs written permission.
 
+### 2.19 Japan Coast Guard as read
+
+Read on 2026-12-12 11:21 UTC and recorded in `fixtures/jcg-navarea-xi/2026-12-12/` and
+`fixtures/jcg-navtex/2026-12-12/`: 33 NAVAREA XI warnings in force and 60 NAVTEX warnings. The
+Japan Coast Guard's Hydrographic and Oceanographic Department (JHOD) coordinates NAVAREA XI.
+
+- **Lists.** The pages `navarea11_en.html` and `navtex_en.html` POST
+  `YEAR=<year>&TYPE=NAVAREA11|NAVTEX&LANG=EG` to `cgi/warnings.cgi`, one year at a time, and the
+  adapter does the same. The answer is `<opt>` with a `<Member>` per warning: `tana` (`260548`, the
+  year's two digits and the number), `number` (`0548`), `categoly`, `title` (the text's first 60-odd
+  characters) and `visual`. The largest, NAVTEX 2026, is 10.8 kB; each answer takes about 1 s.
+- **In force.** A year's list holds that year's warnings still in force: the 2026 list held 0538/26
+  and not 0531/26, which 0538/26 cancels. The lists of 2012 to 2025 held 16 older NAVAREA XI and 10
+  older NAVTEX warnings, the oldest 0262/12 and 1721/15. The page shows 10 years and links a static
+  page "Navigational warnings in force before 2016"; `warnings.cgi` answers for those years too. The
+  adapter reads every year from 2012 to the year after the clock's, at least to 2027. While the last
+  year read lists warnings it reads the next, up to 5 more, for a clock behind and for the new year
+  in Japan (UTC+9) before UTC's. On 1 January the warnings of the year before stay in its list and
+  are read. The lists of 2000 to 2011 were empty for both series; a past year's list only loses
+  warnings.
+- **Empty answers.** The service answers `<opt></opt>` (HTTP 200, 13 bytes) to an empty year, and
+  also to `YEAR=abc`, a missing `YEAR`, an unknown `TYPE` or a `LANG` other than `EG` or `JP`. A read
+  in which every year is empty is therefore incomplete. So is a read in which a year that listed
+  warnings on the read before lists none, until the next read agrees. Each year that listed
+  warnings is read on every read until two reads in a row find it empty, so its warnings are
+  withdrawn only on an answer for that year. A year that does not answer between two empty answers
+  starts its count again. A read that is stopped is not counted. That count is
+  kept in memory only, so the first read after a start has nothing to compare.
+- **Completeness.** A read is complete when every year's list answers 200 and reads as XML with only
+  `Member` children, each with a four-digit `number` and the `tana` of its year; no `tana` is listed
+  twice; the rules above hold; and every listed warning's text is held. Anything else is incomplete
+  with the reason (§6.1), and whatever did read is still reported. An item that does not read leaves
+  the other items of its year read. A year counts its items, read or not: a year whose items did not
+  read and that then answers empty is taken as empty only when the next read agrees.
+- **Texts.** The page's form POSTs `TYPE=<type>&TANA=<tana>:<tana>:...&LANG=EG` to
+  `cgi/disp_warnings.cgi`. One HTML page comes back with every text asked for, in that order, each
+  under `<STRONG>NO.26-0548 Date:2026/12/10 12 UTC</STRONG>` and parted by `<hr><br>`. Each line ends
+  `\r\r<br>` and each text ends with a blank `\r<br>`. The adapter asks for up to 100 texts a request:
+  9.3 kB for all 33 NAVAREA XI texts, 18.9 kB for the 60 NAVTEX ones. A text without that blank line,
+  with other markup, or asked for and not given makes the read incomplete; a key the service does not
+  hold gives a page with no `<H1>`. None of these stops the other texts: a text with other markup is
+  kept with the markup left out, and asked for again on each read, which stays incomplete until it
+  reads without; a text cut off is not read, as its last points may be lost; a text
+  not asked for, or given twice, is passed over; a request that fails does not stop the next. A
+  listed warning whose text is not held is reported, unlocated, with the list's `title` in place of
+  its text, its identifier and its link; the next read asks for its text again. The text of a
+  warning no longer listed is dropped only on a complete read. Lists of more than 5 000 warnings are
+  incomplete, and no text is asked for. Texts are kept by `tana` and `title` between reads, so a later read
+  is the 16 lists in 1.4 to 2 s. The text is kept as the page gives it: lines with their leading
+  spaces, `\r` removed.
+- **Identity.** Identifier: the page's heading and number, `NAVAREA XI NO.26-0548`,
+  `NAVTEX NO.26-2408`. Keys `NAVAREAXI-548-2026` and `JCGNAVTEX-2408-2026`; the authority `JCG NAVTEX`
+  is the adapter's, as the page writes only `NAVTEX` (§13). Kind `navarea` or `coastal`; hazard from
+  `categoly`. Link: the single text page `disp_warnings.cgi?TYPE=NAVAREA11&TANA=260548&LANG=EG`, as the
+  page's list links it.
+- **Times.** The page says its "Date" is when the text was put on the site, rounded down to the hour,
+  so `issued` is not set; NAVTEX 2408/26 has none. Texts write `141200Z DEC`. The end is read from
+  `CANCEL THIS MSG 141200Z DEC` as `141200 UTC DEC` (§5): the first such time after the "Date", or,
+  when there is none, after the read that first gave the text, so a later read does not move an end
+  that has passed a year ahead. A text given again unchanged, under a new title or with its markup
+  gone, keeps that time. After a restart the text is read again, and such an end can move a
+  year later: the warning is shown longer, never ended early. The times are UTC, so ends are not read late.
+- **Cancellations.** `CANCEL 0541/26, 0542/26 AND THIS MSG` and `CANCEL 1982, 1983, 2098, 2994/13`
+  name warnings of the same series; a number without a year takes the next year written. The texts
+  never write `NAV WARN`.
+- **Geometry.** The service gives none; positions are read from the text (§5), within
+  `[90, -15, 180, 50]` for NAVAREA XI (0539/26 runs to `180-00.0E`) and `[118, 20, 150, 48]` for
+  NAVTEX. Located: 29 of 33 NAVAREA XI and 57 of 60 NAVTEX warnings, degrees, minutes and seconds
+  (`34-41-04N 128-43-27E`) included. Unlocated: 5 whose text gives no position (4 NAVAREA XI, 1
+  NAVTEX), and NAVTEX 2324/26 and 2267/26, written with latitudes and longitudes apart (`AREA BETWEEN
+31-47-12N 32-20-12N AND 128-45-52E 129-09-52E`), which §5 does not read.
+
+  `WITHIN 3 MILES OF` is a circle of 3 NM (§5): 2399/26, 2396/26 and 2379/26. `IN VICINITY OF LINE
+JOINING` is a line (§5): 1721/15 is one line through its four positions.
+
+- **Licence.** `https://www1.kaiho.mlit.go.jp/copyright.html`, in Japanese, set 2016-01-27 under the
+  Government of Japan Standard Terms of Use 2.0. Anyone may copy, transmit, translate and adapt the
+  content, commercial use included. The source must be stated (`出典：海上保安庁ホームページ（当該ページのURL）`).
+  Edited content must say so apart from the source (`…を加工して作成`) and must not pass as the
+  government's. Use against law or public order, or that threatens national or public safety, is
+  prohibited. The attribution names the source and its page and says that positions, shapes, end times
+  and cancellations read from the text are the plugin's. The pages say the warnings "may not be
+  provided due to system problem" and that the site "provides information which was broadcasted for
+  vessels".
+- **Not read.** Local navigational warnings (`local_nw_en.html`), and the visual page's GeoJSON
+  service (`/TUHO/vpage/cgi-bin/WFSFixedStrategy.cgi/?lang=en`, 5.9 kB, recent warnings only, with
+  `eventStartDate` in JST and no offset).
+
 ## 3. Architecture
 
 ```text
@@ -761,7 +850,7 @@ first> B. <four corners>`) belongs to a list with no position read and breaks no
   Nothing is asked of the notation, so a corner damaged in a way no pattern names still breaks
   its list; a fuzzing run of 150 000 lists with one corner damaged by one or two edits left no
   smaller area or line and no member lost without a reason. Finding
-  these pieces takes time in proportion to the text. One position is a point. Two or more after `BETWEEN`, `ALONG`, `CABLE` or `PIPELINE` are a line; `CABLES`
+  these pieces takes time in proportion to the text. One position is a point. Two or more after `BETWEEN`, `ALONG`, `CABLE`, `PIPELINE` or `LINE JOINING` are a line; `CABLES`
   after a number is a distance (`WITHIN 5 CABLES`), not a cable, unless the number is the cable's
   own after `NO`, `NR` or `NUMBER` (`NO. 2 CABLE`).
   Three or more after `AREA`, `BOUNDED BY`, `WITHIN` are a polygon, closed if the text does not
@@ -1458,3 +1547,8 @@ select the warning areas sees none, and the plugin status cannot tell.
 - How a NAVAREA warning copied from a NAVWARN (`NAVAREA XVIII 155/2026` from `NW-A-0420-26`, which is in the S-124 trial) becomes one warning. The link is on each message page only (§2.18).
 - Whether the in-force bulletins, numbered warnings with no hazard, should be shown as warnings. Today they are kept, unlocated (all NAVAREA sources).
 - Whether the non-commercial Government of Canada terms cover a plugin that keeps and republishes the warnings, and whether the CCG Open Information Licence applies to NIS (§2.18).
+- **Latitudes and longitudes written apart** (`AREA BETWEEN 31-47-12N 32-20-12N AND 128-45-52E 129-09-52E`) are not in the §5 grammar. They leave JCG NAVTEX 2324/26 and 2267/26 unlocated.
+- **`JCG NAVTEX` authority:** whether it is the right key authority for the Coast Guard's NAVTEX numbers, and how a receiver's NAVTEX message maps to it.
+- **Remembering emptied years:** whether the count of each year's list should be stored in `warnings.json`, so the first read after a restart can also tell an emptied year from a failed answer.
+- **GeoJSON service:** whether the visual page's GeoJSON service gives source geometry for `visual=1` warnings.
+- **Automated reading:** whether JHOD accepts it at a 30-minute interval (17 POSTs a read per source). The terms allow free use and do not mention automated access.

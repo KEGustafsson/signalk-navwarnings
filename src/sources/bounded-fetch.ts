@@ -14,15 +14,22 @@ export type FetchResult =
   | { readonly ok: true; readonly body: string }
   | { readonly ok: false; readonly failure: ReadFailure };
 
+/** An HTML form posted as `application/x-www-form-urlencoded`, as a service's own page posts it. */
+export interface FormPost {
+  /** The encoded form, `YEAR=2026&TYPE=NAVAREA11&LANG=EG`. */
+  readonly form: string;
+}
+
 /**
- * GETs `url` as text within `limits`. Never rejects: every way a fetch can go
- * wrong comes back as a `ReadFailure` that names `label`.
+ * GETs `url` as text within `limits`, or POSTs `post.form` to it. Never rejects:
+ * every way a fetch can go wrong comes back as a `ReadFailure` that names `label`.
  */
 export async function fetchText(
   url: string,
   ctx: Pick<ReadContext, "fetch" | "signal">,
   label: string,
-  limits: FetchLimits = DEFAULT_LIMITS
+  limits: FetchLimits = DEFAULT_LIMITS,
+  post?: FormPost
 ): Promise<FetchResult> {
   if (ctx.signal.aborted) {
     return failed("stopped", `the read of ${label} was stopped`);
@@ -36,7 +43,17 @@ export async function fetchText(
   const onStop = (): void => controller.abort();
   ctx.signal.addEventListener("abort", onStop, { once: true });
   try {
-    const response = await ctx.fetch(url, { signal: controller.signal, redirect: "follow" });
+    const response = await ctx.fetch(url, {
+      signal: controller.signal,
+      redirect: "follow",
+      ...(post === undefined
+        ? {}
+        : {
+            method: "POST",
+            headers: { "content-type": "application/x-www-form-urlencoded" },
+            body: post.form
+          })
+    });
     if (response.status !== 200) {
       await response.body?.cancel().catch(() => undefined);
       return failed("httpStatus", `HTTP ${response.status} from ${label}`);
