@@ -12,11 +12,13 @@ import {
   RANGE_KEY,
   boatPosition,
   goTo,
+  groupOpen,
   listView,
   rangeNm,
   rangeOf,
   readOrder,
   regionIdsFor,
+  sourceGroups,
   switchMessage
 } from "./warning-list.js";
 
@@ -40,9 +42,10 @@ const CONNECT_MS = 5_000;
 const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
 const langs = [...new Set((navigator.languages ?? [navigator.language]).map((l) => l.slice(0, 2)))];
 
-/** @type {{ answer?: unknown, at?: Date, error?: string, view?: any, boat?: [number, number], range: string, open: Set<string>, areasOn?: boolean, switching: Set<string> }} */
+/** @type {{ answer?: unknown, at?: Date, error?: string, view?: any, boat?: [number, number], range: string, open: Set<string>, regions: Map<string, boolean>, areasOn?: boolean, switching: Set<string> }} */
 const page = {
   open: new Set(),
+  regions: new Map(),
   range: localStorage.getItem(RANGE_KEY) ?? DEFAULT_RANGE,
   switching: new Set()
 };
@@ -200,8 +203,13 @@ function drawAll() {
   const select = /** @type {HTMLSelectElement} */ ($("source"));
   const chosen = select.value;
   select.replaceChildren(new Option("All sources", ""));
-  for (const s of view.sources) {
-    select.append(new Option(s.name, s.id, false, s.id === chosen));
+  for (const group of sourceGroups(view.sources)) {
+    const options = /** @type {HTMLOptGroupElement} */ (el("optgroup"));
+    options.label = group.title;
+    for (const s of group.sources) {
+      options.append(new Option(s.name, s.id, false, s.id === chosen));
+    }
+    select.append(options);
   }
 
   const alert = $("sources-alert");
@@ -234,47 +242,95 @@ function drawAll() {
   $("notice").textContent = view.notice;
 }
 
-/** The Sources tab: each source with its switch, state, area, counts and terms. */
+/**
+ * The Sources tab: a section per sea region, each source in it with its switch, state, area,
+ * counts and terms. A section's heading counts the sources on and those on that are not
+ * current, so a closed section hides no failing source.
+ */
 function drawSources(/** @type {any[]} */ sources) {
+  // A section the user opened or closed whose toggle event has not run yet.
+  for (const shown of document.querySelectorAll("#sources details")) {
+    keepChoice(/** @type {HTMLDetailsElement} */ (shown));
+  }
   const on = sources.filter((s) => s.on).length;
   $("tab-sources").textContent = `Sources (${on} of ${sources.length} on)`;
   $("sources").replaceChildren(
-    ...sources.map((s) => {
-      const li = el("li");
-      const label = el("label", "source");
-      const box = /** @type {HTMLInputElement} */ (el("input"));
-      box.type = "checkbox";
-      box.dataset.focus = `source ${s.id}`;
-      box.checked = s.on;
-      box.disabled = page.switching.has(s.id);
-      box.addEventListener("change", () => switchSource(s.id, box.checked));
-      label.append(box, el("span", "title", s.name), el("span", `badge state-${s.state}`, s.badge));
-      li.append(label);
-      const about = el("div", "about");
-      about.append(el("div", "meta", s.area));
-      const counts =
-        s.state === "off"
-          ? "not read"
-          : `${s.located} located, ${s.unlocated} unlocated, last complete read ${time(s.lastCompleteRead)}`;
-      about.append(el("div", "meta", counts));
-      // An off source's reason only repeats its badge; a reason is shown for one that is read.
-      if (s.reason && s.on && s.reason !== s.badge) {
-        about.append(el("div", "reason", s.reason));
+    ...sourceGroups(sources).map((group) => {
+      const li = el("li", "region");
+      const section = /** @type {HTMLDetailsElement} */ (el("details"));
+      section.dataset.region = group.id;
+      // Decided once: a section that closed when its last source was switched off would take
+      // the focus from that switch, and would undo a choice whose toggle event never ran.
+      section.open = groupOpen(group, page.regions);
+      page.regions.set(group.id, section.open);
+      section.dataset.drawn = String(section.open);
+      section.addEventListener("toggle", () => keepChoice(section));
+      const summary = el("summary");
+      summary.dataset.focus = `region ${group.id}`;
+      summary.append(
+        el("span", "title", group.title),
+        el("span", "meta", ` ${group.on} of ${group.sources.length} on`)
+      );
+      if (group.notCurrent > 0) {
+        summary.append(el("span", "badge state-failing", `${group.notCurrent} not current`));
       }
-      const terms = el("div", "meta", `${s.attribution}; ${s.licence}`);
-      if (s.licenceUrl) {
-        const a = /** @type {HTMLAnchorElement} */ (el("a", "", "terms"));
-        a.dataset.focus = `terms ${s.id}`;
-        a.href = s.licenceUrl;
-        a.target = "_blank";
-        a.rel = "noopener noreferrer";
-        terms.append(" (", a, ")");
-      }
-      about.append(terms);
-      li.append(about);
+      const list = el("ul", "sources");
+      list.append(...group.sources.map(sourceItem));
+      section.append(summary, list);
+      li.append(section);
       return li;
     })
   );
+}
+
+/**
+ * Keeps a section's state as the user's choice when it differs from the state it was drawn
+ * in: opening it by drawing is no choice, and a section a redraw replaced has no say.
+ */
+function keepChoice(/** @type {HTMLDetailsElement} */ section) {
+  const id = section.dataset.region;
+  if (id === undefined || !section.isConnected || String(section.open) === section.dataset.drawn) {
+    return;
+  }
+  page.regions.set(id, section.open);
+  section.dataset.drawn = String(section.open);
+}
+
+/** One source: its switch, state, area, counts and terms. */
+function sourceItem(/** @type {any} */ s) {
+  const li = el("li");
+  const label = el("label", "source");
+  const box = /** @type {HTMLInputElement} */ (el("input"));
+  box.type = "checkbox";
+  box.dataset.focus = `source ${s.id}`;
+  box.checked = s.on;
+  box.disabled = page.switching.has(s.id);
+  box.addEventListener("change", () => switchSource(s.id, box.checked));
+  label.append(box, el("span", "title", s.name), el("span", `badge state-${s.state}`, s.badge));
+  li.append(label);
+  const about = el("div", "about");
+  about.append(el("div", "meta", s.area));
+  const counts =
+    s.state === "off"
+      ? "not read"
+      : `${s.located} located, ${s.unlocated} unlocated, last complete read ${time(s.lastCompleteRead)}`;
+  about.append(el("div", "meta", counts));
+  // An off source's reason only repeats its badge; a reason is shown for one that is read.
+  if (s.reason && s.on && s.reason !== s.badge) {
+    about.append(el("div", "reason", s.reason));
+  }
+  const terms = el("div", "meta", `${s.attribution}; ${s.licence}`);
+  if (s.licenceUrl) {
+    const a = /** @type {HTMLAnchorElement} */ (el("a", "", "terms"));
+    a.dataset.focus = `terms ${s.id}`;
+    a.href = s.licenceUrl;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    terms.append(" (", a, ")");
+  }
+  about.append(terms);
+  li.append(about);
+  return li;
 }
 
 /** Asks the plugin to switch a source, then reads the list again to show what it did. */

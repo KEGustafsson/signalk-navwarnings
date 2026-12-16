@@ -1,6 +1,6 @@
 import type { BBox, WarningGeometry } from "./geometry";
 import type { WarningKey } from "./key";
-import type { SeaRegion } from "./regions";
+import type { SeaRegion, SeaRegionLabel } from "./regions";
 import type { IsoTime } from "./time";
 
 /** S-124 `warningType` (plan §4). */
@@ -165,6 +165,8 @@ export interface SourceCoverage {
   readonly name: string;
   readonly area: string;
   readonly serviceArea: BBox;
+  /** Absent for a source this version does not read. */
+  readonly region?: SeaRegionLabel;
   readonly state: SourceState;
   /** Why the state is not `current`. */
   readonly reason?: string;

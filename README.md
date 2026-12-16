@@ -51,8 +51,8 @@ and releases each one when its warning ends. One toolbar button counts them, tur
 warning when a source that is switched on is not current, and opens the warnings panel. "Areas
 on the chart" at the top of the panel turns them off and on. An area you hide in the region
 list stays hidden. The panel lists the warnings in force nearest the chart's centre first, those without a position with the reason,
-and, on its Sources tab, each source with its state and a switch that turns it on or off for
-the server (an administrator login is needed). "Show" sets the range: within any distance of the boat that you
+and, on its Sources tab, the sources by sea region, each with its state and a switch that turns
+it on or off for the server (an administrator login is needed). "Show" sets the range: within any distance of the boat that you
 type in nautical miles (10 by default), the chart's view, or all; the areas drawn follow it,
 and the panel counts the warnings outside it. Filter by words or by source; pressing a warning
 shows its text and a link to its source, and "Show on chart" moves the chart to it.

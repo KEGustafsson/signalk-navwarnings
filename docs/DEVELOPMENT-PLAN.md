@@ -1384,8 +1384,13 @@ force are drawn without that step in a chart plotter that speaks the Plotter Ext
     text, its sources and a link to each source's page, and to "Show on chart", which centres a
     point or fits a shape (`map.center`, `map.fitBounds`) and selects its area;
   - the warnings without a position, with the reason, in every view (invariant 4);
-  - on a second tab, **Sources**, each source with a switch, its state, area, reason, last
-    complete read, counts, attribution and terms; the switch calls `PUT /sources/{id}` and the
+  - on a second tab, **Sources**, the sources by sea region (§7.5), each region a section
+    whose heading counts its sources that are on and those on that are not current. A section
+    starts open when a source in it is on, and then changes only when the user opens or closes
+    it: a source switched on or off later does not open or close it, and shows in its heading.
+    A source this version does not read is in a last section of its own. The source filter of the
+    warnings list groups the sources the same way. Each source has a switch, its state, area,
+    reason, last complete read, counts, attribution and terms; the switch calls `PUT /sources/{id}` and the
     tab reads the list again to show what the plugin did. A source switched on is read at once,
     and its first read takes seconds to a minute: the tab reads the list every 3 s, for up to
     2 minutes, until the source has been read, and shows it meanwhile as "not read yet", which
@@ -1462,8 +1467,9 @@ interface NavWarningsApiV1 {
 ```
 
 `WarningsAnswer` is `{ warnings, coverage, notice }`, the shape the REST routes answer with.
-`SourceCoverage` names the source, its service area, its state and its last complete read. The
-answer never says an area is clear (invariant 3).
+`SourceCoverage` names the source, its service area, its sea region (`region`, with its `id` and
+`title`; absent for a source this version does not read), its state and its last complete read.
+The answer never says an area is clear (invariant 3).
 
 - **Area.** A shape meets the area when the area's rings touch it or one of its positions lies
   in the area, holes excluded. Each edge is taken the short way round, across the antimeridian

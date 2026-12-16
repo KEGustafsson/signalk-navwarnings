@@ -20,3 +20,13 @@ export const SEA_REGIONS = [
 ] as const;
 
 export type SeaRegion = (typeof SEA_REGIONS)[number]["id"];
+
+export interface SeaRegionLabel {
+  readonly id: SeaRegion;
+  readonly title: string;
+}
+
+export function seaRegion(id: SeaRegion): SeaRegionLabel {
+  const found = SEA_REGIONS.find((r) => r.id === id);
+  return { id, title: found?.title ?? id };
+}

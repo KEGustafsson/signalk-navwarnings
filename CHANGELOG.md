@@ -78,6 +78,9 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
   source's settings are saved at `sources.<region>.<id>`. Settings an earlier version saved at
   `sources.<id>` are still read, and the plugin moves them under their regions at start (plan
   §7.5).
+- The warnings panel's Sources tab and its source filter list the sources by sea region. Each
+  source this version reads has its region in its coverage (`region`, with `id` and `title`); a
+  source it does not read has none.
 - Node 24 or later is required (`engines`), and CI tests Node 24 and 26. Node 22 is no longer
   tested or supported.
 

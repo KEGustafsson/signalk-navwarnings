@@ -99,6 +99,7 @@ describe("coverage (invariant 2)", () => {
       name: "A",
       area: "test water",
       serviceArea: [0, 0, 40, 70],
+      region: { id: "baltic", title: "Baltic Sea and the Danish straits (NAVAREA I)" },
       state: "current",
       lastAttempt: toIso(T0),
       lastCompleteRead: toIso(T0),
@@ -165,5 +166,6 @@ describe("coverage (invariant 2)", () => {
       held: 1,
       attribution: "b authority"
     });
+    expect(only[1]?.region).toBeUndefined();
   });
 });
