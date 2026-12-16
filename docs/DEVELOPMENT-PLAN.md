@@ -1386,8 +1386,9 @@ force are drawn without that step in a chart plotter that speaks the Plotter Ext
   - the warnings without a position, with the reason, in every view (invariant 4);
   - on a second tab, **Sources**, the sources by sea region (§7.5), each region a section
     whose heading counts its sources that are on and those on that are not current. A section
-    starts open when a source in it is on, and stays as the user opens or closes it. A source
-    this version does not read is in a last section of its own. The source filter of the
+    starts open when a source in it is on, and then changes only when the user opens or closes
+    it: a source switched on or off later does not open or close it, and shows in its heading.
+    A source this version does not read is in a last section of its own. The source filter of the
     warnings list groups the sources the same way. Each source has a switch, its state, area,
     reason, last complete read, counts, attribution and terms; the switch calls `PUT /sources/{id}` and the
     tab reads the list again to show what the plugin did. A source switched on is read at once,
