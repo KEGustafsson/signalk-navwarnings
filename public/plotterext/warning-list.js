@@ -457,8 +457,9 @@ export function sourceGroups(sources) {
 }
 
 /**
- * Whether a region's section is open: as it was first drawn or the user left it, else when a
- * source in it is switched on, so that a source that is read is never out of sight unasked.
+ * Whether a region's section is open: as it was first drawn or as the user left it. It is
+ * first drawn open when a source in it is switched on. A source switched on later, in a
+ * section drawn closed, leaves it closed, and shows in its heading's count.
  * @param {SourceGroup} group
  * @param {Map<string, boolean>} chosen  the sections the user opened or closed
  */
