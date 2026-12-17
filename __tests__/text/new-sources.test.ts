@@ -694,3 +694,36 @@ describe("6. a grave accent is a minute mark", () => {
     ]);
   });
 });
+
+describe("13. names and limits on the line before a position", () => {
+  // fixtures/ukho-rnw/2026-12-17/RadioNavigationalWarnings.html, NAVAREA I 262/26 (excerpt).
+  const rigs = [
+    "SOUTHERN NORTH SEA: 51N TO 55N",
+    "52-07.7N 003-56.4E SEAFOX 4 ACP P18-A",
+    "53-03.7N 003-32.3E SHELF DRILLING WINNER ACP K17-FA-1",
+    "53-41.1N 006-21.6E PROSPECTOR 1 ACP N05-A",
+    "NORTH SEA: 55N TO 60N, EAST OF 5W",
+    "58-25.0N 001-42.9E WEST ELARA ACP SLEIPNER B 15/9-B",
+    "60-00.1N 002-22.2E SCARABEO 8"
+  ].join("\n");
+
+  test("a rig list's field names and its bands of latitude are not unread text", () => {
+    // Before: `"55N" is text next to a position that was not read as one, and 4 more`.
+    expect(located(rigs)).toEqual(expect.objectContaining({ reason: undefined }));
+    expect(located(rigs).shapes).toHaveLength(5);
+  });
+
+  test.each([
+    // A whole degree that no side or band names may be a corner the list lost.
+    ["AREA BOUNDED BY 55N", "AREA BOUNDED BY 55N\n56-00.0N 005-00.0E", '"55N"'],
+    ["a distance from it", "WITHIN 10 NM OF 60N\n56-00.0N 005-00.0E", '"60N"'],
+    ["a side of the other axis", "NORTH OF 5W\n56-00.0N 005-00.0E", '"5W"'],
+    ["a band across both axes", "005W TO 55N\n56-00.0N 005-00.0E", '"55N"'],
+    ["a band on the line before", "51N TO\n55N\n56-00.0N 005-00.0E", '"55N"'],
+    // A hyphen before a hemisphere or an O is part of a coordinate, not of a name.
+    ["a hemisphere after a hyphen", "PLATFORM A12-N\n56-00.0N 005-00.0E", '"A12-N"'],
+    ["an O after a hyphen", "PLATFORM 49/23-O\n56-00.0N 005-00.0E", '"49/23-O"']
+  ])("%s stays unread text", (_name, text, quoted) => {
+    expect(located(text).reason).toContain(`${quoted} is text next to a position`);
+  });
+});

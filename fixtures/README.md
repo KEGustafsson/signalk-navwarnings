@@ -20,6 +20,7 @@ body, decoded from JSON and stored as it was sent.
 | `amsa/2026-12-14/Home.html` | AMSA Maritime Safety Information, `https://www.operations.amsa.gov.au/AMSA.Web.MSIPublication/Home`, a plain GET | 2026-12-14 01:39 UTC | The same as the page of 2026-12-12: Australian Maritime Safety Authority (AMSA), RCC Australia; terms not read (plan §13). Kept for NAVAREA X 135/26, which ends `NNNNNNNN`, and the space debris areas of 135/26 and 136/26 west of 90°E |
 | `amsa/2026-12-17/Home.html` | AMSA Maritime Safety Information, `https://www.operations.amsa.gov.au/AMSA.Web.MSIPublication/Home`, a plain GET | 2026-12-17 09:11 UTC | The same as the page of 2026-12-12: Australian Maritime Safety Authority (AMSA), RCC Australia; terms not read (plan §13). Kept for AUSCOAST WARNING 392/26, listed word for word under areas G and H |
 | `ukho-rnw/2026-12-12/RadioNavigationalWarnings.html` | UK Hydrographic Office, `https://msi.admiralty.co.uk/RadioNavigationalWarnings` | 2026-12-12 11:08 UTC | UK Hydrographic Office. The site states no terms of use; its footer says "© Crown copyright 2026 UK Hydrographic Office" (plan §13) |
+| `ukho-rnw/2026-12-17/RadioNavigationalWarnings.html` | UK Hydrographic Office, `https://msi.admiralty.co.uk/RadioNavigationalWarnings` | 2026-12-17 09:21 UTC | The same as the UKHO page of 2026-12-12. Kept for the rig list NAVAREA I 262/26 and the platform names of WZ 767/26 and 804/26 |
 | `hhi-hr/2026-12-12/radio-navigational-warnings.html` | Hydrographic Institute of the Republic of Croatia (HHI), `https://www.hhi.hr/en/e-services/radio-navigational-warnings` | 2026-12-12 11:08 UTC | HHI. The page states no terms; its footer says "Copyright 2026 by HHI" (plan §13) |
 | `hhi-hr/2026-06-18/radio-navigational-warnings.html` | The same HHI page as the Internet Archive holds it, `https://web.archive.org/web/20260618141434id_/https://www.hhi.hr/en/e-services/radio-navigational-warnings` | archived 2026-06-18 14:14 UTC, fetched 2026-12-12 11:12 UTC | The same as the HHI page of 2026-12-12 |
 | `shn-navarea-vi/2026-12-12/RadioavisosNauticos-op8.html` | Servicio de Hidrografía Naval, Argentina, NAVAREA VI warnings in force, `https://www.hidro.gov.ar/nautica/RadioavisosNauticos.asp?op=8` | 2026-12-12 11:07 UTC | Servicio de Hidrografía Naval. No terms of use stated; the site footer reads "© Copyright - Todos los Derechos Reservados - Servicio de Hidrografía Naval" (plan §13) |
@@ -84,6 +85,10 @@ warnings: no sea safety message, so Part 1 is its heading and its rule; 7 NAVARE
 and H.
 
 The UKHO page lists 20 warnings in force: 5 NAVAREA I (61, 247, 248, 259 and 260/26) and 15 WZ. It is stamped "were in force at: 111534 UTC Dec 26". NAVAREA I 260/26 is the in-force bulletin, `2026 SERIES: 61, 247, 248, 259, 260`. 61/26 is the table's last row. The page uses CRLF line endings.
+
+The UKHO page of 2026-12-17 lists 23 warnings in force and is stamped "were in force at: 151842 UTC
+Dec 26". NAVAREA I 262/26 is the rig list that cancels 259/26: 41 rigs in groups headed by bands
+of latitude (`NORTH SEA: 55N TO 60N, EAST OF 5W`), each rig with its field's name (`ACP P18-A`).
 
 The HHI page of 2026-12-12 lists 10 warnings under "Radio Navigational Warnings in force 11. 12. 2026. 15:07 LT". Three give no position. The copy of 2026-06-18 lists 14, among them the bulletin 179/2026, which names 10 warnings in force; all 10 are on that page. 171/2026 is in the category `NAVAREA - NAVTEX`.
 

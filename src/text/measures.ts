@@ -58,3 +58,31 @@ export function endsInFigures(word: string): boolean {
 export function isUnit(word: string): boolean {
   return MEASURES.some(([units]) => units.test(word));
 }
+
+/** Whole degrees and a hemisphere, `55N`, `5W`. */
+const WHOLE_DEGREES = /^\d{1,3}([NSEW])$/;
+const SIDE = /^(NORTH|SOUTH|EAST|WEST)(?:ERN)?$/;
+const northSouth = (h: string): boolean => h === "N" || h === "S";
+
+/**
+ * Whether the words `first second degrees` name a limit of latitude or longitude: the side of a
+ * meridian or parallel, `EAST OF 5W`, `NORTH OF 65N`, or the end of a band, `51N TO 55N`, `60N AND
+ * 65N`. Each names one axis, never a position: the NAVAREA I rig list of 2026-12-14 heads its
+ * groups `NORTH SEA: 55N TO 60N, EAST OF 5W`.
+ */
+export function namesLimit(first: string, second: string, degrees: string): boolean {
+  const axis = WHOLE_DEGREES.exec(degrees)?.[1];
+  if (axis === undefined) {
+    return false;
+  }
+  if (second === "OF") {
+    const side = SIDE.exec(first)?.[1];
+    return side !== undefined && northSouth(side.charAt(0)) === northSouth(axis);
+  }
+  const other = WHOLE_DEGREES.exec(first)?.[1];
+  return (
+    (second === "TO" || second === "AND") &&
+    other !== undefined &&
+    northSouth(other) === northSouth(axis)
+  );
+}

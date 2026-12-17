@@ -136,12 +136,7 @@ describe("UKHO adapter on the recorded page", () => {
       [
         "NAVAREAI-259-2026",
         41,
-        'part of the text was not read as a position: "55N" is text next to a position that was not read as one, and 6 more; the shapes do not show all the text states: "500 METRE SAFETY ZONE" is a distance to keep clear, which is not drawn'
-      ],
-      [
-        "WZ-767-2026",
-        1,
-        'part of the text was not read as a position: "49/26-CP" is text next to a position that was not read as one'
+        'the shapes do not show all the text states: "500 METRE SAFETY ZONE" is a distance to keep clear, which is not drawn'
       ],
       [
         "WZ-762-2026",
@@ -169,6 +164,33 @@ describe("UKHO adapter on the recorded page", () => {
     state = applyRead(state, failed, UKHO_RNW);
     const inForce = projectAll(state, READ_AT).filter((w) => w.state.status === "inForce");
     expect(inForce).toHaveLength(20);
+  });
+});
+
+describe("UKHO adapter on the page of 2026-12-17", () => {
+  // Stamped "were in force at: 151842 UTC Dec 26".
+  const PAGE_17 = fixture("ukho-rnw/2026-12-17/RadioNavigationalWarnings.html");
+
+  test("the rig list of NAVAREA I 262/26 is 41 points, and only its safety zone is named as not drawn", async () => {
+    const read = await ukhoRnw.read(
+      context(answering(PAGE_17), Date.parse("2026-12-17T09:21:00Z"))
+    );
+    const rigs = warning(read, "NAVAREAI-262-2026");
+    // Before: `"55N" is text next to a position that was not read as one, and 6 more`, and the
+    // platform names `49/23-D` (WZ 804/26) and `49/26-CP` (WZ 767/26) the same.
+    expect([
+      read.outcome,
+      rigs.geometry.length,
+      rigs.unlocatedReason,
+      warning(read, "WZ-804-2026").unlocatedReason,
+      warning(read, "WZ-767-2026").unlocatedReason
+    ]).toEqual([
+      "complete",
+      41,
+      'the shapes do not show all the text states: "500 METRE SAFETY ZONE" is a distance to keep clear, which is not drawn',
+      undefined,
+      undefined
+    ]);
   });
 });
 

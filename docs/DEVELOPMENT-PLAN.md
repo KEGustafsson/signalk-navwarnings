@@ -973,8 +973,11 @@ first> B. <four corners>`) belongs to a list with no position read and breaks no
   month, `12 DEC\n2026`, read from either side), a count after a word on its line,
   maybe with an abbreviation's stop (`BUOY NO 15`, `BUOY NO. 15`, `NR 7321`, also after a
   separator or a bracket, `BUOY;NO. 15`, `(NO. 15)`; after the position
-  too, `PSN a NO. 15`, when nothing that may be part of a position follows it), or a name (`BR-42`,
-  `D371`) is unread text, as are one or two letters where a list goes on (`X` where a hemisphere
+  too, `PSN a NO. 15`, when nothing that may be part of a position follows it), a name (`BR-42`,
+  `D371`, or a field's or platform's name ending in letters after a hyphen other than a hemisphere
+  or an O, `P18-A`, `K17-FA-1`, `49/23-D`), or whole degrees as a limit named on its line
+  (`EAST OF 5W`, `NORTH OF 65N`, `51N TO 55N`, the side's direction on the degrees' axis) is not
+  unread text. Any other is, as are one or two letters where a list goes on (`X` where a hemisphere
   was, `Z7` after degrees). A word of prose ends the look. A list
   number counts only after the one or two before it, so `56.` of `56. 00.548N` is no number.
   Nothing is asked of the notation, so a corner damaged in a way no pattern names still breaks
