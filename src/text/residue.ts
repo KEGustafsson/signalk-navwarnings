@@ -1,5 +1,5 @@
 import type { PositionProblem } from "./position";
-import { endsInFigures, isUnit, measures, MONTH } from "./measures";
+import { endsInFigures, isUnit, measures, MONTH, namesLimit } from "./measures";
 import { aloneOnLine } from "./lists";
 import { radiusAmounts } from "./radius";
 
@@ -70,8 +70,14 @@ function markerLabels(text: string): { at: number; label: string }[] {
 
 /** A number with a unit written on to it: `9NM`, `121200Z`, `1500M`. */
 const WITH_UNIT = /^([\d.,/-]+)([A-Z]+)$/;
-/** A name of letters and a number, `D371`, `BR-42`, `NR.11126`: not a hemisphere and digits, `N5507`. */
-const NAME = /^(?=[A-Z]*[^NSEWO\d.-])[A-Z]{1,4}[.-]?\d{1,6}$/;
+/**
+ * A name of letters and a number, `D371`, `BR-42`, `NR.11126`: not a hemisphere and digits,
+ * `N5507`. Or a field's or well's name that ends in letters after a hyphen, as the NAVAREA I rig
+ * list of 2026-12-14 writes them: `P18-A`, `N05-A`, `K17-FA-1`, `15/9-B`. No coordinate has a
+ * hyphen before a letter other than a hemisphere or an O for a zero.
+ */
+const NAME =
+  /^(?:(?=[A-Z]*[^NSEWO\d.-])[A-Z]{1,4}[.-]?\d{1,6}|(?:[A-Z]{1,4}\d{1,4}|\d{1,4}\/\d{1,4})-(?![NSEWO])[A-Z]{1,3}(?:-\d{1,2})?)$/;
 /** A whole number as a count or a name is written, `15`, `24416`: no 0 before it. */
 const COUNT = /^[1-9]\d{0,5}$/;
 
@@ -394,7 +400,22 @@ function countsElsewhere(r: Reading, t: Token, unit: Token | undefined, from: nu
       (thousands || !degrees)
     );
   }
-  return countAfterName(r, t, word) || yearAfterDate(r, t, word, from);
+  return countAfterName(r, t, word) || yearAfterDate(r, t, word, from) || limit(r, t, word, from);
+}
+
+/**
+ * Whether `t` is a limit of latitude or longitude that the two words before it on its line name
+ * (`namesLimit`): `EAST OF 5W`, `51N TO 55N`.
+ */
+function limit(r: Reading, t: Token, word: Token | undefined, from: number): boolean {
+  const before = word === undefined ? undefined : wordBefore(r.text, word.start, from);
+  return (
+    word !== undefined &&
+    before !== undefined &&
+    sameLine(r.text, word, t) &&
+    sameLine(r.text, before, word) &&
+    namesLimit(before.core, word.core, t.core)
+  );
 }
 
 /**

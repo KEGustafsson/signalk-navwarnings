@@ -86,6 +86,16 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 
 ### Fixed
 
+- The AMSA page of 2026-12-17 listed AUSCOAST WARNING 392/26 word for word under areas G and H,
+  and every read was incomplete with "listed twice". The same message listed again word for word
+  is now one warning in each area it is under; a key listed with two texts still makes the read
+  incomplete (plan §2.13).
+- PING AVINAV BREST 359/2023 wrote its four buoys as `46°10’04.66N – 001°14’06.62W` and was
+  unlocated. Degrees, minutes and seconds with a degree sign and a minute mark now read (plan §5).
+- The NAVAREA I rig list 262/26 named 7 pieces of text as not read: its bands of latitude
+  (`51N TO 55N`, `EAST OF 5W`) and its fields' names (`P18-A`, `15/9-B`). So did the NAVAREA XIX
+  rig list 142/26 (`EAST OF 5W`) and UKHO WZ 767/26 and 804/26 (`49/26-CP`, `49/23-D`). These are no
+  longer unread text; whole degrees that no side or band names still are (plan §5).
 - The Data Browser filled with warning paths: every warning was announced as a
   `resources.notes` or `resources.regions` value and withdrawn as `null`, and the server keeps
   every value it is sent, `null` too, across restarts. On 2026-12-12 it held 1 680 such paths, 1 671

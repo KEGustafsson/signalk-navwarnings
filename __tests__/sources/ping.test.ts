@@ -138,12 +138,13 @@ describe("PING series on the recorded read", () => {
   test("located by the source, or from the text with the span, or unlocated with the reason (invariant 4)", async () => {
     const reads = await readAll();
     expect(reads.map((r) => r.warnings.filter((w) => w.geometry.length > 0).length)).toEqual([
-      9, 17, 77, 4, 268, 6, 62, 13, 399, 12, 52, 107, 0, 5, 8, 1, 1, 6, 0, 10, 13
+      9, 17, 77, 4, 268, 6, 62, 13, 400, 12, 52, 107, 0, 5, 8, 1, 1, 6, 0, 10, 13
     ]);
     const all = reads.flatMap((r) => r.warnings);
     const parsed = all.filter((w) => w.geometry.some((g) => g.provenance === "parsed"));
     expect(parsed.map((w) => w.key).sort()).toEqual([
       "AVINAVBREST-109-2023",
+      "AVINAVBREST-359-2023",
       "AVINAVBREST-399-2023",
       "AVINAVBREST-401-2023"
     ]);
@@ -155,6 +156,11 @@ describe("PING series on the recorded read", () => {
     );
     expect(spans).toEqual([
       ["fr", "49-01.5N, 002-48.4W"],
+      // 359/2023: degrees, minutes and seconds with a degree sign and an apostrophe.
+      ["fr", "46°10’04.66N – 001°14’06.62W"],
+      ["fr", "46°10’05.85N – 001°14’05.07W"],
+      ["fr", "46°10’04.77N – 001°14’03.34W"],
+      ["fr", "46°10’03.57N – 001°14’04.90W"],
       ["fr", "47 39.486N - 003 16.446W"],
       ["fr", "47 39.826N - 003 17.119W"],
       ["fr", "46-00.332N, 001-07.098W"]
@@ -165,7 +171,7 @@ describe("PING series on the recorded read", () => {
       unlocated.every((w) =>
         /^the source gives no geometry; in the text, /.test(w.unlocatedReason ?? "")
       )
-    ]).toEqual([10, true]);
+    ]).toEqual([9, true]);
   });
 
   test("identity by series, whether the agency is given or not; times and cancellations", async () => {

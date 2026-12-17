@@ -449,8 +449,11 @@ Read on 2026-12-12 11:07 UTC and recorded in `fixtures/amsa/2026-12-12/`: 20 mes
   each holds only whole messages, Part 2 holds at least one (the weekly in-force list, NAVAREA X
   133/26, is always in force), and Part 3 names areas A to H in order, each `nil` with no message
   or not `nil` with at least one. A message with markup in it, an identifier that does not read,
-  one in another series' part, and one listed twice make the read incomplete. An empty Part 1 is
-  read as no safety message; its layout has not been seen (§13).
+  one in another series' part, and a key listed twice with two texts make the read incomplete. A
+  message listed again word for word is one warning in each area it is under: on 2026-12-17
+  AUSCOAST WARNING 392/26 was under areas G and H, and its area reads
+  `AUSCOAST area G, AUSCOAST area H`. A Part 1 with no message is read as no safety message: on 2026-12-17 the page wrote it
+  as its heading and the rule after it, `<p>Part 1. Safety Messages:</p>` then `<hr/>`.
 - **One source.** The three parts come in one answer under one stamp and cannot fail apart, so
   the source is one, `amsa`.
 - **Identity.** The third line: `NAVAREA X 129/26` has the key `NAVAREAX-129-2026`,
@@ -970,8 +973,11 @@ first> B. <four corners>`) belongs to a list with no position read and breaks no
   month, `12 DEC\n2026`, read from either side), a count after a word on its line,
   maybe with an abbreviation's stop (`BUOY NO 15`, `BUOY NO. 15`, `NR 7321`, also after a
   separator or a bracket, `BUOY;NO. 15`, `(NO. 15)`; after the position
-  too, `PSN a NO. 15`, when nothing that may be part of a position follows it), or a name (`BR-42`,
-  `D371`) is unread text, as are one or two letters where a list goes on (`X` where a hemisphere
+  too, `PSN a NO. 15`, when nothing that may be part of a position follows it), a name (`BR-42`,
+  `D371`, or a field's or platform's name ending in letters after a hyphen other than a hemisphere
+  or an O, `P18-A`, `K17-FA-1`, `49/23-D`), or whole degrees as a limit named on its line
+  (`EAST OF 5W`, `NORTH OF 65N`, `51N TO 55N`, the side's direction on the degrees' axis) is not
+  unread text. Any other is, as are one or two letters where a list goes on (`X` where a hemisphere
   was, `Z7` after degrees). A word of prose ends the look. A list
   number counts only after the one or two before it, so `56.` of `56. 00.548N` is no number.
   Nothing is asked of the notation, so a corner damaged in a way no pattern names still breaks
@@ -1027,7 +1033,9 @@ AREAS WITHIN: A. 11 MILES OF a B. 106 MILES OF b`), makes one position a circle
   and is named in the reason, as other extents the shapes do not show are. Any other list of positions is a set of points.
 - **Forms of the sources surveyed on 2026-12-12**, each from a recorded text:
   - degrees, minutes and seconds with hyphens, `12-02-55.0S 077-09-37.5W`, also lettered
-    (`A.11-00-00S 078-08-00W`); seconds of 60 or more are a problem;
+    (`A.11-00-00S 078-08-00W`), or with a degree sign and a minute mark, maybe a second mark,
+    `46°10’04.66N – 001°14’06.62W` (PING AVINAV BREST 359/2023, read 2026-12-17); seconds of 60
+    or more are a problem;
   - a box written by its sides, `AREA BOUNDED BY 39-36.00 S TO 41-00.00 S AND 146-36.00 E TO
 146-57.00 E`, is a rectangle spanning the phrase (`src/text/box.ts`); sides that are not two
     latitudes and two longitudes, equal sides and boxes over 180° of longitude are not read;
@@ -1689,7 +1697,6 @@ select the warning areas sees none, and the plugin status cannot tell.
 - What the NAVAREA `Date:` field is (issue or last change); see 114/26.
 - Where the NAVAREA identifier and cancellation grammar should live in `src/text` for all NAVAREA sources.
 - Under which terms AMSA's MSI page may be read and kept in `fixtures/`: its copyright page refused automated reads.
-- How AMSA's page writes a Part 1 with no safety message. It is read as none today.
 - Whether `n NM EITHER SIDE OF CENTRE LINE` should be drawn as a corridor; today it is the line, with the width named.
 - Whether the "current at" stamp (time served) says anything about freshness.
 - Under which terms the UKHO's msi.admiralty.co.uk may be read automatically and its page kept in `fixtures/`. The site states only "© Crown copyright 2026 UK Hydrographic Office" (§2.14).

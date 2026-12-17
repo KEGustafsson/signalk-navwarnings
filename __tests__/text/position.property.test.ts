@@ -57,6 +57,12 @@ const NOTATIONS: Record<string, Notation> = {
   // DHN NAVAREA XVI, `12-02-55.0S 077-09-37.5W`: a hundredth of a minute is 0.6 seconds.
   "degrees, minutes and seconds": (w) =>
     `${pad(w.latDeg, 2)}-${seconds(w.latCenti)}${ns(w)} ${pad(w.lonDeg, 3)}-${seconds(w.lonCenti)}${ew(w)}`,
+  // PING AVINAV BREST 359/2023, `46°10’04.66N – 001°14’06.62W`, here with the plain marks that
+  // plainText reads its apostrophe and dash as.
+  "degree and minute marks, then seconds": (w) =>
+    `${pad(w.latDeg, 2)}°${seconds(w.latCenti).replace("-", "'")}${ns(w)} - ${pad(w.lonDeg, 3)}°${seconds(w.lonCenti).replace("-", "'")}${ew(w)}`,
+  "degree, minute and second marks": (w) =>
+    `${pad(w.latDeg, 2)}°${seconds(w.latCenti).replace("-", "'")}"${ns(w)} ${pad(w.lonDeg, 3)}° ${seconds(w.lonCenti).replace("-", "'")}″${ew(w)}`,
   // SHN Q-0172/26, `35-20,680´(S) 056-26,320´(W)`.
   "hemisphere in brackets": (w) =>
     `${pad(w.latDeg, 2)}-${minutes(w.latCenti, ",")}'(${ns(w)}) ${pad(w.lonDeg, 3)}-${minutes(w.lonCenti, ",")}' (${ew(w)})`
