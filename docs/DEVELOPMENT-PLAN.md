@@ -449,8 +449,11 @@ Read on 2026-12-12 11:07 UTC and recorded in `fixtures/amsa/2026-12-12/`: 20 mes
   each holds only whole messages, Part 2 holds at least one (the weekly in-force list, NAVAREA X
   133/26, is always in force), and Part 3 names areas A to H in order, each `nil` with no message
   or not `nil` with at least one. A message with markup in it, an identifier that does not read,
-  one in another series' part, and one listed twice make the read incomplete. An empty Part 1 is
-  read as no safety message; its layout has not been seen (§13).
+  one in another series' part, and a key listed twice with two texts make the read incomplete. A
+  message listed again word for word is one warning in each area it is under: on 2026-12-17
+  AUSCOAST WARNING 392/26 was under areas G and H, and its area reads
+  `AUSCOAST area G, AUSCOAST area H`. A Part 1 with no message is read as no safety message: on 2026-12-17 the page wrote it
+  as its heading and the rule after it, `<p>Part 1. Safety Messages:</p>` then `<hr/>`.
 - **One source.** The three parts come in one answer under one stamp and cannot fail apart, so
   the source is one, `amsa`.
 - **Identity.** The third line: `NAVAREA X 129/26` has the key `NAVAREAX-129-2026`,
@@ -1689,7 +1692,6 @@ select the warning areas sees none, and the plugin status cannot tell.
 - What the NAVAREA `Date:` field is (issue or last change); see 114/26.
 - Where the NAVAREA identifier and cancellation grammar should live in `src/text` for all NAVAREA sources.
 - Under which terms AMSA's MSI page may be read and kept in `fixtures/`: its copyright page refused automated reads.
-- How AMSA's page writes a Part 1 with no safety message. It is read as none today.
 - Whether `n NM EITHER SIDE OF CENTRE LINE` should be drawn as a corridor; today it is the line, with the width named.
 - Whether the "current at" stamp (time served) says anything about freshness.
 - Under which terms the UKHO's msi.admiralty.co.uk may be read automatically and its page kept in `fixtures/`. The site states only "© Crown copyright 2026 UK Hydrographic Office" (§2.14).

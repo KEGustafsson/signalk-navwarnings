@@ -333,6 +333,45 @@ describe("AMSA adapter on the page of 2026-12-14", () => {
   });
 });
 
+describe("AMSA adapter on the page of 2026-12-17", () => {
+  const PAGE_17 = fixture("amsa/2026-12-17/Home.html");
+  const read17 = (body: string): Promise<SourceRead> =>
+    amsa.read(context(answering(body), Date.UTC(2026, 11, 17, 9, 15)));
+  const message392 = messageOf(PAGE_17, "AUSCOAST WARNING 392/26");
+
+  test("a message listed word for word under two areas is one warning in both, and the read is complete", async () => {
+    const read = await read17(PAGE_17);
+    const w392 = read.warnings.filter((w) => w.key === "AUSCOASTWARNING-392-2026");
+    expect([
+      read.outcome,
+      read.warnings.length,
+      w392.map((w) => [w.area, w.text.en === message392.replace(/<br \/>/g, "\n").trim()])
+    ]).toEqual(["complete", 19, [["AUSCOAST area G, AUSCOAST area H", true]]]);
+    // Part 1 is its heading and its rule: no sea safety message.
+    expect(read.warnings.filter((w) => w.kind === "other")).toEqual([]);
+  });
+
+  test("the same key under two areas with two texts makes the read incomplete and keeps the first", async () => {
+    const changed = message392.replace("1.0NM CLEARANCE", "2.0NM CLEARANCE");
+    const at = PAGE_17.lastIndexOf(message392);
+    const read = await read17(
+      PAGE_17.slice(0, at) + changed + PAGE_17.slice(at + message392.length)
+    );
+    const failure = read.outcome === "incomplete" ? read.failure : undefined;
+    expect([
+      failure?.kind,
+      failure?.detail,
+      warning(read, "AUSCOASTWARNING-392-2026").text.en?.includes("1.0NM CLEARANCE"),
+      read.warnings.length
+    ]).toEqual([
+      "unmappedItems",
+      "the AMSA MSI page: 1 items not understood, first: AUSCOAST WARNING 392/26 is listed twice with two texts",
+      true,
+      19
+    ]);
+  });
+});
+
 describe("AMSA reads that are not the whole list withdraw nothing", () => {
   const ghostNet = messageOf(PAGE, "SEA SAFETY MESSAGE 038/26");
   const part2 = PAGE.slice(
@@ -462,10 +501,10 @@ describe("AMSA reads that are not the whole list withdraw nothing", () => {
       20
     ],
     [
-      "a warning listed twice",
-      edit(PAGE, ghostNet, ghostNet + "<br/>" + ghostNet),
+      "a warning listed twice with two texts",
+      edit(PAGE, ghostNet, ghostNet + "<br/>" + ghostNet.replace("GHOST NET", "GHOST NETS")),
       "unmappedItems",
-      "1 items not understood, first: SEA SAFETY MESSAGE 038/26 is listed twice",
+      "1 items not understood, first: SEA SAFETY MESSAGE 038/26 is listed twice with two texts",
       20
     ]
   ];

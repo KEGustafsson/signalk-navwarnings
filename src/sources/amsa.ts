@@ -365,8 +365,10 @@ export function mapMessage(message: PageMessage, anchorMs: number): WarningObser
 
 /**
  * Each message mapped, and why some are not: a message with no identifier, one listed in
- * another series' part, and a key listed twice make the read incomplete. A message in the wrong
- * part is still a warning and is kept.
+ * another series' part, and a key listed twice with two texts make the read incomplete. A message
+ * in the wrong part is still a warning and is kept. The same message listed again, word for word,
+ * is one warning in each area it is listed under: AUSCOAST WARNING 392/26 was under areas G and H
+ * on 2026-12-17.
  */
 function mapAll(
   messages: readonly PageMessage[],
@@ -374,22 +376,28 @@ function mapAll(
 ): { warnings: WarningObservation[]; unmapped: string[] } {
   const warnings: WarningObservation[] = [];
   const unmapped: string[] = [];
-  const keys = new Set<string>();
+  const at = new Map<string, number>();
   for (const message of messages) {
     const mapped = mapMessage(message, anchorMs);
     if (typeof mapped === "string") {
       unmapped.push(mapped);
       continue;
     }
-    if (keys.has(mapped.key)) {
-      unmapped.push(`${mapped.identifier} is listed twice`);
-      continue;
-    }
-    keys.add(mapped.key);
-    warnings.push(mapped);
     if (mapped.authority !== message.listedAs.authority) {
       unmapped.push(`${mapped.identifier} is listed under ${message.area}`);
     }
+    const seen = at.get(mapped.key);
+    const first = seen === undefined ? undefined : warnings[seen];
+    if (seen !== undefined && first !== undefined) {
+      if (first.text.en !== mapped.text.en) {
+        unmapped.push(`${mapped.identifier} is listed twice with two texts`);
+      } else if (!(first.area ?? "").split(", ").includes(mapped.area ?? "")) {
+        warnings[seen] = { ...first, area: `${first.area ?? ""}, ${mapped.area ?? ""}` };
+      }
+      continue;
+    }
+    at.set(mapped.key, warnings.length);
+    warnings.push(mapped);
   }
   return { warnings, unmapped };
 }

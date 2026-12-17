@@ -18,6 +18,7 @@ body, decoded from JSON and stored as it was sent.
 | `kystverket-navarea-xix/2026-12-12/navareaxixvarsler.html`, `kystverket-coastal/2026-12-12/navigasjonsvarsler.html` | Kystverket, `https://kyvreports.kystverket.no/NavcoReport/navareaxixvarsler.aspx` and `/navigasjonsvarsler.aspx` | 2026-12-12 11:07 UTC | Norwegian Coastal Administration (Kystverket). The pages state no licence or terms of use (plan §13) |
 | `amsa/2026-12-12/Home.html` | AMSA Maritime Safety Information, `https://www.operations.amsa.gov.au/AMSA.Web.MSIPublication/Home`, a plain GET | 2026-12-12 11:07 UTC | Australian Maritime Safety Authority (AMSA), RCC Australia. Terms not read: `https://www.amsa.gov.au/copyright` answered HTTP 403 to an automated GET on 2026-12-12 (plan §13) |
 | `amsa/2026-12-14/Home.html` | AMSA Maritime Safety Information, `https://www.operations.amsa.gov.au/AMSA.Web.MSIPublication/Home`, a plain GET | 2026-12-14 01:39 UTC | The same as the page of 2026-12-12: Australian Maritime Safety Authority (AMSA), RCC Australia; terms not read (plan §13). Kept for NAVAREA X 135/26, which ends `NNNNNNNN`, and the space debris areas of 135/26 and 136/26 west of 90°E |
+| `amsa/2026-12-17/Home.html` | AMSA Maritime Safety Information, `https://www.operations.amsa.gov.au/AMSA.Web.MSIPublication/Home`, a plain GET | 2026-12-17 09:11 UTC | The same as the page of 2026-12-12: Australian Maritime Safety Authority (AMSA), RCC Australia; terms not read (plan §13). Kept for AUSCOAST WARNING 392/26, listed word for word under areas G and H |
 | `ukho-rnw/2026-12-12/RadioNavigationalWarnings.html` | UK Hydrographic Office, `https://msi.admiralty.co.uk/RadioNavigationalWarnings` | 2026-12-12 11:08 UTC | UK Hydrographic Office. The site states no terms of use; its footer says "© Crown copyright 2026 UK Hydrographic Office" (plan §13) |
 | `hhi-hr/2026-12-12/radio-navigational-warnings.html` | Hydrographic Institute of the Republic of Croatia (HHI), `https://www.hhi.hr/en/e-services/radio-navigational-warnings` | 2026-12-12 11:08 UTC | HHI. The page states no terms; its footer says "Copyright 2026 by HHI" (plan §13) |
 | `hhi-hr/2026-06-18/radio-navigational-warnings.html` | The same HHI page as the Internet Archive holds it, `https://web.archive.org/web/20260618141434id_/https://www.hhi.hr/en/e-services/radio-navigational-warnings` | archived 2026-06-18 14:14 UTC, fetched 2026-12-12 11:12 UTC | The same as the HHI page of 2026-12-12 |
@@ -76,6 +77,11 @@ The AMSA page, stamped "current at 121107 UTC Dec 26", lists 20 messages: 1 sea 
 CRLF line ends are kept. NAVAREA X 129/26 and AUSCOAST WARNING 347/26 write the minute mark as a
 grave accent (`12-24.93` S`); AUSCOAST WARNING 389/26 writes a longitude without its dash
 (`15149.00 E`).
+
+The AMSA page of 2026-12-17, stamped "current at 170911 UTC Dec 26", lists 20 messages and 19
+warnings: no sea safety message, so Part 1 is its heading and its rule; 7 NAVAREA X warnings; and
+13 AUSCOAST messages under areas D, E, G and H, AUSCOAST WARNING 392/26 word for word under both G
+and H.
 
 The UKHO page lists 20 warnings in force: 5 NAVAREA I (61, 247, 248, 259 and 260/26) and 15 WZ. It is stamped "were in force at: 111534 UTC Dec 26". NAVAREA I 260/26 is the in-force bulletin, `2026 SERIES: 61, 247, 248, 259, 260`. 61/26 is the table's last row. The page uses CRLF line endings.
 
