@@ -1030,7 +1030,9 @@ AREAS WITHIN: A. 11 MILES OF a B. 106 MILES OF b`), makes one position a circle
   and is named in the reason, as other extents the shapes do not show are. Any other list of positions is a set of points.
 - **Forms of the sources surveyed on 2026-12-12**, each from a recorded text:
   - degrees, minutes and seconds with hyphens, `12-02-55.0S 077-09-37.5W`, also lettered
-    (`A.11-00-00S 078-08-00W`); seconds of 60 or more are a problem;
+    (`A.11-00-00S 078-08-00W`), or with a degree sign and a minute mark, maybe a second mark,
+    `46°10’04.66N – 001°14’06.62W` (PING AVINAV BREST 359/2023, read 2026-12-17); seconds of 60
+    or more are a problem;
   - a box written by its sides, `AREA BOUNDED BY 39-36.00 S TO 41-00.00 S AND 146-36.00 E TO
 146-57.00 E`, is a rectangle spanning the phrase (`src/text/box.ts`); sides that are not two
     latitudes and two longitudes, equal sides and boxes over 180° of longitude are not read;

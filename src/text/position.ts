@@ -39,10 +39,12 @@ const MINUTES = String.raw`(?<min>\d{2}(?:[.,]\d+)?)['′]?[ \t]?`;
 const SEPARATOR = String.raw`(?:-|°[ \t]?|[ \t]{1,3})`;
 /**
  * Degrees, minutes and seconds, all parted by hyphens: `12-02-55.0S` (DHN NAVAREA XVI). Only
- * hyphens: `15 55-00.0N` is a count and a position, not 15°55′00″.
+ * hyphens: `15 55-00.0N` is a count and a position, not 15°55′00″. Or parted by a degree sign
+ * and a minute mark, with or without a second mark: `46°10’04.66N` (PING AVINAV BREST 359/2023),
+ * `46°10'04.6"N`.
  */
 const SECONDS = (degrees: string): string =>
-  String.raw`(?<dmsDeg>${degrees})-(?<dmsMin>\d{2})-(?<sec>\d{2}(?:[.,]\d+)?)['′"″]{0,2}[ \t]?`;
+  String.raw`(?:(?<dmsDeg>${degrees})-(?<dmsMin>\d{2})-(?<sec>\d{2}(?:[.,]\d+)?)['′"″]{0,2}|(?<markDeg>${degrees})°[ \t]?(?<markMin>\d{2})['′][ \t]?(?<markSec>\d{2}(?:[.,]\d+)?)(?:['′]{2}|["″])?)[ \t]?`;
 /** The hemisphere, also in brackets, `(S)` (SHN Q-0172/26). */
 const HEMISPHERE = (letters: string): string =>
   String.raw`(?:(?<hemi>[${letters}])|\((?<hemiB>[${letters}])\))(?![A-Za-z])`;
@@ -93,9 +95,9 @@ function coordinates(text: string, pattern: RegExp, maxDegrees: number): Coordin
   const found: Coordinate[] = [];
   for (const m of text.matchAll(pattern)) {
     const g = m.groups ?? {};
-    const degrees = Number(g.dmsDeg ?? g.sep ?? g.together);
-    const written = g.dmsMin ?? g.min ?? "";
-    const seconds = g.sec ?? "";
+    const degrees = Number(g.dmsDeg ?? g.markDeg ?? g.sep ?? g.together);
+    const written = g.dmsMin ?? g.markMin ?? g.min ?? "";
+    const seconds = g.sec ?? g.markSec ?? "";
     const hemisphere = g.hemi ?? g.hemiB ?? "";
     const start = m.index;
     const end = start + m[0].length;

@@ -90,6 +90,8 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
   and every read was incomplete with "listed twice". The same message listed again word for word
   is now one warning in each area it is under; a key listed with two texts still makes the read
   incomplete (plan §2.13).
+- PING AVINAV BREST 359/2023 wrote its four buoys as `46°10’04.66N – 001°14’06.62W` and was
+  unlocated. Degrees, minutes and seconds with a degree sign and a minute mark now read (plan §5).
 - The Data Browser filled with warning paths: every warning was announced as a
   `resources.notes` or `resources.regions` value and withdrawn as `null`, and the server keeps
   every value it is sent, `null` too, across restarts. On 2026-12-12 it held 1 680 such paths, 1 671
