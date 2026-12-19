@@ -2,7 +2,7 @@ import { HOUR_MS, toIso } from "../../src/foundation/time";
 import type { CompleteRead } from "../../src/foundation/model";
 import { decodeState, encodeState } from "../../src/store/codec";
 import { projectAll } from "../../src/store/project";
-import { applyRead } from "../../src/store/reduce";
+import { applyRead, OLDER_COPY_HOLD_MS } from "../../src/store/reduce";
 import { emptyState, type StoreState } from "../../src/store/state";
 import { complete, incompleteRead, key, observation, source, T0 } from "../helpers/make";
 
@@ -57,13 +57,34 @@ describe("a copy older than one read before", () => {
     expect(inForce(state, T0 + 2 * HOUR_MS)).toEqual([key(1), key(2)]);
   });
 
+  test("older copies read for a day after the newest are lists again", () => {
+    // A misdated page as of T0, then the source's own pages, stamped an hour earlier.
+    let state = applyRead(emptyState(), read(T0, T0, [1, 2]), A);
+    state = applyRead(state, read(T0 + HOUR_MS, T0 - HOUR_MS, [1]), A);
+    state = applyRead(state, read(T0 + OLDER_COPY_HOLD_MS - 1, T0 - HOUR_MS, [1]), A);
+    expect(inForce(state, T0 + OLDER_COPY_HOLD_MS)).toEqual([key(1), key(2)]);
+    state = applyRead(state, read(T0 + OLDER_COPY_HOLD_MS, T0 - HOUR_MS, [1]), A);
+    expect(inForce(state, T0 + OLDER_COPY_HOLD_MS)).toEqual([key(1)]);
+    expect(state.sources.get("a")?.lastAsOf).toBe(toIso(T0 - HOUR_MS));
+  });
+
+  test("reading the newest copy again starts the day again", () => {
+    let state = applyRead(emptyState(), read(T0, T0, [1, 2]), A);
+    state = applyRead(state, read(T0 + 20 * HOUR_MS, T0, [1, 2]), A);
+    state = applyRead(state, read(T0 + 30 * HOUR_MS, T0 - HOUR_MS, [1]), A);
+    expect(inForce(state, T0 + 30 * HOUR_MS)).toEqual([key(1), key(2)]);
+  });
+
   test("the time to compare with is kept across a restart", () => {
     const state = applyRead(emptyState(), read(T0, T0, [1, 2]), A);
     const decoded = decodeState(JSON.parse(JSON.stringify(encodeState(state, toIso(T0)))));
     if (!decoded.ok) {
       throw new Error(decoded.problem);
     }
-    expect(decoded.state.sources.get("a")?.lastAsOf).toBe(toIso(T0));
+    expect(decoded.state.sources.get("a")).toMatchObject({
+      lastAsOf: toIso(T0),
+      lastAsOfRead: toIso(T0)
+    });
     const after = applyRead(decoded.state, read(T0 + HOUR_MS, T0 - HOUR_MS, [1]), A);
     expect(inForce(after, T0 + HOUR_MS)).toEqual([key(1), key(2)]);
   });

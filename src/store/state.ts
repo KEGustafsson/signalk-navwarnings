@@ -6,8 +6,10 @@ import type { IsoTime } from "../foundation/time";
 export interface SourceHealth {
   readonly lastAttempt?: IsoTime;
   readonly lastCompleteRead?: IsoTime;
-  /** The latest `asOf` of a complete read, not after the time it was read. */
+  /** The `asOf` of the last complete read that gave one not after the time it was read. */
   readonly lastAsOf?: IsoTime;
+  /** When that read was made. */
+  readonly lastAsOfRead?: IsoTime;
   readonly lastFailure?: { readonly at: IsoTime; readonly failure: ReadFailure };
   readonly consecutiveFailures: number;
 }

@@ -51,17 +51,29 @@ export function applyRead(
 }
 
 /**
+ * How long older copies are refused after a copy as new as the newest was last read. A cache or
+ * mirror serves an earlier copy for hours; a source that keeps serving one for a day has set its
+ * time back, as after a misdated page, and its pages are lists again.
+ */
+export const OLDER_COPY_HOLD_MS = 24 * HOUR_MS;
+
+/**
  * A complete read of a page older than one already read is taken as incomplete (plan §6.1): a
  * cache or a mirror serving an earlier copy would otherwise withdraw the warnings added since.
  */
 function notOlderCopy(state: StoreState, read: SourceRead): SourceRead {
-  const last = state.sources.get(read.sourceId)?.lastAsOf;
+  const health = state.sources.get(read.sourceId);
   const asOfMs = parseIso(read.asOf);
-  const lastMs = parseIso(last);
-  if (read.outcome !== "complete" || asOfMs === undefined || lastMs === undefined) {
-    return read;
-  }
-  if (asOfMs >= lastMs) {
+  const lastMs = parseIso(health?.lastAsOf);
+  const lastReadMs = parseIso(health?.lastAsOfRead);
+  const atMs = parseIso(read.at);
+  if (
+    read.outcome !== "complete" ||
+    asOfMs === undefined ||
+    lastMs === undefined ||
+    asOfMs >= lastMs ||
+    (lastReadMs !== undefined && atMs !== undefined && atMs - lastReadMs >= OLDER_COPY_HOLD_MS)
+  ) {
     return read;
   }
   return {
@@ -69,7 +81,10 @@ function notOlderCopy(state: StoreState, read: SourceRead): SourceRead {
     outcome: "incomplete",
     failure: {
       kind: "completenessMarker",
-      detail: `the page is as of ${read.asOf ?? ""}, older than the copy as of ${last ?? ""} read before`
+      detail:
+        `the page is as of ${read.asOf ?? ""}, older than the copy as of ` +
+        `${health?.lastAsOf ?? ""} read at ${health?.lastAsOfRead ?? ""}; older copies are ` +
+        `taken as lists ${OLDER_COPY_HOLD_MS / HOUR_MS} h after that read`
     }
   };
 }
@@ -273,11 +288,10 @@ function withdrawAbsent(warnings: Warnings, read: CompleteRead): void {
 
 function nextHealth(previous: SourceHealth | undefined, read: SourceRead): SourceHealth {
   if (read.outcome === "complete") {
-    const lastAsOf = latestAsOf(previous?.lastAsOf, read);
     return {
       lastAttempt: read.at,
       lastCompleteRead: read.at,
-      ...(lastAsOf === undefined ? {} : { lastAsOf }),
+      ...pageTimes(previous, read),
       consecutiveFailures: 0
     };
   }
@@ -286,21 +300,30 @@ function nextHealth(previous: SourceHealth | undefined, read: SourceRead): Sourc
     ...(previous?.lastCompleteRead === undefined
       ? {}
       : { lastCompleteRead: previous.lastCompleteRead }),
-    ...(previous?.lastAsOf === undefined ? {} : { lastAsOf: previous.lastAsOf }),
+    ...pageTimes(previous, undefined),
     lastFailure: { at: read.at, failure: read.failure },
     consecutiveFailures: (previous?.consecutiveFailures ?? 0) + 1
   };
 }
 
 /**
- * The page time to compare the next read with: the read's own, unless it is after the time of the
- * read, which a wrong clock at the source gives, and would hold every later copy as older.
+ * The page time to compare the next read with, and when a copy that new was last read: those of a
+ * complete `read` with a page time, else the previous ones. A page time after the time of the read,
+ * which a wrong clock at the source gives, is not taken: it would hold every later copy as older.
  */
-function latestAsOf(previous: IsoTime | undefined, read: SourceRead): IsoTime | undefined {
-  const asOfMs = parseIso(read.asOf);
-  const atMs = parseIso(read.at);
-  const usable = asOfMs !== undefined && atMs !== undefined && asOfMs <= atMs;
-  return usable ? read.asOf : previous;
+function pageTimes(
+  previous: SourceHealth | undefined,
+  read: SourceRead | undefined
+): Pick<SourceHealth, "lastAsOf" | "lastAsOfRead"> {
+  const asOfMs = parseIso(read?.asOf);
+  const atMs = parseIso(read?.at);
+  if (read?.asOf !== undefined && asOfMs !== undefined && atMs !== undefined && asOfMs <= atMs) {
+    return { lastAsOf: read.asOf, lastAsOfRead: read.at };
+  }
+  return {
+    ...(previous?.lastAsOf === undefined ? {} : { lastAsOf: previous.lastAsOf }),
+    ...(previous?.lastAsOfRead === undefined ? {} : { lastAsOfRead: previous.lastAsOfRead })
+  };
 }
 
 /**

@@ -53,19 +53,16 @@ const CANCEL_WARNINGS = new RegExp(
 );
 const NUMBERS = new RegExp(NUMBER, "g");
 
-/** `WILL CANCEL`, `SHALL CANCEL`, `DO NOT CANCEL`: a cancel word that does not cancel now. */
 const NOT_NOW_BEFORE = /\b(?:WILL|SHALL|NOT|NEVER)\s+$/;
-/**
- * A time after the warnings cancelled: `AT 121200 UTC`, `ON 12 DEC`, `FROM 1200`, `WEF 121200Z`,
- * `WITH EFFECT FROM ...`, or a date-time group at once (`121200 UTC`).
- */
+// No full stop before the time: a date in the next sentence is not the cancellation's.
 const TIMED_AFTER =
-  /^[\s,.]*(?:(?:AT|ON|FROM|AFTER|WEF|W\.E\.F\.|EFFECTIVE(?:\s+FROM)?|WITH\s+EFFECT\s+FROM)\s+(?:[A-Z]+\s+){0,2}\d|\d{4,6}\s*(?:UTC|Z)\b)/;
+  /^[\s,]*(?:(?:AT|ON|FROM|AFTER|WEF|W\.E\.F\.|EFFECTIVE(?:\s+FROM)?|WITH\s+EFFECT\s+FROM)\s+(?:[A-Z]+\s+){0,2}\d|\d{4,6}\s*(?:UTC|Z)\b)/;
 
 /**
  * Whether the cancel wording of `text` at `start` to `end` cancels when the message is read. A
  * cancellation said to come (`WILL CANCEL`), refused (`DO NOT CANCEL`), or set for a time is not
- * taken: the warning stays in force until its source stops listing it, never ends early (plan §5).
+ * taken: the warning ends by its own end time, another cancellation or its sources' lists, never
+ * early (plan §5).
  */
 export function cancelsNow(text: string, start: number, end: number): boolean {
   return (

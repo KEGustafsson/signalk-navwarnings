@@ -97,10 +97,12 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 
 - A Sjöfartsverket, UKHO or AMSA page older than one already read, as a cache serving an earlier
   copy gives, withdrew the warnings added since. It withdraws nothing now, and the source shows
-  as failing with both page times (plan §6.1).
+  as failing with both page times. After a day of only older copies, as a source that set its
+  time back gives, they are lists again (plan §6.1).
 - A cancellation set for a time, said to come or refused (`CANCEL NAV WARN 516/26 AT 121200
 UTC`, `WILL CANCEL`, `DO NOT CANCEL`) cancelled the warnings it named at once. It cancels
-  nothing now; they stay in force until their sources stop listing them (plan §5).
+  nothing now; they end by their own end time, a cancellation that is for now, or their sources'
+  lists (plan §5).
 - An end time before the time a warning was issued or starts, as a misread year gives, expired
   the warning at once. It is taken as no end (plan §6.3).
 - A Sjöfartsverket page with a paragraph of unclosed markup no longer stalls the server: its

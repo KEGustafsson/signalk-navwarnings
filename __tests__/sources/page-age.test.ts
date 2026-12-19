@@ -79,7 +79,8 @@ describe.each(cases)("%s: a copy older than one read before", (_name, adapter, f
     expect(projectAll(state, stampMs + 2 * HOUR_MS).filter(inForce)).toHaveLength(listed);
     expect(state.sources.get(adapter.descriptor.id)?.lastFailure?.failure.detail).toBe(
       `the page is as of ${toIso(stampMs)}, older than the copy as of ` +
-        `${toIso(stampMs + 30 * 60_000)} read before`
+        `${toIso(stampMs + 30 * 60_000)} read at ${toIso(stampMs + HOUR_MS)}; older copies are ` +
+        "taken as lists 24 h after that read"
     );
   });
 });

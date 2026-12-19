@@ -1070,7 +1070,8 @@ WARN 074(T)/26`) and with several numbers; a warning never cancels itself. A dat
   reader of cancellations): one said to come or refused (`WILL CANCEL`, `SHALL CANCEL`, `DO NOT
 CANCEL`) or set for a time (`CANCEL NAV WARN 516/26 AT 121200 UTC`, `ON 12 DEC`, `FROM`,
   `WEF`, `WITH EFFECT FROM`, or a date-time group straight after the list) cancels nothing. The
-  warnings it names stay in force until their sources stop listing them, never end early.
+  warnings it names end as any warning does, by their own end time, a cancellation that is for
+  now, or their sources no longer listing them; never early.
 - **Failure.** A warning whose positions cannot be read keeps its text and area and is unlocated
   (invariant 4) with the reason: "the text gives no position", or the first piece of text not
   read and why. A shape with a position outside the source's service area is not used and is
@@ -1127,7 +1128,10 @@ is incomplete and names the page's time. A complete read of these pages gives th
 health). A complete read whose page is older than that, as a cache or a mirror serving an earlier
 copy gives, is taken as incomplete and names both times, so it withdraws nothing. A page time
 after the time of the read, which a wrong clock at the source gives, is not kept: it would hold
-every later copy as older.
+every later copy as older. A page time that was wrong and is set back later is not seen so: once
+only older copies have been read for 24 h after the last read of a copy as new as the newest
+(`OLDER_COPY_HOLD_MS`), the next older copy is a list again and its time the one to compare with.
+A cache serves an old copy for hours; a source failing for a day says so in its status.
 
 An incomplete read takes no shape away either. It can show a warning in part: a Traficom read in
 which one layer failed has only the shapes of the layers that answered. From an incomplete read,
