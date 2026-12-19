@@ -1102,6 +1102,12 @@ incomplete: its new warnings are added, nothing is withdrawn (invariant 1). So d
 adapter cannot map to a warning, since the warning it stood for cannot be told from an absent
 one, and so does an adapter that throws.
 
+A page that states the time it is as of is no complete list when that time is older than its
+source allows: 7 days for the Sjöfartsverket and UKHO pages, whose time moves when a warning is
+added or ends, and 72 h for AMSA's, which is written again within hours (NGA's daily memoranda:
+36 h, §2.21). Such a page is a copy a cache kept, or one its service no longer updates; the read
+is incomplete and names the page's time.
+
 An incomplete read takes no shape away either. It can show a warning in part: a Traficom read in
 which one layer failed has only the shapes of the layers that answered. From an incomplete read,
 a report that the source still lists is not replaced by one with fewer shapes. It stays whole,
@@ -1307,7 +1313,9 @@ notice, a changed state, message or set of reporting sources, or a notice that e
 as `normal` with whether the warning ended or the boat is clear of it. A send that the server
 refuses is sent again at the next evaluation. The message names why (`near the boat`, `the boat
 is inside it`, `ahead on the boat's course within 30 min`, `on the active route`), the
-identifier and the first line of the text. `data` holds the key, authority, identifier and each
+identifier and the first line of the text; a raised notice's message ends with `Unofficial
+copy: keep NAVTEX and VHF.`, since a client may show the notification and nothing else of the
+warning. `data` holds the notice of invariant 6, the key, authority, identifier and each
 reporting source with its attribution, in source id order (invariant 6), so a source that stops
 listing a warning another still lists does not send the notice again. The message carries no distance, so it does
 not change, and sound again, at each fix. An `alert` has the methods `visual` and `sound`; a

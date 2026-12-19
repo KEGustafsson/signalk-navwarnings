@@ -6,12 +6,13 @@ import type {
   WarningKind,
   WarningObservation
 } from "../foundation/model";
-import { MINUTE_MS, toIso } from "../foundation/time";
+import { HOUR_MS, MINUTE_MS, toIso } from "../foundation/time";
 import { dateTimeGroupIn, dateTimeGroupMs, readDateTimeGroups } from "../text/dtg";
 import type { NavWarnIdentifier } from "../text/identifier";
 import { locateText, readTextEnd } from "../text/warning-text";
 import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
 import { fetchText } from "./bounded-fetch";
+import { pageTooOld } from "./page-age";
 import { decodeHtml, elements, type Slice } from "./html";
 
 /**
@@ -403,7 +404,14 @@ function failureOf(
 }
 
 /**
- * The page is the whole list in force when its "in force at" time reads, its table ends, every
+ * The oldest "in force at" time a page read as complete may have. The time moves when the list
+ * changes; NAVAREA I and the WZ series go no week without a change (plan §6.1).
+ */
+export const MAX_PAGE_AGE_MS = 7 * 24 * HOUR_MS;
+
+/**
+ * The page is the whole list in force when its "in force at" time reads, is no more than
+ * `MAX_PAGE_AGE_MS` old, its table ends, every
  * row pair reads as a warning, no warning is listed twice, and the NAVAREA I bulletin's list
  * is on the page (`navareaCheck`). The WZ series has no bulletin on the page: its
  * completeness rests on the table (plan §2.14).
@@ -433,7 +441,7 @@ async function read(ctx: ReadContext): Promise<SourceRead> {
   const marker =
     stampMs === undefined
       ? "the page has no 'in force at' time that reads as a time"
-      : table.broken;
+      : (pageTooOld(stampMs, nowMs, MAX_PAGE_AGE_MS) ?? table.broken);
   const failure = failureOf(marker, unmapped, warnings);
   return failure === undefined
     ? { outcome: "complete", sourceId: UKHO_RNW.id, at: toIso(nowMs), warnings }

@@ -5,7 +5,7 @@ import type {
   WarningKind,
   WarningObservation
 } from "../foundation/model";
-import { MINUTE_MS, parseIso, toIso } from "../foundation/time";
+import { HOUR_MS, MINUTE_MS, parseIso, toIso } from "../foundation/time";
 import {
   dateTimeGroupIn,
   dateTimeGroupMs,
@@ -17,7 +17,8 @@ import { readIdentifier, type NavWarnIdentifier } from "../text/identifier";
 import { locateText, readTextEnd } from "../text/warning-text";
 import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
 import { fetchText } from "./bounded-fetch";
-import { decodeHtml, elements, slices, type Slice } from "./html";
+import { pageTooOld } from "./page-age";
+import { decodeHtml, elements, slices, withoutTags, type Slice } from "./html";
 
 /**
  * Sjöfartsverket's pages of warnings in force (plan §2.2): each warning's issue
@@ -131,7 +132,7 @@ function without(html: string, taken: readonly Slice[]): string {
 }
 
 function quote(html: string): string {
-  const text = words(html.replace(/<[^>]*>/g, " "));
+  const text = words(withoutTags(html, " "));
   return `"${text.length > 60 ? `${text.slice(0, 60)}...` : text}"`;
 }
 
@@ -186,6 +187,12 @@ const LATEST_UPDATE =
   /Latest Update of Navigational Warnings:\s*<br\s*\/?>\s*(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})(?::(\d{2}))?(?=[ \t]*(?:<|\r?\n|$))/;
 
 /**
+ * The oldest "Latest Update" a page read as complete may have. The stamp moves when a warning
+ * is added or ends, and the Baltic NAVTEX areas go no week without one (plan §6.1).
+ */
+export const MAX_PAGE_AGE_MS = 7 * 24 * HOUR_MS;
+
+/**
  * Why the page is not the whole list, or `undefined` when it is (plan §6.1):
  * the "Latest Update" stamp is there and reads as a time, and every area of the area list has its
  * block, under its own heading, with as many warnings as the list says.
@@ -193,12 +200,18 @@ const LATEST_UPDATE =
 function completeness(
   html: string,
   listed: ListedArea[] | string,
-  blocks: readonly AreaBlock[]
+  blocks: readonly AreaBlock[],
+  nowMs: number
 ): string | undefined {
   // The stamp read as a time, not only its shape: one that is no date (`2026-02-30`) makes
   // the read incomplete as a missing one does, so it withdraws nothing (invariant 1).
-  if (latestUpdateMs(html) === undefined) {
+  const stampMs = latestUpdateMs(html);
+  if (stampMs === undefined) {
     return "the page has no Latest Update stamp that reads as a time";
+  }
+  const old = pageTooOld(stampMs, nowMs, MAX_PAGE_AGE_MS);
+  if (old !== undefined) {
+    return old;
   }
   if (typeof listed === "string") {
     return listed;
@@ -401,7 +414,7 @@ function adapterFor(descriptor: SourceDescriptor, label: string): SourceAdapter 
         warnings.push(kept);
       }
     }
-    const marker = completeness(fetched.body, listedAreas(fetched.body), blocks);
+    const marker = completeness(fetched.body, listedAreas(fetched.body), blocks, nowMs);
     for (const unread of blocks.flatMap((b) => b.unread)) {
       unmapped.push(unread);
     }

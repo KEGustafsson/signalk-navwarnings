@@ -13,6 +13,7 @@ import { projectAll } from "../../src/store/project";
 import { applyRead } from "../../src/store/reduce";
 import { emptyState } from "../../src/store/state";
 import { readPositions } from "../../src/text/position";
+import { growth } from "../helpers/growth";
 import { context, fixture } from "../helpers/make";
 
 /** Against the pages read on 2026-12-06 21:36 UTC, recorded in fixtures/sjofartsverket/. */
@@ -538,4 +539,23 @@ describe("Sjöfartsverket NAVTEX page of 2026-12-12: a heading without its year"
     expect(warning(read, "DANISHNAVWARN-482-2026").identifier).toBe("DANISH NAV WARN 482/26");
     expect(read.warnings.map((w) => w.key)).not.toContain("DANISHNAVWARN-483-2026");
   });
+});
+
+test("a paragraph of markup that never closes is quoted in time linear in its length", async () => {
+  // `html.replace(/<[^>]*>/g, " ")` took 32 s on 100 000 `<` (the review of 2026-12-19), and
+  // the whole server waits for it. Four times the `<` take about four times as long now.
+  const pages = new Map(
+    [4_000, 16_000].map((n) => [
+      n,
+      NAVTEX.replace("<h5>Skagerrak</h5>", `<h5>Skagerrak</h5><p>${"<".repeat(n)}</p>`)
+    ])
+  );
+  const read = await readPage(sjofartsverketNavtex, pages.get(16_000) ?? "");
+  expect(read).toMatchObject({ outcome: "incomplete", failure: { kind: "unmappedItems" } });
+  const g = await growth(
+    async (n) => readPage(sjofartsverketNavtex, pages.get(n) ?? ""),
+    4_000,
+    16_000
+  );
+  expect(g).toBeLessThan(8);
 });
