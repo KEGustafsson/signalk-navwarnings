@@ -251,7 +251,7 @@ describe("PING reads that are not whole withdraw nothing (invariant 1)", () => {
       "a page in place of the list",
       "<!DOCTYPE html><html>maintenance</html>",
       EN,
-      /^parse|^completenessMarker: .*(XML|exchange set)/
+      /^parse|^(completenessMarker|emptyUnconfirmed): .*(XML|exchange set)/
     ],
     ["a body cut short", FR.slice(0, Math.floor(FR.length / 2)), EN, /does not read as XML/],
     [

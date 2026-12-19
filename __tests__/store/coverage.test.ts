@@ -4,7 +4,7 @@ import { projectAll } from "../../src/store/project";
 import { readState } from "../../src/store/read-sources";
 import { applyRead } from "../../src/store/reduce";
 import { emptyState, type StoreState } from "../../src/store/state";
-import { complete, incompleteRead, key, observation, source, T0 } from "../helpers/make";
+import { complete, incompleteRead, key, observation, source, T0, emptied } from "../helpers/make";
 
 const A = source("a");
 const B = source("b");
@@ -58,7 +58,7 @@ describe("coverage (invariant 2)", () => {
       [0, 0, 2]
     ]);
     // Once a, which is read, withdraws key 1, it is no longer shown as in force: b holds it too.
-    const withdrawn = applyRead(state, complete("a", T0 + 1, []), A);
+    const withdrawn = emptied("a", T0 + 1).reduce((s, r) => applyRead(s, r, A), state);
     expect(cover(withdrawn, T0 + 1).map((c) => [c.located, c.unlocated, c.held])).toEqual([
       [0, 0, undefined],
       [0, 0, 4]
@@ -136,7 +136,7 @@ describe("coverage (invariant 2)", () => {
     const failing = cover(state, T0)[0];
     expect(failing).toMatchObject({ state: "failing" });
     expect(failing?.lastCompleteRead).toBeUndefined();
-    state = applyRead(state, complete("a", T0 + 1, []), A);
+    state = emptied("a", T0 + 1).reduce((s, r) => applyRead(s, r, A), state);
     expect(cover(state, T0 + 1)[0]).toMatchObject({ state: "current" });
   });
 

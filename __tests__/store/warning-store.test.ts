@@ -1,7 +1,7 @@
 import { HOUR_MS, toIso } from "../../src/foundation/time";
 import { RETENTION_MS } from "../../src/store/reduce";
 import { WarningStore } from "../../src/store/warning-store";
-import { complete, incompleteRead, key, observation, source, T0 } from "../helpers/make";
+import { complete, incompleteRead, key, observation, source, T0, emptied } from "../helpers/make";
 
 const A = source("a");
 
@@ -35,9 +35,11 @@ describe("WarningStore", () => {
     expect(store.warnings(T0 + HOUR_MS).map((w) => w.state.status)).toEqual(["expired"]);
     store.tick(T0 + HOUR_MS + 1);
     expect(calls).toBe(1);
-    store.apply(complete("a", T0 + 2 * HOUR_MS, []), A);
+    for (const read of emptied("a", T0 + 2 * HOUR_MS)) {
+      store.apply(read, A);
+    }
     store.tick(T0 + 2 * HOUR_MS + RETENTION_MS);
-    expect(calls).toBe(3);
+    expect(calls).toBe(4);
     expect(store.snapshot().warnings.size).toBe(0);
   });
 
