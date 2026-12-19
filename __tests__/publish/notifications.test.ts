@@ -1,5 +1,11 @@
 import type { WarningKey } from "../../src/foundation/key";
-import { NOTIFICATION_ROOT, Notifier, type PathValue } from "../../src/publish/notifications";
+import { NOT_A_SUBSTITUTE } from "../../src/foundation/ids";
+import {
+  NOTIFICATION_ROOT,
+  Notifier,
+  UNOFFICIAL,
+  type PathValue
+} from "../../src/publish/notifications";
 import type { Notice } from "../../src/publish/relevance";
 import { answerAt, complete, key, observation, T0 } from "../helpers/make";
 
@@ -34,8 +40,9 @@ describe("Notifier", () => {
           value: {
             state: "alert",
             method: ["visual", "sound"],
-            message: `Navigational warning near the boat. TEST NAV WARN ${key(1)}: BUOY UNLIT.`,
+            message: `Navigational warning near the boat. TEST NAV WARN ${key(1)}: BUOY UNLIT. ${UNOFFICIAL}`,
             data: {
+              notice: NOT_A_SUBSTITUTE,
               key: key(1),
               authority: "TEST NAV WARN",
               identifier: `TEST NAV WARN ${key(1)}`,
@@ -183,6 +190,7 @@ describe("Notifier: authority and sources (invariant 6)", () => {
     notifier.update(notices(), []);
     const datas = sent.flat().map((v) => v.value?.data);
     const expected = {
+      notice: NOT_A_SUBSTITUTE,
       key: key(1),
       authority: "TEST NAV WARN",
       identifier: `TEST NAV WARN ${key(1)}`,
@@ -242,6 +250,7 @@ describe("Notifier: a send that may have reached the server", () => {
       [
         "normal",
         {
+          notice: NOT_A_SUBSTITUTE,
           key: key(1),
           authority: "TEST NAV WARN",
           identifier: `TEST NAV WARN ${key(1)}`,

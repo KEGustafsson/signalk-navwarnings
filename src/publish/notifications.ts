@@ -1,3 +1,4 @@
+import { NOT_A_SUBSTITUTE } from "../foundation/ids";
 import type { WarningKey } from "../foundation/key";
 import type { NavWarning } from "../foundation/model";
 import type { Notice, NoticeState } from "./relevance";
@@ -5,8 +6,15 @@ import type { Notice, NoticeState } from "./relevance";
 /** Invariant 8: the plugin's own path, never `notifications.grounding` or another plugin's. */
 export const NOTIFICATION_ROOT = "notifications.navigation.navWarnings";
 
-/** Who issued the warning and which sources report it (invariant 6). */
+/**
+ * What a raised notice's message ends with: a client may show the notification and nothing else
+ * of the warning (invariant 6). The whole notice is in `data.notice`.
+ */
+export const UNOFFICIAL = "Unofficial copy: keep NAVTEX and VHF.";
+
+/** Who issued the warning and which sources report it, and the notice (invariant 6). */
 export interface NotificationData {
+  readonly notice: string;
   readonly key: string;
   readonly authority: string;
   readonly identifier: string;
@@ -43,8 +51,14 @@ function title(warning: NavWarning | undefined, key: WarningKey): string {
   return line === "" ? warning.identifier : `${warning.identifier}: ${line}`;
 }
 
+/** `text` ended as a sentence, with one full stop. */
+function sentence(text: string): string {
+  return /[.!?]$/.test(text) ? text : `${text}.`;
+}
+
 function dataOf(key: WarningKey, warning: NavWarning): NotificationData {
   return {
+    notice: NOT_A_SUBSTITUTE,
     key,
     authority: warning.authority,
     identifier: warning.identifier,
@@ -65,7 +79,7 @@ function raise(
     state: notice.state,
     // An alert sounds; a warning ahead is shown.
     method: notice.state === "alert" ? ["visual", "sound"] : ["visual"],
-    message: `Navigational warning ${notice.reason}. ${title(warning, key)}`,
+    message: `Navigational warning ${notice.reason}. ${sentence(title(warning, key))} ${UNOFFICIAL}`,
     ...(warning === undefined ? {} : { data: dataOf(key, warning) })
   };
 }
