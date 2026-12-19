@@ -1152,7 +1152,9 @@ states no end time leaves it open: the end time one source gave does not expire 
 another lists without one. An end time not after the time the warning was issued or starts is
 misread, often its year (`DEC 25` in a warning issued in 2026), and is taken as no end while a
 source lists the warning: it would expire a warning in force. Once no source lists it, the end
-times its reports state count again, so it ends, and leaves the store, as they say. A warning cancels only warnings of its own
+times its reports state count again, so it ends, and leaves the store 24 h after them, as any
+warning does; until it leaves, the warnings it cancels are cancelled when they arrive, as for any
+warning the store holds (the second way below). A warning cancels only warnings of its own
 authority. A cancellation applies whichever of the two warnings is read first, in one of two
 ways.
 
