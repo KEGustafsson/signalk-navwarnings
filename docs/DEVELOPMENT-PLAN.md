@@ -1152,9 +1152,8 @@ states no end time leaves it open: the end time one source gave does not expire 
 another lists without one. An end time not after the time the warning was issued or starts is
 misread, often its year (`DEC 25` in a warning issued in 2026), and is taken as no end while a
 source lists the warning: it would expire a warning in force. Once no source lists it, the end
-times its reports state count again, so it ends by them and leaves the store 24 h after the
-latest; a warning that is cancelled leaves 24 h after its cancellation instead, as any warning
-does. Until it leaves, the warnings it cancels are cancelled when they arrive, as for any
+times its reports state count again, and it ends and leaves the store as any warning does
+(retention, below). Until it leaves, the warnings it cancels are cancelled when they arrive, as for any
 warning the store holds (the second way below). A warning cancels only warnings of its own
 authority. A cancellation applies whichever of the two warnings is read first, in one of two
 ways.
@@ -1176,8 +1175,9 @@ The second way holds for as long as the cancelling warning is in the store, also
 warning that left the store and is listed again; nothing is stored for it beside the reports.
 
 Cancelled, expired and withdrawn warnings stay in the store for 24 h for the panel and the
-service's history, counted from the cancellation, the end time or the withdrawal by which each
-ended, then go; one that a source still lists stays as long as it is listed. A
+service's history, counted from the time of the state it is in: its cancellation, its end time
+or its withdrawal. That time moves when the state does: a warning withdrawn before the end time all
+its reports state is expired once that time passes, and stays 24 h from it. Then it goes; one that a source still lists stays as long as it is listed. A
 withdrawn warning that a later read lists again is in force again, unless it is cancelled: a
 cancellation comes before every other state.
 
