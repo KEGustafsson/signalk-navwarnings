@@ -58,8 +58,10 @@ export function applyRead(
 export const OLDER_COPY_HOLD_MS = 24 * HOUR_MS;
 
 /**
- * A complete read of a page older than one already read is taken as incomplete (plan §6.1): a
- * cache or a mirror serving an earlier copy would otherwise withdraw the warnings added since.
+ * A complete read of a page older than one already read is taken as incomplete with no warnings
+ * (plan §6.1): a cache or a mirror serving an earlier copy would otherwise withdraw the warnings
+ * added since, and its reports, with their older end times and cancellations, would replace the
+ * newer ones. It says nothing the store does not hold already.
  */
 function notOlderCopy(state: StoreState, read: SourceRead): SourceRead {
   const health = state.sources.get(read.sourceId);
@@ -79,6 +81,7 @@ function notOlderCopy(state: StoreState, read: SourceRead): SourceRead {
   return {
     ...read,
     outcome: "incomplete",
+    warnings: [],
     failure: {
       kind: "completenessMarker",
       detail:

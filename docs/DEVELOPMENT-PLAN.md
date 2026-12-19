@@ -1126,7 +1126,9 @@ added or ends, and 72 h for AMSA's, which is written again within hours (NGA's d
 is incomplete and names the page's time. A complete read of these pages gives the page's time as
 `asOf`, and the store keeps the latest one per source (`lastAsOf`, saved with the source's
 health). A complete read whose page is older than that, as a cache or a mirror serving an earlier
-copy gives, is taken as incomplete and names both times, so it withdraws nothing. A page time
+copy gives, is taken as incomplete with no warnings and names both times: it withdraws
+nothing, and its reports, with their older end times and cancellations, do not replace the newer
+ones. A page time
 after the time of the read, which a wrong clock at the source gives, is not kept: it would hold
 every later copy as older. A page time that was wrong and is set back later is not seen so: once
 only older copies have been read for 24 h after the last read of a copy as new as the newest

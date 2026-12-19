@@ -35,6 +35,24 @@ describe("a copy older than one read before", () => {
     expect(inForce(state, T0 + 2 * HOUR_MS)).toEqual([key(1)]);
   });
 
+  test("changes no report: an older end time or a warning since ended is not taken", () => {
+    const ending = (untilMs: number) => ({ validUntil: toIso(untilMs) });
+    const newer = {
+      ...read(T0, T0, []),
+      warnings: [observation(key(1), ending(T0 + 48 * HOUR_MS))]
+    };
+    const older = {
+      ...read(T0 + HOUR_MS, T0 - HOUR_MS, []),
+      warnings: [observation(key(1), ending(T0 + HOUR_MS / 2)), observation(key(3))]
+    };
+    let state = applyRead(emptyState(), newer, A);
+    state = applyRead(state, older, A);
+    expect(inForce(state, T0 + 2 * HOUR_MS)).toEqual([key(1)]);
+    expect(state.warnings.get(key(1))?.reports.get("a")?.observation.validUntil).toBe(
+      toIso(T0 + 48 * HOUR_MS)
+    );
+  });
+
   test("a failed read between keeps the time to compare with", () => {
     let state = applyRead(emptyState(), read(T0, T0, [1, 2]), A);
     state = applyRead(state, incompleteRead("a", T0 + HOUR_MS), A);
