@@ -1130,10 +1130,20 @@ copy gives, is taken as incomplete with no warnings and names both times: it wit
 nothing, and its reports, with their older end times and cancellations, do not replace the newer
 ones. A page time
 after the time of the read, which a wrong clock at the source gives, is not kept: it would hold
-every later copy as older. A page time that was wrong and is set back later is not seen so: once
-only older copies have been read for 24 h after the last read of a copy as new as the newest
-(`OLDER_COPY_HOLD_MS`), the next older copy is a list again and its time the one to compare with.
-A cache serves an old copy for hours; a source failing for a day says so in its status.
+every later copy as older. A page time that was wrong and is set back later is not seen so: a
+run of older copies is refused for 24 h from the first of them (`OLDER_COPY_HOLD_MS`, the start
+saved with the source's health as `olderSince`), however many reads fail or however long the
+plugin is stopped in between. The next older copy after that is a list again and its time the one
+to compare with. Any list taken ends the run. A cache serves an old copy for hours; a source
+failing for a day says so in its status.
+
+Decision, 2026-12-19: a refused copy changes no report and applies none of its cancellations. A
+current page with a misdated time before it would be refused for up to 24 h, and a cancellation
+only that page carried would not be applied: the warning it names stays in force until its own
+end time, another cancellation, its source no longer listing it, or the next list taken that
+still carries the cancellation. Taking a refused copy's cancellations would let a copy older
+than the list taken end a warning on a cancellation the newer list no longer carries. The first
+errs toward showing a warning (invariants 1 and 3), the second toward ending one early.
 
 An incomplete read takes no shape away either. It can show a warning in part: a Traficom read in
 which one layer failed has only the shapes of the layers that answered. From an incomplete read,

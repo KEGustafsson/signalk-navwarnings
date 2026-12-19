@@ -75,35 +75,56 @@ describe("a copy older than one read before", () => {
     expect(inForce(state, T0 + 2 * HOUR_MS)).toEqual([key(1), key(2)]);
   });
 
-  test("older copies read for a day after the newest are lists again", () => {
+  test("older copies read for a day from the first are lists again", () => {
     // A misdated page as of T0, then the source's own pages, stamped an hour earlier.
+    const first = T0 + HOUR_MS;
+    let state = applyRead(emptyState(), read(T0, T0, [1, 2]), A);
+    state = applyRead(state, read(first, T0 - HOUR_MS, [1]), A);
+    state = applyRead(state, read(first + OLDER_COPY_HOLD_MS - 1, T0 - HOUR_MS, [1]), A);
+    expect(inForce(state, first + OLDER_COPY_HOLD_MS)).toEqual([key(1), key(2)]);
+    state = applyRead(state, read(first + OLDER_COPY_HOLD_MS, T0 - HOUR_MS, [1]), A);
+    expect(inForce(state, first + OLDER_COPY_HOLD_MS)).toEqual([key(1)]);
+    expect(state.sources.get("a")).toMatchObject({ lastAsOf: toIso(T0 - HOUR_MS) });
+    expect(state.sources.get("a")?.olderSince).toBeUndefined();
+  });
+
+  test("after a day offline, or a day of failed reads, the first older copy is refused", () => {
+    const after = (between: (s: StoreState) => StoreState) => {
+      let state = applyRead(emptyState(), read(T0, T0, [1, 2]), A);
+      state = between(state);
+      state = applyRead(state, read(T0 + 25 * HOUR_MS, T0 - HOUR_MS, [1]), A);
+      return inForce(state, T0 + 25 * HOUR_MS);
+    };
+    expect(after((s) => s)).toEqual([key(1), key(2)]);
+    const failing = (s: StoreState) =>
+      [1, 6, 12, 24].reduce((x, h) => applyRead(x, incompleteRead("a", T0 + h * HOUR_MS), A), s);
+    expect(after(failing)).toEqual([key(1), key(2)]);
+  });
+
+  test("a list as new as the newest ends the run, and the next older copy starts another", () => {
     let state = applyRead(emptyState(), read(T0, T0, [1, 2]), A);
     state = applyRead(state, read(T0 + HOUR_MS, T0 - HOUR_MS, [1]), A);
-    state = applyRead(state, read(T0 + OLDER_COPY_HOLD_MS - 1, T0 - HOUR_MS, [1]), A);
-    expect(inForce(state, T0 + OLDER_COPY_HOLD_MS)).toEqual([key(1), key(2)]);
-    state = applyRead(state, read(T0 + OLDER_COPY_HOLD_MS, T0 - HOUR_MS, [1]), A);
-    expect(inForce(state, T0 + OLDER_COPY_HOLD_MS)).toEqual([key(1)]);
-    expect(state.sources.get("a")?.lastAsOf).toBe(toIso(T0 - HOUR_MS));
-  });
-
-  test("reading the newest copy again starts the day again", () => {
-    let state = applyRead(emptyState(), read(T0, T0, [1, 2]), A);
     state = applyRead(state, read(T0 + 20 * HOUR_MS, T0, [1, 2]), A);
+    expect(state.sources.get("a")?.olderSince).toBeUndefined();
     state = applyRead(state, read(T0 + 30 * HOUR_MS, T0 - HOUR_MS, [1]), A);
     expect(inForce(state, T0 + 30 * HOUR_MS)).toEqual([key(1), key(2)]);
+    expect(state.sources.get("a")?.olderSince).toBe(toIso(T0 + 30 * HOUR_MS));
   });
 
-  test("the time to compare with is kept across a restart", () => {
-    const state = applyRead(emptyState(), read(T0, T0, [1, 2]), A);
+  test("the time to compare with, and the start of a run, are kept across a restart", () => {
+    let state = applyRead(emptyState(), read(T0, T0, [1, 2]), A);
+    state = applyRead(state, read(T0 + HOUR_MS, T0 - HOUR_MS, [1]), A);
     const decoded = decodeState(JSON.parse(JSON.stringify(encodeState(state, toIso(T0)))));
     if (!decoded.ok) {
       throw new Error(decoded.problem);
     }
     expect(decoded.state.sources.get("a")).toMatchObject({
       lastAsOf: toIso(T0),
-      lastAsOfRead: toIso(T0)
+      olderSince: toIso(T0 + HOUR_MS)
     });
-    const after = applyRead(decoded.state, read(T0 + HOUR_MS, T0 - HOUR_MS, [1]), A);
-    expect(inForce(after, T0 + HOUR_MS)).toEqual([key(1), key(2)]);
+    const late = T0 + HOUR_MS + OLDER_COPY_HOLD_MS;
+    const after = applyRead(decoded.state, read(late - 1, T0 - HOUR_MS, [1]), A);
+    expect(inForce(after, late)).toEqual([key(1), key(2)]);
+    expect(inForce(applyRead(after, read(late, T0 - HOUR_MS, [1]), A), late)).toEqual([key(1)]);
   });
 });
