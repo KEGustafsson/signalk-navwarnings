@@ -1,4 +1,4 @@
-import { HOUR_MS, toIso, type IsoTime } from "../foundation/time";
+import { HOUR_MS, toIso } from "../foundation/time";
 
 /**
  * Why a page that states it is as of `stampMs` is no complete list at `nowMs`, or `undefined`
@@ -9,9 +9,4 @@ export function pageTooOld(stampMs: number, nowMs: number, maxAgeMs: number): st
   return nowMs - stampMs > maxAgeMs
     ? `the page is as of ${toIso(stampMs)}, more than ${maxAgeMs / HOUR_MS} h before the read`
     : undefined;
-}
-
-/** The `asOf` of a read, from the page's own time where it gives one (plan §6.1). */
-export function asOfPage(stampMs: number | undefined): { asOf?: IsoTime } {
-  return stampMs === undefined ? {} : { asOf: toIso(stampMs) };
 }

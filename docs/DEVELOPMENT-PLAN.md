@@ -1123,27 +1123,7 @@ A page that states the time it is as of is no complete list when that time is ol
 source allows: 7 days for the Sjöfartsverket and UKHO pages, whose time moves when a warning is
 added or ends, and 72 h for AMSA's, which is written again within hours (NGA's daily memoranda:
 36 h, §2.21). Such a page is a copy a cache kept, or one its service no longer updates; the read
-is incomplete and names the page's time. A complete read of these pages gives the page's time as
-`asOf`, and the store keeps the latest one per source (`lastAsOf`, saved with the source's
-health). A complete read whose page is older than that, as a cache or a mirror serving an earlier
-copy gives, is taken as incomplete and names both times. It is merged as any read that is not a
-whole list: it withdraws nothing, adds and updates the source's reports, and lists again a
-warning the newer copy no longer listed. Of a report the source lists, it keeps the later end
-time and the cancellations of the newer copy, which an older copy's would end early. A page time
-after the time of the read, which a wrong clock at the source gives, is not kept: it would hold
-every later copy as older. A page time that was wrong and is set back later is not seen so: a
-run of older copies is refused for 24 h from the first of them (`OLDER_COPY_HOLD_MS`, the start
-saved with the source's health as `olderSince`), however many reads fail or however long the
-plugin is stopped in between. The next older copy after that is a list again and its time the one
-to compare with. Any list taken ends the run. A cache serves an old copy for hours; a source
-failing for a day says so in its status.
-
-Decision, 2026-12-19: a refused copy is merged as an incomplete read, with the guard above,
-rather than set aside. Set aside, it hid a hazard only that page listed, the update of a warning's
-position, and a warning listed again, for up to 24 h. Merged, it can only add, update and keep:
-it withdraws nothing, so a cancelling message it no longer lists stays, and can cancel a warning
-of its authority that arrives, until a list is taken; this is so for any incomplete read
-(invariant 1).
+is incomplete and names the page's time.
 
 An incomplete read takes no shape away either. It can show a warning in part: a Traficom read in
 which one layer failed has only the shapes of the layers that answered. From an incomplete read,
@@ -1685,6 +1665,11 @@ select the warning areas sees none, and the plugin status cannot tell.
 
 ## 13. Open questions
 
+- Whether a page older than one already read, within the age its source allows, should withdraw
+  warnings: a cache or a mirror serving an earlier copy would withdraw those added since. Taken
+  as incomplete, an older copy either hides what only it lists or lets its cancellations end
+  warnings the newer copy keeps, and a misdated page time can hold the source's later pages as
+  older; tried in pull request 51 and left out. Today the age limit above is the only guard.
 - Whether the settings form should mark the region the boat is in (§7.5). The sources' service
   areas are too coarse for it: the boxes of USCG NAVCEN and NGA NAVAREA XII both hold Finland.
   The regions would need areas of their own.

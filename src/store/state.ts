@@ -6,10 +6,6 @@ import type { IsoTime } from "../foundation/time";
 export interface SourceHealth {
   readonly lastAttempt?: IsoTime;
   readonly lastCompleteRead?: IsoTime;
-  /** The `asOf` of the last complete read that gave one not after the time it was read. */
-  readonly lastAsOf?: IsoTime;
-  /** When the first of the older copies refused since the last list taken was read. */
-  readonly olderSince?: IsoTime;
   readonly lastFailure?: { readonly at: IsoTime; readonly failure: ReadFailure };
   readonly consecutiveFailures: number;
 }

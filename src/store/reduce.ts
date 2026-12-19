@@ -29,8 +29,7 @@ export function applyRead(
   if (given.sourceId !== source.id) {
     throw new Error(`read of ${given.sourceId} applied as ${source.id}`);
   }
-  const refused = isRefusedCopy(state, given);
-  const read = confirmedEmpty(state, refused ? asRefused(state, given) : given);
+  const read = confirmedEmpty(state, given);
   const warnings: Warnings = new Map(state.warnings);
   const arrived = new Set<WarningKey>();
   for (const observation of read.warnings) {
@@ -47,86 +46,8 @@ export function applyRead(
     withdrawAbsent(warnings, read);
   }
   const sources = new Map(state.sources);
-  sources.set(source.id, nextHealth(state.sources.get(source.id), read, refused));
+  sources.set(source.id, nextHealth(state.sources.get(source.id), read));
   return { warnings, sources };
-}
-
-/**
- * How long older copies are refused, from the first of a run of them. A cache or mirror serves an
- * earlier copy for hours; a source that serves only older copies for a day has set its time back,
- * as after a misdated page, and its pages are lists again.
- */
-export const OLDER_COPY_HOLD_MS = 24 * HOUR_MS;
-
-/**
- * Whether `read` is a complete read of a page older than one already read, refused (plan §6.1):
- * a cache or a mirror serving an earlier copy would otherwise withdraw the warnings added since.
- * A run of older copies is refused for `OLDER_COPY_HOLD_MS` from its first, however many reads
- * fail or how long the plugin is stopped in between.
- */
-function isRefusedCopy(state: StoreState, read: SourceRead): boolean {
-  const health = state.sources.get(read.sourceId);
-  const asOfMs = parseIso(read.asOf);
-  const lastMs = parseIso(health?.lastAsOf);
-  if (read.outcome !== "complete" || asOfMs === undefined || lastMs === undefined) {
-    return false;
-  }
-  const sinceMs = parseIso(health?.olderSince);
-  const atMs = parseIso(read.at);
-  const held = sinceMs === undefined || atMs === undefined || atMs - sinceMs < OLDER_COPY_HOLD_MS;
-  return asOfMs < lastMs && held;
-}
-
-/**
- * A refused older copy, as an incomplete read: it adds, updates and lists again as any read that
- * is not a whole list does, and withdraws nothing. Of a report the source lists, it keeps the
- * later end time and the cancellations of the newer copy: an older copy's would end a warning
- * the newer one keeps in force.
- */
-function asRefused(state: StoreState, read: SourceRead): SourceRead {
-  const health = state.sources.get(read.sourceId);
-  const since = health?.olderSince ?? read.at;
-  return {
-    ...read,
-    outcome: "incomplete",
-    warnings: read.warnings.map((w) => keptNewer(state, read.sourceId, w)),
-    failure: {
-      kind: "completenessMarker",
-      detail:
-        `the page is as of ${read.asOf ?? ""}, older than the copy as of ${health?.lastAsOf ?? ""} ` +
-        `read before; older copies have been read since ${since} and are taken as lists ` +
-        `${OLDER_COPY_HOLD_MS / HOUR_MS} h after that`
-    }
-  };
-}
-
-/** `seen` from an older copy, with the end time and cancellations of the report it would replace. */
-function keptNewer(
-  state: StoreState,
-  sourceId: string,
-  seen: WarningObservation
-): WarningObservation {
-  const held = state.warnings.get(seen.key)?.reports.get(sourceId);
-  if (held === undefined || held.withdrawnAt !== undefined) {
-    return seen;
-  }
-  const { validUntil: _older, ...rest } = seen;
-  const validUntil = laterEnd(seen.validUntil, held.observation.validUntil);
-  return {
-    ...rest,
-    ...(validUntil === undefined ? {} : { validUntil }),
-    cancels: held.observation.cancels
-  };
-}
-
-/** The later of two end times; none, which leaves a warning open, is the latest. */
-function laterEnd(a: IsoTime | undefined, b: IsoTime | undefined): IsoTime | undefined {
-  const aMs = parseIso(a);
-  const bMs = parseIso(b);
-  if (aMs === undefined || bMs === undefined) {
-    return undefined;
-  }
-  return aMs >= bMs ? a : b;
 }
 
 /**
@@ -326,51 +247,18 @@ function withdrawAbsent(warnings: Warnings, read: CompleteRead): void {
   }
 }
 
-function nextHealth(
-  previous: SourceHealth | undefined,
-  read: SourceRead,
-  refused: boolean
-): SourceHealth {
+function nextHealth(previous: SourceHealth | undefined, read: SourceRead): SourceHealth {
   if (read.outcome === "complete") {
-    // Any list taken ends a run of older copies, also an older one taken after the hold.
-    const lastAsOf = pageTime(read) ?? previous?.lastAsOf;
-    return {
-      lastAttempt: read.at,
-      lastCompleteRead: read.at,
-      ...(lastAsOf === undefined ? {} : { lastAsOf }),
-      consecutiveFailures: 0
-    };
+    return { lastAttempt: read.at, lastCompleteRead: read.at, consecutiveFailures: 0 };
   }
-  return failedHealth(previous, read, refused);
-}
-
-/** The health after a read that is not a list: the times to compare page times with are kept. */
-function failedHealth(
-  previous: SourceHealth | undefined,
-  read: SourceRead & { outcome: "incomplete" },
-  refused: boolean
-): SourceHealth {
-  const olderSince = refused ? (previous?.olderSince ?? read.at) : previous?.olderSince;
   return {
     lastAttempt: read.at,
     ...(previous?.lastCompleteRead === undefined
       ? {}
       : { lastCompleteRead: previous.lastCompleteRead }),
-    ...(previous?.lastAsOf === undefined ? {} : { lastAsOf: previous.lastAsOf }),
-    ...(olderSince === undefined ? {} : { olderSince }),
     lastFailure: { at: read.at, failure: read.failure },
     consecutiveFailures: (previous?.consecutiveFailures ?? 0) + 1
   };
-}
-
-/**
- * The page time of a read to compare the next with, unless it is after the time of the read,
- * which a wrong clock at the source gives: it would hold every later copy as older.
- */
-function pageTime(read: SourceRead): IsoTime | undefined {
-  const asOfMs = parseIso(read.asOf);
-  const atMs = parseIso(read.at);
-  return asOfMs !== undefined && atMs !== undefined && asOfMs <= atMs ? read.asOf : undefined;
 }
 
 /**
