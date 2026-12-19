@@ -47,6 +47,8 @@ export type ReadFailureKind =
   | "parse"
   | "completenessMarker"
   | "unmappedItems"
+  /** A list with no warning, which the next read must confirm (plan §6.1). */
+  | "emptyUnconfirmed"
   | "stopped";
 
 export interface ReadFailure {

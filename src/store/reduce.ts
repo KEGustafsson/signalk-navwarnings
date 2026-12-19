@@ -23,12 +23,13 @@ type Warnings = Map<WarningKey, WarningRecord>;
  */
 export function applyRead(
   state: StoreState,
-  read: SourceRead,
+  given: SourceRead,
   source: SourceDescriptor
 ): StoreState {
-  if (read.sourceId !== source.id) {
-    throw new Error(`read of ${read.sourceId} applied as ${source.id}`);
+  if (given.sourceId !== source.id) {
+    throw new Error(`read of ${given.sourceId} applied as ${source.id}`);
   }
+  const read = confirmedEmpty(state, given);
   const warnings: Warnings = new Map(state.warnings);
   const arrived = new Set<WarningKey>();
   for (const observation of read.warnings) {
@@ -47,6 +48,50 @@ export function applyRead(
   const sources = new Map(state.sources);
   sources.set(source.id, nextHealth(state.sources.get(source.id), read));
   return { warnings, sources };
+}
+
+/**
+ * A complete read that lists no warning, of a source whose last read listed some, is taken as
+ * incomplete until the next read is empty too (plan §6.1). A service that answers with an empty
+ * list while it rebuilds its index, or a status value renamed so that a query matches nothing,
+ * would otherwise withdraw every warning the source gave while the source shows as current
+ * (invariants 1 and 2). A source that lists nothing yet takes an empty read at once.
+ */
+function confirmedEmpty(state: StoreState, read: SourceRead): SourceRead {
+  if (read.outcome !== "complete" || read.warnings.length > 0) {
+    return read;
+  }
+  const health = state.sources.get(read.sourceId);
+  const failure = health?.lastFailure;
+  if (failure?.at === health?.lastAttempt && failure?.failure.kind === "emptyUnconfirmed") {
+    return read;
+  }
+  const listed = listedBy(state, read.sourceId);
+  if (listed === 0) {
+    return read;
+  }
+  return {
+    outcome: "incomplete",
+    sourceId: read.sourceId,
+    at: read.at,
+    warnings: [],
+    failure: {
+      kind: "emptyUnconfirmed",
+      detail: `the source lists no warning where it listed ${listed}; the empty list is taken as complete when the next read is empty too`
+    }
+  };
+}
+
+/** The warnings the source's reports list and no complete read has withdrawn. */
+function listedBy(state: StoreState, sourceId: string): number {
+  let n = 0;
+  for (const record of state.warnings.values()) {
+    const report = record.reports.get(sourceId);
+    if (report !== undefined && report.withdrawnAt === undefined) {
+      n += 1;
+    }
+  }
+  return n;
 }
 
 /**

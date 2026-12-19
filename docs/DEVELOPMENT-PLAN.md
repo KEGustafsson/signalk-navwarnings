@@ -1102,6 +1102,15 @@ incomplete: its new warnings are added, nothing is withdrawn (invariant 1). So d
 adapter cannot map to a warning, since the warning it stood for cannot be told from an absent
 one, and so does an adapter that throws.
 
+A complete read that lists no warning, of a source that lists warnings the store holds, is taken
+as incomplete (`emptyUnconfirmed`) until the next read is an empty list too. A service that
+answers with an empty list while it rebuilds its index, or a status value renamed so that a
+query matches nothing, would otherwise withdraw every warning the source gave while the source
+shows as current. The store applies this to every source (`reduce.ts`); a source with nothing
+listed takes an empty list at once, and PING's series wait for a second empty list in any case
+(§2.22). A source with no warnings in force is therefore `failing` for one interval after its
+last warning ends, and says why.
+
 An incomplete read takes no shape away either. It can show a warning in part: a Traficom read in
 which one layer failed has only the shapes of the layers that answered. From an incomplete read,
 a report that the source still lists is not replaced by one with fewer shapes. It stays whole,

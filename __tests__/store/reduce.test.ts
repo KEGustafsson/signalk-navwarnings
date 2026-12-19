@@ -3,7 +3,7 @@ import { HOUR_MS, toIso } from "../../src/foundation/time";
 import { projectAll } from "../../src/store/project";
 import { applyRead, creditedAsNow, prune, RETENTION_MS } from "../../src/store/reduce";
 import { emptyState, type StoreState } from "../../src/store/state";
-import { complete, incompleteRead, key, observation, source, T0 } from "../helpers/make";
+import { complete, incompleteRead, key, observation, source, T0, emptied } from "../helpers/make";
 
 const A = source("a");
 const B = source("b");
@@ -71,9 +71,9 @@ describe("applyRead", () => {
   test("a warning two sources report stays in force until both have withdrawn it", () => {
     let state = applyRead(emptyState(), complete("a", T0, [observation(K1)]), A);
     state = applyRead(state, complete("b", T0, [observation(K1)]), B);
-    state = applyRead(state, complete("a", T0 + 1, []), A);
+    state = emptied("a", T0 + 1).reduce((s, r) => applyRead(s, r, A), state);
     expect(statuses(state, T0 + 1)).toEqual({ [K1]: "inForce" });
-    state = applyRead(state, complete("b", T0 + 2, []), B);
+    state = emptied("b", T0 + 2).reduce((s, r) => applyRead(s, r, B), state);
     expect(projectAll(state, T0 + 2)[0]?.state).toEqual({
       status: "cancelled",
       reason: "withdrawn",
@@ -89,7 +89,7 @@ describe("applyRead", () => {
 
   test("a withdrawn warning that is listed again is in force again, first seen kept", () => {
     let state = applyRead(emptyState(), complete("a", T0, [observation(K1)]), A);
-    state = applyRead(state, complete("a", T0 + 1, []), A);
+    state = emptied("a", T0 + 1).reduce((s, r) => applyRead(s, r, A), state);
     state = applyRead(state, complete("a", T0 + 2, [observation(K1)]), A);
     const [w] = projectAll(state, T0 + 2);
     expect(w?.state).toEqual({ status: "inForce" });
@@ -100,7 +100,7 @@ describe("applyRead", () => {
   test("a withdrawn warning that is listed again stays cancelled, or is cancelled by the read that lists it", () => {
     // Withdrawn, then listed again by the read that brings the warning cancelling it.
     let state = applyRead(emptyState(), complete("a", T0, [observation(K1)]), A);
-    state = applyRead(state, complete("a", T0 + 1, []), A);
+    state = emptied("a", T0 + 1).reduce((s, r) => applyRead(s, r, A), state);
     state = applyRead(
       state,
       complete("a", T0 + 2, [observation(K1), observation(K2, { cancels: [K1] })]),
@@ -150,7 +150,7 @@ describe("applyRead", () => {
   test("a cancellation no longer applies when the warning that made it has left the store", () => {
     let state = applyRead(emptyState(), complete("a", T0, [observation(K2, { cancels: [K1] })]), A);
     expect(prune(state, T0 + 10 * RETENTION_MS)).toBe(state);
-    state = applyRead(state, complete("a", T0 + 1, []), A);
+    state = emptied("a", T0 + 1).reduce((s, r) => applyRead(s, r, A), state);
     state = prune(state, T0 + 1 + RETENTION_MS);
     expect(state.warnings.size).toBe(0);
     state = applyRead(state, complete("a", T0 + 2 + RETENTION_MS, [observation(K1)]), A);
@@ -232,7 +232,7 @@ describe("applyRead", () => {
     );
     expect(projectAll(state, T0 + 60).find((w) => w.key === K1)?.state).toEqual(cancelled);
     // Nor when the warnings that cancelled it have left the store.
-    state = applyRead(state, complete("b", T0 + 61, []), B);
+    state = emptied("b", T0 + 61).reduce((s, r) => applyRead(s, r, B), state);
     state = prune(state, T0 + 61 + RETENTION_MS);
     expect([...state.warnings.keys()].sort()).toEqual([K1, K4]);
     expect(projectAll(state, T0 + 61 + RETENTION_MS).find((w) => w.key === K1)?.state).toEqual(
@@ -251,7 +251,7 @@ describe("applyRead", () => {
     let state = applyRead(emptyState(), complete("a", T0, [observation(K2, { cancels: [K1] })]), A);
     state = applyRead(state, complete("b", T0 + 5, [observation(K3, { cancels: [K1] })]), B);
     // Source a stops listing the first cancelling warning, which then leaves the store.
-    state = applyRead(state, complete("a", T0 + 10, []), A);
+    state = emptied("a", T0 + 10).reduce((s, r) => applyRead(s, r, A), state);
     state = prune(state, T0 + 10 + RETENTION_MS);
     expect([...state.warnings.keys()]).toEqual([K3]);
     const later = T0 + 11 + RETENTION_MS;
@@ -268,7 +268,7 @@ describe("applyRead", () => {
     // Source a lists K1, source b lists K2, which cancels K1. Source a withdraws K1.
     let state = applyRead(emptyState(), complete("a", T0, [observation(K1)]), A);
     state = applyRead(state, complete("b", T0 + 5, [observation(K2, { cancels: [K1] })]), B);
-    state = applyRead(state, complete("a", T0 + 10, []), A);
+    state = emptied("a", T0 + 10).reduce((s, r) => applyRead(s, r, A), state);
     state = prune(state, T0 + 5 + RETENTION_MS);
     expect([...state.warnings.keys()]).toEqual([K2]);
     // Source a lists K1 again before source b is read again; K2 is still held.
@@ -324,9 +324,36 @@ describe("applyRead", () => {
     };
     expect(shown(state)).toEqual(["inForce", undefined]);
     // Once b no longer lists it, the end time a stated counts again.
-    expect(shown(applyRead(state, complete("b", at, []), B))).toEqual(["expired", until]);
+    expect(shown(emptied("b", at).reduce((s, r) => applyRead(s, r, B), state))).toEqual([
+      "expired",
+      until
+    ]);
     // A report that was withdrawn and stated none does not hold it open either way round.
-    expect(shown(applyRead(state, complete("a", at, []), A))).toEqual(["inForce", undefined]);
+    expect(shown(emptied("a", at).reduce((s, r) => applyRead(s, r, A), state))).toEqual([
+      "inForce",
+      undefined
+    ]);
+  });
+
+  test("plan §6.1: an empty list of a source that lists nothing is complete at once", () => {
+    let state = applyRead(emptyState(), complete("b", T0, [observation(K1)]), B);
+    state = applyRead(state, complete("a", T0 + 1, []), A);
+    expect(state.sources.get("a")).toEqual({
+      lastAttempt: toIso(T0 + 1),
+      lastCompleteRead: toIso(T0 + 1),
+      consecutiveFailures: 0
+    });
+  });
+
+  test("plan §6.1: a failed read between two empty lists starts the wait again", () => {
+    let state = applyRead(emptyState(), complete("a", T0, [observation(K1)]), A);
+    state = applyRead(state, complete("a", T0 + 1, []), A);
+    state = applyRead(state, incompleteRead("a", T0 + 2), A);
+    state = applyRead(state, complete("a", T0 + 3, []), A);
+    expect(statuses(state, T0 + 3)).toEqual({ [K1]: "inForce" });
+    expect(state.sources.get("a")?.lastFailure?.failure.kind).toBe("emptyUnconfirmed");
+    state = applyRead(state, complete("a", T0 + 4, []), A);
+    expect(statuses(state, T0 + 4)).toEqual({ [K1]: "cancelled" });
   });
 
   test("a read applied under another source's descriptor is refused", () => {
@@ -368,7 +395,7 @@ describe("an incomplete read takes no shape away (plan §6.1, invariant 1)", () 
   });
 
   test("a report the source had withdrawn is replaced by what is seen", () => {
-    const withdrawn = applyRead(stored, complete("a", T0 + HOUR_MS, []), A);
+    const withdrawn = emptied("a", T0 + HOUR_MS).reduce((s, r) => applyRead(s, r, A), stored);
     const part = observation(K1, { text: { en: "PART" }, geometry: [at(20)] });
     const after = applyRead(withdrawn, incompleteRead("a", T0 + 2 * HOUR_MS, [part]), A);
     expect(held(after)).toEqual(["PART", 1]);
@@ -509,7 +536,7 @@ describe("merge across sources (plan §6.2)", () => {
     expect(w?.unlocatedReason).toBe("the line could not be read");
     expect(selectWarnings(projectAll(state, T0), { bbox: [-10, -10, -5, -5] })).toHaveLength(1);
     // Once source b no longer lists the warning, its report no longer speaks for it.
-    state = applyRead(state, complete("b", T0 + 1, []), B);
+    state = emptied("b", T0 + 1).reduce((s, r) => applyRead(s, r, B), state);
     expect(projectAll(state, T0 + 1)[0]?.unlocatedReason).toBeUndefined();
     expect(selectWarnings(projectAll(state, T0 + 1), { bbox: [-10, -10, -5, -5] })).toEqual([]);
   });
@@ -539,7 +566,7 @@ describe("creditedAsNow (invariant 6)", () => {
   /** K1 by a under its old credit, withdrawn by a and still listed by b; K2 by c alone. */
   function stored(): StoreState {
     let state = applyRead(emptyState(), complete("a", T0, [observation(K1)]), OLD_A);
-    state = applyRead(state, complete("a", T0 + HOUR_MS, []), OLD_A);
+    state = emptied("a", T0 + HOUR_MS).reduce((s, r) => applyRead(s, r, OLD_A), state);
     state = applyRead(state, complete("b", T0 + HOUR_MS, [observation(K1)]), B);
     return applyRead(state, complete("c", T0, [observation(K2)]), C);
   }

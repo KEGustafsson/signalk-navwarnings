@@ -74,6 +74,11 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 
 ### Changed
 
+- An empty list from a source that lists warnings no longer withdraws them at once: the store
+  takes it as complete only when the next read is empty too, and shows the source as failing,
+  with the reason, in between (plan §6.1). Before, an empty answer from Niord, Traficom, the
+  Baltic ArcGIS services, Kystverket or Sjöfartsverket withdrew every warning while the source
+  showed as current.
 - The settings form lists the sources by sea region, each with the NAVAREA of its waters, and a
   source's settings are saved at `sources.<region>.<id>`. Settings an earlier version saved at
   `sources.<id>` are still read, and the plugin moves them under their regions at start (plan
