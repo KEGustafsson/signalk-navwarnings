@@ -53,10 +53,34 @@ const CANCEL_WARNINGS = new RegExp(
 );
 const NUMBERS = new RegExp(NUMBER, "g");
 
+/** `WILL CANCEL`, `SHALL CANCEL`, `DO NOT CANCEL`: a cancel word that does not cancel now. */
+const NOT_NOW_BEFORE = /\b(?:WILL|SHALL|NOT|NEVER)\s+$/;
+/**
+ * A time after the warnings cancelled: `AT 121200 UTC`, `ON 12 DEC`, `FROM 1200`, `WEF 121200Z`,
+ * `WITH EFFECT FROM ...`, or a date-time group at once (`121200 UTC`).
+ */
+const TIMED_AFTER =
+  /^[\s,.]*(?:(?:AT|ON|FROM|AFTER|WEF|W\.E\.F\.|EFFECTIVE(?:\s+FROM)?|WITH\s+EFFECT\s+FROM)\s+(?:[A-Z]+\s+){0,2}\d|\d{4,6}\s*(?:UTC|Z)\b)/;
+
+/**
+ * Whether the cancel wording of `text` at `start` to `end` cancels when the message is read. A
+ * cancellation said to come (`WILL CANCEL`), refused (`DO NOT CANCEL`), or set for a time is not
+ * taken: the warning stays in force until its source stops listing it, never ends early (plan §5).
+ */
+export function cancelsNow(text: string, start: number, end: number): boolean {
+  return (
+    !NOT_NOW_BEFORE.test(text.slice(Math.max(0, start - 16), start)) &&
+    !TIMED_AFTER.test(text.slice(end, end + 48))
+  );
+}
+
 /** The keys of the warnings that `text` cancels. */
 export function readCancelledWarnings(text: string, own: NavWarnIdentifier): WarningKey[] {
   const keys = new Set<WarningKey>();
   for (const m of text.matchAll(CANCEL_WARNINGS)) {
+    if (!cancelsNow(text, m.index, m.index + m[0].length)) {
+      continue;
+    }
     const named = (m[1] ?? "").trim();
     const authority = named === "" ? own.authority.replace(/ NAV WARN$/, "") : named;
     for (const n of (m[2] ?? "").matchAll(NUMBERS)) {
@@ -125,6 +149,9 @@ export function readSeriesCancellations(text: string, own: WarningKey): WarningK
   const upper = text.toUpperCase();
   for (const [pattern, authority] of CANCEL_SERIES) {
     for (const m of upper.matchAll(pattern)) {
+      if (!cancelsNow(upper, m.index, m.index + m[0].length)) {
+        continue;
+      }
       for (const n of (m.groups?.numbers ?? "").matchAll(SERIES_NUMBERS)) {
         const year = (n[2] ?? "").length === 2 ? 2000 + Number(n[2]) : Number(n[2]);
         const key = warningKey({ authority: authority(m), number: Number(n[1]), year });

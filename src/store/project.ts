@@ -43,8 +43,22 @@ export function deriveState(record: WarningRecord, nowMs: number): WarningState 
  */
 function validUntil(reports: readonly WarningReport[]): IsoTime | undefined {
   const live = reports.filter((r) => r.withdrawnAt === undefined);
-  const times = (live.length > 0 ? live : reports).map((r) => r.observation.validUntil);
+  const times = (live.length > 0 ? live : reports).map((r) => endOf(r.observation));
   return times.includes(undefined) ? undefined : latest(times);
+}
+
+/**
+ * The end time an observation states, unless it is not after the time it was issued or starts:
+ * such an end is misread, often a year (`DEC 25` in a warning of 2026), and would expire a
+ * warning in force. It is taken as no end (plan §6.3).
+ */
+function endOf(observation: WarningReport["observation"]): IsoTime | undefined {
+  const end = parseIso(observation.validUntil);
+  const start = Math.max(
+    parseIso(observation.issued) ?? -Infinity,
+    parseIso(observation.validFrom) ?? -Infinity
+  );
+  return end !== undefined && end > start ? observation.validUntil : undefined;
 }
 
 function latest(times: readonly (IsoTime | undefined)[]): IsoTime | undefined {

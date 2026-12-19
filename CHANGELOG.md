@@ -86,6 +86,11 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 
 ### Fixed
 
+- A cancellation set for a time, said to come or refused (`CANCEL NAV WARN 516/26 AT 121200
+UTC`, `WILL CANCEL`, `DO NOT CANCEL`) cancelled the warnings it named at once. It cancels
+  nothing now; they stay in force until their sources stop listing them (plan §5).
+- An end time before the time a warning was issued or starts, as a misread year gives, expired
+  the warning at once. It is taken as no end (plan §6.3).
 - The AMSA page of 2026-12-17 listed AUSCOAST WARNING 392/26 word for word under areas G and H,
   and every read was incomplete with "listed twice". The same message listed again word for word
   is now one warning in each area it is under; a key listed with two texts still makes the read

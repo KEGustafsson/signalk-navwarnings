@@ -8,7 +8,7 @@ import type {
 } from "../foundation/model";
 import { MINUTE_MS, toIso } from "../foundation/time";
 import { dateTimeGroupIn, readDateTimeGroups } from "../text/dtg";
-import type { NavWarnIdentifier } from "../text/identifier";
+import { cancelsNow, type NavWarnIdentifier } from "../text/identifier";
 import { plainText } from "../text/plain";
 import { locateText, readTextEnd } from "../text/warning-text";
 import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
@@ -319,7 +319,11 @@ function seriesNamed(written: string): Series {
  */
 export function readAmsaCancellations(text: string, own: WarningKey): WarningKey[] {
   const keys = new Set<WarningKey>();
-  for (const m of plainText(text).matchAll(CANCELS)) {
+  const plain = plainText(text);
+  for (const m of plain.matchAll(CANCELS)) {
+    if (!cancelsNow(plain, m.index, m.index + m[0].length)) {
+      continue;
+    }
     const series = seriesNamed(m[1] ?? "");
     for (const n of (m[2] ?? "").matchAll(new RegExp(NUMBER, "g"))) {
       const year = (n[2] ?? "").length === 2 ? 2000 + Number(n[2]) : Number(n[2]);
