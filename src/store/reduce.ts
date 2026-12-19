@@ -82,7 +82,11 @@ function confirmedEmpty(state: StoreState, read: SourceRead): SourceRead {
   };
 }
 
-/** The warnings the source's reports list and no complete read has withdrawn. */
+/**
+ * The warnings the source's reports list and no complete read has withdrawn, expired and
+ * cancelled ones too: the source still lists them, so an empty list says they are gone and is
+ * as much in doubt as for one in force.
+ */
 function listedBy(state: StoreState, sourceId: string): number {
   let n = 0;
   for (const record of state.warnings.values()) {

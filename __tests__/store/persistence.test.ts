@@ -83,6 +83,20 @@ describe("stored form", () => {
     expect(json(decoded.state)).toEqual(json(state));
   });
 
+  test("plan §6.1: an empty list held when the file was saved confirms nothing after a restart", () => {
+    let state = applyRead(emptyState(), complete("a", T0, [observation(key(1))]), source("a"));
+    state = applyRead(state, complete("a", T0 + 1, []), source("a"));
+    expect(state.sources.get("a")?.lastFailure?.failure.kind).toBe("emptyUnconfirmed");
+    const decoded = decodeState(json(state));
+    if (!decoded.ok) {
+      throw new Error(decoded.problem);
+    }
+    expect(decoded.state.sources.get("a")?.lastFailure?.failure.kind).toBe("completenessMarker");
+    const after = applyRead(decoded.state, complete("a", T0 + 2, []), source("a"));
+    expect(projectAll(after, T0 + 2).map((w) => w.state.status)).toEqual(["inForce"]);
+    expect(after.sources.get("a")?.lastFailure?.failure.kind).toBe("emptyUnconfirmed");
+  });
+
   test("a file that is not what the plugin writes is refused whole, with the reason", () => {
     const good = json(sampleState()) as {
       version: number;

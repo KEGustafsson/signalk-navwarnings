@@ -1109,7 +1109,9 @@ query matches nothing, would otherwise withdraw every warning the source gave wh
 shows as current. The store applies this to every source (`reduce.ts`); a source with nothing
 listed takes an empty list at once, and PING's series wait for a second empty list in any case
 (§2.22). A source with no warnings in force is therefore `failing` for one interval after its
-last warning ends, and says why.
+last warning ends, and says why. The two empty lists must be read in one run: a held empty list
+saved in `warnings.json` is loaded as a missing completeness marker, since a read after it may
+not have reached the file.
 
 An incomplete read takes no shape away either. It can show a warning in part: a Traficom read in
 which one layer failed has only the shapes of the layers that answered. From an incomplete read,
