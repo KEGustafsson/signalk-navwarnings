@@ -6,13 +6,14 @@ import type {
   WarningKind,
   WarningObservation
 } from "../foundation/model";
-import { MINUTE_MS, toIso } from "../foundation/time";
+import { HOUR_MS, MINUTE_MS, toIso } from "../foundation/time";
 import { dateTimeGroupIn, readDateTimeGroups } from "../text/dtg";
 import { cancelsNow, type NavWarnIdentifier } from "../text/identifier";
 import { plainText } from "../text/plain";
 import { locateText, readTextEnd } from "../text/warning-text";
 import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
 import { fetchText } from "./bounded-fetch";
+import { pageTooOld } from "./page-age";
 import { decodeHtml, withoutTags } from "./html";
 
 /**
@@ -423,6 +424,12 @@ function failureOf(
       };
 }
 
+/**
+ * The oldest "current at" time a page read as complete may have: the page is written again
+ * within hours, as recorded on 2026-12-12, 14 and 17 (plan §6.1).
+ */
+export const MAX_PAGE_AGE_MS = 72 * HOUR_MS;
+
 async function read(ctx: ReadContext): Promise<SourceRead> {
   const fetched = await fetchText(AMSA_PAGE, ctx, LABEL);
   if (!fetched.ok) {
@@ -430,10 +437,12 @@ async function read(ctx: ReadContext): Promise<SourceRead> {
   }
   const nowMs = ctx.now();
   // The page's own time dates its warnings, where it gives one, not the plugin's clock.
-  const anchorMs = currentAtMs(fetched.body) ?? nowMs;
+  const stampMs = currentAtMs(fetched.body);
+  const anchorMs = stampMs ?? nowMs;
   const page = readPage(fetched.body);
   const { warnings, unmapped } = mapAll(page.messages, anchorMs);
-  const failure = failureOf(page.problems, unmapped);
+  const old = stampMs === undefined ? undefined : pageTooOld(stampMs, nowMs, MAX_PAGE_AGE_MS);
+  const failure = failureOf(old === undefined ? page.problems : [old, ...page.problems], unmapped);
   return failure === undefined
     ? { outcome: "complete", sourceId: AMSA.id, at: toIso(nowMs), warnings }
     : incomplete(AMSA.id, nowMs, failure, warnings);

@@ -74,6 +74,15 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 
 ### Changed
 
+- An empty list from a source that lists warnings no longer withdraws them at once: the store
+  takes it as complete only when the next read is empty too, and shows the source as failing,
+  with the reason, in between (plan §6.1). Before, an empty answer from Niord, Traficom, the
+  Baltic ArcGIS services, Kystverket or Sjöfartsverket withdrew every warning while the source
+  showed as current.
+- A raised notification's message ends with "Unofficial copy: keep NAVTEX and VHF.", and its
+  `data.notice` holds the notice that the resources carry (invariant 6).
+- The Sjöfartsverket and UKHO pages are taken as complete only when their own time is at most
+  7 days old, and AMSA's at most 72 h: an older page withdraws nothing (plan §6.1).
 - The settings form lists the sources by sea region, each with the NAVAREA of its waters, and a
   source's settings are saved at `sources.<region>.<id>`. Settings an earlier version saved at
   `sources.<id>` are still read, and the plugin moves them under their regions at start (plan
@@ -91,6 +100,8 @@ UTC`, `WILL CANCEL`, `DO NOT CANCEL`) cancelled the warnings it named at once. I
   nothing now; they stay in force until their sources stop listing them (plan §5).
 - An end time before the time a warning was issued or starts, as a misread year gives, expired
   the warning at once. It is taken as no end (plan §6.3).
+- A Sjöfartsverket page with a paragraph of unclosed markup no longer stalls the server: its
+  quote is made in one pass (`withoutTags`); 100 000 `<` took 32 s.
 - The AMSA page of 2026-12-17 listed AUSCOAST WARNING 392/26 word for word under areas G and H,
   and every read was incomplete with "listed twice". The same message listed again word for word
   is now one warning in each area it is under; a key listed with two texts still makes the read

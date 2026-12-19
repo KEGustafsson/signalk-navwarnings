@@ -65,7 +65,7 @@ test("a route read that fails once does not clear the warn of a warning on the a
 
   // Before the fix: warn, normal ("no longer near the boat or its route"), warn.
   expect(notices().map((v) => `${v?.state}: ${v?.message}`)).toEqual([
-    "warn: Navigational warning on the active route. TEST NAV WARN TESTNAVWARN-1-2026: TEXT OF TESTNAVWARN-1-2026"
+    "warn: Navigational warning on the active route. TEST NAV WARN TESTNAVWARN-1-2026: TEXT OF TESTNAVWARN-1-2026. Unofficial copy: keep NAVTEX and VHF."
   ]);
 
   // A read that gives a waypoint that is not a position: the route last read is still checked.

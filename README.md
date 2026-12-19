@@ -66,7 +66,8 @@ A warning in force near the boat raises a Signal K notification at
 `notifications.navigation.navWarnings.<key>`: `alert`, with sound, when the boat is inside it or
 within the alert distance (1 NM by default); `warn` when the boat's course over the look-ahead
 time (30 min by default) or its active route passes within that distance. A notification ends
-as `normal` when the boat is clear of it or the warning ends. Without a current vessel position
+as `normal` when the boat is clear of it or the warning ends. A raised notification's message ends
+with "Unofficial copy: keep NAVTEX and VHF.", and its `data.notice` carries the full notice. Without a current vessel position
 no notification is raised or cleared, except that one for a warning no longer in force still
 ends and an `alert` or `warn` whose last send was not confirmed is sent again as it was, and the
 plugin status says so. An unlocated warning raises
