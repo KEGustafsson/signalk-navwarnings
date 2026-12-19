@@ -137,3 +137,11 @@ export function answerAt(nowMs: number, reads: readonly SourceRead[]): WarningsA
     notice: NOT_A_SUBSTITUTE
   };
 }
+
+/**
+ * A source's empty list, read twice: the store takes an empty list from a source that lists
+ * warnings as complete only when the next read is empty too (plan §6.1).
+ */
+export function emptied(sourceId: string, atMs: number): CompleteRead[] {
+  return [complete(sourceId, atMs, []), complete(sourceId, atMs, [])];
+}

@@ -1102,6 +1102,17 @@ incomplete: its new warnings are added, nothing is withdrawn (invariant 1). So d
 adapter cannot map to a warning, since the warning it stood for cannot be told from an absent
 one, and so does an adapter that throws.
 
+A complete read that lists no warning, of a source that lists warnings the store holds, is taken
+as incomplete (`emptyUnconfirmed`) until the next read is an empty list too. A service that
+answers with an empty list while it rebuilds its index, or a status value renamed so that a
+query matches nothing, would otherwise withdraw every warning the source gave while the source
+shows as current. The store applies this to every source (`reduce.ts`); a source with nothing
+listed takes an empty list at once, and PING's series wait for a second empty list in any case
+(§2.22). A source with no warnings in force is therefore `failing` for one interval after its
+last warning ends, and says why. The two empty lists must be read in one run: a held empty list
+saved in `warnings.json` is loaded as a missing completeness marker, since a read after it may
+not have reached the file.
+
 A page that states the time it is as of is no complete list when that time is older than its
 source allows: 7 days for the Sjöfartsverket and UKHO pages, whose time moves when a warning is
 added or ends, and 72 h for AMSA's, which is written again within hours (NGA's daily memoranda:

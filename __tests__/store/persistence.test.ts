@@ -7,7 +7,7 @@ import { StateFile } from "../../src/store/persistence";
 import { projectAll } from "../../src/store/project";
 import { applyRead } from "../../src/store/reduce";
 import { emptyState, type StoreState } from "../../src/store/state";
-import { complete, incompleteRead, key, observation, source, T0 } from "../helpers/make";
+import { complete, incompleteRead, key, observation, source, T0, emptied } from "../helpers/make";
 
 /**
  * A save started before `stop()` may still create its temporary file while the
@@ -63,7 +63,7 @@ function sampleState(): StoreState {
     complete("b", T0 + 1, [observation(key(3), { geometry: [], unlocatedReason: "no position" })]),
     source("b")
   );
-  state = applyRead(state, complete("b", T0 + 2, []), source("b"));
+  state = emptied("b", T0 + 2).reduce((s, r) => applyRead(s, r, source("b")), state);
   return applyRead(state, incompleteRead("b", T0 + 3), source("b"));
 }
 
@@ -81,6 +81,20 @@ describe("stored form", () => {
     expect(projectAll(decoded.state, T0 + 3)).toEqual(projectAll(state, T0 + 3));
     expect([...decoded.state.sources]).toEqual([...state.sources]);
     expect(json(decoded.state)).toEqual(json(state));
+  });
+
+  test("plan §6.1: an empty list held when the file was saved confirms nothing after a restart", () => {
+    let state = applyRead(emptyState(), complete("a", T0, [observation(key(1))]), source("a"));
+    state = applyRead(state, complete("a", T0 + 1, []), source("a"));
+    expect(state.sources.get("a")?.lastFailure?.failure.kind).toBe("emptyUnconfirmed");
+    const decoded = decodeState(json(state));
+    if (!decoded.ok) {
+      throw new Error(decoded.problem);
+    }
+    expect(decoded.state.sources.get("a")?.lastFailure?.failure.kind).toBe("completenessMarker");
+    const after = applyRead(decoded.state, complete("a", T0 + 2, []), source("a"));
+    expect(projectAll(after, T0 + 2).map((w) => w.state.status)).toEqual(["inForce"]);
+    expect(after.sources.get("a")?.lastFailure?.failure.kind).toBe("emptyUnconfirmed");
   });
 
   test("a file that is not what the plugin writes is refused whole, with the reason", () => {

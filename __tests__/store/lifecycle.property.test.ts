@@ -81,6 +81,23 @@ interface ModelWarning {
 
 class Model {
   readonly warnings = new Map<WarningKey, ModelWarning>();
+  /** The sources whose last read was an empty list held until the next read (plan §6.1). */
+  readonly emptyHeld = new Set<string>();
+
+  /** Whether a complete read counts as one: an empty list of a source that lists warnings
+   *  counts only when the read before it was such a list too. */
+  counts(sourceId: string, seen: readonly WarningObservation[], isComplete: boolean): boolean {
+    const listing = [...this.warnings.values()].some(
+      (w) => w.sources.has(sourceId) && w.sources.get(sourceId) === undefined
+    );
+    const held = isComplete && seen.length === 0 && listing && !this.emptyHeld.has(sourceId);
+    if (held) {
+      this.emptyHeld.add(sourceId);
+    } else {
+      this.emptyHeld.delete(sourceId);
+    }
+    return isComplete && !held;
+  }
 
   /** The first read in which a held warning other than `target` said it cancels `target`,
    *  counting only reports that have gone on saying so. */
@@ -97,7 +114,8 @@ class Model {
     return since;
   }
 
-  read(sourceId: string, seen: readonly WarningObservation[], isComplete: boolean, now: number) {
+  read(sourceId: string, seen: readonly WarningObservation[], given: boolean, now: number) {
+    const isComplete = this.counts(sourceId, seen, given);
     const arrived: ModelWarning[] = [];
     for (const o of seen) {
       let w = this.warnings.get(o.key);

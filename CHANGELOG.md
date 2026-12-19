@@ -74,6 +74,11 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 
 ### Changed
 
+- An empty list from a source that lists warnings no longer withdraws them at once: the store
+  takes it as complete only when the next read is empty too, and shows the source as failing,
+  with the reason, in between (plan §6.1). Before, an empty answer from Niord, Traficom, the
+  Baltic ArcGIS services, Kystverket or Sjöfartsverket withdrew every warning while the source
+  showed as current.
 - A raised notification's message ends with "Unofficial copy: keep NAVTEX and VHF.", and its
   `data.notice` holds the notice that the resources carry (invariant 6).
 - The Sjöfartsverket and UKHO pages are taken as complete only when their own time is at most

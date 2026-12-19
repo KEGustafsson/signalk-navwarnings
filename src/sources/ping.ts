@@ -334,7 +334,7 @@ export function makePing(s: PingSeries): SourceAdapter {
     const unconfirmed = empty && !before;
     const failure = unconfirmed
       ? {
-          kind: "completenessMarker" as const,
+          kind: "emptyUnconfirmed" as const,
           detail: `${label}: it lists no warning; an empty list is taken as complete when the next read is empty too`
         }
       : failureOf(label, list);

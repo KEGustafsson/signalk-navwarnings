@@ -225,6 +225,15 @@ function record(value: unknown): WarningRecord {
   return compact({ key: k, reports, cancelled });
 }
 
+/**
+ * A saved empty list confirms nothing after a restart (plan §6.1): a later read of the run that
+ * saved it may not have reached the file, so the two empty lists may not be consecutive. It is
+ * loaded as a missing completeness marker, so the next empty list is held again.
+ */
+function loadedKind(kind: string): string {
+  return kind === "emptyUnconfirmed" ? "completenessMarker" : kind;
+}
+
 function health(value: unknown): [string, SourceHealth] {
   const h = object(value, "source");
   const sourceId = string(h.sourceId, "source id");
@@ -234,7 +243,7 @@ function health(value: unknown): [string, SourceHealth] {
     return {
       at: time(f.at, `${sourceId} failure time`),
       failure: {
-        kind: string(failure.kind, `${sourceId} failure kind`),
+        kind: loadedKind(string(failure.kind, `${sourceId} failure kind`)),
         detail: string(failure.detail, `${sourceId} failure detail`)
       } as ReadFailure
     };
