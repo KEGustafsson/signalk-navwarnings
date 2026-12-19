@@ -13,7 +13,7 @@ import { plainText } from "../text/plain";
 import { locateText, readTextEnd } from "../text/warning-text";
 import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
 import { fetchText } from "./bounded-fetch";
-import { pageTooOld } from "./page-age";
+import { asOfPage, pageTooOld } from "./page-age";
 import { decodeHtml, withoutTags } from "./html";
 
 /**
@@ -444,7 +444,13 @@ async function read(ctx: ReadContext): Promise<SourceRead> {
   const old = stampMs === undefined ? undefined : pageTooOld(stampMs, nowMs, MAX_PAGE_AGE_MS);
   const failure = failureOf(old === undefined ? page.problems : [old, ...page.problems], unmapped);
   return failure === undefined
-    ? { outcome: "complete", sourceId: AMSA.id, at: toIso(nowMs), warnings }
+    ? {
+        outcome: "complete",
+        sourceId: AMSA.id,
+        at: toIso(nowMs),
+        ...asOfPage(stampMs),
+        warnings
+      }
     : incomplete(AMSA.id, nowMs, failure, warnings);
 }
 

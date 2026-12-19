@@ -69,6 +69,8 @@ interface ReadBase {
   readonly sourceId: string;
   /** When the read was made. */
   readonly at: IsoTime;
+  /** The time the source's own page says its list is as of, where it says one. */
+  readonly asOf?: IsoTime;
   readonly warnings: readonly WarningObservation[];
 }
 

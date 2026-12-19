@@ -251,6 +251,7 @@ function health(value: unknown): [string, SourceHealth] {
   const failures = h.consecutiveFailures;
   const lastAttempt = optional(h.lastAttempt, (v) => time(v, `${sourceId} lastAttempt`));
   const lastCompleteRead = optional(h.lastCompleteRead, (v) => time(v, `${sourceId} last read`));
+  const lastAsOf = optional(h.lastAsOf, (v) => time(v, `${sourceId} last page time`));
   if (typeof failures !== "number" || !Number.isInteger(failures) || failures < 0) {
     fail(`${sourceId} failure count is not a count`);
   }
@@ -265,7 +266,7 @@ function health(value: unknown): [string, SourceHealth] {
   }
   return [
     sourceId,
-    compact({ lastAttempt, lastCompleteRead, lastFailure, consecutiveFailures: failures })
+    compact({ lastAttempt, lastCompleteRead, lastAsOf, lastFailure, consecutiveFailures: failures })
   ];
 }
 

@@ -29,7 +29,7 @@ export function applyRead(
   if (given.sourceId !== source.id) {
     throw new Error(`read of ${given.sourceId} applied as ${source.id}`);
   }
-  const read = confirmedEmpty(state, given);
+  const read = confirmedEmpty(state, notOlderCopy(state, given));
   const warnings: Warnings = new Map(state.warnings);
   const arrived = new Set<WarningKey>();
   for (const observation of read.warnings) {
@@ -48,6 +48,30 @@ export function applyRead(
   const sources = new Map(state.sources);
   sources.set(source.id, nextHealth(state.sources.get(source.id), read));
   return { warnings, sources };
+}
+
+/**
+ * A complete read of a page older than one already read is taken as incomplete (plan §6.1): a
+ * cache or a mirror serving an earlier copy would otherwise withdraw the warnings added since.
+ */
+function notOlderCopy(state: StoreState, read: SourceRead): SourceRead {
+  const last = state.sources.get(read.sourceId)?.lastAsOf;
+  const asOfMs = parseIso(read.asOf);
+  const lastMs = parseIso(last);
+  if (read.outcome !== "complete" || asOfMs === undefined || lastMs === undefined) {
+    return read;
+  }
+  if (asOfMs >= lastMs) {
+    return read;
+  }
+  return {
+    ...read,
+    outcome: "incomplete",
+    failure: {
+      kind: "completenessMarker",
+      detail: `the page is as of ${read.asOf ?? ""}, older than the copy as of ${last ?? ""} read before`
+    }
+  };
 }
 
 /**
@@ -249,16 +273,34 @@ function withdrawAbsent(warnings: Warnings, read: CompleteRead): void {
 
 function nextHealth(previous: SourceHealth | undefined, read: SourceRead): SourceHealth {
   if (read.outcome === "complete") {
-    return { lastAttempt: read.at, lastCompleteRead: read.at, consecutiveFailures: 0 };
+    const lastAsOf = latestAsOf(previous?.lastAsOf, read);
+    return {
+      lastAttempt: read.at,
+      lastCompleteRead: read.at,
+      ...(lastAsOf === undefined ? {} : { lastAsOf }),
+      consecutiveFailures: 0
+    };
   }
   return {
     lastAttempt: read.at,
     ...(previous?.lastCompleteRead === undefined
       ? {}
       : { lastCompleteRead: previous.lastCompleteRead }),
+    ...(previous?.lastAsOf === undefined ? {} : { lastAsOf: previous.lastAsOf }),
     lastFailure: { at: read.at, failure: read.failure },
     consecutiveFailures: (previous?.consecutiveFailures ?? 0) + 1
   };
+}
+
+/**
+ * The page time to compare the next read with: the read's own, unless it is after the time of the
+ * read, which a wrong clock at the source gives, and would hold every later copy as older.
+ */
+function latestAsOf(previous: IsoTime | undefined, read: SourceRead): IsoTime | undefined {
+  const asOfMs = parseIso(read.asOf);
+  const atMs = parseIso(read.at);
+  const usable = asOfMs !== undefined && atMs !== undefined && asOfMs <= atMs;
+  return usable ? read.asOf : previous;
 }
 
 /**

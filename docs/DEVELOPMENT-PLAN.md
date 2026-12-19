@@ -1122,7 +1122,12 @@ A page that states the time it is as of is no complete list when that time is ol
 source allows: 7 days for the Sjöfartsverket and UKHO pages, whose time moves when a warning is
 added or ends, and 72 h for AMSA's, which is written again within hours (NGA's daily memoranda:
 36 h, §2.21). Such a page is a copy a cache kept, or one its service no longer updates; the read
-is incomplete and names the page's time.
+is incomplete and names the page's time. A complete read of these pages gives the page's time as
+`asOf`, and the store keeps the latest one per source (`lastAsOf`, saved with the source's
+health). A complete read whose page is older than that, as a cache or a mirror serving an earlier
+copy gives, is taken as incomplete and names both times, so it withdraws nothing. A page time
+after the time of the read, which a wrong clock at the source gives, is not kept: it would hold
+every later copy as older.
 
 An incomplete read takes no shape away either. It can show a warning in part: a Traficom read in
 which one layer failed has only the shapes of the layers that answered. From an incomplete read,

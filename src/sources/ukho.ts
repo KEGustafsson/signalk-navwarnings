@@ -12,7 +12,7 @@ import { cancelsNow, type NavWarnIdentifier } from "../text/identifier";
 import { locateText, readTextEnd } from "../text/warning-text";
 import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
 import { fetchText } from "./bounded-fetch";
-import { pageTooOld } from "./page-age";
+import { asOfPage, pageTooOld } from "./page-age";
 import { decodeHtml, elements, type Slice } from "./html";
 
 /**
@@ -448,7 +448,13 @@ async function read(ctx: ReadContext): Promise<SourceRead> {
       : (pageTooOld(stampMs, nowMs, MAX_PAGE_AGE_MS) ?? table.broken);
   const failure = failureOf(marker, unmapped, warnings);
   return failure === undefined
-    ? { outcome: "complete", sourceId: UKHO_RNW.id, at: toIso(nowMs), warnings }
+    ? {
+        outcome: "complete",
+        sourceId: UKHO_RNW.id,
+        at: toIso(nowMs),
+        ...asOfPage(stampMs),
+        warnings
+      }
     : incomplete(UKHO_RNW.id, nowMs, failure, warnings);
 }
 

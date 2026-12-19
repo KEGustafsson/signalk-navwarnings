@@ -17,7 +17,7 @@ import { readIdentifier, type NavWarnIdentifier } from "../text/identifier";
 import { locateText, readTextEnd } from "../text/warning-text";
 import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
 import { fetchText } from "./bounded-fetch";
-import { pageTooOld } from "./page-age";
+import { asOfPage, pageTooOld } from "./page-age";
 import { decodeHtml, elements, slices, withoutTags, type Slice } from "./html";
 
 /**
@@ -393,7 +393,8 @@ function adapterFor(descriptor: SourceDescriptor, label: string): SourceAdapter 
     }
     const nowMs = ctx.now();
     // The page's own time dates its warnings, where it gives one, not the plugin's clock.
-    const anchorMs = latestUpdateMs(fetched.body) ?? nowMs;
+    const stampMs = latestUpdateMs(fetched.body);
+    const anchorMs = stampMs ?? nowMs;
     const blocks = areaBlocks(fetched.body);
     const warnings: WarningObservation[] = [];
     const unmapped: string[] = [];
@@ -420,7 +421,13 @@ function adapterFor(descriptor: SourceDescriptor, label: string): SourceAdapter 
     }
     const failure = failureOf(label, marker, unmapped);
     return failure === undefined
-      ? { outcome: "complete", sourceId: descriptor.id, at: toIso(nowMs), warnings }
+      ? {
+          outcome: "complete",
+          sourceId: descriptor.id,
+          at: toIso(nowMs),
+          ...asOfPage(stampMs),
+          warnings
+        }
       : incomplete(descriptor.id, nowMs, failure, warnings);
   }
   return { descriptor, read };
