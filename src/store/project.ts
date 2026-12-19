@@ -39,18 +39,24 @@ export function deriveState(record: WarningRecord, nowMs: number): WarningState 
  * The latest end time the reports state: where sources differ, the warning is
  * kept longer. A report that states none leaves it open, so the end time one
  * source gave cannot expire a warning that another still lists without one
- * (plan §6.3). Reports a source still lists count; when none does, all do.
+ * (plan §6.3). Reports a source still lists count; when none does, all do,
+ * with the end times they state: a misread end is set aside only while it
+ * could end a warning a source lists, so a withdrawn warning ends, and leaves
+ * the store, as its reports say.
  */
 function validUntil(reports: readonly WarningReport[]): IsoTime | undefined {
   const live = reports.filter((r) => r.withdrawnAt === undefined);
-  const times = (live.length > 0 ? live : reports).map((r) => endOf(r.observation));
+  const times =
+    live.length > 0
+      ? live.map((r) => endOf(r.observation))
+      : reports.map((r) => r.observation.validUntil);
   return times.includes(undefined) ? undefined : latest(times);
 }
 
 /**
  * The end time an observation states, unless it is not after the time it was issued or starts:
  * such an end is misread, often a year (`DEC 25` in a warning of 2026), and would expire a
- * warning in force. It is taken as no end (plan §6.3).
+ * warning a source lists. It is taken as no end (plan §6.3).
  */
 function endOf(observation: WarningReport["observation"]): IsoTime | undefined {
   const end = parseIso(observation.validUntil);

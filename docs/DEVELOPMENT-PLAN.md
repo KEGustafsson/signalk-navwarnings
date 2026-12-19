@@ -1126,9 +1126,10 @@ added or ends, and 72 h for AMSA's, which is written again within hours (NGA's d
 is incomplete and names the page's time. A complete read of these pages gives the page's time as
 `asOf`, and the store keeps the latest one per source (`lastAsOf`, saved with the source's
 health). A complete read whose page is older than that, as a cache or a mirror serving an earlier
-copy gives, is taken as incomplete with no warnings and names both times: it withdraws
-nothing, and its reports, with their older end times and cancellations, do not replace the newer
-ones. A page time
+copy gives, is taken as incomplete and names both times: it withdraws nothing, and its
+reports, with their older end times and cancellations, do not replace the newer ones. A warning
+it lists that the source has not reported is added, without its cancellations: it may be a
+hazard only that page lists. A page time
 after the time of the read, which a wrong clock at the source gives, is not kept: it would hold
 every later copy as older. A page time that was wrong and is set back later is not seen so: a
 run of older copies is refused for 24 h from the first of them (`OLDER_COPY_HOLD_MS`, the start
@@ -1170,8 +1171,9 @@ A warning is `cancelled` by its authority's cancellation from any source, `expir
 state different end times the latest counts, and a source that still lists the warning and
 states no end time leaves it open: the end time one source gave does not expire a warning that
 another lists without one. An end time not after the time the warning was issued or starts is
-misread, often its year (`DEC 25` in a warning issued in 2026), and is taken as no end: it would
-expire a warning in force. A warning cancels only warnings of its own
+misread, often its year (`DEC 25` in a warning issued in 2026), and is taken as no end while a
+source lists the warning: it would expire a warning in force. Once no source lists it, the end
+times its reports state count again, so it ends, and leaves the store, as they say. A warning cancels only warnings of its own
 authority. A cancellation applies whichever of the two warnings is read first, in one of two
 ways.
 

@@ -78,8 +78,10 @@ function isRefusedCopy(state: StoreState, read: SourceRead): boolean {
 }
 
 /**
- * A refused older copy, as incomplete with no warnings: its reports, with their older end times
- * and cancellations, would replace the newer ones. It says nothing the store does not hold.
+ * A refused older copy, as incomplete with only the warnings this source has not reported, and
+ * without their cancellations. The reports the store holds are newer: the copy's, with their
+ * older end times and cancellations, would replace them. A warning the store has no report of
+ * from this source may be a hazard only this page lists, so it is shown.
  */
 function asRefused(state: StoreState, read: SourceRead): SourceRead {
   const health = state.sources.get(read.sourceId);
@@ -87,7 +89,9 @@ function asRefused(state: StoreState, read: SourceRead): SourceRead {
   return {
     ...read,
     outcome: "incomplete",
-    warnings: [],
+    warnings: read.warnings
+      .filter((w) => state.warnings.get(w.key)?.reports.has(read.sourceId) !== true)
+      .map((w) => ({ ...w, cancels: [] })),
     failure: {
       kind: "completenessMarker",
       detail:

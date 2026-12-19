@@ -1,6 +1,6 @@
 import { HOUR_MS, toIso } from "../../src/foundation/time";
 import { projectAll } from "../../src/store/project";
-import { applyRead } from "../../src/store/reduce";
+import { applyRead, prune } from "../../src/store/reduce";
 import { emptyState } from "../../src/store/state";
 import { complete, key, observation, source, T0 } from "../helpers/make";
 
@@ -39,5 +39,17 @@ describe("an end time before the warning's start", () => {
 
   test("an end with no issue or start known is taken as stated", () => {
     expect(stateOf({ validUntil: toIso(T0 - DAY_MS) }).status).toBe("expired");
+  });
+
+  test("once no source lists it, the stated end counts again, and the store lets it go", () => {
+    const misread = observation(key(1), {
+      issued: toIso(T0 - DAY_MS),
+      validUntil: toIso(T0 - 366 * DAY_MS)
+    });
+    let state = applyRead(emptyState(), complete("a", T0, [misread]), source("a"));
+    state = applyRead(state, complete("a", T0 + HOUR_MS, [observation(key(2))]), source("a"));
+    const [w] = projectAll(state, T0 + HOUR_MS).filter((x) => x.key === key(1));
+    expect(w?.state).toEqual({ status: "expired", at: toIso(T0 - 366 * DAY_MS) });
+    expect(prune(state, T0 + HOUR_MS).warnings.has(key(1))).toBe(false);
   });
 });
