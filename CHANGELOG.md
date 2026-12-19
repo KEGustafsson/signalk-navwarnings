@@ -95,6 +95,12 @@ from, to)` with each source's coverage, and `onChange(listener)` (plan §8.1).
 
 ### Fixed
 
+- A cancellation set for a time, said to come or refused (`CANCEL NAV WARN 516/26 AT 121200
+UTC`, `WILL CANCEL`, `DO NOT CANCEL`) cancelled the warnings it named at once. It cancels
+  nothing now; they end by their own end time, a cancellation that is for now, or their sources'
+  lists (plan §5).
+- An end time before the time a warning was issued or starts, as a misread year gives, expired
+  the warning at once. It is taken as no end while a source lists the warning (plan §6.3).
 - A Sjöfartsverket page with a paragraph of unclosed markup no longer stalls the server: its
   quote is made in one pass (`withoutTags`); 100 000 `<` took 32 s.
 - The AMSA page of 2026-12-17 listed AUSCOAST WARNING 392/26 word for word under areas G and H,

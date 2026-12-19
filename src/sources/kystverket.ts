@@ -7,7 +7,7 @@ import type {
 } from "../foundation/model";
 import { MINUTE_MS, parseIso, toIso } from "../foundation/time";
 import { dateTimeGroupIn, readDateTimeGroups } from "../text/dtg";
-import type { NavWarnIdentifier } from "../text/identifier";
+import { cancelsNow, type NavWarnIdentifier } from "../text/identifier";
 import { locateText, readTextEnd } from "../text/warning-text";
 import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
 import { fetchText } from "./bounded-fetch";
@@ -88,7 +88,11 @@ const CANCEL_NAVAREA = new RegExp(
 /** The NAVAREA warnings `text` cancels, other than `own`. */
 export function readNavareaCancels(text: string, own: WarningKey | undefined): WarningKey[] {
   const keys = new Set<WarningKey>();
-  for (const m of text.toUpperCase().matchAll(CANCEL_NAVAREA)) {
+  const upper = text.toUpperCase();
+  for (const m of upper.matchAll(CANCEL_NAVAREA)) {
+    if (!cancelsNow(upper, m.index, m.index + m[0].length)) {
+      continue;
+    }
     for (const n of (m[2] ?? "").matchAll(new RegExp(NAVAREA_NUMBER, "g"))) {
       const key = warningKey({
         authority: `NAVAREA ${m[1] ?? ""}`,

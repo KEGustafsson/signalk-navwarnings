@@ -1,5 +1,6 @@
 import { warningKey, type WarningKey } from "../foundation/key";
 import { dateTimeGroupIn, readDateTimeGroups } from "../text/dtg";
+import { cancelsNow } from "../text/identifier";
 import { plainText } from "../text/plain";
 import { elements, htmlText } from "./html";
 
@@ -52,8 +53,11 @@ function citedKeys(text: string): WarningKey[] {
  */
 export function cancelsOf(text: string, description: string, own: WarningKey): WarningKey[] {
   const keys = new Set<WarningKey>();
-  for (const m of plainText(text).matchAll(CANCELS)) {
-    citedKeys(m[1] ?? "").forEach((k) => keys.add(k));
+  const plain = plainText(text);
+  for (const m of plain.matchAll(CANCELS)) {
+    if (cancelsNow(plain, m.index, m.index + m[0].length)) {
+      citedKeys(m[1] ?? "").forEach((k) => keys.add(k));
+    }
   }
   for (const div of elements(description, "div")) {
     const line = words(htmlText(div.inner));
