@@ -61,8 +61,7 @@ const TIMED_AFTER =
 /**
  * Whether the cancel wording of `text` at `start` to `end` cancels when the message is read. A
  * cancellation said to come (`WILL CANCEL`), refused (`DO NOT CANCEL`), or set for a time is not
- * taken: the warning ends by its own end time, another cancellation or its sources' lists, never
- * early (plan §5).
+ * taken: the warnings it names end as any warning does, never early (plan §5).
  */
 export function cancelsNow(text: string, start: number, end: number): boolean {
   return (

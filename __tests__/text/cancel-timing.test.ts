@@ -14,8 +14,7 @@ import {
 
 /**
  * Plan §5: a cancel word cancels when the message is read. One said to come, refused or set for
- * a time cancels nothing: the warning ends by its own end time, a cancellation that is for now,
- * or its sources no longer listing it, never early.
+ * a time cancels nothing: the warnings it names end as any warning does, never early.
  */
 
 const OWN = readIdentifier("GERMAN NAV WARN 580/26");

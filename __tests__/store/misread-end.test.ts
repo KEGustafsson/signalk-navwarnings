@@ -6,7 +6,8 @@ import { complete, key, observation, source, T0 } from "../helpers/make";
 
 /**
  * Plan §6.3: an end time that is not after the time a warning was issued or starts is misread,
- * often its year, and is taken as no end, so a warning in force is not expired by it.
+ * often its year. While a source lists the warning it is taken as no end, so a warning in force
+ * is not expired by it; once none does, it counts as given.
  */
 
 const DAY_MS = 24 * HOUR_MS;

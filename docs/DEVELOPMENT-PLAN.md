@@ -1062,16 +1062,23 @@ WARN 074(T)/26`) and with several numbers; a warning never cancels itself. A dat
   `CANCEL THIS MSG`, `CANCEL THIS MESSAGE`, `CANCEL MESSAGE`, `CANCEL ... ON` or `CANCEL` sets
   `validUntil`. Of several, the latest counts, and a time not in the calendar is not used, so a
   misread never ends a warning early. A cancellation of the warning itself without a time sets
-  nothing: the warning stays in force until its source stops listing it. `readSeriesCancellations`
+  nothing: the warning ends as any warning does (§6.3). `readSeriesCancellations`
   reads a series' own lists (`CANCEL NAVAREA III 0122/22 AND THIS PARAGRAPH`, `CANCEL WZ 689/26`,
   `CANCEL NAVAREA I 258/26`, numbers parted by `,`, `AND` or `&`). `CANCELLED` is no cancel word:
-  HHI's "IS CANCELLED AFTER FIRST BROADCAST" names a time that has not come. A cancellation of
-  other warnings counts only when it cancels as the message is read (`cancelsNow`, used by every
-  reader of cancellations): one said to come or refused (`WILL CANCEL`, `SHALL CANCEL`, `DO NOT
-CANCEL`) or set for a time (`CANCEL NAV WARN 516/26 AT 121200 UTC`, `ON 12 DEC`, `FROM`,
-  `WEF`, `WITH EFFECT FROM`, or a date-time group straight after the list) cancels nothing. The
-  warnings it names end as any warning does, by their own end time, a cancellation that is for
-  now, or their sources no longer listing them; never early.
+  HHI's "IS CANCELLED AFTER FIRST BROADCAST" names a time that has not come.
+- **Cancellations that do not take effect when read.** Every reader of cancel wording in text
+  (`readCancelledWarnings`, `readSeriesCancellations`, and the readers of AMSA, the CCG NAVAREA
+  pages, IHM, Kystverket, JCG and UKHO) takes a cancellation of other warnings only when
+  `cancelsNow` says it takes effect when the message is read. It does not when `WILL`, `SHALL`,
+  `NOT` or `NEVER` comes just before the cancel word (`WILL CANCEL`, `DO NOT CANCEL`), or when a
+  time follows the warnings it names: `AT`, `ON`, `FROM`, `AFTER`, `WEF`, `W.E.F.`, `EFFECTIVE`,
+  `EFFECTIVE FROM` or `WITH EFFECT FROM` and a figure within two words (`AT 121200 UTC`,
+  `ON 12 DEC`), or a time of four to six figures with `UTC` or `Z` (`121200 UTC`). Only white
+  space and commas may come between: a time after a full stop belongs to the next sentence, so
+  `CANCEL NAV WARN 516/26. ON 12 DEC SURVEY OPERATIONS RESUME.` cancels 516/26. A cancellation not
+  taken changes nothing: the warnings it names end as any warning does (§6.3), never early.
+  Cancellations a source gives apart from the text, the `Cancels` line of a CCG NAVAREA page and
+  an S-124 dataset's references, are taken as given.
 - **Failure.** A warning whose positions cannot be read keeps its text and area and is unlocated
   (invariant 4) with the reason: "the text gives no position", or the first piece of text not
   read and why. A shape with a position outside the source's service area is not used and is
@@ -1149,12 +1156,14 @@ A warning is `cancelled` by its authority's cancellation from any source, `expir
 `validUntil`, and withdrawn when every source that reported it has withdrawn it. Where sources
 state different end times the latest counts, and a source that still lists the warning and
 states no end time leaves it open: the end time one source gave does not expire a warning that
-another lists without one. An end time not after the time the warning was issued or starts is
-misread, often its year (`DEC 25` in a warning issued in 2026), and is taken as no end while a
-source lists the warning: it would expire a warning in force. Once no source lists it, the end
-times its reports state count again, and it ends and leaves the store as any warning does
-(retention, below). Until it leaves, the warnings it cancels are cancelled when they arrive, as for any
-warning the store holds (the second way below). A warning cancels only warnings of its own
+another lists without one. An end time a report states that is not after the time the report
+says the warning was issued, or the time it starts, is misread, often its year (`DEC 25` in a
+warning issued in 2026). While a source lists the warning, that report counts as stating no end,
+so it leaves the warning open, which shows no end time; the report keeps the time as read. Once no
+source lists the warning, the end times its reports state count as given, and it ends and leaves
+the store as any warning does (retention, below). Until it leaves, the warnings it cancels are
+cancelled when they arrive, as for any warning the store holds (the second way below). A warning
+cancels only warnings of its own
 authority. A cancellation applies whichever of the two warnings is read first, in one of two
 ways.
 
@@ -1176,8 +1185,10 @@ warning that left the store and is listed again; nothing is stored for it beside
 
 Cancelled, expired and withdrawn warnings stay in the store for 24 h for the panel and the
 service's history, counted from the time of the state it is in: its cancellation, its end time
-or its withdrawal. That time moves when the state does: a warning withdrawn before the end time all
-its reports state is expired once that time passes, and stays 24 h from it. Then it goes; one that a source still lists stays as long as it is listed. A
+or its withdrawal. That time moves when the state does: a warning that every source withdrew
+before the latest end time its reports state, when each states one, is expired once that time
+passes and stays 24 h from it. Then it goes; one that a source still lists stays as long as it is
+listed. A
 withdrawn warning that a later read lists again is in force again, unless it is cancelled: a
 cancellation comes before every other state.
 
@@ -1673,7 +1684,8 @@ select the warning areas sees none, and the plugin status cannot tell.
   warnings: a cache or a mirror serving an earlier copy would withdraw those added since. Taken
   as incomplete, an older copy either hides what only it lists or lets its cancellations end
   warnings the newer copy keeps, and a misdated page time can hold the source's later pages as
-  older; tried in pull request 51 and left out. Today the age limit above is the only guard.
+  older; tried in pull request 51 and left out. Today the page age limit of §6.1 is the only
+  guard.
 - Whether the settings form should mark the region the boat is in (§7.5). The sources' service
   areas are too coarse for it: the boxes of USCG NAVCEN and NGA NAVAREA XII both hold Finland.
   The regions would need areas of their own.
