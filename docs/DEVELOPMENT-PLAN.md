@@ -1184,11 +1184,9 @@ The second way holds for as long as the cancelling warning is in the store, also
 warning that left the store and is listed again; nothing is stored for it beside the reports.
 
 Cancelled, expired and withdrawn warnings stay in the store for 24 h for the panel and the
-service's history, counted from the time of the state it is in: its cancellation, its end time
-or its withdrawal. That time moves when the state does: a warning that every source withdrew
-before the latest end time its reports state, when each states one, is expired once that time
-passes and stays 24 h from it. Then it goes; one that a source still lists stays as long as it is
-listed. A
+service's history, counted from the time of the state it is in when the store checks: its
+cancellation, its end time or its withdrawal. Then it goes; one that a source still lists stays
+as long as it is listed. A
 withdrawn warning that a later read lists again is in force again, unless it is cancelled: a
 cancellation comes before every other state.
 
