@@ -78,10 +78,10 @@ function isRefusedCopy(state: StoreState, read: SourceRead): boolean {
 }
 
 /**
- * A refused older copy, as incomplete with only the warnings this source has not reported, and
- * without their cancellations. The reports the store holds are newer: the copy's, with their
- * older end times and cancellations, would replace them. A warning the store has no report of
- * from this source may be a hazard only this page lists, so it is shown.
+ * A refused older copy, as an incomplete read: it adds, updates and lists again as any read that
+ * is not a whole list does, and withdraws nothing. Of a report the source lists, it keeps the
+ * later end time and the cancellations of the newer copy: an older copy's would end a warning
+ * the newer one keeps in force.
  */
 function asRefused(state: StoreState, read: SourceRead): SourceRead {
   const health = state.sources.get(read.sourceId);
@@ -89,9 +89,7 @@ function asRefused(state: StoreState, read: SourceRead): SourceRead {
   return {
     ...read,
     outcome: "incomplete",
-    warnings: read.warnings
-      .filter((w) => state.warnings.get(w.key)?.reports.has(read.sourceId) !== true)
-      .map((w) => ({ ...w, cancels: [] })),
+    warnings: read.warnings.map((w) => keptNewer(state, read.sourceId, w)),
     failure: {
       kind: "completenessMarker",
       detail:
@@ -100,6 +98,35 @@ function asRefused(state: StoreState, read: SourceRead): SourceRead {
         `${OLDER_COPY_HOLD_MS / HOUR_MS} h after that`
     }
   };
+}
+
+/** `seen` from an older copy, with the end time and cancellations of the report it would replace. */
+function keptNewer(
+  state: StoreState,
+  sourceId: string,
+  seen: WarningObservation
+): WarningObservation {
+  const held = state.warnings.get(seen.key)?.reports.get(sourceId);
+  if (held === undefined || held.withdrawnAt !== undefined) {
+    return seen;
+  }
+  const { validUntil: _older, ...rest } = seen;
+  const validUntil = laterEnd(seen.validUntil, held.observation.validUntil);
+  return {
+    ...rest,
+    ...(validUntil === undefined ? {} : { validUntil }),
+    cancels: held.observation.cancels
+  };
+}
+
+/** The later of two end times; none, which leaves a warning open, is the latest. */
+function laterEnd(a: IsoTime | undefined, b: IsoTime | undefined): IsoTime | undefined {
+  const aMs = parseIso(a);
+  const bMs = parseIso(b);
+  if (aMs === undefined || bMs === undefined) {
+    return undefined;
+  }
+  return aMs >= bMs ? a : b;
 }
 
 /**

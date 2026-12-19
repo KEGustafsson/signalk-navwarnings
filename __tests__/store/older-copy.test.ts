@@ -1,5 +1,5 @@
 import { HOUR_MS, toIso } from "../../src/foundation/time";
-import type { CompleteRead } from "../../src/foundation/model";
+import type { CompleteRead, WarningObservation } from "../../src/foundation/model";
 import { decodeState, encodeState } from "../../src/store/codec";
 import { projectAll } from "../../src/store/project";
 import { applyRead, OLDER_COPY_HOLD_MS } from "../../src/store/reduce";
@@ -35,26 +35,42 @@ describe("a copy older than one read before", () => {
     expect(inForce(state, T0 + 2 * HOUR_MS)).toEqual([key(1)]);
   });
 
-  test("changes no report it holds, and adds a warning only it lists, without its cancellations", () => {
-    const ending = (untilMs: number) => ({ validUntil: toIso(untilMs) });
+  test("merges as a read that is not a whole list, keeping the newer end and cancellations", () => {
+    const point = (lon: number): Partial<WarningObservation> => ({
+      geometry: [{ provenance: "source", shape: { type: "Point", coordinates: [lon, 60] } }]
+    });
     const newer = {
       ...read(T0, T0, []),
-      warnings: [observation(key(1), ending(T0 + 48 * HOUR_MS)), observation(key(2))]
+      warnings: [
+        observation(key(1), { validUntil: toIso(T0 + 48 * HOUR_MS), cancels: [key(9)] }),
+        observation(key(2), { geometry: [] })
+      ]
     };
     const older = {
       ...read(T0 + HOUR_MS, T0 - HOUR_MS, []),
       warnings: [
-        observation(key(1), ending(T0 + HOUR_MS / 2)),
-        observation(key(3), { cancels: [key(2)] })
+        observation(key(1), { validUntil: toIso(T0 + HOUR_MS / 2) }),
+        observation(key(2), point(21)),
+        observation(key(3), { cancels: [key(4)] })
       ]
     };
-    let state = applyRead(emptyState(), newer, A);
+    let state = applyRead(emptyState(), complete("b", T0, [observation(key(4))]), source("b"));
+    state = applyRead(state, newer, A);
     state = applyRead(state, older, A);
-    expect(inForce(state, T0 + 2 * HOUR_MS)).toEqual([key(1), key(2), key(3)]);
-    expect(state.warnings.get(key(1))?.reports.get("a")?.observation.validUntil).toBe(
-      toIso(T0 + 48 * HOUR_MS)
-    );
-    expect(state.warnings.get(key(3))?.reports.get("a")?.observation.cancels).toEqual([]);
+    const at = T0 + 2 * HOUR_MS;
+    expect(inForce(state, at)).toEqual([key(1), key(2), key(3)]);
+    const report = (n: number) => state.warnings.get(key(n))?.reports.get("a")?.observation;
+    expect(report(1)).toMatchObject({ validUntil: toIso(T0 + 48 * HOUR_MS), cancels: [key(9)] });
+    expect(report(2)?.geometry).toEqual(point(21).geometry);
+    expect(state.warnings.get(key(4))?.cancelled?.by).toBe(key(3));
+  });
+
+  test("lists again a warning the newer copy no longer listed", () => {
+    let state = applyRead(emptyState(), read(T0, T0, [1, 2]), A);
+    state = applyRead(state, read(T0 + HOUR_MS, T0 + HOUR_MS / 2, [1]), A);
+    expect(inForce(state, T0 + HOUR_MS)).toEqual([key(1)]);
+    state = applyRead(state, read(T0 + 2 * HOUR_MS, T0, [1, 2]), A);
+    expect(inForce(state, T0 + 2 * HOUR_MS)).toEqual([key(1), key(2)]);
   });
 
   test("a failed read between keeps the time to compare with", () => {

@@ -1126,10 +1126,10 @@ added or ends, and 72 h for AMSA's, which is written again within hours (NGA's d
 is incomplete and names the page's time. A complete read of these pages gives the page's time as
 `asOf`, and the store keeps the latest one per source (`lastAsOf`, saved with the source's
 health). A complete read whose page is older than that, as a cache or a mirror serving an earlier
-copy gives, is taken as incomplete and names both times: it withdraws nothing, and its
-reports, with their older end times and cancellations, do not replace the newer ones. A warning
-it lists that the source has not reported is added, without its cancellations: it may be a
-hazard only that page lists. A page time
+copy gives, is taken as incomplete and names both times. It is merged as any read that is not a
+whole list: it withdraws nothing, adds and updates the source's reports, and lists again a
+warning the newer copy no longer listed. Of a report the source lists, it keeps the later end
+time and the cancellations of the newer copy, which an older copy's would end early. A page time
 after the time of the read, which a wrong clock at the source gives, is not kept: it would hold
 every later copy as older. A page time that was wrong and is set back later is not seen so: a
 run of older copies is refused for 24 h from the first of them (`OLDER_COPY_HOLD_MS`, the start
@@ -1138,13 +1138,12 @@ plugin is stopped in between. The next older copy after that is a list again and
 to compare with. Any list taken ends the run. A cache serves an old copy for hours; a source
 failing for a day says so in its status.
 
-Decision, 2026-12-19: a refused copy changes no report and applies none of its cancellations. A
-current page with a misdated time before it would be refused for up to 24 h, and a cancellation
-only that page carried would not be applied: the warning it names stays in force until its own
-end time, another cancellation, its source no longer listing it, or the next list taken that
-still carries the cancellation. Taking a refused copy's cancellations would let a copy older
-than the list taken end a warning on a cancellation the newer list no longer carries. The first
-errs toward showing a warning (invariants 1 and 3), the second toward ending one early.
+Decision, 2026-12-19: a refused copy is merged as an incomplete read, with the guard above,
+rather than set aside. Set aside, it hid a hazard only that page listed, the update of a warning's
+position, and a warning listed again, for up to 24 h. Merged, it can only add, update and keep:
+it withdraws nothing, so a cancelling message it no longer lists stays, and can cancel a warning
+of its authority that arrives, until a list is taken; this is so for any incomplete read
+(invariant 1).
 
 An incomplete read takes no shape away either. It can show a warning in part: a Traficom read in
 which one layer failed has only the shapes of the layers that answered. From an incomplete read,
