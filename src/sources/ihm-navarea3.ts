@@ -7,7 +7,7 @@ import type {
 } from "../foundation/model";
 import { MINUTE_MS, parseIso, toIso } from "../foundation/time";
 import { dateTimeGroupIn } from "../text/dtg";
-import type { NavWarnIdentifier } from "../text/identifier";
+import { cancelsNow, type NavWarnIdentifier } from "../text/identifier";
 import { plainText } from "../text/plain";
 import { locateText, readTextEnd } from "../text/warning-text";
 import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
@@ -134,7 +134,11 @@ const NUMBERS = new RegExp(NUMBER, "g");
 /** The NAVAREA III warnings that `text` cancels, never the warning itself. */
 export function readNavareaCancels(text: string, own: WarningKey): WarningKey[] {
   const keys = new Set<WarningKey>();
-  for (const m of plainText(text).matchAll(CANCEL_NAVAREA)) {
+  const plain = plainText(text);
+  for (const m of plain.matchAll(CANCEL_NAVAREA)) {
+    if (!cancelsNow(plain, m.index, m.index + m[0].length)) {
+      continue;
+    }
     for (const n of (m[1] ?? "").matchAll(NUMBERS)) {
       const year = (n[2] ?? "").length === 2 ? 2000 + Number(n[2]) : Number(n[2]);
       const key = keyOf(Number(n[1]), year);

@@ -1,6 +1,7 @@
 import { warningKey, type WarningKey } from "../foundation/key";
 import type { ReadFailure } from "../foundation/model";
 import { parseIso } from "../foundation/time";
+import { cancelsNow } from "../text/identifier";
 import { decodeHtml, withoutTags } from "./html";
 import { childrenNamed, localName, parseXml, textAt, XmlError, type XmlElement } from "./xml";
 
@@ -209,7 +210,11 @@ const CANCEL_NUMBERS =
 /** The keys of the warnings of its own series that `text` cancels; never its own. */
 export function readJcgCancels(text: string, authority: string, own: WarningKey): WarningKey[] {
   const keys = new Set<WarningKey>();
-  for (const m of text.toUpperCase().matchAll(CANCEL_NUMBERS)) {
+  const upper = text.toUpperCase();
+  for (const m of upper.matchAll(CANCEL_NUMBERS)) {
+    if (!cancelsNow(upper, m.index, m.index + m[0].length)) {
+      continue;
+    }
     const pending: number[] = [];
     for (const n of (m[1] ?? "").matchAll(/(\d{1,4})(?:\/(\d{2}))?/g)) {
       pending.push(Number(n[1]));

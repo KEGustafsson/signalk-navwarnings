@@ -8,7 +8,7 @@ import type {
 } from "../foundation/model";
 import { HOUR_MS, MINUTE_MS, toIso } from "../foundation/time";
 import { dateTimeGroupIn, dateTimeGroupMs, readDateTimeGroups } from "../text/dtg";
-import type { NavWarnIdentifier } from "../text/identifier";
+import { cancelsNow, type NavWarnIdentifier } from "../text/identifier";
 import { locateText, readTextEnd } from "../text/warning-text";
 import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
 import { fetchText } from "./bounded-fetch";
@@ -227,7 +227,11 @@ const CANCEL =
 /** The warnings of the UKHO's own series that `text` cancels; never the warning itself. */
 export function readUkhoCancels(text: string, own: WarningKey): WarningKey[] {
   const keys = new Set<WarningKey>();
-  for (const m of text.toUpperCase().matchAll(CANCEL)) {
+  const upper = text.toUpperCase();
+  for (const m of upper.matchAll(CANCEL)) {
+    if (!cancelsNow(upper, m.index, m.index + m[0].length)) {
+      continue;
+    }
     const authority = (m[1] ?? "").replace(/\s+/g, " ");
     for (const n of (m[2] ?? "").matchAll(/(\d{1,4})\/(\d{2})/g)) {
       const key = readReference(`${authority} ${n[1] ?? ""}/${n[2] ?? ""}`)?.key;
