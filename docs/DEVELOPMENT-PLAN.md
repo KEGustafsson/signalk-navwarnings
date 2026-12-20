@@ -1634,6 +1634,17 @@ Raspberry Pi 4 is the reference, as for `signalk-underkeel`.
 | W7  | BarentsWatch, NGA, Portugal, USCG and PING adapters; S-124 reader on the Canadian trial, then Traficom and DEMA when published | per source, as W1                                                                                                               |
 | W8  | Freeboard-SK panel over the Plotter Extensions bus: list, filter, unlocated warnings, sources                                  | live Freeboard-SK trial                                                                                                         |
 
+Status on 2026-12-20, release 0.1.0: W0 to W4 and W8 are in it. W5's other two parts are
+merged and released: signalk-underkeel 0.17.0 lists the warnings in force on each leg of a route
+check (signalk-underkeel#125), and signalk-route-planner 0.9.0 lists the warnings of every part
+of a plan (signalk-route-planner#57); in neither does a warning change a status or a route.
+The warning cost in the route planner's search is not done. W6, the NAVTEX receiver, is not
+started. Of W7, the NGA, USCG and PING adapters and the S-124 reader on the Canadian trial are
+in 0.1.0; BarentsWatch and Portugal are not, and the Traficom and DEMA S-124 services are not
+published (§2.4). 0.1.0 also reads the sources the survey of 2026-12-12 found
+(`docs/source-survey.md`): IHM, LTSA, Transpordiamet, Kystverket, AMSA, UKHO, HHI, SHN, DHN,
+the Canadian Coast Guard NIS and the Japan Coast Guard, 46 sources in all.
+
 Status on 2026-12-12: W8 has its first part ahead of the rest, because the W1 trial showed that
 no warning area is drawn in Freeboard-SK until the user selects it: the plotter extension of
 §7.4 selects the areas in force and counts them on a toolbar button. Its background page was run

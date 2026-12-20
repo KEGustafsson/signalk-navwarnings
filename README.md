@@ -11,26 +11,43 @@ with each source's state, to other plugins and clients.
 
 ## Sources
 
-The plugin's settings list the sources the installed version reads. The development plan (§2)
-lists every warning service the design covers, with its format and licence, checked on the date
-stated there. In outline:
+Version 0.1.0 reads 46 sources, listed in the plugin's settings by sea region. Plan §2 gives each
+one's address, format and licence, and the rule for a complete read.
 
-| Source                                  | Area                                 | Form                   |
-| --------------------------------------- | ------------------------------------ | ---------------------- |
-| Traficom open WFS                       | Finland                              | features (S-124 based) |
-| Niord public API                        | Danish waters                        | JSON with GeoJSON      |
-| Sjöfartsverket NAVTEX warnings in force | Baltic Sea, all coastal NAVTEX areas | text                   |
-| Sjöfartsverket VHF warnings             | Swedish waters                       | text                   |
-| Canadian Coast Guard S-124 trial        | Canadian waters                      | S-124 over SECOM       |
-| BarentsWatch FishInfo API               | Norway                               | JSON, app registration |
-| An onboard NAVTEX receiver              | wherever the boat receives           | text                   |
+| Region                                                           | Sources                                                                                                                                                                 |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Baltic Sea and the Danish straits (NAVAREA I)                    | Traficom; Niord (Denmark); Sjöfartsverket NAVTEX; Sjöfartsverket VHF; LTSA (Lithuania); Transpordiamet (Estonia)                                                        |
+| North Sea, the British Isles, the Channel and Norway (NAVAREA I) | Kystverket coastal warnings; UKHO radio navigational warnings; PING: AVURNAV CHERBOURG, AVURNAV LOCAL CHERBOURG, AVIRADE CHERBOURG, AVINAV CHERBOURG                    |
+| Bay of Biscay and the eastern Atlantic (NAVAREA II)              | PING: NAVAREA II, AVURNAV BREST, AVURNAV LOCAL BREST, AVIRADE BREST, AVINAV BREST                                                                                       |
+| Mediterranean and Black Sea (NAVAREA III)                        | IHM NAVAREA III; HHI radio navigational warnings (Croatia); PING: AVURNAV TOULON, AVURNAV LOCAL TOULON, AVINAV TOULON                                                   |
+| North America and the Caribbean (NAVAREA IV and XII)             | Canadian Coast Guard S-124 (trial); USCG NAVCEN MSI; NGA NAVAREA IV; NGA NAVAREA XII; PING: AVURNAV FORT DE FRANCE, AVURNAV LOCAL FORT DE FRANCE, AVINAV FORT DE FRANCE |
+| South America (NAVAREA V, VI and XVI)                            | SHN Argentina NAVAREA VI; SHN Argentina coastal; DHN Peru NAVAREA XVI; PING: AVURNAV CAYENNE, AVURNAV LOCAL CAYENNE, AVINAV CAYENNE                                     |
+| Indian Ocean (NAVAREA VIII)                                      | PING: AVURNAV LA REUNION, AVURNAV LOCAL LA REUNION, AVINAV LA REUNION                                                                                                   |
+| East Asia, Australia and the western Pacific (NAVAREA X and XI)  | AMSA NAVAREA X and AUSCOAST; Japan Coast Guard NAVAREA XI; Japan Coast Guard NAVTEX                                                                                     |
+| Arctic (NAVAREA XVII to XXI)                                     | Kystverket NAVAREA XIX; Canadian Coast Guard NAVAREA XVII and XVIII                                                                                                     |
+| Whole oceans: NGA's long-range warnings                          | NGA HYDROLANT; NGA HYDROPAC; NGA HYDROARC                                                                                                                               |
+
+A source covering a whole NAVAREA or ocean may report for waters in the regions next to it too.
+An onboard NAVTEX receiver, BarentsWatch and Portugal's Instituto Hidrográfico are planned and
+not read by 0.1.0 (plan §12).
+
+## Requirements and installation
+
+- Node 24 or later.
+- A Signal K server with the Resources API; 0.1.0 was tried on signalk-server 2.38.0. The check
+  against the active route needs its Course API; the check along the course reads
+  `navigation.courseOverGroundTrue`.
+- Freeboard-SK 3.5.0 or later for the plotter extension and the warnings panel. Any client that
+  shows Signal K `notes` and `regions` shows the warnings.
+
+Install from the Signal K server's Appstore, or with `npm install signalk-navwarnings` in the
+server's data directory (`~/.signalk`), and restart the server. The plugin is off by default:
+enable it under Server → Plugin Config, then switch on the sources for your waters.
 
 ## Using the plugin
 
-Each source is switched on in the plugin's settings, and none is read until then; the settings
-list the sources the installed version reads, by sea region. A source covering a whole NAVAREA
-or ocean may report for waters in the regions next to it too. Warnings are kept across restarts in the plugin's
-data directory. The plugin status names every source with its state and the time of its last
+Each source is switched on in the plugin's settings, and none is read until then. Warnings are
+kept across restarts in the plugin's data directory. The plugin status names every source with its state and the time of its last
 complete read.
 
 A source that is switched off is no longer read, so nothing would end the warnings it reported.
@@ -87,21 +104,27 @@ published at `globalThis[Symbol.for("signalk-navwarnings.warnings")]` while the 
 window, every warning without a known position from a source that serves that water, and each
 source's coverage. Plan §8.1 has the contract.
 
-The plan's milestone table (§12) says which release adds which source and output.
+The plan's milestone table (§12) says which milestone adds which source and output, and what
+0.1.0 holds.
 
 ## Documentation map
 
 - [`docs/DEVELOPMENT-PLAN.md`](docs/DEVELOPMENT-PLAN.md): sources, data model, text parsing,
   merge rules, Signal K mapping, the service other plugins read, safety invariants, milestones.
+- [`docs/source-survey.md`](docs/source-survey.md): the survey of warning services of 2026-12-12,
+  with what is read and why.
 - [`docs/release-checklist.md`](docs/release-checklist.md): checks before a release.
+- [`CHANGELOG.md`](CHANGELOG.md): what each release adds.
 - [`AGENTS.md`](AGENTS.md): how contributors and AI agents work in this repository.
 
 ## Related plugins
 
 - [signalk-underkeel](https://github.com/KEGustafsson/signalk-underkeel) checks routes and the
-  way ahead against depth; it can read this plugin's warnings for its route check.
+  way ahead against depth; from 0.17.0 its route check lists the warnings in force on each leg,
+  read through the warnings service v1. A warning does not change a leg's status.
 - [signalk-route-planner](https://github.com/KEGustafsson/signalk-route-planner) plans routes
-  through safe water; it can keep routes clear of warning areas.
+  through safe water; from 0.9.0 a plan lists the warnings of every part of the route, from
+  signalk-underkeel's route check. It does not yet route around warning areas.
 
 ## License
 
