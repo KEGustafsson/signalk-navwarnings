@@ -6,16 +6,22 @@
   "files": [
     "lib/",
     "public/",
+    "docs/screenshots/",
     "CHANGELOG.md"
   ],
   "keywords": [
     "signalk-node-server-plugin",
     "signalk-category-notifications",
-    "signalk-category-chart-plotters"
+    "signalk-category-chart-plotters",
+    "signalk-category-plotter-extensions"
   ],
   "signalk": {
     "displayName": "Navigational Warnings",
     "appIcon": "./public/icon.svg",
+    "screenshots": [
+      "./docs/screenshots/warning-on-chart.jpg",
+      "./docs/screenshots/sources.jpg"
+    ],
     "recommends": [
       "@signalk/freeboard-sk",
       "signalk-underkeel",

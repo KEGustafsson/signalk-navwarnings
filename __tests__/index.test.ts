@@ -41,9 +41,10 @@ async function removeWhenWritten(dir: string): Promise<void> {
 const OTHERS = ADAPTERS.slice(1).map((a) => a.descriptor);
 
 /** The status of the sources after Traficom, which these tests leave off (invariant 2). */
-const OTHERS_OFF = OTHERS.map(
-  (d) => `; ${d.name} OFF (not enabled): none held, last complete read never`
-).join("");
+const OTHERS_OFF = `; ${OTHERS.length} sources off (not enabled)`;
+
+/** The status when no source is read: every source off, counted (invariant 2). */
+const ALL_OFF = `${NO_SOURCES}; ${ADAPTERS.length} sources off (not enabled)`;
 
 /** Plugin lifecycle: identity, settings schema, status, polling, storage and stop. */
 
@@ -180,9 +181,7 @@ describe("plugin lifecycle", () => {
       const get = routesOf(plugin);
       expect(get("/v1/sources").status).toBe(503);
       plugin.start({}, () => undefined);
-      expect(f.statuses).toEqual([
-        `${NO_SOURCES}; Traficom OFF (not enabled): none held, last complete read never${OTHERS_OFF}`
-      ]);
+      expect(f.statuses).toEqual([ALL_OFF]);
       expect(get("/v1/sources")).toMatchObject({
         status: 200,
         body: {
@@ -210,10 +209,7 @@ describe("plugin lifecycle", () => {
     try {
       plugin.start({}, () => undefined);
       expect(jest.getTimerCount()).toBeGreaterThan(0);
-      expect(f.statuses.at(-1)).toBe(
-        `${NO_SOURCES}; Traficom OFF (not enabled): none held, last complete read never` +
-          `${OTHERS_OFF}; notifications not updated: no vessel position`
-      );
+      expect(f.statuses.at(-1)).toBe(`${ALL_OFF}; notifications not updated: no vessel position`);
       plugin.stop();
       expect(jest.getTimerCount()).toBe(0);
     } finally {
@@ -642,7 +638,9 @@ describe("plugin with Traficom enabled", () => {
       await jest.advanceTimersByTimeAsync(17 * 60_000);
       await until(() => !shows("warnings not stored"));
       expect(f.statuses.at(-1)).toMatch(
-        /^Traficom: 11 in force, read 2026-12-06 10:\d\dZ; Niord \(Denmark\) OFF/
+        new RegExp(
+          `^Traficom: 11 in force, read 2026-12-06 10:\\d\\dZ${OTHERS_OFF.replace(/[()]/g, "\\$&")}$`
+        )
       );
     } finally {
       write.mockRestore();
@@ -925,9 +923,7 @@ describe("plugin with Traficom enabled", () => {
     globalThis.fetch = (() => Promise.reject(new TypeError("fetch failed"))) as typeof fetch;
     plugin.start({ sources: { traficom: { enabled: false } } }, () => undefined);
     await jest.advanceTimersByTimeAsync(5 * 60_000);
-    const off =
-      `${NO_SOURCES}; Traficom OFF (not enabled): 11 held, not shown, ` +
-      `last complete read 2026-12-06 10:05Z${OTHERS_OFF}`;
+    const off = `${ALL_OFF}: 11 held, not shown`;
     expect(f.statuses.at(-1)).toBe(off);
     const heldNow = { sourceId: "traficom", state: "off", located: 0, unlocated: 0, held: 11 };
     const rest = get("/v1/warnings").body as { warnings: unknown[]; coverage: object[] };

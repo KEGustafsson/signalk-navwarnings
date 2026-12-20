@@ -9,6 +9,10 @@ with each source's state, to other plugins and clients.
 > replace those broadcasts, and a warning's position taken from its text can be wrong. Keep a
 > NAVTEX receiver and a listening watch.
 
+![A Traficom warning drawn in Freeboard-SK, with its text in the warnings panel](docs/screenshots/warning-on-chart.jpg)
+
+![The panel's Sources tab: the sources by sea region, each with its state and a switch](docs/screenshots/sources.jpg)
+
 ## Sources
 
 Version 0.1.0 reads 46 sources, listed in the plugin's settings by sea region. Plan §2 gives each
@@ -47,13 +51,16 @@ enable it under Server → Plugin Config, then switch on the sources for your wa
 ## Using the plugin
 
 Each source is switched on in the plugin's settings, and none is read until then. Warnings are
-kept across restarts in the plugin's data directory. The plugin status names every source with its state and the time of its last
-complete read.
+kept across restarts in the plugin's data directory. The plugin status names every source that is switched on with its
+count and the time of its last complete read, a failing or stale one first with the reason, and
+counts the sources that are off. The warnings panel's Sources tab and `/v1/sources` give every
+source's state.
 
 A source that is switched off is no longer read, so nothing would end the warnings it reported.
 They stop being shown: they are not on the chart, in the lists or in a notification, unless
 another source that is read reports them too. The plugin keeps them, and the status says how
-many it holds (`Niord (Denmark) OFF (not enabled): 12 held, not shown`). They show again when
+many the sources that are off hold (`45 sources off (not enabled): 3160 held, not shown`); the
+Sources tab and `/v1/sources` give each source's count (`held`). They show again when
 the source is switched on, and its next complete read brings them up to date.
 
 Warnings in force with a position are on the chart of any client that shows Signal K `notes` and

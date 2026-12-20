@@ -1218,12 +1218,13 @@ of its that states no end time would stay in force for good.
   source: `failing` when its last attempt failed, even when its last complete read is recent;
   otherwise `current` when its last complete read is within its stale time, as after a short time
   off, and `stale` when it is older. It is read at once when the plugin starts.
-- **Never silent.** The coverage and the plugin status name the source as `off` with the number
+- **Never silent.** The coverage names the source as `off` with the number
   of warnings it holds that are not shown as in force (`held`): in force by the reports in the
   store, still listed by this source, and not in force by the reports of the sources that are
   read: none of them reports the warning, those that did have withdrawn it, or their reports
   give an end time that has passed while this source's report gives a later one or none. Their
-  absence then does not read as no warnings (invariant 2).
+  absence then does not read as no warnings (invariant 2). The plugin status counts the sources
+  that are off and the warnings they hold together (§7.3).
 - **A cancellation stays.** A warning that was cancelled by a warning from a source since
   switched off stays cancelled: the cancellation was read from the authority's text.
 
@@ -1366,11 +1367,15 @@ last sent, each notice still in force. The next stop removes the paths again.
 
 ### 7.3 Status and REST
 
-The plugin status names each source's state (`current`, `stale`, `failing`, `off`) with the last
-complete read and the count of located and unlocated warnings. `failing`: the last read was
-incomplete. `stale`: no complete read within three poll intervals, or none yet. A failing source
-makes the status a plugin error. A source that is `off` is named with its reason and the count of
-warnings it holds that are not shown (§6.5), also when no source is enabled. REST, under
+The plugin status names each source that is read with its count of located and unlocated
+warnings and its last complete read; a `failing` or `stale` one comes first, with its state and
+reason. `failing`: the last read was incomplete. `stale`: no complete read within three poll
+intervals, or none yet. A failing source makes the status a plugin error. The sources that are
+`off` are counted per reason, with the sum of the warnings they hold that are not shown (§6.5):
+`45 sources off (not enabled): 3160 held, not shown`, also when no source is enabled. Decided on
+2026-12-20: a line naming all 46 sources, most of them off, filled the server's plugin page;
+each source that is off, with its own count, stays in `GET /sources`, the warnings service's
+coverage and the panel's Sources tab (invariant 2). REST, under
 `/plugins/signalk-navwarnings/v1`:
 
 - `GET /warnings?bbox=&at=`: warnings in force, with per-source coverage. An unlocated warning,

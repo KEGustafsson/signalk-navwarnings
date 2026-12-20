@@ -73,9 +73,15 @@ Lithuanian and Estonian keys match the same warnings on the Sjöfartsverket page
   taken as no end while a source lists the warning (plan §6.3).
 - A cancellation set for a later time, said to come or refused (`WILL CANCEL`, `DO NOT CANCEL`,
   `CANCEL ... AT 121200 UTC`), cancels nothing.
-- The warnings of a source that is switched off are kept and not shown; its coverage and the
-  plugin status give their count (`held`, "N held, not shown"), and they show again when the
-  source is switched on (plan §6.5).
+- The warnings of a source that is switched off are kept and not shown; its coverage gives their
+  count (`held`), and they show again when the source is switched on (plan §6.5).
+
+#### Plugin status
+
+- Each source that is switched on is named with its count and last complete read, a failing or
+  stale one first with the reason; a failing source makes the status a plugin error. The
+  sources that are off are counted by reason, with the warnings they hold and do not show
+  (`45 sources off (not enabled): 3160 held, not shown`) (plan §7.3).
 
 #### Text parser
 
