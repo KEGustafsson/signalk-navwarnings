@@ -15,7 +15,7 @@ with each source's state, to other plugins and clients.
 
 ## Sources
 
-Version 0.1.0 reads 46 sources, listed in the plugin's settings by sea region. Plan §2 gives each
+The plugin reads 46 sources, listed in the plugin's settings by sea region. Plan §2 gives each
 one's address, format and licence, and the rule for a complete read.
 
 | Region                                                           | Sources                                                                                                                                                                 |
@@ -33,7 +33,7 @@ one's address, format and licence, and the rule for a complete read.
 
 A source covering a whole NAVAREA or ocean may report for waters in the regions next to it too.
 An onboard NAVTEX receiver, BarentsWatch and Portugal's Instituto Hidrográfico are planned and
-not read by 0.1.0 (plan §12).
+not read yet (plan §12).
 
 ## Requirements and installation
 
