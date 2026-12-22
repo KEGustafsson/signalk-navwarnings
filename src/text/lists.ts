@@ -97,22 +97,40 @@ function leadingMarker(text: string, at: number): boolean {
 }
 
 /**
- * What may stand between two positions of one list: separators, `AND`, `TO`,
- * `PSN`, `POSITION`, and list numbers and letters such as `2.`, `3)`, `(4)` and
- * `B.`. The Polish warnings glue the number to the longitude before it
- * (`014-27.88E2.`). `AND COASTLINE` before the next list's number or letter closes one area and leads to the next (IHM NAVAREA
- * III 0092/22); extent.ts names the coast as not drawn.
+ * A note on the position before it: words in brackets with no figure (`(SE CORNER)`), the datum
+ * (`WGS84`, `(WGS 84)`) or the name of a corner. A letter alone in brackets is a list's.
+ */
+const NOTES =
+  /\((?![A-Z]\))[^()\d]{1,40}\)|\(?\bWGS[ -]?84\b\)?|\b(?:(?:NORTH|SOUTH)[ -]?(?:EAST|WEST)|[NS][EW])(?:ERN)?\s+CORNER\b/g;
+/** `gap` with each note blanked, so `84)` of `(WGS 84)` is no list number. */
+const withoutNotes = (gap: string): string => gap.replace(NOTES, (n) => " ".repeat(n.length));
+/** Words that lead from one member of a list to the next. */
+const JOINING = /\b(?:AND|TO|THENCE|THEN|BACK|VIA|THROUGH|PSN|POSN?|POSITIONS?)\b/g;
+
+/**
+ * What may stand between two positions of one list: separators, `AND`, `TO`, `THENCE`, `VIA`,
+ * `PSN`, `POSITION`, a note on the position before (`NOTES`), and list numbers and letters such as
+ * `2.`, `3)`, `(4)` and `B.`. The Polish warnings glue the number to the longitude before it
+ * (`014-27.88E2.`). `AND COASTLINE` before the next list's number or letter closes one area and leads
+ * to the next (IHM NAVAREA III 0092/22); extent.ts names the coast as not drawn.
  */
 function joinsList(gap: string): boolean {
-  const rest = gap
+  const rest = withoutNotes(gap)
     .replace(
       /\bAND\s+(?:THE\s+)?COAST(?:LINE)?\b(?=\s*(?:\(?[A-Z\d]{1,2}[.):-]|[A-Z][ \t]*\r?\n))/g,
       " "
     )
-    .replace(/\b(?:AND|TO|PSN|POSN?|POSITIONS?)\b/g, " ")
+    .replace(JOINING, " ")
     .replace(MARKER, " ");
-  return /^[\s,;:./-]*$/.test(rest);
+  return /^[\s,;:./()-]*$/.test(rest);
 }
+
+/**
+ * Whether the position after `gap` is the next member of `run`. In `FROM a TO b VIA c`, `c` lies
+ * between the two, not after them, and is none.
+ */
+const joinsRun = (run: Run, gap: string): boolean =>
+  joinsList(gap) && !(run.ended && /\b(?:VIA|THROUGH)\b/.test(gap));
 
 /** Positions that follow one another with only list separators between them. */
 export interface Run {
@@ -123,6 +141,8 @@ export interface Run {
   readonly lost: number[];
   /** Where each list number or letter between and beside its positions stands. */
   readonly bounds: number[];
+  /** Whether `TO` stands between two of its positions. */
+  ended: boolean;
 }
 
 /** One list of a run, and whether one of its members was not read as a position. */
@@ -145,7 +165,7 @@ function blanked(text: string, from: number, to: number, spans: readonly Span[])
 
 /** Where each list marker in `gap` stands, counted from `from`. */
 function markers(gap: string, from: number): number[] {
-  return [...gap.matchAll(MARKER)].map((m) => from + m.index);
+  return [...withoutNotes(gap).matchAll(MARKER)].map((m) => from + m.index);
 }
 
 /** The index of the first span that starts at or after `at`, by binary search. */
@@ -203,6 +223,30 @@ function addNeighbours(runs: readonly Run[], spans: readonly Span[], text: strin
 }
 
 /**
+ * Adds to `run` what stands before its next member `p`: the members lost in the gap (`inGap`), its
+ * list numbers and letters, the last of them `p`'s, and whether it holds `TO`.
+ */
+function join(
+  run: Run,
+  p: ReadPosition,
+  inGap: readonly Span[],
+  { from, gap }: { readonly from: number; readonly gap: string }
+): void {
+  for (const s of inGap) {
+    run.lost.push(s.start);
+  }
+  const marked = markers(gap, from);
+  for (const mark of marked) {
+    run.bounds.push(mark);
+  }
+  const mark = marked.at(-1);
+  if (mark !== undefined) {
+    run.marks.set(p, mark);
+  }
+  run.ended ||= /(?<!\bTHEN(?:CE)?\s{1,4})\bTO\b/.test(gap);
+}
+
+/**
  * The positions of `text` as runs of lists (plan §5), each with its list
  * markers and the members that were not read as positions: a problem between
  * two of its positions, or next to it with only list separators between.
@@ -227,24 +271,14 @@ export function lists(
     const inGap =
       last === undefined ? [] : spans.slice(from, next).filter((s) => s.start >= last.end);
     const gap = last === undefined ? "" : blanked(text, last.end, p.start, inGap);
-    if (run === undefined || last === undefined || !joinsList(gap)) {
-      run = { positions: [], marks: new Map(), lost: [], bounds: [] };
+    if (run === undefined || last === undefined || !joinsRun(run, gap)) {
+      run = { positions: [], marks: new Map(), lost: [], bounds: [], ended: false };
       runs.push(run);
       if (leadingMarker(text, p.start)) {
         run.marks.set(p, p.start);
       }
     } else {
-      for (const s of inGap) {
-        run.lost.push(s.start);
-      }
-      const marked = markers(gap, last.end);
-      for (const mark of marked) {
-        run.bounds.push(mark);
-      }
-      const mark = marked.at(-1);
-      if (mark !== undefined) {
-        run.marks.set(p, mark);
-      }
+      join(run, p, inGap, { from: last.end, gap });
     }
     run.positions.push(p);
   }

@@ -8,7 +8,7 @@ import { INTRODUCING, NEXT_MARK, radiusMetres, radiusWordings, type RadiusWordin
 import type { Span } from "./words";
 
 /** How far before the list its radius is looked for. */
-const HEAD = 160;
+const HEAD = 120;
 /** How far after the list a radius of its last member is looked for. */
 const TAIL = 60;
 /** From the radius to the centres: `OF`, `AROUND`, `CENTRED ON`. */
@@ -127,4 +127,18 @@ export function sharedRadius(
     radiusWordings(text, first.end, Math.min(bounds.to, last.end + TAIL)).length === 0
     ? { metres, start: w.start, centres: run.positions }
     : undefined;
+}
+
+/**
+ * Whether a radius a circle may have leads straight to the list that starts at `first`, `AREA
+ * WITHIN 2 NM OF a, b AND c`: its positions are centres, also where the radius is not shared.
+ */
+export function centresFollow(text: string, from: number, first: number): boolean {
+  const w = lastWording(text, Math.max(from, first - HEAD), first);
+  return (
+    w !== undefined &&
+    radiusMetres(w) !== undefined &&
+    TO_FIRST_MARK.test(text.slice(w.end, first)) &&
+    /\b(?:OF|FROM|AROUND|CENT(?:RED|ERED))\b/.test(text.slice(w.start, first))
+  );
 }

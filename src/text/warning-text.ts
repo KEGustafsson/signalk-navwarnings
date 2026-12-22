@@ -11,9 +11,11 @@ import { dateTimeGroupIn, dateTimeGroupMs, UNZONED_LATE_MS } from "./dtg";
 import { readCancelledWarnings, readCancelTimes, type NavWarnIdentifier } from "./identifier";
 import { plainText } from "./plain";
 import { readPositions } from "./position";
-import { readShapes, type ReadShape } from "./shape";
+import type { ReadShape } from "./list-shape";
+import { readShapes } from "./shape";
 import { readBoxes, withoutBoxes } from "./box";
 import { unshownExtents } from "./extent";
+import { undrawnAreas } from "./undrawn";
 
 export interface TextLocation {
   /** Parsed shapes, each with the span of text it was read from. */
@@ -43,8 +45,10 @@ export function locateText(text: string, lang: string, serviceArea: BBox): TextL
   const reasons = problems.map((p) => `${quoted(text, p.start, p.end)} is ${p.reason}`);
   const unshown: { at: number; says: string }[] = [];
   const geometry: WarningGeometry[] = [];
-  const read: ReadShape[] = [...boxes, ...readShapes(plain, positions, problems)];
-  for (const r of read.sort((a, b) => a.start - b.start)) {
+  const read: ReadShape[] = [...boxes, ...readShapes(plain, positions, problems)].sort(
+    (a, b) => a.start - b.start
+  );
+  for (const r of read) {
     const inside = shapePositions(r.shape).every((p) => withinBBox(p, serviceArea));
     if (!inside || !isWellFormedShape(r.shape)) {
       reasons.push(`${quoted(text, r.start, r.end)} lies outside the source's service area`);
@@ -70,7 +74,7 @@ export function locateText(text: string, lang: string, serviceArea: BBox): TextL
         };
   }
   const drawn = geometry.map((g) => (g.provenance === "parsed" ? g.span : { start: 0, end: 0 }));
-  for (const e of unshownExtents(plain, drawn)) {
+  for (const e of [...unshownExtents(plain, drawn), ...undrawnAreas(written, read, problems)]) {
     unshown.push({ at: e.start, says: `${quoted(text, e.start, e.end)} is ${e.what}` });
   }
   const notes = unshown.sort((a, b) => a.at - b.at).map((u) => u.says);

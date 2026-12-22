@@ -35,7 +35,9 @@ export type Kind = "list" | "letter" | "unsure" | "amount" | "numeric" | "prose"
  * and takes time growing with the square of its length.
  */
 const EDGE = ',;:./()"“”-';
-export const LIST_WORD = /^(?:AND|TO|PSN|POSN?|POSITIONS?)?$/;
+export const LIST_WORD = /^(?:AND|TO|THENCE|THEN|VIA|THROUGH|PSN|POSN?|POSITIONS?)?$/;
+/** The corner a position is, in brackets after it: `(NE)`. */
+const CORNER = /^\([NS][EW]\)[,;.]?$/;
 /**
  * A list number or letter, `2.`, `3)`, `(4)`, `B.`, also before a colon, `2:`. No number starts
  * with 0. A letter may also stand before a hyphen or alone (`B-`, `B`), where `listMarks` reads
@@ -189,7 +191,7 @@ function isMarker(r: Reading, t: Token): boolean {
 
 /** What `t` is, read alone: a number that is an amount by the unit after it is still `numeric`. */
 export function kindOf(r: Reading, t: Token): Kind {
-  if (LIST_WORD.test(t.core) || isMarker(r, t)) {
+  if (LIST_WORD.test(t.core) || CORNER.test(t.raw) || isMarker(r, t)) {
     return "list";
   }
   if (inRadius(r, t)) {

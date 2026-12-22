@@ -7,7 +7,7 @@ import { lastEnd } from "./radius";
 import type { Span } from "./words";
 
 /** `BOUNDED BY`, and the words that mean it: `BOUND BY` (NGA, UKHO), `DELIMITED BY` (IHM), `ENCLOSED BY`. */
-export const BOUNDED_BY = String.raw`(?:BOUND(?:ED)?|ENCLOSED|DELIMITED)\s+BY`;
+export const BOUNDED_BY = String.raw`(?:BOUND(?:ED)?|ENCLOSED|ENCOMPASSED|DELIMITED)\s+BY`;
 /**
  * Words before an area. `WITHIN` before a distance is none: it starts a radius (`WITHIN 5 NM OF`)
  * and the positions after it are centres, or a width either side of a line.

@@ -1,4 +1,5 @@
-import { EARTH_RADIUS_M, type Position, type WarningShape } from "../foundation/geometry";
+import { EARTH_RADIUS_M, type Position } from "../foundation/geometry";
+import { listShape, point, type ReadShape } from "./list-shape";
 import { headingKind, headingText } from "./heading";
 import { lastMarker, lists, subLists, type ListPart, type Run } from "./lists";
 import type { PositionProblem, ReadPosition } from "./position";
@@ -11,18 +12,9 @@ import {
   radiusMetres,
   radiusWordings
 } from "./radius";
-import { sharedRadius } from "./shared";
+import { centresFollow, sharedRadius } from "./shared";
 import { widened } from "./widen";
 import type { Span } from "./words";
-
-/** A shape read from text, with the stretch of text it was read from. */
-export interface ReadShape {
-  readonly shape: WarningShape;
-  readonly start: number;
-  readonly end: number;
-  /** What the text states from `start` to `end` that the shape does not draw. */
-  readonly unshown?: { readonly what: string; readonly start: number; readonly end: number };
-}
 
 interface Radius {
   readonly metres: number;
@@ -63,10 +55,6 @@ export function circle(centre: Position, metres: number): Position[] {
   }
   const first = ring[0];
   return first === undefined ? ring : [...ring, first];
-}
-
-function samePosition(a: Position | undefined, b: Position | undefined): boolean {
-  return a !== undefined && b !== undefined && a[0] === b[0] && a[1] === b[1];
 }
 
 /**
@@ -384,6 +372,10 @@ function listShapes(text: string, run: Run, bounds: Bounds): ListRead {
   const heading = (to: number): number =>
     headingKind(headingText(text, bounds.from, to, bounds.owned));
   let kind = heading(first.start);
+  // `AREA WITHIN 2 NM OF a, b AND c`: three centres, not the corners of an area.
+  if (kind > 0 && centresFollow(text, bounds.from, first.start)) {
+    kind = 0;
+  }
   let reach = 0;
   parts.forEach((part, i) => {
     const read = partShapes(text, part, kind, {
@@ -460,7 +452,7 @@ function partShapes(
   }
   const last = part.positions.at(-1);
   const reach = last === undefined ? 0 : (radiusOf(text, last, window.from, window.to)?.end ?? 0);
-  return { shapes: listShape(part.positions, part.broken ? 0 : kind), reach };
+  return { shapes: listShape(text, part.positions, part.broken ? 0 : kind, window.to), reach };
 }
 
 /**
@@ -479,38 +471,4 @@ function lone(
     return { shapes: [shape], reach: shape.end };
   }
   return { shapes: [point(p)], reach: radiusOf(text, p, from, to)?.end ?? p.end };
-}
-
-/** A position as a point, spanning its own text. */
-function point(p: ReadPosition): ReadShape {
-  return { shape: { type: "Point", coordinates: p.position }, start: p.start, end: p.end };
-}
-
-/** One list as a polygon when `kind` is positive, a line when negative, else points. */
-function listShape(part: readonly ReadPosition[], kind: number): ReadShape[] {
-  const first = part[0];
-  const last = part[part.length - 1];
-  if (first === undefined || last === undefined) {
-    return [];
-  }
-  const coordinates = part.map((p) => p.position);
-  const closed = samePosition(coordinates[0], coordinates[coordinates.length - 1]);
-  const ring = closed ? coordinates : [...coordinates, first.position];
-  if (kind > 0 && part.length >= 3 && ring.length >= 4) {
-    return [{ shape: { type: "Polygon", coordinates: [ring] }, start: first.start, end: last.end }];
-  }
-  if (kind < 0 && part.length >= 2) {
-    return [{ shape: { type: "LineString", coordinates }, start: first.start, end: last.end }];
-  }
-  const points = part.map(point);
-  // `IN THE AREA BOUNDED BY: a b` (SHN R-0214/26): an area the two points do not draw.
-  const [one] = points;
-  const unshown = {
-    what: "an area given by two positions, which is not drawn",
-    start: first.start,
-    end: last.end
-  };
-  return kind > 0 && part.length === 2 && one !== undefined
-    ? [{ ...one, unshown }, ...points.slice(1)]
-    : points;
 }

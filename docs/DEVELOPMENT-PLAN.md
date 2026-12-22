@@ -943,8 +943,15 @@ E01059.5` with degrees and minutes together, and parted by `-`, `°`, a tab or u
   problem of its own. A problem that runs into it or out of it keeps its reason and is stretched
   over the rest of it: in `99-00 N 55-07.60 E20008 NM`, the latitude over 90 covers
   `E20008` too, so `20008 NM` is not read as an amount that parts the corner from its list.
-- **Shape.** Positions with only separators, `AND`, `TO`, `PSN` and list numbers or letters
-  (`2.`, `3)`, `(4)`, `B.`) between them are one list; the Polish warnings glue the number to the
+- **Shape.** Positions with only separators, brackets, `AND`, `TO`, `THEN`, `THENCE`, `VIA`, `THROUGH`,
+  `PSN`, a note on the position before (`(SE CORNER)`, `NE CORNER`, `WGS84`) and list numbers or letters
+  (`2.`, `3)`, `(4)`, `B.`) between them are one list. `VIA` after `TO` is not (`FROM a TO b VIA c`:
+  `c` lies between the two). Other words between them end the list, and never in silence: a position
+  that may go on with an area or a line, in its sentence and after a separator or a word that leads
+  on (`a, b, c AND BY d`, `c THENCE ALONG THE COAST TO d`), is named beside the shape
+  (`src/text/list-shape.ts`), and a `BOUNDED BY` whose corners stay points is named as an area that is
+  not drawn (`BOUNDED BY P1 a P2 b P3 c`, `src/text/undrawn.ts`). An area that repeats its first corner is closed
+  there, and what follows is another (`a b c d a e f g e` is two areas); the Polish warnings glue the number to the
   longitude before it (`014-27.88E2.`), and a number or letter closed by a bracket may be glued
   to the latitude after it (`2)55-05.0N`, `(2)55-05.0N`, `B)55-05.0N`), and to the separator
   before it (`a;2)b`, `a,(B)b`, `a /B. b`), and the radius after it is then its item's (`a /B)
