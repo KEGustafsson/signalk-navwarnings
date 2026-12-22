@@ -284,6 +284,77 @@ describe("NGA headings and times wrapped onto a line of their own", () => {
   });
 });
 
+describe("a warning of an NGA list that does not fit leaves the one before it as it is (invariants 1, 4, 5)", () => {
+  const LAST = "200100Z DEC 26\nHYDROPAC 3798/26.\nCORAL SEA.\nBUOY ADRIFT IN 15-00.0S 150-00.0E.";
+  const read = (second: string) =>
+    readWith(NGA_HYDROPAC, serving(NGA_HYDROPAC, listOf(WRECK, second, LAST)), LISTED_AT + 60_000);
+  // [the lines before the second warning's text, whether that warning is listed, the outcome]
+  test.each([
+    ["212300Z DEC 26\nHYDROPAC 3799/26.", true, "complete"],
+    ["2123007Z DEC 26\nHYDROPAC 3799/26.", true, "complete"],
+    ["212300Z  DEC 26\nHYDROPAC 3799/26.", true, "complete"],
+    ["21 2300Z DEC 26\nHYDROPAC 3799/26.", true, "complete"],
+    ["212300Z DEC 2026\nHYDROPAC 3799/26.", true, "complete"],
+    ["212300 UTC DEC 26\nHYDROPAC 3799/26.", true, "complete"],
+    ["212300Z DEC 26\nHYDROPAC 3799/26 (63).", true, "complete"],
+    ["212300Z DEC 26\nHYDROPAC 3799/2026.", true, "complete"],
+    ["HYDROPAC 3799/26.", true, "incomplete"],
+    ["2123Z0 DEC 26\nHYDROPAC 3799/26.", true, "incomplete"],
+    ["212300Z DEC 26\n\nHYDROPAC 3799/26.", true, "incomplete"],
+    ["MSGID/GENADMIN/NGA NAVSAFETY WASHINGTON DC//\nHYDROPAC 3799/26.", true, "incomplete"],
+    ["RMKS/\nHYDROPAC 3799/26.", true, "incomplete"],
+    ["212300Z DEC 26\nHYDROPAC 3799 26.", false, "incomplete"],
+    ["212300Z DEC 26\nHYROPAC 3799/26.", false, "incomplete"],
+    ["2123007Z DEC 26\nHYDROPAC 3799 26.", false, "incomplete"],
+    ["2123007Z DEC 26\nHYROPAC 3799/26.", false, "incomplete"],
+    ["2123Z0 DEC 26\nHYDROPAC 3799 26.", false, "incomplete"],
+    ["HYDROPAC 3799 26.", false, "incomplete"],
+    ["MSGID/GENADMIN/NGA NAVSAFETY WASHINGTON DC//\nRMKS/\nHYDROPAC 3799 26.", false, "incomplete"]
+  ])("%j", async (start, listed, outcome) => {
+    const before = await readWith(
+      NGA_HYDROPAC,
+      serving(NGA_HYDROPAC, listOf(WRECK, LAST)),
+      LISTED_AT
+    );
+    const bad = await read(`${start}\n${GUNNERY}`);
+    const good = applyRead(emptyState(), before, NGA_HYDROPAC.descriptor);
+    const after = applyRead(good, bad, NGA_HYDROPAC.descriptor);
+    // After the end of the second warning, which the first has not taken.
+    const at = LISTED_AT + 24 * 3_600_000;
+    const shown = (state: typeof good, key: string) => {
+      const w = projectAll(state, at).find((x) => x.key === key);
+      return [w?.state, w?.text, w?.validUntil, w?.cancels, w?.geometry.map((g) => g.shape)];
+    };
+    const own = ["HYDROPAC-3800-2026", "HYDROPAC-3798-2026"];
+    expect([bad.outcome, bad.warnings.some((w) => w.key === "HYDROPAC-3799-2026")]).toEqual([
+      outcome,
+      listed
+    ]);
+    expect(own.map((k) => shown(after, k))).toEqual(own.map((k) => shown(good, k)));
+    expect(shown(after, "HYDROPAC-3800-2026")[0]).toMatchObject({ status: "inForce" });
+    if (listed) {
+      const w = warning(bad, "HYDROPAC-3799-2026");
+      expect([w.text.en, w.geometry.length, w.cancels, w.validUntil]).toEqual([
+        expect.stringContaining(GUNNERY),
+        1,
+        ["HYDROPAC-3790-2026"],
+        "2026-12-23T01:00:00.000Z"
+      ]);
+    }
+  });
+
+  test("a heading in a sentence not known to be wrapped ends the text before it and is not listed", async () => {
+    const bad = await read(
+      `212300Z DEC 26\nHYDROPAC 3799/26.\nARABIAN SEA.\n1. THIS SUPERSEDES\nHYDROPAC 3790/26.\n${GUNNERY}`
+    );
+    expect([failureOf(bad), bad.warnings.map((w) => w.key)]).toEqual([
+      'completenessMarker: the NGA HYDROPAC list: "HYDROPAC 3790/26." has no time or MSGID line before it',
+      ["HYDROPAC-3800-2026", "HYDROPAC-3799-2026", "HYDROPAC-3798-2026"]
+    ]);
+    expect(warning(bad, "HYDROPAC-3799-2026").validUntil).toBeUndefined();
+  });
+});
+
 describe("NGA reads that are not whole withdraw nothing (invariant 1)", () => {
   const IV = recorded(NGA_NAVAREA_IV);
   const STAMP = "NAVAREA IV IN FORCE AS OF 091440Z DEC.";

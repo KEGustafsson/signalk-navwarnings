@@ -131,9 +131,18 @@ const SENT = new RegExp(
  * wrong is not known, so before a heading it starts the warning and gives no time.
  */
 const MISTYPED = /^\d[\d ]{2,8}(?:Z|UTC|GMT)? *[A-Z]{3,9}\.? *(?:\d{2}|\d{4})\.?$/;
-/** `NAVAREA IV 1157/21(26).`: the series, number, year and, after it, NGA's subregion. */
+/**
+ * `NAVAREA IV 1157/21(26).`: the series, number, year and, after it, NGA's subregion. Other
+ * spacing and a year of four digits read the same.
+ */
 const HEADING =
-  /^(NAVAREA [IVX]+|HYDROLANT|HYDROPAC|HYDROARC) (\d{1,4})\/(\d{2})(?:\((\d{1,2}|GEN)\))?\.?$/;
+  /^(NAVAREA [IVX]+|HYDROLANT|HYDROPAC|HYDROARC) +(\d{1,4}) ?\/ ?(?:20)?(\d{2}) ?(?:\((\d{1,2}|GEN)\))? ?\.?$/;
+/** A line of a series and numbers alone, `NAVAREA IV 1196 26.`: a heading, if not one that reads. */
+const HEADING_LIKE = /^(?:NAVAREA *[IVX]+|HYDRO(?:LANT|PAC|ARC)) *\d[\d /().-]*(?:GEN\))?\.?$/;
+/** A line that ends in a warning's number, whatever stands before it: `HYROPAC 3799/26.` */
+const NUMBERED = /\d{1,4}\/\d{2}\W*$/;
+/** A short line of digits and letters: what may stand for the time sent, `2123Z0 DEC 26`. */
+const TIME_LIKE = /^\d[\dA-Z ]{4,20}\.?$/;
 /**
  * A line that leaves its sentence open, `2. CANCEL` or `CANCEL HYDROPAC 3789/26 AND`: a heading or
  * a time on the next line is that sentence going on, not the start of a warning. Each warning of
@@ -203,38 +212,88 @@ function listedAt(lines: readonly string[], start: number, at: number, end: numb
   };
 }
 
-/** Whether line `i` heads a warning, and from which line, and what in it does not fit. */
-function lineAt(
-  lines: readonly string[],
-  i: number,
-  written: string
-): { start?: number; problem?: string } {
-  const line = lines[i] ?? "";
-  const wrapped = OPEN_SENTENCE.test(lines[i - 1] ?? "");
-  const heading = HEADING.exec(line);
-  if (heading === null) {
-    const sent = SENT.test(line);
-    const unheaded = (sent || MSGID.test(line)) && !HEADING.test(lines[i + (sent ? 1 : 2)] ?? "");
-    return unheaded && !wrapped ? { problem: `"${line}" has no warning heading after it` } : {};
+/**
+ * Where the text of the warning before ends: at the start of the next one, whose heading is at
+ * `at`, or at a line that does not fit and may start one. That one has no `at` and is not listed:
+ * its text is given to no warning, so none takes another's position, end or cancellation.
+ */
+interface Mark {
+  readonly start: number;
+  readonly at?: number;
+}
+interface LineRead {
+  readonly mark?: Mark;
+  readonly problem?: string;
+}
+
+/** Whether line `k` ends what it says: it is blank or ends in a full stop. */
+const ended = (lines: readonly string[], k: number): boolean => /(?:^|\.)$/.test(lines[k] ?? "");
+
+/**
+ * The first line of the warning whose heading at `i` follows no line that starts it: one of the
+ * `MSGID` pair, what may be the time sent, or the heading itself. `undefined` when the line before
+ * it has not ended: the heading may then be a part of that line's sentence.
+ */
+function looseStart(lines: readonly string[], i: number): number | undefined {
+  const remarks = lines[i - 1] === "RMKS/" ? i - 1 : i;
+  const start = MSGID.test(lines[remarks - 1] ?? "") ? remarks - 1 : remarks;
+  if (start < i) {
+    return start;
   }
-  const n = startLines(lines, i);
-  if (n === 0 && wrapped) {
+  if (ended(lines, i - 1)) {
+    return i;
+  }
+  return TIME_LIKE.test(lines[i - 1] ?? "") && ended(lines, i - 2) ? i - 1 : undefined;
+}
+
+/** A line that is no heading: whether it starts a warning whose heading does not read. */
+function unheaded(lines: readonly string[], i: number): LineRead {
+  const line = lines[i] ?? "";
+  const next = lines[i + 1] ?? "";
+  const starts =
+    SENT.test(line) || (MISTYPED.test(line) && NUMBERED.test(next))
+      ? !HEADING.test(next)
+      : MSGID.test(line) && !HEADING.test(lines[i + 2] ?? "");
+  if (starts) {
+    return { mark: { start: i }, problem: `"${line}" has no warning heading after it` };
+  }
+  return HEADING_LIKE.test(line)
+    ? {
+        mark: { start: looseStart(lines, i) ?? i },
+        problem: `"${line}" is no warning heading it reads`
+      }
+    : {};
+}
+
+/** Whether line `i` heads a warning, and from which line, and what in it does not fit. */
+function lineAt(lines: readonly string[], i: number, written: string): LineRead {
+  const line = lines[i] ?? "";
+  const heading = HEADING.exec(line);
+  const n = heading === null ? 0 : startLines(lines, i);
+  if (n === 0 && OPEN_SENTENCE.test(lines[i - 1] ?? "")) {
     return {};
   }
+  if (heading === null) {
+    return unheaded(lines, i);
+  }
   if (n === 0) {
-    return { problem: `"${line}" has no time or MSGID line before it` };
+    const start = looseStart(lines, i);
+    return {
+      mark: start === undefined ? { start: i } : { start, at: i },
+      problem: `"${line}" has no time or MSGID line before it`
+    };
   }
   const other = heading[1] === written ? undefined : `it lists "${line}", of another series`;
-  return { start: i - n, ...(other === undefined ? {} : { problem: other }) };
+  return { mark: { start: i - n, at: i }, ...(other === undefined ? {} : { problem: other }) };
 }
 
 /**
  * The list: its stamp line, then any lines, then each warning from the line that starts it,
  * the time it was sent, mistyped or not, or `MSGID` and `RMKS/`, to the next. Warnings are not
- * always parted by a blank line, so they are found by their headings. A heading with no line to start it, or a
- * time or `MSGID` with no heading after it, is a line that does not fit, and so is a warning
- * of another series: the others are still read. A heading or a time that goes on with the
- * sentence of the line before it is that warning's text.
+ * always parted by a blank line, so they are found by their headings. A heading with no line to
+ * start it, or a time or `MSGID` with no heading after it, is a line that does not fit, and so is
+ * a warning of another series: the others are still read, each to that line and not past it. A
+ * heading or a time that goes on with the sentence of the line before it is that warning's text.
  */
 export function readList(body: string, written: string, nowMs: number): NgaList {
   const lines = body
@@ -242,13 +301,13 @@ export function readList(body: string, written: string, nowMs: number): NgaList 
     .split("\n")
     .map((l) => l.trimEnd());
   const stamp = stampMs(lines.find((l) => l.trim() !== "") ?? "", written, nowMs);
-  const starts: { start: number; at: number }[] = [];
+  const marks: Mark[] = [];
   let problem: string | undefined =
     stamp === undefined ? `it has no "${written} IN FORCE AS OF" stamp` : undefined;
-  for (const [i, line] of lines.entries()) {
+  for (let i = 0; i < lines.length; i += 1) {
     const read = lineAt(lines, i, written);
-    if (read.start !== undefined) {
-      starts.push({ start: read.start, at: i });
+    if (read.mark !== undefined) {
+      marks.push(read.mark);
     }
     problem ??= read.problem;
   }
@@ -257,8 +316,8 @@ export function readList(body: string, written: string, nowMs: number): NgaList 
   if (!/\.\n\s*$/.test(lines.join("\n"))) {
     problem ??= "it does not end with a whole line";
   }
-  const warnings = starts.map((s, k) =>
-    listedAt(lines, s.start, s.at, starts[k + 1]?.start ?? lines.length)
+  const warnings = marks.flatMap(({ start, at }, k) =>
+    at === undefined ? [] : [listedAt(lines, start, at, marks[k + 1]?.start ?? lines.length)]
   );
   return {
     ...(stamp === undefined ? {} : { stampMs: stamp }),

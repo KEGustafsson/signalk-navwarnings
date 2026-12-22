@@ -727,7 +727,11 @@ force in five lists, each stamped `IN FORCE AS OF 091440Z DEC`.
   list's series and listed once, at least one warning is listed, the body ends with a full stop
   and a line break as every file did, and the stamp is under 36 h old. The list has no end mark:
   a body cut after a whole line is caught only by its `content-length`, which the fetch checks.
-  Anything else is incomplete with the reason, and the warnings that read are still reported. A
+  Anything else is incomplete with the reason, and the warnings that read are still reported. The
+  text of a warning ends at the next heading or start line also when that one does not fit
+  (`HYDROPAC 3799 26.`, a heading with no time before it): its text goes to no other warning, as
+  the position, cancellation or end in it would then move, cancel or end one still in force. A
+  heading with no time before it is listed, unless the line before it has not ended. A
   stamp has no year: it is the latest such time not after the read, with a day's slack. On
   2026-12-15 every list was 5 days old, so every read was incomplete for its age.
 - **Identity.** Key `NAVAREAIV-1196-2026`, `HYDROLANT-2457-2026`; the authority and the area are
