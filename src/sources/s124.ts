@@ -231,7 +231,7 @@ class Members {
 }
 
 /**
- * What the dataset holds of its warnings' extent and is not drawn. An `NavwarnAreaAffected` has a
+ * What the dataset holds of its warnings' extent and is not drawn. A `NavwarnAreaAffected` has a
  * shape of its own; the one recorded (AVINAV TOULON 13/2026) lies 49 NM from its warning.
  */
 const AFFECTED = "the source gives an area affected, which is not drawn";

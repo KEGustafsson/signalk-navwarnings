@@ -755,10 +755,10 @@ force in five lists, each stamped `IN FORCE AS OF 091440Z DEC`.
   the series. Identifier `NAVAREA IV 1196/26`. Kind `navarea`. Issued: the time sent. Link: the
   list's file.
 - **Times and cancellations.** `CANCEL THIS MSG 180015Z DEC 26` is the end (§5); a time without a
-  year is read after the time sent. A time sent in a year before the warning's number, `020100Z JAN
-26` for 3/27, is read in the number's year: an end without a year would else have passed before
-  the warning came. In December, when the next year's numbers may begin, the year before is kept
-  until that December of the number's year has passed; then no time sent is given.
+  year is read after the time sent. A time sent in a year before the warning's number is
+  read in the number's year (`020100Z JAN 26` before 3/27 in 2027): an end without a year would else
+  have passed before the warning came. In December, when the next year's numbers may begin, the year
+  before is kept until the December of the number's year has passed; then no time sent is given.
   `CANCEL HYDROPAC 1586/26` and `CANCEL NAVAREA IV 1180/26 AND
 1181/26` cancel by series (§5). Two lists' bulletins in force (`HYDROLANT 2457/26`) cancel by
   number too.
