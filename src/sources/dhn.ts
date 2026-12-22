@@ -10,7 +10,7 @@ import type { NavWarnIdentifier } from "../text/identifier";
 import { locateText, readTextEnd } from "../text/warning-text";
 import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
 import { fetchText } from "./bounded-fetch";
-import { decodeHtml, slices, withoutTags } from "./html";
+import { BR_SOURCE, decodeHtml, slices, withoutTags } from "./html";
 
 /**
  * Peru's NAVAREA XVI warnings (plan §2.2), from the page of the Dirección de Hidrografía y
@@ -84,12 +84,14 @@ interface Listed {
   readonly text: string;
 }
 
+const LINE_BREAK = new RegExp(String.raw`${BR_SOURCE}[ \t]*(?:\r\n?|\n)?`, "gi");
+
 /**
  * The text of a message as a browser shows it: a `<br />` and the line break written after
  * it are one line break; other tags are dropped in one forward read.
  */
 function linesOf(html: string): string[] {
-  return decodeHtml(withoutTags(html.replace(/<br\s*\/?>[ \t]*(?:\r\n?|\n)?/gi, "\n")))
+  return decodeHtml(withoutTags(html.replace(LINE_BREAK, "\n")))
     .replace(/\r\n?/g, "\n")
     .split("\n");
 }

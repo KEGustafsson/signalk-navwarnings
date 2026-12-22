@@ -11,7 +11,7 @@ import type { NavWarnIdentifier } from "../text/identifier";
 import { locateText, readTextEnd, type TextEnd, type TextLocation } from "../text/warning-text";
 import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
 import { fetchText } from "./bounded-fetch";
-import { decodeHtml, slices, withoutTags } from "./html";
+import { BR_SOURCE, decodeHtml, slices, withoutTags } from "./html";
 
 /**
  * The Argentine Naval Hydrographic Service's pages of radio warnings in force
@@ -98,12 +98,14 @@ export function argentineDateMs(day: string, month: string, year: string): numbe
 
 const STAMP_DATE = /^\s*(\d{2})\/(\d{2})\/(\d{4})\s*<\/p>/i;
 
+const BR = new RegExp(BR_SOURCE, "gi");
+
 /**
  * The text of a heading or a warning: `<br>` as a line break, other tags dropped in one
  * forward read.
  */
 function textOf(html: string): string {
-  return decodeHtml(withoutTags(html.replace(/<br\s*\/?>/gi, "\n")))
+  return decodeHtml(withoutTags(html.replace(BR, "\n")))
     .replace(/\r\n?/g, "\n")
     .trim();
 }
