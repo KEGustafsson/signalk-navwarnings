@@ -42,8 +42,12 @@ function serving(pages: readonly Answer[], urls: string[] = []): typeof fetch {
   }) as typeof fetch;
 }
 
-async function readWith(pages: readonly Answer[], urls: string[] = []): Promise<SourceRead> {
-  return ccgNavarea.read(context(serving(pages, urls), READ_AT));
+async function readWith(
+  pages: readonly Answer[],
+  urls: string[] = [],
+  nowMs = READ_AT
+): Promise<SourceRead> {
+  return ccgNavarea.read(context(serving(pages, urls), nowMs));
 }
 
 function warning(read: SourceRead, key: string): WarningObservation {
@@ -249,6 +253,18 @@ describe("Canadian Coast Guard NAVAREA XVII and XVIII on the recorded list", () 
 });
 
 describe("Canadian Coast Guard NAVAREA reads that are not the whole list", () => {
+  test("a list whose newest item, the weekly bulletin, is over 14 days old is a stale copy", async () => {
+    const newest = Date.UTC(2026, 11, 11, 11, 30);
+    const twoWeeks = 14 * 86_400_000;
+    const kept = await readWith([PAGE_1, PAGE_2], [], newest + twoWeeks);
+    const old = await readWith([PAGE_1, PAGE_2], [], newest + twoWeeks + 1);
+    expect([failure(kept), failure(old), old.warnings.length]).toEqual([
+      "complete",
+      "completenessMarker: the NAVAREA list: the newest item is of 2026-12-11T11:30:00.000Z, more than 14 days before the read",
+      69
+    ]);
+  });
+
   test("an HTTP error on page 2 keeps page 1's warnings and is incomplete", async () => {
     const read = await readWith([PAGE_1, new Response("busy", { status: 503 })]);
     expect([read.outcome, failure(read), read.warnings.length]).toEqual([

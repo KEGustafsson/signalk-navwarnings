@@ -22,6 +22,7 @@ import {
   type Navarea
 } from "./ccg-text";
 import { elements, htmlText, slices } from "./html";
+import { weeklyListTooOld } from "./page-age";
 
 export { headingOf, readBulletin, type Bulletin } from "./ccg-text";
 
@@ -336,6 +337,14 @@ function countCheck(listed: readonly ListedWarning[], total: number): string | u
   return listed.length === total ? undefined : `${listed.length} of the ${total} listed were read`;
 }
 
+/** Why the list is a stale copy: each NAVAREA's bulletin is reissued every week (plan §2.18). */
+function staleCheck(listed: readonly ListedWarning[], nowMs: number): string | undefined {
+  return weeklyListTooOld(
+    listed.flatMap((w) => [w.issuedMs, w.bulletin?.atMs]),
+    nowMs
+  );
+}
+
 interface Gathered {
   readonly listed: ListedWarning[];
   readonly unmapped: string[];
@@ -403,7 +412,9 @@ async function gather(ctx: ReadContext, nowMs: number): Promise<Gathered> {
   }
   // A row not understood is the failure to name: the counts it upsets follow from it.
   const marker =
-    unmapped.length > 0 ? undefined : (countCheck(listed, total) ?? completeness(listed));
+    unmapped.length > 0
+      ? undefined
+      : (countCheck(listed, total) ?? staleCheck(listed, nowMs) ?? completeness(listed));
   return marker === undefined
     ? { listed, unmapped }
     : {

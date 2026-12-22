@@ -555,6 +555,28 @@ describe("Kystverket reads that are not whole are incomplete and keep what they 
   });
 });
 
+describe("Kystverket NAVAREA XIX page of another time", () => {
+  /** The newest item: bulletin 145/26, `120630 UTC dec 26`. */
+  const NEWEST = Date.UTC(2026, 11, 12, 6, 30);
+  const TWO_WEEKS = 14 * 86_400_000;
+
+  test("a page whose newest item is over 14 days old withdraws nothing", async () => {
+    const kept = await readPage(kystverketNavareaXix, NAVAREA, NEWEST + TWO_WEEKS);
+    const old = await readPage(kystverketNavareaXix, NAVAREA, NEWEST + TWO_WEEKS + 1);
+    expect([kept.outcome, old.outcome, old.warnings.length]).toEqual(["complete", "incomplete", 4]);
+    expect(old.outcome === "incomplete" && old.failure.detail).toBe(
+      "the NAVAREA XIX page: the newest item is of 2026-12-12T06:30:00.000Z, more than 14 days before the read"
+    );
+  });
+
+  test("a bulletin that is late, or of a mistyped year, beside a newer warning is no stale page", async () => {
+    // 145/26 with last year's date, as is easily typed in January: 144/26 is newer.
+    const page = NAVAREA.replace("120630 UTC dec 26", "120630 UTC dec 25");
+    expect(page).not.toBe(NAVAREA);
+    expect((await readPage(kystverketNavareaXix, page)).outcome).toBe("complete");
+  });
+});
+
 describe("Kystverket page grammar", () => {
   /** A `__VIEWSTATE` value whose bytes hold `_!ItemCount` as ASP.NET writes `n`. */
   function viewState(n: number, before: number[], after: number[]): string {

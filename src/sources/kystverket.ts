@@ -13,6 +13,7 @@ import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
 import { fetchText } from "./bounded-fetch";
 import { gridCountCheck, gridItems, gridRows, gridShape, type GridRow } from "./aspnet-grid";
 import { elements, htmlText, type Slice } from "./html";
+import { weeklyListTooOld } from "./page-age";
 
 /**
  * Kystverket's two report pages of warnings in force (plan §2.2), as read on 2026-12-12 and
@@ -237,12 +238,21 @@ export function inForceList(text: string): { year: number; number: number }[] | 
  * is on the page or cancelled by a warning on the page. On 2026-12-12, 145/26 listed 114, 142,
  * 144 and 145, and the page held those four. A warning cancelled after the bulletin by one
  * on the page is gone from the page and accounted for; one that ended at its own time is gone
- * and not, so the read is incomplete until the next bulletin.
+ * and not, so the read is incomplete until the next bulletin. The bulletin is weekly, so a page whose
+ * newest item is over two weeks old is a stale copy.
  */
 function navareaCompleteness(
   rows: readonly PageWarning[],
-  warnings: readonly WarningObservation[]
+  warnings: readonly WarningObservation[],
+  nowMs: number
 ): string | undefined {
+  const old = weeklyListTooOld(
+    rows.map((w) => w.issuedMs),
+    nowMs
+  );
+  if (old !== undefined) {
+    return old;
+  }
   const bulletins = rows
     .map((w) => ({ w, list: inForceList(w.text.en ?? "") }))
     .filter((b) => b.list !== undefined)
@@ -328,7 +338,8 @@ interface PageKind {
   readonly row: (inner: string) => PageWarning | string;
   readonly completeness: (
     rows: readonly PageWarning[],
-    warnings: readonly WarningObservation[]
+    warnings: readonly WarningObservation[],
+    nowMs: number
   ) => string | undefined;
 }
 
@@ -411,7 +422,7 @@ function adapterFor(descriptor: SourceDescriptor, page: PageKind, label: string)
     // The page's shape first, then the count, then rows not read, then the bulletin: a row not
     // read is also missing from the bulletin's view, and the row is the cause to name.
     const count = gridCountCheck(html, data.length);
-    const marker = count ?? page.completeness(mapped.rows, mapped.warnings);
+    const marker = count ?? page.completeness(mapped.rows, mapped.warnings, nowMs);
     const failure =
       shape !== undefined
         ? failureOf(label, "parse", shape)
