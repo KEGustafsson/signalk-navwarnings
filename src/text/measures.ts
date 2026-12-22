@@ -18,6 +18,11 @@ const MEASURES: readonly (readonly [unit: RegExp, number: RegExp])[] = [
     /^(?:NM|MN|NAUTICAL|MILES?|M|METRES?|METERS?|KM|CABLES?|CBLS?|FT|FEET|FATHOMS?|YARDS?|KTS?|KN|KNOTS?|DEG|DEGS|DEGREES?|HZ|KHZ|MHZ)$/,
     /^(?:[1-9]\d{0,4}|0|(?:[1-9]\d{0,2}|0)[.,]\d{1,2}|\d{3})$/
   ],
+  // Persons and things counted: `4 PERSONS MISSING` (NGA HYDROPAC 3749/26).
+  [
+    /^(?:PERSONS?|PEOPLE|CREW|PASSENGERS?|BUOYS?|LIGHTS?|ANCHORS?|VESSELS?|MOORINGS?)$/,
+    /^[1-9]\d{0,2}$/
+  ],
   // A clock time, a span of them, or a date-time group.
   [/^(?:UTC|Z|LT|GMT)$/, new RegExp(`^(?:${HHMM}(?:-${HHMM})?|${DAY}${HHMM})$`)],
   // A length of time, or a clock time before `HRS`.
@@ -25,7 +30,7 @@ const MEASURES: readonly (readonly [unit: RegExp, number: RegExp])[] = [
   // A day of a month, or a span of days.
   [/^(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)$/, new RegExp(`^${DAY}(?:[-/]${DAY})?$`)]
 ];
-export const MONTH = MEASURES[3]?.[0] ?? /^$/;
+export const MONTH = MEASURES.at(-1)?.[0] ?? /^$/;
 
 /** Whether `number` is written as a number before the unit `unit` is. */
 export function measures(number: string, unit: string): boolean {

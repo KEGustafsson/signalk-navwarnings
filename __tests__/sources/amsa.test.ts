@@ -206,7 +206,7 @@ describe("AMSA adapter on the recorded page", () => {
       ],
       [
         "AUSCOASTWARNING-267-2026",
-        'part of the text was not read as a position: "FCS/995031119 IN" is text next to a position that was not read as one; the shapes do not show all the text states: "2.5 NM CLEARANCE" is a distance to keep clear, which is not drawn'
+        'the shapes do not show all the text states: "2.5 NM CLEARANCE" is a distance to keep clear, which is not drawn'
       ],
       [
         "AUSCOASTWARNING-347-2026",

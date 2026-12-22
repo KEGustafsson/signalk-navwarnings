@@ -179,7 +179,7 @@ describe("IHM NAVAREA III on the recorded file", () => {
         "0137/26",
         "Point",
         1,
-        'part of the text was not read as a position: "2" is text next to a position that was not read as one; the shapes do not show all the text states: "SAFE DISTANCE OF 500 METERS" is a distance to keep clear, which is not drawn'
+        'the shapes do not show all the text states: "SAFE DISTANCE OF 500 METERS" is a distance to keep clear, which is not drawn'
       ],
       [
         "0132/26",
@@ -191,9 +191,9 @@ describe("IHM NAVAREA III on the recorded file", () => {
       ["0113/24", "", 0, "the text gives no position"],
       [
         "0034/24",
-        "Point,Polygon",
-        41,
-        'part of the text was not read as a position: "2.2.3" is text next to a position that was not read as one, and 3 more; the shapes do not show all the text states: "WIDTH OF THE DOUBLE TRACK IS 3 NM" is a width that is not drawn, and 6 more'
+        "Point,Polygon,LineString",
+        27,
+        'the shapes do not show all the text states: "WIDTH OF THE DOUBLE TRACK IS 3 NM" is a width that is not drawn, and 6 more'
       ],
       [
         "0124/22",
@@ -236,7 +236,7 @@ describe("IHM NAVAREA III on the recorded file", () => {
       }
     }
     expect(mismatched).toEqual([]);
-    expect(shapes).toBe(58);
+    expect(shapes).toBe(44);
   });
 
   test("end times and cancellations from the text; an end not read leaves the warning open", async () => {

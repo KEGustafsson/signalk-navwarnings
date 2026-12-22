@@ -197,7 +197,7 @@ describe("SHN Argentina adapters on the recorded pages", () => {
       ["NAVAREAVI-391-2026", "the text gives no position"],
       [
         "SHNCOSTERO-P-130-2026",
-        'no position could be read from the text: "L1B" is text next to a position that was not read as one, and 2 more'
+        'no position could be read from the text: "38-47.52 S" is a latitude with no longitude, and 1 more'
       ],
       ["SHNCOSTERO-P-126-2026", "the text gives no position"],
       ["SHNCOSTERO-P-113-2026", "the text gives no position"],
@@ -208,7 +208,7 @@ describe("SHN Argentina adapters on the recorded pages", () => {
         .filter((w) => w.geometry.length > 0)
         .map((w) => [w.key, w.geometry.length, w.unlocatedReason !== undefined])
     ).toEqual([
-      ["NAVAREAVI-425-2026", 30, true],
+      ["NAVAREAVI-425-2026", 19, true],
       ["NAVAREAVI-424-2026", 31, true],
       ["SHNCOSTERO-M-22-2026", 20, false],
       ["SHNCOSTERO-M-20-2026", 1, false],
@@ -254,7 +254,7 @@ describe("SHN Argentina adapters on the recorded pages", () => {
       }
     }
     expect(mismatched).toEqual([]);
-    expect(shapes).toBe(167);
+    expect(shapes).toBe(156);
   });
 });
 

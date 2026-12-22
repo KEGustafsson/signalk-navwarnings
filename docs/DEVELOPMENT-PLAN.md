@@ -1030,8 +1030,12 @@ first> B. <four corners>`) belongs to a list with no position read and breaks no
   maybe with an abbreviation's stop (`BUOY NO 15`, `BUOY NO. 15`, `NR 7321`, also after a
   separator or a bracket, `BUOY;NO. 15`, `(NO. 15)`; after the position
   too, `PSN a NO. 15`, when nothing that may be part of a position follows it), a name (`BR-42`,
-  `D371`, or a field's or platform's name ending in letters after a hyphen other than a hemisphere
-  or an O, `P18-A`, `K17-FA-1`, `49/23-D`), or whole degrees as a limit named on its line
+  `D371`, `D33B`, `ICEBERG1`, or a field's or platform's name ending in letters after a hyphen other than a hemisphere
+  or an O, `P18-A`, `K17-FA-1`, `49/23-D`, `49/10A-GROVE`), a ship's number of nine figures
+  (`FCS/995031119`), the days before a month (`24 THRU 31 DEC`), a date by year, month and day
+  (`2026-12-21+22+23`), a size of two sides (`28X25NM`), a count of persons, buoys or the like (`4
+PERSONS`), the number of a paragraph first on its line and before a word (`2.2.3. WAITING AREA`, `2-
+MAINTAIN`, `2.ICEBERGS`), which ends the look as prose does, or whole degrees as a limit named on its line
   (`EAST OF 5W`, `NORTH OF 65N`, `51N TO 55N`, the side's direction on the degrees' axis) is not
   unread text. Any other is, as are one or two letters where a list goes on (`X` where a hemisphere
   was, `Z7` after degrees). A word of prose ends the look. A list
@@ -1039,7 +1043,7 @@ first> B. <four corners>`) belongs to a list with no position read and breaks no
   Nothing is asked of the notation, so a corner damaged in a way no pattern names still breaks
   its list; a fuzzing run of 150 000 lists with one corner damaged by one or two edits left no
   smaller area or line and no member lost without a reason. Finding
-  these pieces takes time in proportion to the text. One position is a point. Two or more after `BETWEEN`, `ALONG`, `CABLE`, `PIPELINE`, `LINE JOINING` or `TRACKLINE JOINING` are a line; `CABLES`
+  these pieces takes time in proportion to the text. One position is a point. Two or more after `BETWEEN`, `ALONG`, `CABLE`, `PIPELINE`, `LINE JOINING`, `TRACKLINE JOINING`, `CHANNEL WIDTH` or `TRACK WIDTH` are a line; `CABLES`
   after a number is a distance (`WITHIN 5 CABLES`), not a cable, unless the number is the cable's
   own after `NO`, `NR` or `NUMBER` (`NO. 2 CABLE`). `BETWEEN` counts right before the first
   position, or before a word that says positions follow (`BETWEEN THE FOLLOWING POSITIONS:`); before
@@ -1083,7 +1087,9 @@ WITHIN 15 MILES OF: A. a B. b`, HYDROPAC 3734/26), or words that name several do
 POSITIONS: a, b`, `OF EACH OF`). Each circle spans the text from the radius to its own centre. A
   radius over 50 NM, a list that lost a member or goes on with an item whose position is not beside
   its letter, numbers of two levels, and another radius in the list leave points and the radius
-  named; so does `WITHIN 5 NM OF a AND b`, which may mean the water between the two as well. A radius
+  named; so does `WITHIN 5 NM OF a AND b`, which may mean the water between the two as well. The positions
+  after such a radius are centres, also after `AREA` (`AREA WITHIN 2 NM OF a, b AND c` is three
+  points). A radius
   that a position took is not taken again by the next one, and a radius followed straight away by
   a centre (`RADIUS OF 2 NM FROM CENTRE PSN`, `2 NM RADIUS CENTRED ON`) belongs to the position
   after it in the same sentence. So does a radius with nothing but `OF PSN`, `FROM POS.`, `FROM APPROX.` or the

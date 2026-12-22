@@ -32,14 +32,14 @@ const BETWEEN_POSITIONS = String.raw`\bBETWEEN\b(?=[\s:]{1,8}(?:(?:THE|FOLLOWING
  * unless the number is the cable's own after `NO` or `NR` (`NO. 2 CABLE`, `NR 12 CABLES`), and
  * so is a length of cable (`110 METRES OF CABLE`, SHN P-0014/26). A centre line (`5NM EITHER
  * SIDE OF CENTRE LINE`, AMSA AUSCOAST 372/26; `CENTERLINE COORDINATES`), a dotted line (IHM
- * NAVAREA III 0169/26), the line one side of which is meant (`TO NORTHERN OF LINE`, IHM
+ * NAVAREA III 0169/26), a channel or track given by its width (IHM 0034/24), the line one side of which is meant (`TO NORTHERN OF LINE`, IHM
  * 0124/22), a line joining positions (`IN VICINITY OF LINE JOINING`, JCG NAVTEX 1721/15;
  * `WITHIN THREE MILES OF TRACKLINE JOINING`, NGA HYDROLANT routes in the Black Sea) and an
  * ice limit are lines: never closed into an area, which would be a smaller one. A line that
  * bounds an area is that area's edge (`AREA BOUNDED BY LINES JOINING`).
  */
 const LINE_WORDS = new RegExp(
-  String.raw`${BETWEEN_POSITIONS}|\b(?:ALONG|PIPELINE)S?\b|${CLOSED_BY}\b(?:TRACK)?LINES?\s+(?:JOINING|CONNECTING)\b|(?<!(?<!\b(?:NO|NR|NUMBER)\.?\s*)\b\d+(?:[.,]\d+)?\s*(?:(?:M|METRES?|METERS?|NM|KM)\s+OF\s+)?)\bCABLES?\b|\b(?:CENT(?:RE|ER)\s*|DOTTED\s+)LINES?\b|${SIDE_OF_LINE}`,
+  String.raw`${BETWEEN_POSITIONS}|\b(?:ALONG|PIPELINE)S?\b|${CLOSED_BY}\b(?:TRACK)?LINES?\s+(?:JOINING|CONNECTING)\b|(?<!(?<!\b(?:NO|NR|NUMBER)\.?\s*)\b\d+(?:[.,]\d+)?\s*(?:(?:M|METRES?|METERS?|NM|KM)\s+OF\s+)?)\bCABLES?\b|\b(?:CENT(?:RE|ER)\s*|DOTTED\s+)LINES?\b|\b(?:CHANNEL|TRACK|PATH)\s+WIDTH\b|${SIDE_OF_LINE}`,
   "g"
 );
 

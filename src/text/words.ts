@@ -76,13 +76,35 @@ function markerLabels(text: string): { at: number; label: string }[] {
 /** A number with a unit written on to it: `9NM`, `121200Z`, `1500M`. */
 const WITH_UNIT = /^([\d.,/-]+)([A-Z]+)$/;
 /**
- * A name of letters and a number, `D371`, `BR-42`, `NR.11126`: not a hemisphere and digits,
- * `N5507`. Or a field's or well's name that ends in letters after a hyphen, as the NAVAREA I rig
- * list of 2026-12-14 writes them: `P18-A`, `N05-A`, `K17-FA-1`, `15/9-B`. No coordinate has a
- * hyphen before a letter other than a hemisphere or an O for a zero.
+ * A name of letters and a number, `D371`, `BR-42`, `NR.11126`, maybe with a letter after it, as
+ * icebergs have (`D33B`, NGA HYDROLANT 2572/26): not a hemisphere and digits, `N5507`, nor digits and
+ * a hemisphere. Or a field's or well's name that ends in letters after a hyphen, as the NAVAREA I rig
+ * list of 2026-12-14 writes them: `P18-A`, `N05-A`, `K17-FA-1`, `15/9-B`, `49/10A-GROVE` (WZ 827/26).
+ * No coordinate has a hyphen before a letter other than a hemisphere or an O for a zero. Or a
+ * ship's nine-figure number (`FCS/995031119`, AMSA AUSCOAST 267/26), or a word and a number
+ * (`ICEBERG1`, SHN NAVAREA VI).
  */
 const NAME =
-  /^(?:(?=[A-Z]*[^NSEWO\d.-])[A-Z]{1,4}[.-]?\d{1,6}|(?:[A-Z]{1,4}\d{1,4}|\d{1,4}\/\d{1,4})-(?![NSEWO])[A-Z]{1,3}(?:-\d{1,2})?)$/;
+  /^(?:(?=[A-Z]*[^NSEWO\d.-])[A-Z]{1,4}[.-]?\d{1,6}(?![NSEWO])[A-Z]?|(?:[A-Z]{1,4}\d{1,4}|\d{1,4}\/\d{1,4})-(?![NSEWO])[A-Z]{1,3}(?:-\d{1,2})?|\d{1,4}\/\d{1,4}[A-Z]?-[A-Z]{3,}|[A-Z]{5,}\d{1,3}|(?:[A-Z]{2,}\/)?\d{9})$/;
+/** A date by year, month and day, maybe with more days: `2026-12-21+22+23` (POLISH NAV WARN 342/26). */
+const DATE = /^(?:19|20)\d{2}-[01]\d-[0-3]\d(?:[+/][0-3]\d)*$/;
+/** A size of two sides: `28X25NM` (icebergs, SHN NAVAREA VI). */
+const SIZE = /^\d{1,3}X\d{1,3}(?:NM|M)$/;
+/** A number of a paragraph: `2.2.3.` (IHM NAVAREA III 0034/24), `2-`, `1.-` (0137/26). */
+const PARAGRAPH = /^\d{1,2}(?:(?:\.\d{1,2}){2,}\.?|\.?-)$/;
+
+/**
+ * Whether `t` is the number of a paragraph: first on its line, with a word of three letters or more,
+ * or `OF`, `TO` or the like, after it, which no coordinate has.
+ */
+function startsParagraph(text: string, t: Token): boolean {
+  // `2.ICEBERGS GREATER THAN 10NM` (SHN NAVAREA VI): the number written on to its word.
+  return (
+    (PARAGRAPH.test(t.raw) || /^\d{1,2}\.[A-Z]{4,}$/.test(t.raw)) &&
+    /(?:^|\n)[ \t]{0,20}$/.test(text.slice(Math.max(0, t.start - 21), t.start)) &&
+    /^[ \t]{1,20}(?:\(?[A-Z]{3}|(?:OF|TO|IN|AT|ON|BY) )/.test(text.slice(t.end, t.end + 24))
+  );
+}
 /** A whole number as a count or a name is written, `15`, `24416`: no 0 before it. */
 export const COUNT = /^[1-9]\d{0,5}$/;
 
@@ -189,12 +211,19 @@ function isMarker(r: Reading, t: Token): boolean {
   return MARKER.test(t.raw.slice(lead)) && r.marks().has(t.start + lead);
 }
 
+/** Whether `t` may stand between the members of a list: a separator, a list word or number, a corner's name. */
+const isListWord = (r: Reading, t: Token): boolean =>
+  LIST_WORD.test(t.core) || CORNER.test(t.raw) || isMarker(r, t);
+
 /** What `t` is, read alone: a number that is an amount by the unit after it is still `numeric`. */
 export function kindOf(r: Reading, t: Token): Kind {
-  if (LIST_WORD.test(t.core) || CORNER.test(t.raw) || isMarker(r, t)) {
+  if (isListWord(r, t)) {
     return "list";
   }
-  if (inRadius(r, t)) {
+  if (startsParagraph(r.text, t)) {
+    return "prose";
+  }
+  if (inRadius(r, t) || DATE.test(t.core) || SIZE.test(t.core)) {
     return "amount";
   }
   const bare = t.core.replace(/[^A-Z0-9]/g, "");
@@ -225,6 +254,31 @@ export function spacedOnly(text: string, a: Token, b: Token): boolean {
   return a.raw.endsWith(a.core) && !/\S/.test(text.slice(a.end, b.start));
 }
 
+/** A day of a month, and what may stand between the days of one: `24 THRU 31 DEC`, `04, 11 AND 18 DEC`. */
+const DAY = /^(?:0?[1-9]|[12]\d|3[01])$/;
+const DAYS_JOINED = /^(?:THRU|THROUGH|TO|UNTIL|AND)$/;
+/** How many days one month is written after. */
+const DAYS = 8;
+
+/** Where the month of the days that start with `t` ends, or -1 when `t` is not the first of two. */
+function daysEnd(r: Reading, t: Token, to: number): number {
+  let last = t;
+  for (let n = 0; n < DAYS && DAY.test(last.core); n += 1) {
+    let next = wordAfter(r.text, last.end, to);
+    if (next !== undefined && DAYS_JOINED.test(next.core)) {
+      next = wordAfter(r.text, next.end, to);
+    }
+    if (next === undefined) {
+      return -1;
+    }
+    if (n > 0 && MONTH.test(next.core)) {
+      return next.end;
+    }
+    last = next;
+  }
+  return -1;
+}
+
 /**
  * Where the amount or time that starts with the number `t` ends, or -1 when
  * `t` is not one: its unit follows after spaces, on the same line or the next,
@@ -232,6 +286,10 @@ export function spacedOnly(text: string, a: Token, b: Token): boolean {
  * follow a month (`12 DEC 26`).
  */
 export function amountEnd(r: Reading, t: Token, to: number): number {
+  const days = daysEnd(r, t, to);
+  if (days !== -1) {
+    return days;
+  }
   let last = t;
   let number = t.core;
   let next = wordAfter(r.text, last.end, to);
