@@ -51,7 +51,9 @@ export const JCG_NAVAREA_XI: SourceDescriptor = {
   id: "jcg-navarea-xi",
   name: "Japan Coast Guard NAVAREA XI",
   area: "NAVAREA XI: the north-west Pacific and the seas of East and South-East Asia, from the Java Sea to Japan",
-  serviceArea: [90, -15, 180, 50],
+  // Every longitude: space debris areas run past 180 (NAVAREA XI 0553/26 and 0554/26, in force on
+  // 2026-12-22, to 145W and 150W), and a box here cannot cross it.
+  serviceArea: [-180, -15, 180, 50],
   attribution: `Source: Japan Coast Guard, Hydrographic and Oceanographic Department, ${BASE}/navarea11_en.html; ${ATTRIBUTION_EDITED}`,
   licence: LICENCE,
   licenceUrl: LICENCE_URL,

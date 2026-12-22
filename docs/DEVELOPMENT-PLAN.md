@@ -656,8 +656,10 @@ Japan Coast Guard's Hydrographic and Oceanographic Department (JHOD) coordinates
   name warnings of the same series; a number without a year takes the next year written. The texts
   never write `NAV WARN`.
 - **Geometry.** The service gives none; positions are read from the text (§5), within
-  `[90, -15, 180, 50]` for NAVAREA XI (0539/26 runs to `180-00.0E`) and `[118, 20, 150, 48]` for
-  NAVTEX. Located: 29 of 33 NAVAREA XI and 57 of 60 NAVTEX warnings, degrees, minutes and seconds
+  `[-180, -15, 180, 50]` for NAVAREA XI and `[118, 20, 150, 48]` for NAVTEX. The NAVAREA XI box
+  takes every longitude, as NAVAREA XII's does (§2.21), since a box cannot cross 180: on 2026-12-22
+  the space debris areas 0553/26 and 0554/26 ran to `145-26W` and `150-15W`, and a box that ended at
+  180 left both unlocated. Located: 29 of 33 NAVAREA XI and 57 of 60 NAVTEX warnings, degrees, minutes and seconds
   (`34-41-04N 128-43-27E`) included. Unlocated: 5 whose text gives no position (4 NAVAREA XI, 1
   NAVTEX), and NAVTEX 2324/26 and 2267/26, written with latitudes and longitudes apart (`AREA BETWEEN
 31-47-12N 32-20-12N AND 128-45-52E 129-09-52E`), which §5 does not read.

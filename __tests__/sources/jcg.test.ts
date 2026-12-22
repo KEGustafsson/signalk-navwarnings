@@ -252,7 +252,7 @@ describe("Japan Coast Guard adapters on the recorded read", () => {
       "Polygon",
       "Polygon"
     ]);
-    // A cable laid to the antimeridian: the service area reaches 180E.
+    // A cable laid to the antimeridian, 180E.
     expect(warning(navarea, "NAVAREAXI-539-2026").geometry.map((g) => g.shape.type)).toEqual([
       "LineString"
     ]);
@@ -260,6 +260,55 @@ describe("Japan Coast Guard adapters on the recorded read", () => {
     expect(warning(navtex, "JCGNAVTEX-1721-2015").geometry.map((g) => g.shape.type)).toEqual([
       "LineString"
     ]);
+  });
+
+  test("an area that runs past 180 is drawn: a space debris area in force on 2026-12-22", () => {
+    // The text page of NAVAREA XI 26-0554, read 2026-12-22 21:44 UTC (the terms of the recorded reads).
+    const text = [
+      "NORTH PACIFIC.",
+      "SPACE DEBRIS.",
+      "2032Z TO 2358Z DAILY 21 TO 23 DEC AND",
+      "05 TO 08 JAN 2027. ",
+      "AREA BOUNDED BY",
+      "09-09N 153-46E 10-48N 156-18E",
+      "14-04N 162-04E 16-07N 165-35E",
+      "20-38N 174-31E 22-43N 179-15E",
+      "24-51N 176-13W 25-53N 173-20W",
+      "26-04N 171-02W 28-31N 161-14W",
+      "30-33N 150-16W 29-23N 150-15W",
+      "26-01N 153-49W 24-46N 154-54W",
+      "25-24N 157-46W 24-54N 161-42W",
+      "23-11N 168-32W 22-08N 173-08W",
+      "20-12N 179-07W 19-21N 178-12E",
+      "18-13N 174-58E 17-02N 170-17E",
+      "15-11N 165-56E 11-55N 159-26E",
+      "08-48N 154-06E.",
+      "CANCEL THIS MSG 090058Z JAN 2027."
+    ].join("\n");
+    const seen = observe(
+      NAVAREA_XI_SERIES,
+      { tana: "260554", number: 554, year: 2026, title: "NORTH PACIFIC." },
+      { tana: "260554", text },
+      READ_AT
+    ) as WarningObservation;
+    const ring = seen.geometry[0]?.shape;
+    expect([
+      seen.unlocatedReason,
+      seen.geometry.length,
+      ring?.type === "Polygon" ? ring.coordinates[0]?.length : undefined
+    ]).toEqual([undefined, 1, 26]);
+    expect(
+      [
+        [153.7667, 9.15],
+        [-150.25, 29.3833]
+      ].map(([lon = 0, lat = 0]) =>
+        ring?.type === "Polygon"
+          ? ring.coordinates[0]?.some(
+              (p) => Math.abs(p[0] - lon) < 1e-3 && Math.abs(p[1] - lat) < 1e-3
+            )
+          : false
+      )
+    ).toEqual([true, true]);
   });
 
   test("end times and cancellations read from the texts", async () => {
