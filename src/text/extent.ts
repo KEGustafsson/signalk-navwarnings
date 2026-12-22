@@ -7,13 +7,7 @@
  * (plan §5), so it is named too: the shape is a platform's box and the berth asked is wider.
  */
 
-import { NUMBER_WORD } from "./amount";
-
-/**
- * A distance: an amount, in figures or a word, and its unit, maybe parted by a hyphen (`5-CABLE`,
- * `450-METRE`, `THREE MILES`).
- */
-const DISTANCE = String.raw`\b(?:\d+(?:[.,]\d+)?|${NUMBER_WORD})[ \t]*(?:-[ \t]*)?(?:NM|MN|NAUTICAL\s+MILES?|MILES?|CABLES?|CBLS?|METRES?|METERS?|M|KM)\b`;
+import { DISTANCE, QUALIFIER } from "./amount";
 
 const DIRECTION = String.raw`(?:(?:NORTH|SOUTH)[ -]?(?:EAST|WEST)|NORTH|SOUTH|EAST|WEST)(?:ERN|ERLY|WARDS?)?`;
 /**
@@ -59,10 +53,19 @@ const EXTENTS: readonly (readonly [pattern: RegExp, what: string])[] = [
     ),
     "a distance to keep clear, which is not drawn"
   ],
-  // `WIDE BERTH 1.0NM`, `A SAFETY DISTANCE OF 0,5 NM`, `SAFE DISTANCE OF 500 METERS`.
+  // `WIDE BERTH 1.0NM`, `A SAFETY DISTANCE OF 0,5 NM`, `SAFE DISTANCE OF 500 METERS`, `SAFETY ZONE
+  // 500 METRES`.
   [
     new RegExp(
-      String.raw`\b(?:(?:WIDE\s+)?BERTH|SAFE(?:TY)?\s+DISTANCE)\s+(?:OF\s+)?${DISTANCE}`,
+      String.raw`\b(?:(?:WIDE\s+)?BERTH|SAFE(?:TY)?\s+DISTANCE|(?:SAFETY|EXCLUSION)\s+ZONE)\s*(?:OF\s+|:\s*)?${DISTANCE}`,
+      "g"
+    ),
+    "a distance to keep clear, which is not drawn"
+  ],
+  // `KEEP 5 NM CLEAR OF a`.
+  [
+    new RegExp(
+      String.raw`\b(?:KEEP|REMAIN|STAY)\s+(?:(?:AT\s+LEAST|MORE\s+THAN)\s+)?${DISTANCE}\s+(?:CLEAR|AWAY|OFF)\b`,
       "g"
     ),
     "a distance to keep clear, which is not drawn"
@@ -80,10 +83,11 @@ const EXTENTS: readonly (readonly [pattern: RegExp, what: string])[] = [
 /**
  * `450-METRE RADIUS` (SHN P-0057/26), `RADIUS 2 MILES`, `RADIUS OF 5 NM`, `WITHIN 106 MILES OF`
  * and `446 MILES OF 09-12.35N 041-36.43W` (NGA NAVAREA IV 1194/26): over 50 NM, no circle takes
- * them.
+ * them. Nor does one take a unit or an amount radius.ts does not read (`WITHIN 500 YARDS OF`,
+ * `RADIUS OF HALF A MILE`), or a circle given by its diameter.
  */
 const RADIUS = new RegExp(
-  String.raw`${DISTANCE}\s+RADIUS\b|\bRADIUS\s*(?:OF\s+|:\s*)?${DISTANCE}|\bWITHIN\s+${DISTANCE}|${DISTANCE}\s+OF(?=\s+\d)`,
+  String.raw`${DISTANCE}\s+RADIUS\b|\bRADIUS\s*(?:OF\s+|:\s*)?${QUALIFIER}${DISTANCE}|\bWITHIN\s+${QUALIFIER}${DISTANCE}(?:\s+RADIUS\b)?|${DISTANCE}\s+OF(?=\s+\d{1,3}[-\u00b0\s]{0,3}\d{2})|\bDIAMETER\s+(?:OF\s+)?${DISTANCE}(?=\s+(?:OF|FROM|AROUND|CENT))|\bCIRC(?:LE|ULAR\s+AREA)\s+(?:OF|WITH)\s+(?:AN?\s+)?(?:DIAMETER\s+(?:OF\s+)?)?${DISTANCE}`,
   "g"
 );
 

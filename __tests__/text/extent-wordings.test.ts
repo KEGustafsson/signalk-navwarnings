@@ -1,0 +1,64 @@
+import { locateText } from "../../src/text/warning-text";
+import { circleRadiiNm } from "../helpers/circles";
+
+/** Plan §5: a wording that states more than the shapes draw is named, whatever its unit. */
+
+const WORLD: [number, number, number, number] = [-180, -90, 180, 90];
+const A = "10-00.0N 020-00.0E";
+const UNITS = "NM NMI MILES CABLES METRES METER MTRS M KM YARDS YDS FEET FT N.M.".split(" ");
+const AMOUNTS = ["5", "0.125", ".5", "2 1/2", "1-1/2", "5-10", "2,500", "ELEVEN", "ONE HUNDRED"];
+/** The radius drawn, or whether the reason names the wording that `text` states. */
+const answer = (text: string): [number | undefined, string | undefined] => {
+  const located = locateText(text, "en", WORLD);
+  return [circleRadiiNm(located)[0], located.unlocatedReason];
+};
+
+test("a radius in any unit and any amount is a circle or is named, never neither", () => {
+  const wrong: string[] = [];
+  for (const amount of [...AMOUNTS, "HALF A", "HALF", "ONE AND A HALF", "ONE HUNDRED AND TEN"]) {
+    for (const unit of UNITS) {
+      for (const text of [
+        `WITHIN ${amount} ${unit} OF ${A}`,
+        `WITHIN APPROX ${amount} ${unit} OF ${A}`,
+        `WITHIN A DISTANCE OF ${amount} ${unit} FROM ${A}`,
+        `RADIUS OF ${amount} ${unit} CENTRED ON ${A}`,
+        `RADIUS OF ABOUT ${amount} ${unit} FROM ${A}`,
+        `${amount} ${unit} RADIUS ${A}`,
+        `DIAMETER OF ${amount} ${unit} CENTRED ON ${A}`,
+        `CIRCLE OF ${amount} ${unit} CENTRED ON ${A}`,
+        `WRECK ${A}. KEEP ${amount} ${unit} CLEAR.`,
+        `RIG ${A}, SAFETY ZONE ${amount} ${unit}`
+      ]) {
+        const [radius, reason] = answer(text);
+        if (radius === undefined && !/not drawn|not read/.test(reason ?? "")) {
+          wrong.push(text);
+        }
+      }
+    }
+  }
+  // Before the fix: 1 593 of these 1 820 were a point with no reason.
+  expect(wrong).toEqual([]);
+});
+
+test.each([
+  [`WITHIN 5 NM RADIUS OF ${A}`, 5],
+  [`WITHIN A 5 NM RADIUS OF ${A}`, 5],
+  [`WITHIN ABOUT\n0.7 MILES OF ${A}`, 0.7],
+  [`WITHIN A DISTANCE OF 5 NM FROM ${A}`, 5],
+  [`IN A RADIUS OF APPROX. 5 NM FROM ${A}`, 5],
+  [`500 METRE RADIUS OF ${A}`, 0.27]
+])("a circle that is drawn is not named as not drawn: %s", (text, nm) => {
+  // Before the fix, `WITHIN 5 NM RADIUS OF a` drew the circle and said it did not.
+  expect(answer(text)).toEqual([nm, undefined]);
+});
+
+test("a length of something else is no radius", () => {
+  for (const text of [
+    `PUMPED THROUGH 4,400 FT OF 12-INCH PIPE AT ${A}`,
+    `110 METRES OF CABLE AT ${A}`,
+    `LOG, 7 METRE LONG, ADRIFT IN ${A}`,
+    `YELLOW BUOY, ABOUT 10 METRES IN DIAMETER, IN ${A}`
+  ]) {
+    expect([text, answer(text)]).toEqual([text, [undefined, undefined]]);
+  }
+});

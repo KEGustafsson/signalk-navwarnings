@@ -6,7 +6,7 @@
  * reads their amount and unit as an amount, so a radius it can read is never
  * unread text beside a position.
  */
-import { continuesNumber, NUMBER_WORD, wordValue } from "./amount";
+import { continuesNumber, NUMBER_WORD, QUALIFIER, wordValue } from "./amount";
 
 /**
  * A number of up to five digits, with decimals or with a space before its thousands (`2 500`),
@@ -17,7 +17,7 @@ const AMOUNT = String.raw`(\d{1,2} \d{3}|\d{1,5}(?:[.,]\d{1,2})?|${NUMBER_WORD})
  * Nautical miles also as `MN` (IHM NAVAREA III 0170/26, `10 MN`) and `MILES` (HHI 436/26,
  * `RADIUS 2 MILES`): a mile at sea is a nautical mile.
  */
-const UNIT = String.raw`(NM|MN|NAUTICAL\s+MILES?|MILES?|CABLES?|CBLS?|METRES|METERS|M)`;
+const UNIT = String.raw`(NM|MN|NAUTICAL\s+MILES?|MILES?|CABLES?|CBLS?|METRES?|METERS?|M)`;
 
 /**
  * `WITHIN 2 NM OF`, `RADIUS OF 9 NM`, `RADIUS 9 NM`, `RADIUS: 5 NM`, `WITHIN 5
@@ -30,7 +30,7 @@ const UNIT = String.raw`(NM|MN|NAUTICAL\s+MILES?|MILES?|CABLES?|CBLS?|METRES|MET
  * in the pattern read a whole run of spaces from each of its spaces, in quadratic time.
  */
 const WORDS_FIRST = new RegExp(
-  String.raw`\b(?:WITHIN|RADIUS(?:\s+OF|:)?)\s+${AMOUNT}\s*${UNIT}(?:\s+(?:RADIUS|AROUND))?\b`,
+  String.raw`\b(?:WITHIN|RADIUS(?:\s+OF|:)?)\s+${QUALIFIER}${AMOUNT}\s*${UNIT}(?:\s+(?:RADIUS|AROUND))?\b`,
   "gd"
 );
 const AMOUNT_FIRST = new RegExp(
@@ -41,9 +41,9 @@ const AMOUNT_FIRST = new RegExp(
  * The words before an amount that make the first pattern read it, so the second does not read
  * it again (`WITHIN 2 NM OF`, `WITHIN 2 NM RADIUS`).
  */
-const RADIUS_WORDS_BEFORE = /\b(?:WITHIN|RADIUS(?:\s+OF|:)?)\s+$/;
+const RADIUS_WORDS_BEFORE = new RegExp(String.raw`\b(?:WITHIN|RADIUS(?:\s+OF|:)?)\s+${QUALIFIER}$`);
 /** How much of the text before an amount is read for those words. */
-const WORDS_BEFORE_SPAN = 40;
+const WORDS_BEFORE_SPAN = 60;
 /** Whether a match of `pattern` at `start` is one the first pattern reads, from words before it. */
 const readByWords = (text: string, pattern: RegExp, start: number): boolean =>
   pattern === AMOUNT_FIRST &&

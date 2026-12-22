@@ -40,6 +40,21 @@ const oneOf = (words: Readonly<Record<string, number>>): string => Object.keys(w
 /** One or two words, `FIVE`, `TWELVE`, `TWENTY FIVE`, `TWENTY-FIVE`, ended where the word does. */
 export const NUMBER_WORD = String.raw`(?:(?:${oneOf(TENS)})[\s-]{1,3}(?:${oneOf(ONES)})|${oneOf(TENS)}|${oneOf(TEENS)}|${oneOf(ONES)})(?![A-Z])`;
 
+/**
+ * What may stand between `WITHIN` or `RADIUS` and the amount: `WITHIN ABOUT 0.7 MILES OF` (JCG
+ * NAVAREA XI 325/21), `WITHIN A DISTANCE OF 5 NM FROM`, `RADIUS OF APPROX. 5 NM`.
+ */
+export const QUALIFIER = String.raw`(?:AN?\s+)?(?:DISTANCE\s+OF\s+)?(?:(?:ABOUT|APPROX(?:IMATELY|\.)?)\s+)?`;
+
+/**
+ * Any amount of a distance, also one no circle takes: `.5`, `5 TO 10`, `2 1/2`, `HALF A`, `ONE AND A
+ * HALF`, `ONE HUNDRED TEN`. extent.ts names what it finds with it; nothing is drawn from it.
+ */
+const ANY_AMOUNT = String.raw`(?:(?:\b\d+(?:[.,]\d+)?|(?<!\d)\.\d+)(?:[ \t]{0,3}(?:TO|OR|-|/|[ \t])[ \t]{0,3}\d+(?:[.,/]\d+)?)?|\b(?:HALF|QUARTER|${NUMBER_WORD})(?:[\s-]{1,3}(?:(?:AND|POINT|HUNDRED|THOUSAND|HALF|QUARTERS?|OF|AN?)\b|${NUMBER_WORD})){0,6}(?![A-Z]))`;
+const ANY_UNIT = String.raw`(?:NMI?|MN|N\.[ \t]?M\b\.?|N\.?[ \t]MILES?|NAUTICAL\s+MILES?|MILES?|CABLES?|CBLS?|METRES?|METERS?|MTRS?|MTS|M|KM|KMS|KILOMET(?:RE|ER)S?|YARDS?|YDS?|FEET|FOOT|FT)(?![A-Z])`;
+/** A distance: any amount and its unit, maybe parted by a hyphen (`5-CABLE`, `450-METRE`). */
+export const DISTANCE = String.raw`${ANY_AMOUNT}[ \t]*(?:-[ \t]*|\n[ \t]*)?${ANY_UNIT}`;
+
 /** The number `written` names in one or two words, or `undefined` when it is none. */
 export function wordValue(written: string): number | undefined {
   const [first = "", second, ...more] = written.split(/[\s-]+/);

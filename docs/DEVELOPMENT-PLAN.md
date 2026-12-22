@@ -1052,7 +1052,8 @@ LINES A. WITHIN 9 NM OF PSN a B. b c d` is a circle and a line, and with no head
   not (`WITHIN 51.5 NM`, a position whose list lost a member). A stop before a digit is a
   decimal point, not a list number's (`51.5`).
   A radius in the position's sentence, `WITHIN n NM OF`, `RADIUS OF n NM`, `RADIUS n NM`,
-  `RADIUS: n NM`, `WITHIN n CABLES`, `n CABLES AROUND`, `n NM RADIUS`, and a distance of a
+  `RADIUS: n NM`, `WITHIN n CABLES`, `n CABLES AROUND`, `n NM RADIUS`, each maybe with `ABOUT`,
+  `APPROX.` or `A DISTANCE OF` before the amount (`WITHIN ABOUT 0.7 MILES OF`), and a distance of a
   position, `n MILES OF a`, with the position straight after `OF` (NGA NAVAREA IV 1194/26, `IN
 AREAS WITHIN: A. 11 MILES OF a B. 106 MILES OF b`), makes one position a circle
   of 36 sides, stored as a polygon; a radius over 50 NM is not used, and its wording is named in
@@ -1123,8 +1124,11 @@ POSITIONS: a, b`, `OF EACH OF`). Each circle spans the text from the radius to i
   (`5NM EITHER SIDE OF CENTRE LINE`, `TRACK WIDTH: 1 NM`), the sea on one side of a line
   (`TO NORTHERN OF LINE`, drawn as the line; `SEA ICE LIMIT`), a coast that closes an area
   (`AND COASTLINE`), an area given by two positions only, a radius no circle took, and a
-  distance to keep clear (`10 MN RECEIPT REQUESTED`, `500 METRE SAFETY ZONE`). So the chart never
-  shows less than the warning covers without saying so.
+  distance to keep clear (`10 MN RECEIPT REQUESTED`, `500 METRE SAFETY ZONE`, `SAFETY ZONE 500
+METRES`, `KEEP 5 NM CLEAR`). A radius is named also in an amount or a unit no circle is read from
+  (`WITHIN 500 YARDS OF`, `HALF A MILE`, `.5 NM`, `2 1/2 NM`, `ONE HUNDRED METERS`), and so is a
+  circle given by its diameter (`DIAMETER OF 5 NM CENTRED ON`). So the chart never shows less than
+  the warning covers without saying so.
 - **Cancellations.** `CANCEL NAV WARN nnn/yy`, also with an authority (`CANCEL LITHUANIAN NAV
 WARN 074(T)/26`) and with several numbers; a warning never cancels itself. A date-time group after
   `CANCEL THIS MSG`, `CANCEL THIS MESSAGE`, `CANCEL MESSAGE`, `CANCEL ... ON` or `CANCEL` sets
