@@ -6,11 +6,12 @@ import type {
   WarningKind,
   WarningObservation
 } from "../foundation/model";
-import { MINUTE_MS, parseIso, toIso } from "../foundation/time";
+import { HOUR_MS, MINUTE_MS, parseIso, toIso } from "../foundation/time";
 import type { NavWarnIdentifier } from "../text/identifier";
 import { locateText, readTextEnd } from "../text/warning-text";
 import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
 import { fetchText } from "./bounded-fetch";
+import { pageTooOld } from "./page-age";
 import { decodeHtml, elements, htmlText, slices, withoutTags, type Slice } from "./html";
 
 /**
@@ -44,17 +45,17 @@ function words(html: string): string {
 /**
  * `Radio Navigational Warnings in force 11. 12. 2026. 15:07 LT`: the heading of the table,
  * with the time the list was made in Croatian local time. It must be a date in the calendar
- * and a time of day; its zone is not needed, since only its presence is checked.
+ * and a time of day. It is read as UTC, one or two hours later than it is, which counts for
+ * nothing beside `MAX_PAGE_AGE_MS`.
  */
-export function inForceStamp(html: string): string | undefined {
+export function inForceMs(html: string): number | undefined {
   const headings = slices(html, '<h2 class="l-view__title">', "</h2>");
   const m = headings.length === 1 ? STAMP.exec((headings[0]?.inner ?? "").trim()) : null;
   if (m === null) {
     return undefined;
   }
   const [, d = "", mo = "", y = "", h = "", mi = ""] = m;
-  const iso = `${y}-${mo.padStart(2, "0")}-${d.padStart(2, "0")}T${h}:${mi}:00Z`;
-  return parseIso(iso) === undefined ? undefined : `${d}. ${mo}. ${y}. ${h}:${mi} LT`;
+  return parseIso(`${y}-${mo.padStart(2, "0")}-${d.padStart(2, "0")}T${h}:${mi}:00Z`);
 }
 
 const STAMP =
@@ -339,7 +340,14 @@ function failureOf(
 }
 
 /**
- * The page is the whole list in force when its heading's time reads, its table has its header
+ * The oldest heading time a page read as complete may have. The time moves when the list
+ * changes; the HHI numbered 455 warnings by 11 December 2026, more than one a day (plan §6.1).
+ */
+export const MAX_PAGE_AGE_MS = 7 * 24 * HOUR_MS;
+
+/**
+ * The page is the whole list in force when its heading's time reads and is no more than
+ * `MAX_PAGE_AGE_MS` old, its table has its header
  * and ends in a page that ends, every row reads as a warning, no warning is listed twice, the
  * table is not empty, and a bulletin on the page has all its warnings on it. The page states
  * no count (plan §2.15).
@@ -365,10 +373,11 @@ async function read(ctx: ReadContext): Promise<SourceRead> {
       warnings.push(mapped);
     }
   }
+  const stampMs = inForceMs(fetched.body);
   const marker =
-    inForceStamp(fetched.body) === undefined
+    stampMs === undefined
       ? "the page has no 'in force' heading with a time that reads"
-      : table.broken;
+      : (pageTooOld(stampMs, nowMs, MAX_PAGE_AGE_MS) ?? table.broken);
   const failure = failureOf(marker, unmapped, warnings);
   return failure === undefined
     ? { outcome: "complete", sourceId: HHI_HR.id, at: toIso(nowMs), warnings }

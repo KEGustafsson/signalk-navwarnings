@@ -515,7 +515,7 @@ Read on 2026-12-12 11:08 UTC and recorded in `fixtures/hhi-hr/2026-12-12/`: 67 7
   The Croatian page, `https://www.hhi.hr/e-servisi/navigacijski-radiooglasi`, listed the same 10 numbers. There is no paging, no count and no download.
 
 - **Completeness.** The page states no count. A read is complete when:
-  - the heading's date and time read;
+  - the heading's date and time read, and are at most 7 days before the read (§6.1); local time is read as UTC, one or two hours late. The time moves when the list changes: it was 11. 12. 15:07 on 12 December and 22. 12. 08:35 on 22 December, and the HHI numbers more than one warning a day;
   - the table has its header row and ends, and the page ends with `</html>`;
   - every other row is a `c-table__row` that reads: number, year, category, a date in the calendar, and text;
   - no key is listed twice;
@@ -1128,8 +1128,8 @@ saved in `warnings.json` is loaded as a missing completeness marker, since a rea
 not have reached the file.
 
 A page that states the time it is as of is no complete list when that time is older than its
-source allows: 7 days for the Sjöfartsverket and UKHO pages, whose time moves when a warning is
-added or ends, and 72 h for AMSA's, which is written again within hours (NGA's daily memoranda:
+source allows: 7 days for the Sjöfartsverket, UKHO and HHI pages, whose time moves when a warning
+is added or ends, and 72 h for AMSA's, which is written again within hours (NGA's daily memoranda:
 36 h, §2.21). Such a page is a copy a cache kept, or one its service no longer updates; the read
 is incomplete and names the page's time.
 

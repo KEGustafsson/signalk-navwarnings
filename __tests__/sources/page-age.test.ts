@@ -1,5 +1,6 @@
 import type { SourceAdapter } from "../../src/sources/adapter";
 import { amsa, currentAtMs, MAX_PAGE_AGE_MS as AMSA_MAX } from "../../src/sources/amsa";
+import { hhiHr, inForceMs, MAX_PAGE_AGE_MS as HHI_MAX } from "../../src/sources/hhi";
 import {
   latestUpdateMs,
   MAX_PAGE_AGE_MS as SJOFARTSVERKET_MAX,
@@ -24,7 +25,8 @@ const cases: [string, SourceAdapter, string, (html: string) => number | undefine
     SJOFARTSVERKET_MAX
   ],
   ["UKHO", ukhoRnw, "ukho-rnw/2026-12-17/RadioNavigationalWarnings.html", inForceAtMs, UKHO_MAX],
-  ["AMSA", amsa, "amsa/2026-12-17/Home.html", currentAtMs, AMSA_MAX]
+  ["AMSA", amsa, "amsa/2026-12-17/Home.html", currentAtMs, AMSA_MAX],
+  ["HHI", hhiHr, "hhi-hr/2026-12-12/radio-navigational-warnings.html", inForceMs, HHI_MAX]
 ];
 
 describe.each(cases)("%s", (_name, adapter, file, stampOf, maxAgeMs) => {
