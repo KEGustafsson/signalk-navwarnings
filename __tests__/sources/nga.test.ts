@@ -202,6 +202,45 @@ describe("NGA broadcast warnings on the recorded read", () => {
   });
 });
 
+describe("NGA HYDROARC on 2026-12-22, whose first time sent is mistyped", () => {
+  const LIVE = fixture("nga-msi/2026-12-22/DailyMemARC.txt");
+  const READ_AT = Date.UTC(2026, 11, 22, 21, 29);
+
+  test("`1815437Z DEC 26` starts HYDROARC 380/26, which is read with no time sent", async () => {
+    const read = await readWith(NGA_HYDROARC, serving(NGA_HYDROARC, LIVE), READ_AT);
+    const bulletin = warning(read, "HYDROARC-380-2026");
+    // 380/26 is the bulletin in force: it numbers every other warning of the list.
+    const numbered = [...(bulletin.text.en ?? "").matchAll(/\b(\d{1,4})\/(20\d{2})/g)].map(
+      (m) => `HYDROARC-${m[1]}-${m[2]}`
+    );
+    expect([
+      failureOf(read),
+      read.warnings.length,
+      bulletin.issued,
+      bulletin.cancels,
+      (bulletin.text.en ?? "").split("\n").slice(0, 2)
+    ]).toEqual(["", 43, undefined, ["HYDROARC-376-2026"], ["1815437Z DEC 26", "HYDROARC 380/26."]]);
+    expect(read.warnings.map((w) => w.key).filter((k) => k !== bulletin.key)).toEqual(numbered);
+  });
+
+  test("a time sent in another spacing, with `UTC` or a year of four digits is read", () => {
+    const sent = (line: string) =>
+      readList(LIVE.replace("151805Z DEC 26", line), "HYDROARC", READ_AT).warnings.find(
+        (w) => w.number === 379
+      )?.sentMs;
+    const at = Date.UTC(2026, 11, 15, 18, 5);
+    expect(
+      ["151805Z  DEC 26", "151805 UTC DEC 26", "151805Z DEC 2026.", "151805ZDEC26"].map(sent)
+    ).toEqual([at, at, at, at]);
+    // Mistyped: no time is given, and none is guessed.
+    expect(["15 1805Z DEC 26", "15180Z DEC 26", "151805Z DCE 26"].map(sent)).toEqual([
+      undefined,
+      undefined,
+      undefined
+    ]);
+  });
+});
+
 describe("NGA reads that are not whole withdraw nothing (invariant 1)", () => {
   const IV = recorded(NGA_NAVAREA_IV);
   const STAMP = "NAVAREA IV IN FORCE AS OF 091440Z DEC.";

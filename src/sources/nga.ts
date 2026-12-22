@@ -121,8 +121,16 @@ const MONTH = `(${MONTHS.join("|")})`;
 /**
  * `091347Z DEC 26`: the time a warning was sent, on the line before its heading; also written
  * `041739Z DEC 26.` and, once, `041659 DEC 26.` (HYDROLANT 2457/26), read as UTC like the rest.
+ * Other spacing, `UTC` for `Z` and a year of four digits read the same.
  */
-const SENT = new RegExp(String.raw`^(\d{2})(\d{2})(\d{2})Z? ${MONTH} (\d{2})\.?$`);
+const SENT = new RegExp(
+  String.raw`^(\d{2})(\d{2})(\d{2}) *(?:Z|UTC)? *${MONTH} *(?:20)?(\d{2})\.?$`
+);
+/**
+ * A time that is mistyped, `1815437Z DEC 26` before HYDROARC 380/26 on 2026-12-22: which digit is
+ * wrong is not known, so before a heading it starts the warning and gives no time.
+ */
+const MISTYPED = /^\d[\d ]{2,8}(?:Z|UTC|GMT)? *[A-Z]{3,9}\.? *(?:\d{2}|\d{4})\.?$/;
 /** `NAVAREA IV 1157/21(26).`: the series, number, year and, after it, NGA's subregion. */
 const HEADING =
   /^(NAVAREA [IVX]+|HYDROLANT|HYDROPAC|HYDROARC) (\d{1,4})\/(\d{2})(?:\((\d{1,2}|GEN)\))?\.?$/;
@@ -167,7 +175,8 @@ export interface NgaList {
 
 /** How many lines start the warning whose heading is at `i`: 1, 2 or none (0). */
 function startLines(lines: readonly string[], i: number): number {
-  if (SENT.test(lines[i - 1] ?? "")) {
+  const before = lines[i - 1] ?? "";
+  if (SENT.test(before) || MISTYPED.test(before)) {
     return 1;
   }
   return lines[i - 1] === "RMKS/" && MSGID.test(lines[i - 2] ?? "") ? 2 : 0;
@@ -210,7 +219,7 @@ function lineAt(
 
 /**
  * The list: its stamp line, then any lines, then each warning from the line that starts it,
- * the time it was sent or `MSGID` and `RMKS/`, to the next. Warnings are not always parted by
+ * the time it was sent, mistyped or not, or `MSGID` and `RMKS/`, to the next. Warnings are not always parted by
  * a blank line, so they are found by their headings. A heading with no line to start it, or a
  * time or `MSGID` with no heading after it, is a line that does not fit, and so is a warning
  * of another series: the others are still read.

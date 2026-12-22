@@ -716,6 +716,11 @@ force in five lists, each stamped `IN FORCE AS OF 091440Z DEC`.
   then its heading (`NAVAREA IV 1196/26.`, `NAVAREA IV 1157/21(26).` with NGA's subregion,
   `HYDROLANT 87/25(GEN).`) and its text. Warnings are not always parted by a blank line, so they
   are found by their headings; the text of each is kept from its first line to the next warning.
+  A time sent in other spacing, with `UTC` for `Z` or with a year of four digits is read. A
+  mistyped one still starts its warning, which then gives no time sent, as nothing says which digit
+  is wrong: on 2026-12-22 the HYDROARC list had `1815437Z DEC 26` before 380/26
+  (`fixtures/nga-msi/2026-12-22/`), and every read was incomplete and lacked 380/26 until that
+  line was read so.
 - **Completeness.** A read is complete when the stamp names the list's own series, every heading
   has the line that starts it and every such line a heading after it, every heading is of the
   list's series and listed once, at least one warning is listed, the body ends with a full stop
