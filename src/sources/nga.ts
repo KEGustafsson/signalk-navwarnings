@@ -134,6 +134,13 @@ const MISTYPED = /^\d[\d ]{2,8}(?:Z|UTC|GMT)? *[A-Z]{3,9}\.? *(?:\d{2}|\d{4})\.?
 /** `NAVAREA IV 1157/21(26).`: the series, number, year and, after it, NGA's subregion. */
 const HEADING =
   /^(NAVAREA [IVX]+|HYDROLANT|HYDROPAC|HYDROARC) (\d{1,4})\/(\d{2})(?:\((\d{1,2}|GEN)\))?\.?$/;
+/**
+ * A line that leaves its sentence open, `2. CANCEL` or `CANCEL HYDROPAC 3789/26 AND`: a heading or
+ * a time on the next line is that sentence going on, not the start of a warning. Each warning of
+ * the ten lists read on 2026-12-15 and 2026-12-22 follows a blank line or a full stop.
+ */
+const OPEN_SENTENCE =
+  /(?:[,&(]|\b(?:CANCELS?|MSG|MESSAGE|AND|OR|TO|OF|IN|BY|AT|ON|FROM|UNTIL|THRU|SEE|REF|PER))$/;
 /** The two lines an older warning has in place of the time it was sent. */
 const MSGID = /^MSGID\/GENADMIN\/NGA NAVSAFETY WASHINGTON DC\/\/$/;
 
@@ -203,13 +210,17 @@ function lineAt(
   written: string
 ): { start?: number; problem?: string } {
   const line = lines[i] ?? "";
+  const wrapped = OPEN_SENTENCE.test(lines[i - 1] ?? "");
   const heading = HEADING.exec(line);
   if (heading === null) {
     const sent = SENT.test(line);
     const unheaded = (sent || MSGID.test(line)) && !HEADING.test(lines[i + (sent ? 1 : 2)] ?? "");
-    return unheaded ? { problem: `"${line}" has no warning heading after it` } : {};
+    return unheaded && !wrapped ? { problem: `"${line}" has no warning heading after it` } : {};
   }
   const n = startLines(lines, i);
+  if (n === 0 && wrapped) {
+    return {};
+  }
   if (n === 0) {
     return { problem: `"${line}" has no time or MSGID line before it` };
   }
@@ -219,10 +230,11 @@ function lineAt(
 
 /**
  * The list: its stamp line, then any lines, then each warning from the line that starts it,
- * the time it was sent, mistyped or not, or `MSGID` and `RMKS/`, to the next. Warnings are not always parted by
- * a blank line, so they are found by their headings. A heading with no line to start it, or a
+ * the time it was sent, mistyped or not, or `MSGID` and `RMKS/`, to the next. Warnings are not
+ * always parted by a blank line, so they are found by their headings. A heading with no line to start it, or a
  * time or `MSGID` with no heading after it, is a line that does not fit, and so is a warning
- * of another series: the others are still read.
+ * of another series: the others are still read. A heading or a time that goes on with the
+ * sentence of the line before it is that warning's text.
  */
 export function readList(body: string, written: string, nowMs: number): NgaList {
   const lines = body

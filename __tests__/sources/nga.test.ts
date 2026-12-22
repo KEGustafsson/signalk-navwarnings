@@ -241,6 +241,49 @@ describe("NGA HYDROARC on 2026-12-22, whose first time sent is mistyped", () => 
   });
 });
 
+/** A wreck with no end, sent before a gunnery area that ends and cancels: `sent` is the line
+ *  before the second warning's heading, `heading` that heading. */
+const WRECK = "220100Z DEC 26\nHYDROPAC 3800/26.\nSOUTH CHINA SEA.\nWRECK IN 05-00.0N 108-00.0E.";
+const GUNNERY =
+  "ARABIAN SEA.\n1. GUNNERY WITHIN 20 MILES OF 20-00.0N 065-00.0E.\n2. CANCEL HYDROPAC 3790/26.\n3. CANCEL THIS MSG 230100Z DEC 26.";
+const listOf = (...warnings: string[]): string =>
+  `HYDROPAC IN FORCE AS OF 221530Z DEC.\n\nA notice.\n\n${warnings.join("\n\n")}\n`;
+const LISTED_AT = Date.UTC(2026, 11, 22, 16);
+
+describe("NGA headings and times wrapped onto a line of their own", () => {
+  test.each([
+    ["2. CANCEL\nHYDROPAC 3790/26.", "a heading after CANCEL"],
+    ["2. CANCEL HYDROPAC 3789/26 AND\nHYDROPAC 3790/26.", "a heading after AND"],
+    ["2. CANCEL HYDROPAC 3789/26,\nHYDROPAC 3790/26.", "a heading after a comma"]
+  ])("%j is text of its warning: %s", async (written) => {
+    const list = listOf(
+      `212300Z DEC 26\nHYDROPAC 3799/26.\n${GUNNERY.replace("2. CANCEL HYDROPAC 3790/26.", written)}`,
+      WRECK
+    );
+    const read = await readWith(NGA_HYDROPAC, serving(NGA_HYDROPAC, list), LISTED_AT);
+    const w = warning(read, "HYDROPAC-3799-2026");
+    expect([failureOf(read), read.warnings.length, w.validUntil]).toEqual([
+      "",
+      2,
+      "2026-12-23T01:00:00.000Z"
+    ]);
+    expect(w.text.en).toContain(written);
+    expect(w.cancels.length).toBeGreaterThan(0);
+  });
+
+  test("an end time wrapped after `CANCEL THIS MSG` is its warning's end", async () => {
+    const list = listOf(
+      `212300Z DEC 26\nHYDROPAC 3799/26.\n${GUNNERY.replace("MSG 230100Z", "MSG\n230100Z")}`,
+      WRECK
+    );
+    const read = await readWith(NGA_HYDROPAC, serving(NGA_HYDROPAC, list), LISTED_AT);
+    expect([failureOf(read), warning(read, "HYDROPAC-3799-2026").validUntil]).toEqual([
+      "",
+      "2026-12-23T01:00:00.000Z"
+    ]);
+  });
+});
+
 describe("NGA reads that are not whole withdraw nothing (invariant 1)", () => {
   const IV = recorded(NGA_NAVAREA_IV);
   const STAMP = "NAVAREA IV IN FORCE AS OF 091440Z DEC.";

@@ -720,7 +720,8 @@ force in five lists, each stamped `IN FORCE AS OF 091440Z DEC`.
   mistyped one still starts its warning, which then gives no time sent, as nothing says which digit
   is wrong: on 2026-12-22 the HYDROARC list had `1815437Z DEC 26` before 380/26
   (`fixtures/nga-msi/2026-12-22/`), and every read was incomplete and lacked 380/26 until that
-  line was read so.
+  line was read so. A heading or a time on a line of its own is text of its warning when the line
+  before it leaves its sentence open (`2. CANCEL`, then `HYDROPAC 3790/26.`).
 - **Completeness.** A read is complete when the stamp names the list's own series, every heading
   has the line that starts it and every such line a heading after it, every heading is of the
   list's series and listed once, at least one warning is listed, the body ends with a full stop
