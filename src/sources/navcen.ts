@@ -175,7 +175,9 @@ interface FileRead {
  * limit says `"properties": {"exceededTransferLimit": true}` (`discFedAid_1` and `_2` of
  * 2026-12-12, 1 000 features each, beside `_3` of 173 without it). So every file of a
  * layer but the last says so, and the last does not: else the layer has more notices than
- * its files hold, or the index and the files are of two runs.
+ * its files hold, or the index and the files are of two runs. A layer with no notice has no
+ * file, or its last one is not written again, so a file of the index that holds none is not
+ * taken as every notice of its layer withdrawn.
  */
 async function readFile(
   layer: string,
@@ -203,6 +205,16 @@ async function readFile(
     };
   }
   const features = body.features as unknown[];
+  if (features.length === 0) {
+    return {
+      url,
+      features,
+      failure: {
+        kind: "completenessMarker",
+        detail: `${label} holds no notice, though the index counts it`
+      }
+    };
+  }
   const more = isObject(body.properties) && body.properties.exceededTransferLimit === true;
   if (more === (n === count)) {
     const detail = more

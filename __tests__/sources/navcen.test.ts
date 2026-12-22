@@ -388,6 +388,12 @@ describe("USCG NAVCEN adapter: incomplete reads (invariant 1)", () => {
       "hazNav_1.geojson is cut at the server's limit and is the last of 1 files"
     ],
     [
+      "a file the index counts that holds no notice",
+      (name) => (name === "marCon_1.geojson" ? respond({ ...HAZNAV, features: [] }) : undefined),
+      "completenessMarker",
+      "marCon_1.geojson holds no notice, though the index counts it"
+    ],
+    [
       "a file whole while the index names more",
       (name) =>
         name === "fileIndexNew.json"
