@@ -1,17 +1,18 @@
 import { EARTH_RADIUS_M, type Position, type WarningShape } from "../foundation/geometry";
-import { lastMarker, lists, subLists, widened, type ListPart, type Run, type Span } from "./lists";
-import { SIDE_OF_LINE } from "./extent";
+import { headingKind, headingText } from "./heading";
+import { lastMarker, lists, subLists, type ListPart, type Run } from "./lists";
 import type { PositionProblem, ReadPosition } from "./position";
 import {
   INTRODUCING,
   SENTENCE_END,
-  lastEnd,
   leadStart,
   leadingWordingStart,
   nextItemWords,
   radiusMetres,
   radiusWordings
 } from "./radius";
+import { widened } from "./widen";
+import type { Span } from "./words";
 
 /** A shape read from text, with the stretch of text it was read from. */
 export interface ReadShape {
@@ -21,22 +22,6 @@ export interface ReadShape {
   /** What the text states from `start` to `end` that the shape does not draw. */
   readonly unshown?: { readonly what: string; readonly start: number; readonly end: number };
 }
-
-const AREA_WORDS = /\b(?:AREAS?|BOUNDED\s+BY|WITHIN)\b/g;
-/**
- * Words before a line. `CABLES` after a number is a distance (`WITHIN 5 CABLES`), not a cable,
- * unless the number is the cable's own after `NO` or `NR` (`NO. 2 CABLE`, `NR 12 CABLES`), and
- * so is a length of cable (`110 METRES OF CABLE`, SHN P-0014/26). A centre line (`5NM EITHER
- * SIDE OF CENTRE LINE`, AMSA AUSCOAST 372/26; `CENTERLINE COORDINATES`), a dotted line (IHM
- * NAVAREA III 0169/26), the line one side of which is meant (`TO NORTHERN OF LINE`, IHM
- * 0124/22), a line joining positions (`IN VICINITY OF LINE JOINING`, JCG NAVTEX 1721/15;
- * `WITHIN THREE MILES OF TRACKLINE JOINING`, NGA HYDROLANT routes in the Black Sea) and an
- * ice limit are lines: never closed into an area, which would be a smaller one.
- */
-const LINE_WORDS = new RegExp(
-  String.raw`\b(?:BETWEEN|ALONG|PIPELINE)S?\b|\b(?:TRACK)?LINES?\s+(?:JOINING|CONNECTING)\b|(?<!(?<!\b(?:NO|NR|NUMBER)\.?\s*)\b\d+(?:[.,]\d+)?\s*(?:(?:M|METRES?|METERS?|NM|KM)\s+OF\s+)?)\bCABLES?\b|\b(?:CENT(?:RE|ER)\s*|DOTTED\s+)LINES?\b|${SIDE_OF_LINE}`,
-  "g"
-);
 
 interface Radius {
   readonly metres: number;
@@ -156,27 +141,6 @@ function ownWords(text: string, p: Span, from: number, radius: Radius | undefine
     start: Math.min(p.start, lead, radius?.start ?? p.start),
     end: Math.max(p.end, radius?.end ?? p.end)
   };
-}
-
-/** The text from `from` to `to` with the words of positions not read (`owned`) blanked. */
-function headingText(text: string, from: number, to: number, owned: readonly Span[]): string {
-  const cuts = owned
-    .map((o) => ({ start: Math.max(o.start, from), end: Math.min(o.end, to) }))
-    .filter((c) => c.start < c.end)
-    .sort((a, b) => a.start - b.start);
-  // Joined once: rebuilding the whole heading for each span copied it once per span, so the
-  // cost grew with the square of the text when many positions were not read.
-  const pieces: string[] = [];
-  let at = from;
-  for (const c of cuts) {
-    if (c.end > at) {
-      const start = Math.max(c.start, at);
-      pieces.push(text.slice(at, start), " ".repeat(c.end - start));
-      at = c.end;
-    }
-  }
-  pieces.push(text.slice(at, Math.max(at, to)));
-  return pieces.join("");
 }
 
 /** A list of positions, or a position that was not read (`run` undefined), and its text. */
@@ -408,7 +372,8 @@ function listShapes(text: string, run: Run, bounds: Bounds): ListRead {
   }
   const parts = subLists(run, text, { from: bounds.radiusFrom, to: bounds.to });
   const shapes: ReadShape[] = [];
-  const heading = (to: number): number => kindOf(headingText(text, bounds.from, to, bounds.owned));
+  const heading = (to: number): number =>
+    headingKind(headingText(text, bounds.from, to, bounds.owned));
   let kind = heading(first.start);
   let reach = 0;
   parts.forEach((part, i) => {
@@ -426,11 +391,6 @@ function listShapes(text: string, run: Run, bounds: Bounds): ListRead {
     }
   });
   return { shapes, reach };
-}
-
-/** Positive after area words, negative after line words, 0 after neither: the last one counts. */
-function kindOf(before: string): number {
-  return lastEnd(AREA_WORDS, before) - lastEnd(LINE_WORDS, before);
 }
 
 /**
