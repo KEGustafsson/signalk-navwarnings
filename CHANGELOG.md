@@ -2,6 +2,59 @@
 
 All notable changes to signalk-navwarnings are documented here.
 
+## [Unreleased]
+
+### Changed
+
+- A warning whose start time has not come raises a `warn` at most, shown without sound, that says
+  from when; it becomes an `alert` at its start when the boat is in or near it. It used to sound
+  as if it had started (plan §7.2).
+- A notification names the first line of the warning's text that says something of it, not
+  `SECURITE` or the time it was sent (AMSA, NGA).
+- Switching a source on or off starts or stops only that source. It no longer ends every
+  notification and sounds it again, nor reads every other source again (plan §7.3).
+- The store is written when what it knows changes, and otherwise within 30 minutes or at stop,
+  where every read wrote the whole file (plan §6.4).
+
+### Fixed
+
+#### Store, notifications and services
+
+- With many sources on and a long active route, judging the notifications took over a second,
+  every second, and the server answered late. It now takes a few milliseconds (plan §10).
+- A warning whose area crosses 180° was left out of requests for the waters between its last
+  corner and 180°, in the resources, `/v1/warnings` and the panel's range.
+- `warnings.json` is flushed to the disk before it replaces the last one, and a file that cannot
+  be read is set aside, not overwritten.
+
+#### Sources
+
+- DHN Peru NAVAREA XVI: a bulletin that writes its numbers with a hyphen (`SERIE:110-113`) is
+  read; the source had given no warnings since 19 December 2026. A bulletin whose number, year or
+  SERIE line does not read keeps its warnings, and the first bulletins of a new year are read.
+- NGA: a warning whose time sent is mistyped is read (HYDROARC 380/26 was missing and its list
+  never complete). A warning that does not fit its list's form no longer gives its positions,
+  cancellations and end time to the warning before it, which could end that one while it was in
+  force. A list is no longer incomplete because `CANCEL` and the warning it names are on two
+  lines, and a time sent with last year's date in January no longer ends its warning at once.
+- Sjöfartsverket: a warning numbered in December for a time in January no longer shows as expired
+  a year before.
+- HHI, Canadian Coast Guard NAVAREA XVII and XVIII, and Kystverket NAVAREA XIX: an old copy of the
+  page withdraws nothing. The limit is 7 days for HHI and 14 days since the newest item for the
+  other two (plan §6.1).
+- Canadian Coast Guard NAVAREA XVII and XVIII: text outside a description's paragraphs, such as a
+  list of positions, is part of the warning.
+- Canadian Coast Guard S-124: one dataset or list item that cannot be read no longer hides the
+  others.
+- Japan NAVAREA XI: areas that run past 180° are drawn.
+- USCG NAVCEN: an empty or cut file no longer withdraws the notices it lacks.
+- UKHO: one row that is no warning no longer hides the warnings after it. AMSA: a missing or
+  renamed part heading no longer hides the other parts' warnings.
+- S-124 sources (Canada, PING): what a warning holds and the plugin cannot read is named, and a
+  line or area is never drawn in part.
+- Traficom: a warning of several features keeps each of their texts.
+- Web pages: text after a bare `<` is kept, and a `<br>` with attributes breaks the line.
+
 ## [0.1.1] - 2026-12-20
 
 ### Changed
