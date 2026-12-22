@@ -1,4 +1,5 @@
 import type { Position } from "../foundation/geometry";
+import { pairs, type Coordinate } from "./pairs";
 import { unreadBeside } from "./residue";
 
 /** A position read from text, with the stretch of text it was read from (invariant 4). */
@@ -55,9 +56,6 @@ const coordinate = (degrees: string, together: string, letters: string): RegExp 
   );
 const LATITUDE = coordinate(String.raw`\d{1,2}`, String.raw`\d{2}`, "NS");
 const LONGITUDE = coordinate(String.raw`\d{2,3}`, String.raw`\d{3}`, "EW");
-/** What may stand between the latitude and the longitude of one position:
- *  `55-31.1N 012-44.7E`, `55-31.1N,012-44.7E`, Niord's `55° 57.4'N - 010° 59.5'E`. */
-const BETWEEN = /^[ \t\r\n,;/-]{0,8}$/;
 
 // A position written hemisphere first, `N55-57.4 E010-59.5`, also with degrees and
 // minutes written together, `N5557.4 E01059.5`: not read, and named as a problem so
@@ -78,13 +76,6 @@ const WORD_REST = /(?:\.?[\w'′])*/y;
 function wordEnd(text: string, at: number): number {
   WORD_REST.lastIndex = at;
   return at + (WORD_REST.exec(text)?.[0].length ?? 0);
-}
-
-interface Coordinate {
-  readonly start: number;
-  readonly end: number;
-  /** Signed degrees, or the reason the value is not one. */
-  readonly value: number | string;
 }
 
 /**
@@ -264,26 +255,15 @@ export function readPositions(text: string): PositionsRead {
   const longitudes = coordinates(text, LONGITUDE, 180);
   const positions: ReadPosition[] = [];
   const problems: PositionProblem[] = [];
-  const paired = new Set<Coordinate>();
-  // Both lists are in text order, so one pass pairs each latitude with the
-  // first longitude after it, and only when nothing but separators is between.
-  let next = 0;
+  const paired = pairs(text, latitudes, longitudes);
+  const taken = new Set<Coordinate>();
   for (const lat of latitudes) {
-    while ((longitudes[next]?.start ?? Infinity) < lat.end) {
-      next += 1;
-    }
-    const candidate = longitudes[next];
-    const lon =
-      candidate !== undefined &&
-      candidate.start - lat.end <= 8 &&
-      BETWEEN.test(text.slice(lat.end, candidate.start))
-        ? candidate
-        : undefined;
+    const lon = paired.get(lat);
     if (lon === undefined) {
       problems.push({ start: lat.start, end: lat.end, reason: "a latitude with no longitude" });
       continue;
     }
-    paired.add(lon);
+    taken.add(lon);
     if (typeof lat.value === "string" || typeof lon.value === "string") {
       const reason =
         typeof lat.value === "string" ? `latitude ${lat.value}` : `longitude ${lon.value}`;
@@ -293,7 +273,7 @@ export function readPositions(text: string): PositionsRead {
     positions.push({ position: [lon.value, lat.value], start: lat.start, end: lon.end });
   }
   for (const lon of longitudes) {
-    if (!paired.has(lon)) {
+    if (!taken.has(lon)) {
       problems.push({ start: lon.start, end: lon.end, reason: "a longitude with no latitude" });
     }
   }

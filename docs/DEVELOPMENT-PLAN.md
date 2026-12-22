@@ -925,7 +925,12 @@ the span of text it read, so every coordinate can be shown beside its source.
   longitude on one line or two, or parted by a comma or a dash (Niord's `55° 57.4'N - 010° 59.5'E`).
   Longitude degrees are written with three digits or two (`21-26.26E`, §2.6); written without a
   separator, latitude has two and longitude three. Latitude before longitude, as in every example
-  read on 2026-12-06. A latitude without a longitude after it, a longitude without a latitude before
+  read on 2026-12-06. A latitude and a longitude are paired only side by side in one position
+  (`src/text/pairs.ts`): in a list written longitude first (`012-44.7E 55-31.1N, 013-44.7E
+56-31.1N`) no latitude takes the longitude of the next position, and of two latitudes and then two
+  longitudes (`36-30N TO 37-00N, 122-00W TO 123-00W`, the sides of a box) the middle two are no
+  point. A latitude that was not read before the first longitude (`55-2O.0N 020-08.0E 55-20.0N
+020-25.0E`) leaves the rest of the list latitude first. A latitude without a longitude after it, a longitude without a latitude before
   it, minutes of 60 or more, and degrees over 90 or 180 are problems for that position, never a
   guess. The limits hold for the minutes as written, with any number of decimals: `59.99…` is
   under 60, and `90-00.00…1N` is over 90. A position written hemisphere first (`N55-57.4 E010-59.5`, also `N5557.4
