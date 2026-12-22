@@ -164,6 +164,17 @@ Navigational Warnings: 2026-12-06 20:18".
 - Identifiers: `DANISH NAV WARN 473/26` has the key `DANISHNAVWARN-473-2026`, and
   `LITHUANIAN NAV WARN 074(T)/26` the series `T`. `BALTIC SEA NAV WARN` warnings are of kind
   `subarea`; the others `coastal`.
+- The year of an issue time is the identifier's (§5), except in two cases round the new year. The
+  first is wider than §5's 31 December: a group of any day in December under a number of the new
+  year is of the year before when the identifier's year puts it more than a day after the page's
+  "Latest Update" time and the year before is within 31 days of that time (`002/27` dated `301000
+UTC DEC`). The second is a number of the old year with a time group in January. The group can be
+  later than the number: on 2026-12-22 `POLISH NAV WARN 342/26` was dated `210700 UTC DEC`, the
+  start of its first firing, and `345/26` `190545 UTC DEC`. So when the end in the text has no year
+  and has passed by "Latest Update", and the year after the identifier's puts the group nearer to
+  that time and no more than 31 days after it, the issue time and the end are of that year:
+  `350/26` dated `040700 UTC JAN` and ending `061500 UTC JAN` ends in January 2027, not a year
+  before the page lists it. A warning with no end in its text keeps the identifier's year.
 - The pages state no licence and no terms of use (§13). The agency's rights-of-use page, last
   updated 2024-01-19, covers chart and maritime geographic information and does not name the
   warnings. The pages say that their availability on the web does not relieve masters of the
