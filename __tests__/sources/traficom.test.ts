@@ -387,7 +387,35 @@ describe("Traficom adapter: layers", () => {
     expect(w.unlocatedReason).toBeUndefined();
   });
 
-  test("invariant 5: a second layer's feature adds its languages and keeps the first layer's", async () => {
+  test("invariant 5: two features of one warning in one layer give both texts, each once", async () => {
+    const all = recorded("navigational_warnings_p");
+    const [first] = all.features;
+    const part = (n: number, en: string) => ({
+      ...first,
+      id: `navigational_warnings_p.9000${n}`,
+      properties: { ...first?.properties, WARNINGINFORMATION_EN: en }
+    });
+    const own = String(first?.properties.WARNINGINFORMATION_EN);
+    const features = [...all.features, part(1, "LIGHT UNLIT"), part(2, own)];
+    const read = await readWith(
+      traficomFetch((layer) =>
+        layer.endsWith("_p") ? respond({ ...all, features, numberMatched: 8 }) : undefined
+      )
+    );
+    const w = byId(read, "urn:mrn:fin:navwarn:FI05:LC:2026:657");
+    expect([read.outcome, read.warnings.length, w.geometry.length, w.text]).toEqual([
+      "complete",
+      11,
+      3,
+      {
+        en: `${own}\n\nLIGHT UNLIT`,
+        fi: first?.properties.WARNINGINFORMATION_FI,
+        sv: first?.properties.WARNINGINFORMATION_SV
+      }
+    ]);
+  });
+
+  test("invariant 5: a second layer's feature adds its languages and its text to the first layer's", async () => {
     const point = recorded("navigational_warnings_p").features[0];
     const read = await readWith(
       traficomFetch((layer) => {
@@ -413,7 +441,7 @@ describe("Traficom adapter: layers", () => {
     );
     const w = byId(read, "urn:mrn:fin:navwarn:FI05:LC:2026:657");
     expect(w.text).toEqual({
-      en: point?.properties.WARNINGINFORMATION_EN,
+      en: `${String(point?.properties.WARNINGINFORMATION_EN)}\n\nLATER LAYER TEXT`,
       fi: point?.properties.WARNINGINFORMATION_FI,
       sv: point?.properties.WARNINGINFORMATION_SV
     });

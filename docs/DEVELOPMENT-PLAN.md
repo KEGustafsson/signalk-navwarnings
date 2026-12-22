@@ -124,7 +124,9 @@ no line features, 5 area features.
   `urn:mrn:fin:navwarn:FI05:LC:2026:657`, with `MESSAGESERIESIDENTIFIERWARNINGNUMBER` and
   `MESSAGESERIESIDENTIFIERYEAR` repeating its last two parts. Two series were present: `LC`
   ("Coastal and Local Warnings") and `VV` ("Warnings for Yachtmen").
-- Text: `WARNINGINFORMATION_FI`, `_SV`, `_EN`. Kind: `MESSAGESERIESIDENTIFIERWARNINGTYPE`
+- Text: `WARNINGINFORMATION_FI`, `_SV`, `_EN`. Several features of one warning, in one layer or
+  more, are one warning with all their shapes and, by language, each of their texts that differs.
+  Every warning read on 2026-12-06 and 2026-12-22 had one feature. Kind: `MESSAGESERIESIDENTIFIERWARNINGTYPE`
   ("Local Navigational Warning", "Coastal Navigational Warning"). Hazard:
   `NAVWARNTYPEGENERAL_EN` and `WARNINGINFORMATIONNAVWARNTYPEDETAILS_EN`. Issue time:
   `PUBLICATIONTIME`. Area: `GENERALAREALOCATIONNAME_*`, `LOCALITYLOCATIONNAME_*`.
