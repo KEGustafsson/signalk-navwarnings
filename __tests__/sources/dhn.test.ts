@@ -179,6 +179,61 @@ describe("DHN Peru NAVAREA XVI on the recorded page", () => {
   });
 });
 
+describe("DHN Peru NAVAREA XVI on the page of 2026-12-22, whose SERIE is parted by a hyphen", () => {
+  const LATER = fixture("dhn-navarea-xvi/2026-12-22/radioavisos-warnings.html");
+  const AT = Date.UTC(2026, 11, 22, 21, 29);
+  const outcomeOf = (read: SourceRead): [string, string, string[]] => [
+    read.outcome,
+    read.outcome === "incomplete" ? read.failure.detail : "",
+    read.warnings.map((w) => w.key)
+  ];
+
+  test("`SERIE:110-113` names 110 and 113: a complete read of the two warnings it gives", async () => {
+    const read = await readPage(LATER, AT);
+    expect(outcomeOf(read)).toEqual([
+      "complete",
+      "",
+      ["NAVAREAXVI-110-2026", "NAVAREAXVI-113-2026"]
+    ]);
+    const debris = warning(read, "NAVAREAXVI-113-2026");
+    expect([debris.validUntil, debris.geometry.map((g) => g.shape.type)]).toEqual([
+      "2027-01-22T14:49:00.000Z",
+      ["Polygon"]
+    ]);
+  });
+
+  test("a hyphen between numbers the bulletin does not match is incomplete and keeps the warnings", async () => {
+    const edits: readonly (readonly [string, string])[] = [
+      ["NAVAREA XVI 113/26<br />", ""],
+      [
+        "NAVAREA XVI 113/26<br />",
+        "NAVAREA XVI 111/26<br />\r\nA<br />\r\nNAVAREA XVI 113/26<br />"
+      ],
+      ["SERIE:110-113", "SERIE:108-110 113"]
+    ];
+    const reads = await Promise.all(
+      edits.map(([from, to]) => readPage(LATER.replace(from, to), AT))
+    );
+    expect(reads.map(outcomeOf)).toEqual([
+      [
+        "incomplete",
+        "the DHN NAVAREA XVI page: the newest bulletin names 110 113 in force and gives 110",
+        ["NAVAREAXVI-110-2026"]
+      ],
+      [
+        "incomplete",
+        "the DHN NAVAREA XVI page: the newest bulletin names 110 113 in force and gives 110 111 113",
+        ["NAVAREAXVI-110-2026", "NAVAREAXVI-111-2026", "NAVAREAXVI-113-2026"]
+      ],
+      [
+        "incomplete",
+        "the DHN NAVAREA XVI page: the newest bulletin names 108 110 113 in force and gives 110 113",
+        ["NAVAREAXVI-110-2026", "NAVAREAXVI-113-2026"]
+      ]
+    ]);
+  });
+});
+
 describe("DHN Peru NAVAREA XVI reads that are not the whole list", () => {
   const STALE = Date.UTC(2026, 11, 12, 5) + 36 * 3_600_000;
   const cases: readonly (readonly [

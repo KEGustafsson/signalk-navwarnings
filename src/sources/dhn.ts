@@ -16,10 +16,10 @@ import { decodeHtml, slices, withoutTags } from "./html";
  * Peru's NAVAREA XVI warnings (plan §2.2), from the page of the Dirección de Hidrografía y
  * Navegación. The page holds the last twelve "MESSAGE IN FORCE" bulletins, two a day at
  * 0500 and 1700 UTC on 2026-12-12. Each is a NAVTEX-style message, `ZCZC` to `NNNN`, that
- * names the year and the numbers in force (`IN FORCE:2026`, `SERIE:108 110`) and then
- * gives the text of each of those warnings under its heading, `NAVAREA XVI 110/26`. The
- * newest bulletin is the list in force. Markup as read on 2026-12-12;
- * `fixtures/dhn-navarea-xvi/` holds that read. The site states no terms of use.
+ * names the year and the numbers in force (`IN FORCE:2026`, `SERIE:108 110`; `SERIE:110-113`
+ * names 110 and 113) and then gives the text of each of those warnings under its heading, `NAVAREA XVI 110/26`. The
+ * newest bulletin is the list in force. Markup as read on 2026-12-12
+ * and 2026-12-22; `fixtures/dhn-navarea-xvi/` holds both reads. The site states no terms of use.
  */
 export const DHN_PAGE = "https://www.dhn.mil.pe/portal/navarea/radioavisos-warnings";
 
@@ -238,6 +238,14 @@ function fields(lines: readonly string[]): { nro: Field; year: Field; serie: Fie
 
 const HEADING = /^NAVAREA XVI (\d{1,4})\/(\d{2})$/;
 
+/**
+ * Numbers parted by spaces or by a hyphen. The hyphen parts two numbers and is no range: the
+ * bulletins 705 to 712-2026 write `SERIE:110-113` and give the texts of 110 and 113 only.
+ * `mismatch` holds the numbers to the warnings the bulletin gives, so a range read as its two
+ * ends is a list that does not match, never a shorter one that does.
+ */
+const NUMBERS = /^\d{1,4}(?:(?:\s+|\s*-\s*)\d{1,4})*$/;
+
 /** What the newest bulletin says is in force: the year, the numbers, and the warnings. */
 interface InForce {
   readonly year: number;
@@ -268,13 +276,13 @@ function inForce(bulletin: Dated): InForce | string {
   if (nro.value !== String(bulletin.number) || !/^\d{4}$/.test(year.value)) {
     return `the newest bulletin's NRO "${nro.value}" or IN FORCE "${year.value}" does not read`;
   }
-  if (!/^\d{1,4}(?:\s+\d{1,4})*$/.test(serie.value)) {
+  if (!NUMBERS.test(serie.value)) {
     return `the newest bulletin's SERIE "${serie.value}" is not a list of numbers`;
   }
   const { warnings, before } = listed(lines.slice(serie.at + 1));
   return {
     year: Number(year.value),
-    numbers: serie.value.split(/\s+/).map(Number),
+    numbers: serie.value.split(/[\s-]+/).map(Number),
     warnings,
     ...(before === undefined ? {} : { before })
   };
