@@ -450,7 +450,8 @@ Read on 2026-12-12 11:07 UTC and recorded in `fixtures/amsa/2026-12-12/`: 20 mes
   133/26, is always in force), and Part 3 names areas A to H in order, each `nil` with no message
   or not `nil` with at least one. A message with markup in it, an identifier that does not read,
   one in another series' part, and a key listed twice with two texts make the read incomplete. A
-  message listed again word for word is one warning in each area it is under: on 2026-12-17
+  part whose heading is not there makes it incomplete too, and the messages of the other parts
+  are still read. A message listed again word for word is one warning in each area it is under: on 2026-12-17
   AUSCOAST WARNING 392/26 was under areas G and H, and its area reads
   `AUSCOAST area G, AUSCOAST area H`. A Part 1 with no message is read as no safety message: on 2026-12-17 the page wrote it
   as its heading and the rule after it, `<p>Part 1. Safety Messages:</p>` then `<hr/>`.
