@@ -309,6 +309,35 @@ describe("UKHO adapter failures: nothing is withdrawn", () => {
     ]);
   });
 
+  test("a row that is no warning, or a missing details row, is one item: the rest are reported", async () => {
+    // The rows were taken two by two, so one odd row lost every warning after it.
+    const first = PAGE.indexOf("<tr", PAGE.indexOf("accordionAllwarning"));
+    const odd = '<tr class="d-none"><td></td></tr>';
+    const details = PAGE.indexOf('<tr id="collapse_2"');
+    const summary = pairRange(PAGE, 2)[0];
+    const pages: [string, string, number][] = [
+      [PAGE.slice(0, first) + odd + PAGE.slice(first), "row 0 is not a warning's summary row", 20],
+      [
+        PAGE.slice(0, summary) + odd + PAGE.slice(summary),
+        "row 2 is not a warning's summary row",
+        20
+      ],
+      [
+        PAGE.slice(0, details) + PAGE.slice(PAGE.indexOf("</tr>", details) + "</tr>".length),
+        "WZ 794/26 has no details row",
+        19
+      ],
+      [PAGE.slice(0, summary) + PAGE.slice(details), "row 2 is not a warning's summary row", 19]
+    ];
+    const reads = await Promise.all(pages.map(([page]) => readPage(page)));
+    expect(reads.map((r) => [failureOf(r), r.warnings.length])).toEqual(
+      pages.map(([, why, kept]) => [
+        `unmappedItems: the UKHO page: 1 items not understood, first: ${why}`,
+        kept
+      ])
+    );
+  });
+
   test("rows that disagree, a reference that is no UKHO reference, a warning listed twice", async () => {
     const changes: [RegExp, string, string][] = [
       [
