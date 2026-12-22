@@ -1150,21 +1150,32 @@ WARN 074(T)/26`) and with several numbers; a warning never cancels itself. A dat
   misread never ends a warning early. A cancellation of the warning itself without a time sets
   nothing: the warning ends as any warning does (§6.3). `readSeriesCancellations`
   reads a series' own lists (`CANCEL NAVAREA III 0122/22 AND THIS PARAGRAPH`, `CANCEL WZ 689/26`,
-  `CANCEL NAVAREA I 258/26`, numbers parted by `,`, `AND` or `&`). `CANCELLED` is no cancel word:
+  `CANCEL NAVAREA I 258/26`, numbers parted by `,`, `AND`, `&` or `, AND`). `CANCELLED` is no cancel word:
   HHI's "IS CANCELLED AFTER FIRST BROADCAST" names a time that has not come.
 - **Cancellations that do not take effect when read.** Every reader of cancel wording in text
   (`readCancelledWarnings`, `readSeriesCancellations`, and the readers of AMSA, the CCG NAVAREA
   pages, IHM, Kystverket, JCG and UKHO) takes a cancellation of other warnings only when
-  `cancelsNow` says it takes effect when the message is read. It does not when `WILL`, `SHALL`,
-  `NOT` or `NEVER` comes just before the cancel word (`WILL CANCEL`, `DO NOT CANCEL`), or when a
-  time follows the warnings it names: `AT`, `ON`, `FROM`, `AFTER`, `WEF`, `W.E.F.`, `EFFECTIVE`,
-  `EFFECTIVE FROM` or `WITH EFFECT FROM` and a figure within two words (`AT 121200 UTC`,
-  `ON 12 DEC`), or a time of four to six figures with `UTC` or `Z` (`121200 UTC`). Only white
-  space and commas may come between: a time after a full stop belongs to the next sentence, so
+  `cancelsNow` says it takes effect when the message is read, for the whole of each warning. It does
+  not in these cases:
+  - `WILL`, `SHALL`, `SHOULD`, `COULD`, `MAY`, `NOT`, `NOT YET`, `CANNOT`, `NEVER` or `TO` comes just
+    before the cancel word (`WILL CANCEL`, `DO NOT CANCEL`; `24 MAY CANCEL` is a month);
+  - a time follows the warnings it names: `AT`, `ON`, `FROM`, `AFTER`, `BY`, `BEFORE`, `UNTIL`, `IN`,
+    `WITHIN`, `WEF`, `W.E.F.`, `EFFECTIVE`, `EFFECTIVE FROM` or `WITH EFFECT FROM` and a figure within
+    two words (`AT 121200 UTC`, `ON 12 DEC`, `BY 010000 UTC JAN 27`), a time of four to six figures
+    with `UTC` or `Z` (`121200 UTC`), or a day and a month (`01 JAN 2027`);
+  - a condition follows them: `WHEN`, `ONCE`, `UPON`, `IF`, `UNLESS`, `ON` or `AFTER` and a word (`ON
+COMPLETION OF WORKS`);
+  - a part of the warning follows them: `PARA 2`, `(PARA B)`, `PART 2`, `ITEM 3`, `ONLY`. A part that
+    ends at a time does not end the warning either (`CANCEL 230000 UTC DEC 26 PARA 1`). `AND THIS
+PARAGRAPH` (IHM) is no part of the warnings before it.
+
+  Only white space, commas, a colon, a hyphen and an opening bracket may come between: a time after a
+  full stop belongs to the next sentence, so
   `CANCEL NAV WARN 516/26. ON 12 DEC SURVEY OPERATIONS RESUME.` cancels 516/26. A cancellation not
   taken changes nothing: the warnings it names end as any warning does (§6.3), never early.
   Cancellations a source gives apart from the text, the `Cancels` line of a CCG NAVAREA page and
   an S-124 dataset's references, are taken as given.
+
 - **Failure.** A warning whose positions cannot be read keeps its text and area and is unlocated
   (invariant 4) with the reason: "the text gives no position", or the first piece of text not
   read and why. A shape with a position outside the source's service area is not used and is
