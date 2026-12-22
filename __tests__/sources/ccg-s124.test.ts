@@ -1,5 +1,5 @@
 import type { SourceRead } from "../../src/foundation/model";
-import { CCG_S124, ccgS124, makeCcgS124 } from "../../src/sources/ccg-s124";
+import { CCG_S124, ccgS124, makeCcgS124, summaryIdentifier } from "../../src/sources/ccg-s124";
 import { ADAPTERS } from "../../src/sources/registry";
 import { context, fixture } from "../helpers/make";
 import { makeSigner } from "../helpers/secom-signer";
@@ -442,6 +442,61 @@ describe("invariant 1: a read that is not whole withdraws nothing", () => {
     s.objects.set(s.items[0]!.dataReference, TEST_SIGNER.object("<!DOCTYPE x><x/>"));
     const r = await readOnce(makeCcgS124({ signer: TEST_MRN }), s);
     expect(outcome(r)).toMatch(/^parse: a CCG S-124 dataset is not XML it reads: a document type/);
+  });
+});
+
+describe("a dataset that does not read leaves the others read", () => {
+  const spoil = (s: Server, n: number, how: "signature" | "text"): void => {
+    const ref = s.items[n]!.dataReference;
+    const o = s.objects.get(ref)!;
+    s.objects.set(
+      ref,
+      how === "signature"
+        ? { ...o, data: Buffer.from("<x/>").toString("base64") }
+        : TEST_SIGNER.object("<x>")
+    );
+  };
+
+  // [the way datasets are fetched, the ones that do not read]
+  test.each([
+    ["by pages", 0, [0]],
+    ["by pages", 0, [3]],
+    ["by pages", 0, [0, 1, 2, 3]],
+    ["one by one", 40, [0]],
+    ["one by one", 40, [0, 1, 2, 3]]
+  ])("%s (%i), with %j unread", async (_way, oneByOne, bad) => {
+    const s = server();
+    resign(s);
+    s.cap = 2;
+    bad.forEach((n, i) => spoil(s, n, i % 2 === 0 ? "signature" : "text"));
+    const good = s.items.filter((_, n) => !bad.includes(n)).map((i) => i.info_identifier);
+    const adapter = makeCcgS124({ signer: TEST_MRN, oneByOne });
+    const r = await readOnce(adapter, s);
+    expect([outcome(r).split(":")[0], r.warnings.map((w) => summaryIdentifier(w)).sort()]).toEqual([
+      "parse",
+      good.sort()
+    ]);
+    // The ones that did not read are asked for again, and the read is then whole.
+    for (const [n, o] of OBJECTS.dataResponseObject.entries()) {
+      s.objects.set(s.items[n]!.dataReference, TEST_SIGNER.object(xmlOf(o)));
+    }
+    const next = await readOnce(adapter, s);
+    expect([outcome(next), next.warnings.length]).toEqual(["complete", 8]);
+  });
+
+  test("a service that is down is not asked for every changed dataset", async () => {
+    const s = server();
+    const f = fetchFrom(s);
+    let asked = 0;
+    const down = (async (input: Parameters<typeof fetch>[0]) => {
+      if (String(input).includes("dataReference=")) {
+        asked += 1;
+        throw new TypeError("fetch failed");
+      }
+      return f(input);
+    }) as typeof fetch;
+    const r = await makeCcgS124().read(context(down, READ_AT));
+    expect([outcome(r).split(":")[0], asked]).toEqual(["network", 4]);
   });
 });
 

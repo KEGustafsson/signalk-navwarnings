@@ -260,7 +260,10 @@ The service implements SECOM 1.0.0 for `dataProductType=S124` (`/v1/capability`)
   How many count as a few, how many are fetched at a time and the page size are set in
   `src/sources/ccg-s124.ts`.
 
-  A summary item whose dataset was not read makes the read incomplete. The first live read took
+  A summary item whose dataset was not read makes the read incomplete. A dataset that does not
+  read, or whose signature does not check, does not stop the others: they are read, and it is
+  asked for again on the next read. Only a service that does not answer ends the fetching. The
+  first live read took
   10 requests and 21 s; the next took the 2 summary pages and 3 s.
 
 - **Datasets.** Each dataset holds one `NavwarnPreamble`, its `NavwarnPart`s and, for 473 of

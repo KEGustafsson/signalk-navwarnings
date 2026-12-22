@@ -205,19 +205,6 @@ export async function readSummary(ctx: ReadContext): Promise<Step<SummaryItem[]>
   return { ok: true, value: items };
 }
 
-/** The S-124 datasets of an object answer, each after its signature checks (plan §2.9). */
-function datasets(list: readonly unknown[], label: string, signer: string): Step<string[]> {
-  const out: string[] = [];
-  for (const o of list) {
-    const signed = signedData(o, signer);
-    if (!signed.ok) {
-      return fail("parse", `a dataset of ${label} ${signed.reason}`);
-    }
-    out.push(signed.bytes.toString("utf8"));
-  }
-  return { ok: true, value: out };
-}
-
 /** `NW-C-5079-26`, as the summary names a warning, from a dataset's own identifier. */
 export function summaryIdentifier(warning: WarningObservation): string | undefined {
   const m = /\.([A-Z0-9]+)\.(\d+)\.(\d{2})(?:\d{2})?$/.exec(warning.identifier);
@@ -237,8 +224,19 @@ const describeDataset = (warnings: readonly WarningObservation[]): string =>
     ? `a dataset for ${datasetIdentifier(warnings) ?? warnings[0]?.identifier}`
     : `a dataset of ${warnings.length} warnings`;
 
-function parse(xml: string, link: string): Step<WarningObservation[]> {
+/** The warnings of one object of `label`, read after its signature checks (plan §2.9). */
+function readObject(
+  object: unknown,
+  label: string,
+  signer: string,
+  link: string
+): Step<WarningObservation[]> {
+  const signed = signedData(object, signer);
+  if (!signed.ok) {
+    return fail("parse", `a dataset of ${label} ${signed.reason}`);
+  }
   try {
+    const xml = signed.bytes.toString("utf8");
     const { warnings, problems } = readS124(xml, link, CCG_S124.serviceArea);
     return problems.length === 0
       ? { ok: true, value: warnings }
@@ -255,7 +253,17 @@ type Held = Map<
   { readonly modified: string; readonly warnings: readonly WarningObservation[] }
 >;
 
-/** Fetches each changed dataset by its reference, a few at a time. */
+/** Failures of the service or the network, not of one dataset: the next would fail as well. */
+const SERVICE_FAILURES: ReadonlySet<ReadFailure["kind"]> = new Set([
+  "timeout",
+  "network",
+  "stopped"
+]);
+
+/**
+ * Fetches each changed dataset by its reference, a few at a time. One that does not read does
+ * not stop the others: they would else wait behind it on every read.
+ */
 async function oneByOne(
   held: Held,
   changed: readonly SummaryItem[],
@@ -263,6 +271,7 @@ async function oneByOne(
   signer: string
 ): Promise<ReadFailure | undefined> {
   let next = 0;
+  let down = false;
   let failure: ReadFailure | undefined;
   const fetchOne = async (item: SummaryItem): Promise<ReadFailure | undefined> => {
     const url = objectUrl(item.dataReference);
@@ -271,16 +280,10 @@ async function oneByOne(
       return got.failure;
     }
     const list = got.value.dataResponseObject;
-    const xml = Array.isArray(list)
-      ? datasets(list, `CCG S-124 ${item.identifier}`, signer)
-      : undefined;
-    if (xml !== undefined && !xml.ok) {
-      return xml.failure;
-    }
-    if (xml?.value.length !== 1) {
+    if (!Array.isArray(list) || list.length !== 1) {
       return { kind: "parse", detail: `CCG S-124 ${item.identifier} has no dataset` };
     }
-    const parsed = parse(xml.value[0] as string, url);
+    const parsed = readObject(list[0], `CCG S-124 ${item.identifier}`, signer, url);
     if (!parsed.ok) {
       return parsed.failure;
     }
@@ -297,33 +300,36 @@ async function oneByOne(
     return undefined;
   };
   const worker = async (): Promise<void> => {
-    while (failure === undefined && next < changed.length) {
+    while (!down && next < changed.length) {
       const f = await fetchOne(changed[next++] as SummaryItem);
       // The first failure stands: a fetch that ends later does not clear it.
       failure ??= f;
+      down ||= f !== undefined && SERVICE_FAILURES.has(f.kind);
     }
   };
   await Promise.all(Array.from({ length: PARALLEL }, worker));
   return failure;
 }
 
-/** Fetches the full list by pages, keeping each dataset the summary names under its reference. */
-function byPages(
+/**
+ * Fetches the full list by pages, keeping each dataset the summary names under its reference.
+ * One that does not read leaves the others of its page, and the pages after it, read.
+ */
+async function byPages(
   held: Held,
   items: readonly SummaryItem[],
   ctx: ReadContext,
   signer: string
 ): Promise<ReadFailure | undefined> {
   const wanted = new Map(items.map((i) => [i.identifier, i]));
-  return readPages(ctx, bulkUrl, "the CCG S-124 list", "dataResponseObject", (list) => {
-    const xml = datasets(list, "the CCG S-124 list", signer);
-    if (!xml.ok) {
-      return xml.failure;
-    }
-    for (const dataset of xml.value) {
-      const parsed = parse(dataset, "");
+  const label = "the CCG S-124 list";
+  let unread: ReadFailure | undefined;
+  const failure = await readPages(ctx, bulkUrl, label, "dataResponseObject", (list) => {
+    for (const object of list) {
+      const parsed = readObject(object, label, signer, "");
       if (!parsed.ok) {
-        return parsed.failure;
+        unread ??= parsed.failure;
+        continue;
       }
       const id = datasetIdentifier(parsed.value);
       const item = id === undefined ? undefined : wanted.get(id);
@@ -337,6 +343,7 @@ function byPages(
     }
     return undefined;
   });
+  return unread ?? failure;
 }
 
 /**
