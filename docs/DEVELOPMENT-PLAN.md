@@ -1122,7 +1122,8 @@ POSITIONS: a, b`, `OF EACH OF`). Each circle spans the text from the radius to i
 - **Extents not drawn.** A wording that states more than the shapes draw is named in the reason
   also when shapes are drawn (`src/text/extent.ts`): a width either side of a line
   (`5NM EITHER SIDE OF CENTRE LINE`, `TRACK WIDTH: 1 NM`), the sea on one side of a line
-  (`TO NORTHERN OF LINE`, drawn as the line; `SEA ICE LIMIT`), a coast that closes an area
+  (`TO NORTHERN OF LINE`, drawn as the line; `SEA ICE LIMIT`, `ICEBERG LIMIT`), water that goes
+  out from a position (`EXTENDING SOUTH FOR 5 MILES FROM a`), a coast that closes an area
   (`AND COASTLINE`), an area given by two positions only, a radius no circle took, and a
   distance to keep clear (`10 MN RECEIPT REQUESTED`, `500 METRE SAFETY ZONE`, `SAFETY ZONE 500
 METRES`, `KEEP 5 NM CLEAR`). A radius is named also in an amount or a unit no circle is read from

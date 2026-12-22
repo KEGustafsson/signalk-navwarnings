@@ -13,9 +13,9 @@ const DIRECTION = String.raw`(?:(?:NORTH|SOUTH)[ -]?(?:EAST|WEST)|NORTH|SOUTH|EA
 /**
  * The sea on one side of a line: `TO NORTHERN OF LINE` (IHM NAVAREA III 0124/22), `NORTH OF THE
  * LINE`, `WEST OF A LINE`; and an ice limit, which has ice on one side (`SEA ICE LIMIT`, SHN
- * NAVAREA VI 0425/26). shape.ts reads the positions after it as a line.
+ * NAVAREA VI 0425/26; `ICEBERG LIMIT`, NGA NAVAREA IV 2041/26). heading.ts reads the positions after it as a line.
  */
-export const SIDE_OF_LINE = String.raw`\b(?:TO\s+(?:THE\s+)?)?${DIRECTION}(?:\s+SIDE)?(?:\s+OF)?\s+(?:THE\s+|A\s+)?LINES?\b|\b(?:SEA\s+)?ICE\s+(?:EDGE|LIMIT)\b`;
+export const SIDE_OF_LINE = String.raw`\b(?:TO\s+(?:THE\s+)?)?${DIRECTION}(?:\s+SIDE)?(?:\s+OF)?\s+(?:THE\s+|A\s+)?LINES?\b|\b(?:(?:SEA\s+)?ICE|ICEBERG)\s+(?:EDGE|LIMIT)\b`;
 
 /** Each wording, and what it is. */
 const EXTENTS: readonly (readonly [pattern: RegExp, what: string])[] = [
@@ -61,6 +61,14 @@ const EXTENTS: readonly (readonly [pattern: RegExp, what: string])[] = [
       "g"
     ),
     "a distance to keep clear, which is not drawn"
+  ],
+  // `DISCOLOURED WATER EXTENDING SOUTH FOR 5 MILES, 2 MILE WIDE, FROM a` (JCG NAVAREA XI 326/21).
+  [
+    new RegExp(
+      String.raw`\bEXTEND(?:ING|S)?\s+(?:TO\s+THE\s+)?${DIRECTION}\s+(?:FOR\s+)?${QUALIFIER}${DISTANCE}`,
+      "g"
+    ),
+    "a stretch of water that is not drawn"
   ],
   // `KEEP 5 NM CLEAR OF a`.
   [

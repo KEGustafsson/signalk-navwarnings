@@ -62,3 +62,20 @@ test("a length of something else is no radius", () => {
     expect([text, answer(text)]).toEqual([text, [undefined, undefined]]);
   }
 });
+
+test("a stretch that goes out from a position, and the ice behind an iceberg limit, are named", () => {
+  // JCG NAVAREA XI 326/21 and NGA NAVAREA IV 2041/26, which named only its sea ice limit.
+  const jcg = `DISCOLOURED WATER OBSERVED IN EXTENDING\nSOUTH FOR 5 MILES, 2 MILE WIDE, FROM\n${A} AT 120643Z OCT.`;
+  expect(locateText(jcg, "en", WORLD).unlocatedReason).toBe(
+    'the shapes do not show all the text states: "EXTENDING SOUTH FOR 5 MILES" is a stretch of water that is not drawn'
+  );
+  const ice = locateText(
+    `ESTIMATED ICEBERG LIMIT ALONG TRACKLINE JOINING ${A}, 11-00N 021-00E.`,
+    "en",
+    WORLD
+  );
+  expect([ice.geometry.map((g) => g.shape.type), ice.unlocatedReason]).toEqual([
+    ["LineString"],
+    'the shapes do not show all the text states: "ICEBERG LIMIT" is the sea on one side of a line, which is not drawn'
+  ]);
+});
