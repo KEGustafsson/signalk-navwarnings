@@ -355,6 +355,40 @@ describe("a warning of an NGA list that does not fit leaves the one before it as
   });
 });
 
+describe("NGA times sent with the year before the warning's number", () => {
+  const readAt = async (sent: string, number: string, nowMs: number) => {
+    const day = String(new Date(nowMs).getUTCDate()).padStart(2, "0");
+    const list = `HYDROPAC IN FORCE AS OF ${day}0100Z JAN.\n\n${sent}\nHYDROPAC ${number}.\nSOUTH CHINA SEA.\nBUOY ADRIFT IN 05-00.0N 108-00.0E.\nCANCEL THIS MSG 040100Z JAN.\n`;
+    const read = await readWith(NGA_HYDROPAC, serving(NGA_HYDROPAC, list), nowMs);
+    const shown = projectAll(applyRead(emptyState(), read, NGA_HYDROPAC.descriptor), nowMs)[0];
+    return [read.outcome, read.warnings[0]?.issued, shown?.validUntil, shown?.state.status];
+  };
+
+  test("`020100Z JAN 26` before 3/27 is 2 January 2027, and the warning has not ended", async () => {
+    expect(await readAt("020100Z JAN 26", "3/27", Date.UTC(2027, 0, 2, 2))).toEqual([
+      "complete",
+      "2027-01-02T01:00:00.000Z",
+      "2027-01-04T01:00:00.000Z",
+      "inForce"
+    ]);
+  });
+
+  test("a December time before the next year's number keeps its year while that December is to come", async () => {
+    const sent = "312300Z DEC 26";
+    expect([
+      await readAt(sent, "1/27", Date.UTC(2027, 0, 1, 2)),
+      // 1/27 sent in December 2026, or in December 2027 with the year mistyped.
+      (await readAt(sent, "3900/27", Date.UTC(2028, 0, 1, 2)))[1],
+      // The year of the number, and one after it, are read as written.
+      (await readAt(sent, "3900/26", Date.UTC(2027, 0, 1, 2)))[1]
+    ]).toEqual([
+      ["complete", "2026-12-31T23:00:00.000Z", "2027-01-04T01:00:00.000Z", "inForce"],
+      undefined,
+      "2026-12-31T23:00:00.000Z"
+    ]);
+  });
+});
+
 describe("NGA reads that are not whole withdraw nothing (invariant 1)", () => {
   const IV = recorded(NGA_NAVAREA_IV);
   const STAMP = "NAVAREA IV IN FORCE AS OF 091440Z DEC.";

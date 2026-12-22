@@ -7,7 +7,7 @@ import type {
 } from "../foundation/model";
 import type { SeaRegion } from "../foundation/regions";
 import { HOUR_MS, MINUTE_MS, toIso } from "../foundation/time";
-import { dateTimeGroupIn, dateTimeGroupMs, type DateTimeGroup } from "../text/dtg";
+import { dateTimeGroupIn, dateTimeGroupMs, SLACK_MS, type DateTimeGroup } from "../text/dtg";
 import { readSeriesCancellations, type NavWarnIdentifier } from "../text/identifier";
 import { locateText, readTextEnd } from "../text/warning-text";
 import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
@@ -198,11 +198,37 @@ function startLines(lines: readonly string[], i: number): number {
   return lines[i - 1] === "RMKS/" && MSGID.test(lines[i - 2] ?? "") ? 2 : 0;
 }
 
-/** The warning that starts at `start`, with its heading at `at`, ending before `end`. */
-function listedAt(lines: readonly string[], start: number, at: number, end: number): Listed {
+/**
+ * The time a warning was sent. No warning is sent before the year it is numbered in, but in the
+ * last days of December: `020100Z JAN 26` before HYDROPAC 3/27 has the old year, as is easily
+ * written in January, and is read in 2027. Read in 2026, an end without a year would have passed
+ * before the warning came. Of a December time with the year before its number's, either may be
+ * mistyped once the later December has passed; no time is then given.
+ */
+function sentAt(sent: RegExpExecArray, numbered: number, nowMs: number): number | undefined {
+  const group = groupOf(sent);
+  const written = 2000 + Number(sent[5]);
+  if (written >= numbered) {
+    return dateTimeGroupIn(group, written);
+  }
+  const later = dateTimeGroupIn(group, numbered);
+  if (group.month !== 12) {
+    return later;
+  }
+  return later !== undefined && later <= nowMs + SLACK_MS
+    ? undefined
+    : dateTimeGroupIn(group, numbered - 1);
+}
+
+/** The warning from line `start` to before `end`, with its heading at `at`. */
+function listedAt(
+  lines: readonly string[],
+  [start, at, end]: readonly [number, number, number],
+  nowMs: number
+): Listed {
   const h = HEADING.exec(lines[at] ?? "") as RegExpExecArray;
   const sent = SENT.exec(lines[start] ?? "");
-  const sentMs = sent === null ? undefined : dateTimeGroupIn(groupOf(sent), 2000 + Number(sent[5]));
+  const sentMs = sent === null ? undefined : sentAt(sent, 2000 + Number(h[3]), nowMs);
   return {
     series: h[1] ?? "",
     number: Number(h[2]),
@@ -317,7 +343,9 @@ export function readList(body: string, written: string, nowMs: number): NgaList 
     problem ??= "it does not end with a whole line";
   }
   const warnings = marks.flatMap(({ start, at }, k) =>
-    at === undefined ? [] : [listedAt(lines, start, at, marks[k + 1]?.start ?? lines.length)]
+    at === undefined
+      ? []
+      : [listedAt(lines, [start, at, marks[k + 1]?.start ?? lines.length], nowMs)]
   );
   return {
     ...(stamp === undefined ? {} : { stampMs: stamp }),
