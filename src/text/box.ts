@@ -3,18 +3,21 @@ import { coordinateValue } from "./position";
 
 /**
  * A box written by its sides (plan §5): `AREA BOUNDED BY 39-36.00 S TO 41-00.00 S AND 146-36.00 E
- * TO 146-57.00 E` (AMSA AUSCOAST 387/26; also 120, 352, 369, 371/26). Two latitudes, then two
- * longitudes, each read as `readPositions` reads one.
+ * TO 146-57.00 E` (AMSA AUSCOAST 387/26; also 120, 352, 369, 371/26), `AREA BETWEEN 31-47-12N
+ * 32-20-12N AND 128-45-52E 129-09-52E` (JCG NAVTEX 2267/26). Two latitudes, then two longitudes,
+ * each read as `readPositions` reads one.
  */
 const SIDE = String.raw`(\d{1,3}[^A-Z\n]{0,16}?(?:[NSEW]|\([NSEW]\)))(?![A-Za-z])`;
+/** What stands between two sides of one axis. */
+const TO = String.raw`(?:\s*(?:TO|AND|-|,)\s*|\s+)`;
 const BOX = new RegExp(
-  String.raw`\bBOUND(?:ED)?\s+BY:?\s+${SIDE}\s*(?:TO|-)\s*${SIDE}\s*(?:,\s*)?AND\s+${SIDE}\s*(?:TO|-)\s*${SIDE}`,
+  String.raw`\b(?:BOUND(?:ED)?\s+BY|BETWEEN):?\s+(?:(?:LATITUDES?|PARALLELS)\s+)?${SIDE}${TO}${SIDE}(?:\s*,\s*|\s+)(?:AND\s+)?(?:(?:LONGITUDES?|MERIDIANS)\s+)?${SIDE}${TO}${SIDE}`,
   "g"
 );
 
 export interface ReadBox {
   readonly shape: WarningShape;
-  /** From `BOUNDED` to the end of the last longitude. */
+  /** From `BOUNDED` or `BETWEEN` to the end of the last longitude. */
   readonly start: number;
   readonly end: number;
 }
@@ -26,7 +29,7 @@ export interface ReadBox {
  */
 export function readBoxes(text: string): ReadBox[] {
   const boxes: ReadBox[] = [];
-  if (!text.includes("BOUND")) {
+  if (!/BOUND|BETWEEN/.test(text)) {
     return boxes;
   }
   for (const m of text.matchAll(BOX)) {

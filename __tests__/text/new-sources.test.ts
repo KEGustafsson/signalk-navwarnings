@@ -424,6 +424,37 @@ describe("3. a box written by its sides", () => {
     ]);
   });
 
+  test("the sides of a box in each wording, and none without words that say so", () => {
+    const sides = ["36-30N", "37-00N", "122-00W", "123-00W"];
+    const wrong: string[] = [];
+    for (const lead of ["BOUNDED BY ", "BOUND BY: ", "BETWEEN ", "BETWEEN LATITUDES "]) {
+      for (const joint of [" TO ", " AND ", " ", "\n", ", ", " - "]) {
+        for (const middle of [" AND ", ", ", " ", "\n", ", AND LONGITUDES "]) {
+          const [s, n, e, w] = sides;
+          const text = `SURVEY IN AREA ${lead}${s}${joint}${n}${middle}${e}${joint}${w}`;
+          const r = located(text);
+          const ring = r.geometry[0]?.shape.coordinates;
+          const want = [
+            [
+              [-123, 36.5],
+              [-122, 36.5],
+              [-122, 37],
+              [-123, 37],
+              [-123, 36.5]
+            ]
+          ];
+          if (JSON.stringify([ring, r.reason]) !== JSON.stringify([want, undefined])) {
+            wrong.push(`${text}: ${JSON.stringify(ring)} ${r.reason ?? ""}`);
+          }
+        }
+      }
+    }
+    // Before: only `BOUNDED BY` with `TO` or `-` in each axis and `AND` between them.
+    expect(wrong).toEqual([]);
+    expect(located("SURVEY 36-30N TO 37-00N AND 122-00W TO 123-00W").shapes).toEqual([]);
+    expect(located("BETWEEN 36-30N 122-00W AND 37-00N 123-00W").shapes).toEqual(["LineString(2)"]);
+  });
+
   test("a box with a side that is no coordinate is not read, and its coordinates are named", () => {
     const r = located("AREA BOUNDED BY 39-36.00 S TO 41-00.00 S AND 146-36.00 E TO 146-75.00 E");
     expect([r.shapes, r.reason?.startsWith("no position could be read from the text")]).toEqual([

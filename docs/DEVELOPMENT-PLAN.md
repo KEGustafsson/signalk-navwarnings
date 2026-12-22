@@ -1088,8 +1088,11 @@ AREAS WITHIN: A. 11 MILES OF a B. 106 MILES OF b`), makes one position a circle
     `46°10’04.66N – 001°14’06.62W` (PING AVINAV BREST 359/2023, read 2026-12-17); seconds of 60
     or more are a problem;
   - a box written by its sides, `AREA BOUNDED BY 39-36.00 S TO 41-00.00 S AND 146-36.00 E TO
-146-57.00 E`, is a rectangle spanning the phrase (`src/text/box.ts`); sides that are not two
-    latitudes and two longitudes, equal sides and boxes over 180° of longitude are not read;
+146-57.00 E` or `AREA BETWEEN 31-47-12N 32-20-12N AND 128-45-52E 129-09-52E` (JCG NAVTEX 2267/26),
+    the two sides of an axis parted by `TO`, `AND`, `-`, `,` or a space, is a rectangle spanning the
+    phrase (`src/text/box.ts`); sides that are not two latitudes and then two longitudes, equal
+    sides, boxes over 180° of longitude and sides with neither `BOUNDED BY` nor `BETWEEN` before
+    them are not read;
   - list letters with a colon (`A: 73-01.32N 030-54.14E`), alone on a line before their
     positions, with a hyphen (`A-57-00S`) or glued with a stop (`A.38-59.17S`), and hemispheres in
     brackets (`35-20,680´(S)`);
@@ -1857,7 +1860,6 @@ select the warning areas sees none, and the plugin status cannot tell.
 - How a NAVAREA warning copied from a NAVWARN (`NAVAREA XVIII 155/2026` from `NW-A-0420-26`, which is in the S-124 trial) becomes one warning. The link is on each message page only (§2.18).
 - Whether the in-force bulletins, numbered warnings with no hazard, should be shown as warnings. Today they are kept, unlocated (all NAVAREA sources).
 - Whether the non-commercial Government of Canada terms cover a plugin that keeps and republishes the warnings, and whether the CCG Open Information Licence applies to NIS (§2.18).
-- **Latitudes and longitudes written apart** (`AREA BETWEEN 31-47-12N 32-20-12N AND 128-45-52E 129-09-52E`) are not in the §5 grammar. They leave JCG NAVTEX 2324/26 and 2267/26 unlocated.
 - **`JCG NAVTEX` authority:** whether it is the right key authority for the Coast Guard's NAVTEX numbers, and how a receiver's NAVTEX message maps to it.
 - **PING over SECOM:** whether to read PING's S-124 over SECOM instead of the REST API v2 once it is no longer experimental: it is the same S-124, as base64 ZIP exchange sets, one per warning (§2.22).
 - **NGA's address after the outage:** whether the daily memoranda stay at `apology_objects/` once the MSI portal is back, or the adapter should read them, or the `broadcast-warn` JSON, from the portal's API (§2.21). The address read failing shows as a failing source.
