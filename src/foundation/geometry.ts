@@ -85,7 +85,10 @@ export function withinBBox(p: Position, box: BBox): boolean {
   return p[0] >= box[0] && p[0] <= box[2] && p[1] >= box[1] && p[1] <= box[3];
 }
 
-/** The box around the shapes, or `undefined` for none. Does not handle the antimeridian. */
+/**
+ * The box around the shapes' positions, or `undefined` for none. It takes longitudes as written:
+ * a shape that crosses the antimeridian needs `shapeBoxes` (distance.ts).
+ */
 export function bboxOf(shapes: readonly WarningShape[]): BBox | undefined {
   let west = Infinity;
   let south = Infinity;

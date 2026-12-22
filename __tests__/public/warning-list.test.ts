@@ -190,6 +190,22 @@ test("the chart goes to a point by its centre and to a shape by its box with a m
   ]);
 });
 
+test("an area across 180° has a box with west > east: near a boat inside it, and fitted whole", () => {
+  // It crosses 180° as HYDROPAC 3711/26 of 2026-12-22 does. Before: [-179.5, .., 178, ..], which a boat at 179°E is not in.
+  const ring = [[178, 31], [-179.5, 30], [-179.5, 23], [178, 25], [178, 31]];
+  const box = boxOf({ geometry: [{ shape: { type: "Polygon", coordinates: [ring] } }] });
+  if (box === undefined) {
+    throw new Error("no box");
+  }
+  expect(box).toEqual([178, 23, -179.5, 31]);
+  expect([nmToBox(box, [179, 28]), nmToBox(box, [-179.6, 28])]).toEqual([0, 0]);
+  expect(inRange(box, { bounds: [0, 20, 10, 40] })).toBe(false);
+  expect(goTo(box)).toEqual({ bounds: [177.5, 21.4, -179, 32.6] });
+  expect(boxOf({ geometry: [{ shape: { type: "Point", coordinates: [180, 5] } }] })).toEqual([180, 5, 180, 5]);
+  const band = [[-180, 60], [180, 60], [180, 70], [-180, 70], [-180, 60]];
+  expect(boxOf({ geometry: [{ shape: { type: "Polygon", coordinates: [band] } }] })).toEqual([-180, 60, 180, 70]);
+});
+
 test("the regions drawing a warning are found by its key", () => {
   const regions = {
     "K-1-2026-1": { feature: { properties: { navWarning: { key: "K-1-2026" } } } },

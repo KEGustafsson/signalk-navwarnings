@@ -1,4 +1,5 @@
-import { bboxOf, bboxesMeet, type BBox } from "../foundation/geometry";
+import { shapeBoxes } from "../foundation/distance";
+import { bboxesMeet, type BBox } from "../foundation/geometry";
 import type { NavWarning } from "../foundation/model";
 import { parseIso } from "../foundation/time";
 
@@ -71,10 +72,14 @@ export function selectWarnings(warnings: readonly NavWarning[], query: WarningQu
     if (!inForceAt(warning, query.at)) {
       return false;
     }
-    if (query.bbox === undefined || warning.unlocatedReason !== undefined) {
+    const { bbox } = query;
+    if (
+      bbox === undefined ||
+      warning.unlocatedReason !== undefined ||
+      warning.geometry.length === 0
+    ) {
       return true;
     }
-    const box = bboxOf(warning.geometry.map((g) => g.shape));
-    return box === undefined || bboxesMeet(box, query.bbox);
+    return warning.geometry.some((g) => shapeBoxes(g.shape).some((box) => bboxesMeet(box, bbox)));
   });
 }

@@ -1,5 +1,5 @@
+import { shapeBoxes } from "../foundation/distance";
 import {
-  bboxOf,
   shapePositions,
   type BBox,
   type Position,
@@ -126,8 +126,9 @@ export interface WarningResource {
   readonly id: string;
   /** The warning key and the number of the shape: the notes of one line share it. */
   readonly shapeId: string;
-  /** The box around the whole shape, also for a note that marks one position of a line. */
-  readonly bbox: BBox;
+  /** The boxes around the whole shape, two where it crosses the antimeridian, also for a note
+   *  that marks one position of a line. */
+  readonly boxes: readonly BBox[];
   readonly value: NoteValue | RegionValue;
 }
 
@@ -368,16 +369,13 @@ function shapeResources(
   answer: WarningsAnswer
 ): WarningResource[] {
   const { shape } = geometry;
-  const bbox = bboxOf([shape]);
-  if (bbox === undefined) {
-    return [];
-  }
+  const boxes = shapeBoxes(shape);
   const shapeId = `${warning.key}-${shapeNumber}`;
   switch (shape.type) {
     case "Point": {
       const d = details(warning, geometry, answer, undefined);
       const value = note(warning, geometry, shape.coordinates, d);
-      return [{ type: "notes", id: shapeId, shapeId, bbox, value }];
+      return [{ type: "notes", id: shapeId, shapeId, boxes, value }];
     }
     case "LineString":
       return notedPositions(shape.coordinates.length).flatMap((i) => {
@@ -387,12 +385,12 @@ function shapeResources(
         }
         const d = details(warning, geometry, answer, i + 1);
         const value = note(warning, geometry, at, d);
-        return [{ type: "notes" as const, id: `${shapeId}-${i + 1}`, shapeId, bbox, value }];
+        return [{ type: "notes" as const, id: `${shapeId}-${i + 1}`, shapeId, boxes, value }];
       });
     case "Polygon": {
       const d = details(warning, geometry, answer, undefined);
       const value = region(warning, shapeId, shape.coordinates, d);
-      return [{ type: "regions", id: shapeId, shapeId, bbox, value }];
+      return [{ type: "regions", id: shapeId, shapeId, boxes, value }];
     }
   }
 }

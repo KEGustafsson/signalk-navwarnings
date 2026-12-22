@@ -1268,7 +1268,10 @@ plugin's is left in the server when it stops.
   that part of it is not on the chart.
 - **List requests.** `bbox`, `position` with `distance` (a square around the position, or around
   the vessel when no position is given) and `limit` narrow the list. A shape is listed when the
-  box around it meets the area asked for; with both `bbox` and `distance`, it must meet each.
+  box around it meets the area asked for; with both `bbox` and `distance`, it must meet each. A
+  shape that crosses 180° has a box on each side of it, each edge taken the short way round as
+  for distances (`shapeBoxes`), and so it has for the `bbox` of `/v1/warnings` and in the panel,
+  where the box has west > east.
   A line's notes are listed together, and `limit` counts shapes, not notes. `href` and
   `group` match nothing, since no warning resource has either. A parameter that cannot be read,
   or that the plugin does not know, does not narrow the list.

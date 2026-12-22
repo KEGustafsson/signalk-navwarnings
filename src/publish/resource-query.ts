@@ -103,7 +103,7 @@ export function filterResources(
     return [];
   }
   const matching = resources.filter((r) =>
-    filter.areas.every((boxes) => boxes.some((box) => bboxesMeet(r.bbox, box)))
+    filter.areas.every((boxes) => boxes.some((box) => r.boxes.some((b) => bboxesMeet(b, box))))
   );
   if (filter.limit === undefined) {
     return matching;

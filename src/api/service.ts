@@ -1,4 +1,4 @@
-import { pathDistanceM } from "../foundation/distance";
+import { pathDistanceM, shapeBoxes } from "../foundation/distance";
 import {
   bboxesMeet,
   bboxOf,
@@ -154,12 +154,13 @@ export function selectForArea(
   from: number,
   to: number
 ): NavWarning[] {
-  const box = bboxOf([area]) as BBox;
+  // As its positions are written, and the short way round where it crosses the antimeridian.
+  const boxes = [bboxOf([area]) as BBox, ...shapeBoxes(area)];
   const served = new Map(answer.coverage.map((c) => [c.sourceId, c.serviceArea]));
   const servesArea = (warning: NavWarning): boolean =>
     warning.reports.some((r) => {
       const serviceArea = served.get(r.sourceId);
-      return serviceArea === undefined || bboxesMeet(serviceArea, box);
+      return serviceArea === undefined || boxes.some((box) => bboxesMeet(serviceArea, box));
     });
   return answer.warnings.filter((warning) => {
     if (!inForceDuring(warning, from, to)) {

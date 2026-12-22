@@ -1,4 +1,4 @@
-import { EARTH_RADIUS_M, type BBox, type Position, type WarningShape } from "./geometry";
+import { bboxOf, EARTH_RADIUS_M, type BBox, type Position, type WarningShape } from "./geometry";
 
 /**
  * Distances between a path (the vessel's position, its look-ahead, a route) and
@@ -242,6 +242,36 @@ function shapeBox(shape: WarningShape): BBox {
     }
   }
   return [west, south, east, north];
+}
+
+/**
+ * The boxes around `shape`, in longitudes from -180° to 180°: one, or two where it crosses the
+ * antimeridian, as `boxesAround` gives. Each edge is taken the short way round, as the distances
+ * are. A ring from -180° to 180° straight across would collapse to one meridian so, and gets the
+ * box of its positions as well.
+ */
+export function shapeBoxes(shape: WarningShape): BBox[] {
+  const [west, south, east, north] = shapeBox(shape);
+  const plain = bboxOf([shape]);
+  const across = plain !== undefined && plain[0] === -180 && plain[2] === 180 ? [plain] : [];
+  if (west === Infinity) {
+    return [];
+  }
+  if (east - west >= 360) {
+    return [[-180, south, 180, north]];
+  }
+  // From -180° up to 180°, which `nextTo` reads as -180°.
+  const w = nextTo(west, 0);
+  const e = w + (east - west);
+  if (e > 180) {
+    return [[w, south, 180, north], [-180, south, e - 360, north], ...across];
+  }
+  // The meridian of 180° is that of -180° too.
+  const edge: BBox[] = [
+    ...(w === -180 ? [[180, south, 180, north] as const] : []),
+    ...(e === 180 ? [[-180, south, -180, north] as const] : [])
+  ];
+  return [[w, south, e, north], ...edge, ...across];
 }
 
 /**

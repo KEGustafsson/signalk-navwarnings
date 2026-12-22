@@ -80,7 +80,7 @@ describe("a point", () => {
   const note = noteOf(resources[0]);
 
   test("is one read-only note at the position, named by authority and identifier", () => {
-    expect(resources.map((r) => [r.type, r.id, r.bbox])).toEqual([
+    expect(resources.map((r) => [r.type, r.id, r.boxes[0]])).toEqual([
       ["notes", `${key(1)}-1`, [21.5, 59.75, 21.5, 59.75]]
     ]);
     expect(note).toMatchObject({
@@ -141,7 +141,7 @@ describe("a polygon", () => {
   const region = regionOf(resources[0]);
 
   test("is one read-only region with the source's ring", () => {
-    expect(resources.map((r) => [r.type, r.id, r.bbox])).toEqual([
+    expect(resources.map((r) => [r.type, r.id, r.boxes[0]])).toEqual([
       ["regions", `${key(1)}-1`, [20, 59, 21, 60]]
     ]);
     expect(region.feature).toMatchObject({
@@ -176,7 +176,7 @@ describe("a line", () => {
       { latitude: 60.25, longitude: 21.5 },
       { latitude: 60.5, longitude: 22 }
     ]);
-    expect(resources.map((r) => r.bbox)).toEqual(Array(3).fill([21, 60, 22, 60.5]));
+    expect(resources.map((r) => r.boxes[0])).toEqual(Array(3).fill([21, 60, 22, 60.5]));
     expect(resources.map((r) => r.shapeId)).toEqual(Array(3).fill(`${key(1)}-1`));
     expect(resources.map((r) => noteOf(r).properties.navWarning)).toMatchObject([
       { shapeType: "LineString", positions: 3, marks: 1 },
