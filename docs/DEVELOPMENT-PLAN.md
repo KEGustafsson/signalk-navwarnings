@@ -1046,7 +1046,7 @@ MAINTAIN`, `2.ICEBERGS`), which ends the look as prose does, or whole degrees as
   smaller area or line and no member lost without a reason. Finding
   these pieces takes time in proportion to the text. One position is a point. Two or more after `BETWEEN`, `ALONG`, `CABLE`, `PIPELINE`, `LINE JOINING`, `TRACKLINE JOINING`, `CHANNEL WIDTH` or `TRACK WIDTH` are a line; `CABLES`
   after a number is a distance (`WITHIN 5 CABLES`), not a cable, unless the number is the cable's
-  own after `NO`, `NR` or `NUMBER` (`NO. 2 CABLE`). `BETWEEN` counts right before the first
+  own after `NO`, `NR` or `NUMBER` (`NO. 2 CABLE`). `ALONG THE SHORE` or `ALONG THE COAST` is none. `BETWEEN` counts right before the first
   position, or before a word that says positions follow (`BETWEEN THE FOLLOWING POSITIONS:`); before
   a time, a date or two places it says nothing of the list (`BETWEEN 0800 AND 1200 UTC`; `PASSAGE
 BETWEEN GONAR POINT AND MAMAN ISLAND, TWO LIGHTED BUOYS`, HHI 423/26, two points).

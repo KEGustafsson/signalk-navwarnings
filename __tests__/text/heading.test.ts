@@ -84,3 +84,10 @@ test("a distance after WITHIN makes the positions centres, not the corners of an
   }
   expect(types(`WITHIN ${CORNERS.join(", ")}`)).toEqual(["Polygon"]);
 });
+
+test("a coast the text follows makes no line of the positions after it", () => {
+  // USCG MSI 6236/2024 (excerpt): the last two corners of a zone, not a line between them.
+  const text = `ALL WATERS THENCE NORTH ALONG THE SHORE TO ${CORNERS[0]}; THENCE TO ${CORNERS[1]}`;
+  expect(types(text)).toEqual(["Point", "Point"]);
+  expect(types(`ALONG ${CORNERS[0]} ${CORNERS[1]}`)).toEqual(["LineString"]);
+});

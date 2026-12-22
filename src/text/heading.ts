@@ -37,9 +37,10 @@ const BETWEEN_POSITIONS = String.raw`\bBETWEEN\b(?=[\s:]{1,8}(?:(?:THE|FOLLOWING
  * `WITHIN THREE MILES OF TRACKLINE JOINING`, NGA HYDROLANT routes in the Black Sea) and an
  * ice limit are lines: never closed into an area, which would be a smaller one. A line that
  * bounds an area is that area's edge (`AREA BOUNDED BY LINES JOINING`).
+ * `ALONG THE SHORE` follows the coast, not the positions after it.
  */
 const LINE_WORDS = new RegExp(
-  String.raw`${BETWEEN_POSITIONS}|\b(?:ALONG|PIPELINE)S?\b|${CLOSED_BY}\b(?:TRACK)?LINES?\s+(?:JOINING|CONNECTING)\b|(?<!(?<!\b(?:NO|NR|NUMBER)\.?\s*)\b\d+(?:[.,]\d+)?\s*(?:(?:M|METRES?|METERS?|NM|KM)\s+OF\s+)?)\bCABLES?\b|\b(?:CENT(?:RE|ER)\s*|DOTTED\s+)LINES?\b|\b(?:CHANNEL|TRACK|PATH)\s+WIDTH\b|${SIDE_OF_LINE}`,
+  String.raw`${BETWEEN_POSITIONS}|\bPIPELINES?\b|\bALONG\b(?!\s+THE\s+(?:SHORE|COAST))|${CLOSED_BY}\b(?:TRACK)?LINES?\s+(?:JOINING|CONNECTING)\b|(?<!(?<!\b(?:NO|NR|NUMBER)\.?\s*)\b\d+(?:[.,]\d+)?\s*(?:(?:M|METRES?|METERS?|NM|KM)\s+OF\s+)?)\bCABLES?\b|\b(?:CENT(?:RE|ER)\s*|DOTTED\s+)LINES?\b|\b(?:CHANNEL|TRACK|PATH)\s+WIDTH\b|${SIDE_OF_LINE}`,
   "g"
 );
 
