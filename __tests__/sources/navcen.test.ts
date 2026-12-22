@@ -388,6 +388,19 @@ describe("USCG NAVCEN adapter: incomplete reads (invariant 1)", () => {
       "hazNav_1.geojson is cut at the server's limit and is the last of 1 files"
     ],
     [
+      "the last file cut, the limit named at the top of the answer",
+      (name) =>
+        name === "marCon_1.geojson"
+          ? respond({
+              ...recorded(name),
+              features: recorded(name).features.slice(0, 10),
+              exceededTransferLimit: true
+            })
+          : undefined,
+      "completenessMarker",
+      "marCon_1.geojson is cut at the server's limit and is the last of 1 files"
+    ],
+    [
       "a file the index counts that holds no notice",
       (name) => (name === "marCon_1.geojson" ? respond({ ...HAZNAV, features: [] }) : undefined),
       "completenessMarker",

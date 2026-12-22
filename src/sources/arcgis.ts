@@ -84,8 +84,11 @@ function rowsOf(body: Json): Row[] | undefined {
   });
 }
 
-/** `exceededTransferLimit`, which a GeoJSON answer puts under `properties`. */
-function exceeded(body: Json): boolean {
+/**
+ * Whether the server held rows back: `exceededTransferLimit`, which a JSON answer has at its top
+ * and a GeoJSON one under `properties`. Either is taken in either.
+ */
+export function exceeded(body: Json): boolean {
   return (
     body.exceededTransferLimit === true ||
     (isObject(body.properties) && body.properties.exceededTransferLimit === true)
