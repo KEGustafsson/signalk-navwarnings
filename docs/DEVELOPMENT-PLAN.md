@@ -281,7 +281,9 @@ The service implements SECOM 1.0.0 for `dataProductType=S124` (`/v1/capability`)
   - Cancels: a `References` with `referenceCategory` `Warning Cancellation` names a cancelled
     warning.
   - A `theReferences` that points into the dataset (`#...`) at no member of it makes the dataset
-    unread, so the warning held before is kept rather than read without the part.
+    unread, so the warning held before is kept rather than read without the part. So does a
+    `NavwarnPart` that no preamble links to and whose header names none. Members given one id
+    twice are all read.
 - **Times** carry no offset (`2026-12-12T01:46:18.234`, `2027-01-01T00:00:00`, dates alone).
   Issue and start times are read as UTC; they are only shown. An end time is read as the
   latest instant it can mean, at UTC-12, and a date as the end of its day, so a warning is not
@@ -292,6 +294,12 @@ The service implements SECOM 1.0.0 for `dataProductType=S124` (`/v1/capability`)
   - `pointProperty` (1 875), `curveProperty` with `LineStringSegment` (25), `surfaceProperty`
     with `PolygonPatch` rings (415);
   - 12 rings are an `S100_CircleByCenterPoint` with a radius in `NM`, drawn as a 36-point ring.
+  - A line with a segment that is no `LineStringSegment`, an area with a patch that is no
+    `PolygonPatch`, and positions with an `srsDimension` other than 2 are not read: drawn in part or
+    as pairs, they would lie elsewhere.
+  - A `NavwarnAreaAffected`, a second shape beside the parts', is not drawn; the warning names it in
+    its reason. Of the reads of Canada and of PING (§2.22), one has it: AVINAV TOULON 13/2026, whose
+    area affected lies 49 NM from the warning's own area and its text's positions.
 
   Another CRS, on the shape or on its own `pos` or `posList`, a position list that does not read, or a shape outside the service area
   `[-145, 38, -40, 90]` leaves the warning unlocated with the reason; an area that excluded the

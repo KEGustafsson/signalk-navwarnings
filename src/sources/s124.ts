@@ -7,8 +7,8 @@ import { childrenNamed, find, localName, parseXml, textAt, type XmlElement } fro
 
 /**
  * A reader for S-124 v2.0.0 datasets (plan §2.9): each `NavwarnPreamble` with its
- * `NavwarnPart`s is one warning; `s124-geometry.ts` reads its shapes. Field names were read from the Canadian Coast Guard trial on
- * 2026-12-12; `fixtures/ccg-s124/` holds that read.
+ * `NavwarnPart`s is one warning; `s124-geometry.ts` reads its shapes. Field names were read from
+ * the Canadian Coast Guard trial on 2026-12-12; `fixtures/ccg-s124/` holds that read.
  */
 
 /** ISO 639-2 codes S-124 uses, as the two-letter codes the model keys text by. */
@@ -139,20 +139,35 @@ function latest(times: readonly (string | undefined)[]): string | undefined {
   return ms.length === 0 ? undefined : toIso(ms.reduce((a, b) => Math.max(a, b)));
 }
 
+function append<T>(map: Map<string, T[]>, key: string, value: T): void {
+  const list = map.get(key);
+  if (list === undefined) {
+    map.set(key, [value]);
+  } else {
+    list.push(value);
+  }
+}
+
 /**
  * The members of a dataset, and the members a preamble links to or that name it as header.
  * Indexed once, so reading a dataset takes time in proportion to its members.
  */
 class Members {
   readonly all: readonly XmlElement[];
-  private readonly byId: ReadonlyMap<string, XmlElement>;
+  /** Whether one is a `NavwarnAreaAffected`. */
+  readonly affected: boolean;
+  /** The members of an id: more than one when a dataset gives it twice, and none is then lost. */
+  private readonly byId = new Map<string, XmlElement[]>();
   private readonly order: ReadonlyMap<XmlElement, number>;
   /** The parts by the preamble their header names. */
   private readonly byHeader = new Map<string, XmlElement[]>();
 
   constructor(root: XmlElement) {
     this.all = find(root, ["members"])?.children ?? [];
-    this.byId = new Map(this.all.map((m) => [m.attrs["gml:id"] ?? "", m]));
+    for (const m of this.all) {
+      append(this.byId, m.attrs["gml:id"] ?? "", m);
+    }
+    this.affected = this.all.some((m) => localName(m.name) === "NavwarnAreaAffected");
     this.order = new Map(this.all.map((m, i) => [m, i]));
     for (const m of this.all.filter(isPart)) {
       const header = Members.href(find(m, ["header"]));
@@ -160,12 +175,7 @@ class Members {
       if (header === undefined) {
         continue;
       }
-      const list = this.byHeader.get(header);
-      if (list === undefined) {
-        this.byHeader.set(header, [m]);
-      } else {
-        list.push(m);
-      }
+      append(this.byHeader, header, m);
     }
   }
 
@@ -182,14 +192,31 @@ class Members {
     const out: XmlElement[] = [];
     for (const r of childrenNamed(preamble, "theReferences")) {
       const href = r.attrs["xlink:href"];
-      const m = this.byId.get(Members.href(r) ?? "");
-      if (m !== undefined) {
-        out.push(m);
+      const named = this.byId.get(Members.href(r) ?? "");
+      if (named !== undefined) {
+        named.forEach((m) => out.push(m));
       } else if (href?.startsWith("#") === true) {
         return href;
       }
     }
     return out;
+  }
+
+  /**
+   * The parts that no preamble links to and whose header names none: what they say would be lost
+   * with nothing said.
+   */
+  orphans(preambles: readonly XmlElement[]): XmlElement[] {
+    const ids = new Set<string | undefined>(preambles.map((p) => p.attrs["gml:id"]));
+    const linked = new Set(
+      preambles.flatMap((p) =>
+        childrenNamed(p, "theReferences").flatMap((r) => this.byId.get(Members.href(r) ?? "") ?? [])
+      )
+    );
+    return this.all.filter((m) => {
+      const header = Members.href(find(m, ["header"]));
+      return isPart(m) && !linked.has(m) && (header === undefined || !ids.has(header));
+    });
   }
 
   /** The parts linked or naming the preamble as header, in document order. */
@@ -201,6 +228,17 @@ class Members {
     }
     return [...chosen].sort((a, b) => (this.order.get(a) ?? 0) - (this.order.get(b) ?? 0));
   }
+}
+
+/**
+ * What the dataset holds of its warnings' extent and is not drawn. An `NavwarnAreaAffected` has a
+ * shape of its own; the one recorded (AVINAV TOULON 13/2026) lies 49 NM from its warning.
+ */
+const AFFECTED = "the source gives an area affected, which is not drawn";
+
+/** `reason`, with the dataset's area affected named after it when there is one. */
+function withAffected(members: Members, reason: string | undefined): string | undefined {
+  return members.affected ? [reason, AFFECTED].filter((r) => r !== undefined).join("; ") : reason;
 }
 
 function isPart(m: XmlElement): boolean {
@@ -265,7 +303,7 @@ function warningOf(
     ...timesOf(preamble, parts),
     area: locationName(find(preamble, ["generalArea"])),
     locality: locationName(find(preamble, ["locality"])),
-    unlocatedReason: located.unlocatedReason
+    unlocatedReason: withAffected(members, located.unlocatedReason)
   };
   return {
     key: id.key,
@@ -304,13 +342,18 @@ export function readS124Dataset(
   const members = new Members(root);
   const warnings: WarningObservation[] = [];
   const problems: string[] = [];
-  for (const preamble of members.all.filter((m) => localName(m.name) === "NavwarnPreamble")) {
+  const preambles = members.all.filter((m) => localName(m.name) === "NavwarnPreamble");
+  for (const preamble of preambles) {
     const w = warningOf(preamble, members, link, serviceArea, keyBy);
     if (typeof w === "string") {
       problems.push(w);
     } else {
       warnings.push(w);
     }
+  }
+  // A dataset without a preamble gives no warning, which its reader says itself.
+  for (const part of preambles.length === 0 ? [] : members.orphans(preambles)) {
+    problems.push(`the part ${part.attrs["gml:id"] ?? "without an id"} belongs to no warning`);
   }
   return { warnings, problems };
 }

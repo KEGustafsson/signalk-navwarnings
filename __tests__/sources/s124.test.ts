@@ -249,11 +249,96 @@ test("a part without a header is not given to a preamble without an id", () => {
     .replace('<S124:header xlink:href="#CCG.S124.CA01.C.5079.26.0"/>', "");
   const stray =
     '<S124:NavwarnPart gml:id="stray"><S124:warningInformation><S124:information><S124:language>eng</S124:language><S124:text>Stray</S124:text></S124:information></S124:warningInformation></S124:NavwarnPart>';
-  const [w] = read(base.replace("</S124:members>", `${stray}</S124:members>`));
-  expect([w?.text.en, w?.geometry.length]).toEqual([
+  const { warnings, problems } = readS124(
+    base.replace("</S124:members>", `${stray}</S124:members>`),
+    "x",
+    AREA
+  );
+  expect([warnings[0]?.text.en, warnings[0]?.geometry.length, problems]).toEqual([
     "Aids to Navigation\nUnlit\nLighted spar buoy C20 LL 50",
-    1
+    1,
+    ["the part stray belongs to no warning"]
   ]);
+});
+
+describe("invariants 4 and 5: what a dataset holds is read or said to be left out", () => {
+  const ID = "CCG.S124.CA01.C.5079.26";
+  const BASE = dataset("C.5079.26");
+  const PART = /<S124:NavwarnPart [\s\S]*?<\/S124:NavwarnPart>/.exec(BASE)![0];
+  const withPart = (part: string): string =>
+    BASE.replace("</S124:members>", `${part}</S124:members>`);
+  const second = PART.replaceAll("Unlit", "Second part").replace(
+    ">45.230167 -74.012722<",
+    ">45.3 -74.1<"
+  );
+  /** `BASE` with the recorded geometry of its part replaced. */
+  const withGeometry = (property: string): string =>
+    BASE.replace(
+      /<S124:geometry>[\s\S]*?<\/S124:geometry>/,
+      `<S124:geometry>${property}</S124:geometry>`
+    );
+  const segment =
+    "<gml:LineStringSegment><gml:posList>45.2 -74 45.3 -74.1</gml:posList></gml:LineStringSegment>";
+  const curve = (segments: string): string =>
+    `<S100:curveProperty><S100:Curve gml:id="c"><gml:segments>${segments}</gml:segments></S100:Curve></S100:curveProperty>`;
+  const surface = (patches: string): string =>
+    `<S100:surfaceProperty><S100:Surface gml:id="s"><gml:patches>${patches}</gml:patches></S100:Surface></S100:surfaceProperty>`;
+  const ring = (attrs: string, list: string): string =>
+    `<gml:exterior><gml:LinearRing><gml:posList${attrs}>${list}</gml:posList></gml:LinearRing></gml:exterior>`;
+  const SQUARE = "45 -74 45 -73 46 -73 45 -74";
+
+  test("a part whose header names another warning is a problem", () => {
+    const stray = second.replaceAll(`${ID}.1`, "stray").replace(`#${ID}.0`, "#other");
+    const { warnings, problems } = readS124(withPart(stray), "x", AREA);
+    expect([warnings[0]?.geometry.length, problems]).toEqual([
+      1,
+      ["the part stray belongs to no warning"]
+    ]);
+  });
+
+  test("two parts of one id are both read", () => {
+    const linked = (xml: string): string =>
+      xml.replaceAll(`<S124:header xlink:href="#${ID}.0"/>`, "");
+    const [w] = read(linked(withPart(second)));
+    expect([w?.text.en, w?.geometry.map((g) => g.shape)]).toEqual([
+      "Aids to Navigation\nUnlit\nLighted spar buoy C20 LL 50\nSecond part\nLighted spar buoy C20 LL 50",
+      [
+        { type: "Point", coordinates: [-74.012722, 45.230167] },
+        { type: "Point", coordinates: [-74.1, 45.3] }
+      ]
+    ]);
+  });
+
+  test("a line, an area or a position list that reads only in part is not drawn", () => {
+    const shapes = (property: string) => {
+      const [w] = read(withGeometry(property));
+      return [w?.geometry.map((g) => g.shape.type), w?.unlocatedReason];
+    };
+    const patch = (attrs = "", list = SQUARE): string =>
+      `<gml:PolygonPatch>${ring(attrs, list)}</gml:PolygonPatch>`;
+    const unread = [[], "the source's geometry could not be read"];
+    expect([
+      shapes(curve(segment)),
+      shapes(surface(patch(' srsDimension="2"'))),
+      shapes(curve(`${segment}<gml:ArcByCenterPoint/>`)),
+      shapes(surface(`${patch()}<gml:Rectangle>${ring("", SQUARE)}</gml:Rectangle>`)),
+      // Read as pairs, these six numbers are three other positions.
+      shapes(
+        curve(
+          '<gml:LineStringSegment><gml:posList srsDimension="3">45 -74 0 46 -73 0</gml:posList></gml:LineStringSegment>'
+        )
+      )
+    ]).toEqual([[["LineString"], undefined], [["Polygon"], undefined], unread, unread, unread]);
+  });
+
+  test("an area affected, which is not drawn, is named", () => {
+    const affected = `<S124:NavwarnAreaAffected gml:id="a"><S124:geometry>${surface(`<gml:PolygonPatch>${ring("", SQUARE)}</gml:PolygonPatch>`)}</S124:geometry></S124:NavwarnAreaAffected>`;
+    const [w] = read(withPart(affected));
+    expect([w?.geometry.length, w?.unlocatedReason]).toEqual([
+      1,
+      "the source gives an area affected, which is not drawn"
+    ]);
+  });
 });
 
 describe("reading a dataset takes time in proportion to it", () => {

@@ -31,10 +31,16 @@ function positions(list: string | undefined): Position[] | undefined {
   return out;
 }
 
-/** Only EPSG:4326, latitude first, is read; no srsName means the dataset's, which is that. */
+/**
+ * Only EPSG:4326, latitude first, is read; no srsName means the dataset's, which is that. Nor are
+ * positions of three numbers, which would read as other pairs.
+ */
 function wgs84(el: XmlElement): boolean {
-  const srs = el.attrs.srsName;
-  return srs === undefined || /EPSG(?:\/0\/|::?)4326$/.test(srs);
+  const { srsName: srs, srsDimension: dimension } = el.attrs;
+  return (
+    (srs === undefined || /EPSG(?:\/0\/|::?)4326$/.test(srs)) &&
+    (dimension === undefined || dimension.trim() === "2")
+  );
 }
 
 /**
@@ -89,8 +95,11 @@ function point(body: XmlElement): WarningShape[] | undefined {
 }
 
 function curve(body: XmlElement): WarningShape[] | undefined {
-  const segments = childrenNamed(find(body, ["segments"]) ?? body, "LineStringSegment");
-  const parts = segments.map((s) => coords(find(s, ["posList"])));
+  const segments = (find(body, ["segments"]) ?? body).children;
+  // An arc among the segments does not read: drawn without it, the line would be another one.
+  const parts = segments.map((s) =>
+    localName(s.name) === "LineStringSegment" ? coords(find(s, ["posList"])) : undefined
+  );
   if (segments.length === 0 || parts.some((p) => p === undefined)) {
     return undefined;
   }
@@ -98,8 +107,11 @@ function curve(body: XmlElement): WarningShape[] | undefined {
 }
 
 function surface(body: XmlElement): WarningShape[] | undefined {
-  const patches = descendants(body, "PolygonPatch");
+  const patches = descendants(body, "patches").flatMap((p) => p.children);
   const polygons = patches.map((patch) => {
+    if (localName(patch.name) !== "PolygonPatch") {
+      return undefined;
+    }
     const rings = [ring(find(patch, ["exterior"])), ...childrenNamed(patch, "interior").map(ring)];
     return rings.some((r) => r === undefined) ? undefined : (rings as Position[][]);
   });
@@ -133,11 +145,14 @@ function shapesOf(geometry: XmlElement): WarningShape[] | undefined {
   return shapes;
 }
 
+/** Why a warning whose parts have no `geometry` has no shape from the source. */
+export const NO_GEOMETRY = "the source gives no geometry";
+
 /** The shapes of a warning's parts, or the reason they are not used. */
 export function locate(parts: readonly XmlElement[], serviceArea: BBox): Located {
   const geometries = parts.flatMap((p) => childrenNamed(p, "geometry"));
   if (geometries.length === 0) {
-    return { geometry: [], unlocatedReason: "the source gives no geometry" };
+    return { geometry: [], unlocatedReason: NO_GEOMETRY };
   }
   const read = geometries.map(shapesOf);
   return sourceGeometry(read.every((s) => s !== undefined) ? read.flat() : undefined, serviceArea);
