@@ -273,6 +273,20 @@ describe("StateFile (plan §6.4)", () => {
     expect(results).toEqual([undefined]);
   });
 
+  test("a save is on the disk before it takes the file's name, so a power cut leaves one of the two", async () => {
+    const write = jest.spyOn(fs.promises, "writeFile");
+    try {
+      const saver = open();
+      saver.save(sampleState());
+      await saver.idle();
+      expect(write.mock.calls.map(([to, , options]) => [to, options])).toEqual([
+        [`${file}.tmp`, { flush: true }]
+      ]);
+    } finally {
+      write.mockRestore();
+    }
+  });
+
   test("of several saves made while one is being written, the last one is on disk", async () => {
     const saver = open();
     saver.save(emptyState());
@@ -301,6 +315,8 @@ describe("StateFile (plan §6.4)", () => {
   test("a file that cannot be read is reported", () => {
     fs.mkdirSync(file);
     expect(open().load().problem).toMatch(/^stored warnings not read: /);
+    // Kept beside the next save, which would replace it.
+    expect(fs.readdirSync(dir)).toEqual(["warnings.json.unreadable"]);
   });
 
   test("a save that fails is reported and the next save still runs", async () => {

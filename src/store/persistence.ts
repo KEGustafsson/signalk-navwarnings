@@ -34,6 +34,7 @@ export class StateFile {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") {
         return { state: emptyState() };
       }
+      this.setAside();
       return { state: emptyState(), problem: `stored warnings not read: ${message(error)}` };
     }
     let problem: string;
@@ -46,12 +47,17 @@ export class StateFile {
     } catch (error) {
       problem = message(error);
     }
+    this.setAside();
+    return { state: emptyState(), problem: `stored warnings not used: ${problem}` };
+  }
+
+  /** Keeps a file that could not be used from being replaced by the next save. */
+  private setAside(): void {
     try {
       fs.renameSync(this.file, `${this.file}.unreadable`);
     } catch {
       // The next save replaces the file either way.
     }
-    return { state: emptyState(), problem: `stored warnings not used: ${problem}` };
   }
 
   /** Writes `state` after any write under way; of several waiting states only the last is
@@ -72,7 +78,10 @@ export class StateFile {
       this.pending = undefined;
       try {
         const tmp = `${this.file}.tmp`;
-        await fs.promises.writeFile(tmp, JSON.stringify(encodeState(state, toIso(this.now()))));
+        const text = JSON.stringify(encodeState(state, toIso(this.now())));
+        // On the disk before the rename: a file system may otherwise do the rename first, and a
+        // power cut then leaves an empty file in place of the previous one.
+        await fs.promises.writeFile(tmp, text, { flush: true });
         await fs.promises.rename(tmp, this.file);
         this.onResult(undefined);
       } catch (error) {

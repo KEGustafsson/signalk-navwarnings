@@ -26,12 +26,15 @@ import { coverage, readSources } from "./store/coverage";
 import type { IsRead } from "./store/read-sources";
 import { StateFile } from "./store/persistence";
 import { creditedAsNow } from "./store/reduce";
+import { SaveSchedule } from "./store/save-schedule";
 import { WarningStore } from "./store/warning-store";
 
 /** The store and its file. One per plugin instance, kept across stop and start, so a restart
  *  neither loads a file that a save under way is about to replace nor opens a second writer. */
 interface Held {
   readonly store: WarningStore;
+  /** Writes what is not on disk yet; called at stop. */
+  readonly save: () => void;
   /** What went wrong loading or saving, by which of the two. */
   readonly problems: Map<string, string>;
   /** `refresh` shows the status again; set while the plugin runs. */
@@ -54,13 +57,14 @@ function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** Loads the stored warnings and saves the store after every change. */
+/** Loads the stored warnings and saves the store as it changes (plan §6.4). */
 function openStore(app: ServerAPI): Held {
   const problems = new Map<string, string>();
   const shown: Held["shown"] = { refresh: undefined };
   // A failed save stays in the status until a save succeeds, and the status follows
   // the result of each write, not the request for one.
   const saved = (problem: string | undefined): void => {
+    schedule.result(problem === undefined);
     if (problem === problems.get("save")) {
       return;
     }
@@ -81,7 +85,8 @@ function openStore(app: ServerAPI): Held {
     ADAPTERS.map((a) => a.descriptor)
   );
   const store = new WarningStore(restored, (e) => app.error(`listener: ${describe(e)}`));
-  store.onChange(() => file.save(store.snapshot()));
+  const schedule = new SaveSchedule(loaded.state, (state) => file.save(state));
+  store.onChange(() => schedule.changed(store.snapshot()));
   // Warning notes and regions are served by the providers only, never sent as deltas: the
   // server would keep each one in its data tree, and a withdrawn one as `null` (plan §7.1).
   const own = new OwnValues(
@@ -94,7 +99,7 @@ function openStore(app: ServerAPI): Held {
   // notes, regions and notifications that ended since. They are removed, not overwritten.
   own.removeAll();
   const notifier = new Notifier((values) => own.update(values));
-  return { store, problems, shown, own, notifier };
+  return { store, save: () => schedule.flush(), problems, shown, own, notifier };
 }
 
 /**
@@ -292,6 +297,7 @@ function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
       unsubscribe();
       held.shown.refresh = undefined;
       watch.stop();
+      held.save();
     }
   };
 }

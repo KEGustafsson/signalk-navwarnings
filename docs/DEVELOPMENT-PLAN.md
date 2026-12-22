@@ -1192,9 +1192,15 @@ cancellation comes before every other state.
 
 ### 6.4 Persistence
 
-The store is written to `warnings.json` in the plugin's data directory after each change, by
-write-then-rename, and read at start, so a restart away from the network keeps what was known,
-with each report's last-seen time. The file carries a version. A file that is damaged or of
+The store is written to `warnings.json` in the plugin's data directory by write-then-rename,
+flushed to the disk before the rename, and read at start, so a restart away from the network
+keeps what was known, with each report's last-seen time. A change of what is known (a warning, its
+text, shapes, times, cancellation or withdrawal, or whether and how a source fails) is written at
+once. A read that changes only the times at which warnings were last seen and the source last
+read is written within 30 minutes, with the next change or at stop: the file holds every warning,
+and with all sources on, 6.9 MB on 2026-12-22, a write after each of the 66 reads an hour would
+put 11 GB a day on an SD card. After a write that failed, the next read is written at once. The
+file carries a version. A file that cannot be read, is damaged or is of
 another version is renamed to `warnings.json.unreadable`, the store starts empty and the plugin
 status says so. At start each stored report takes the attribution and licence its source's
 descriptor now gives (invariant 6), so a report no read updates, one the source has withdrawn,
