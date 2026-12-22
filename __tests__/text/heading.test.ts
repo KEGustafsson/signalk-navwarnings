@@ -1,0 +1,86 @@
+import { pathDistanceM } from "../../src/foundation/distance";
+import { locateText } from "../../src/text/warning-text";
+
+/** Plan §5: the words before a list that make it an area or a line, and those that do not. */
+
+const WORLD: [number, number, number, number] = [-180, -90, 180, 90];
+const CORNERS = [
+  "10-00.0N 020-00.0E",
+  "11-00.0N 020-00.0E",
+  "11-00.0N 021-00.0E",
+  "10-00.0N 021-00.0E"
+];
+const LISTS = [
+  CORNERS.join(" "),
+  CORNERS.join(", "),
+  CORNERS.join("\n"),
+  CORNERS.map((c, i) => `${"ABCD"[i]}. ${c}`).join("\n"),
+  [...CORNERS, CORNERS[0]].join(", ")
+];
+const read = (text: string) => locateText(text, "en", WORLD);
+const types = (text: string): string[] => read(text).geometry.map((g) => g.shape.type);
+
+test("each wording that bounds an area gives one polygon, its middle inside it", () => {
+  const wrong: string[] = [];
+  for (const words of [
+    "SURVEY IN AREA BOUNDED BY LINES JOINING ",
+    "AREA BOUND BY LINE JOINING: ",
+    "IN AREA ENCLOSED BY A LINE JOINING: ",
+    "AREA WITHIN LINES CONNECTING ",
+    "AREA BOUNDED BY THE STRAIGHT LINES JOINING ",
+    "ZONE BOUND BY ",
+    "ZONE DELIMITED BY: ",
+    // USCG MSI 54561 and 58040/2026: a line word earlier in the text.
+    "EQUIPMENT STAGED ALONG THE BAYOU, BOUND BY APPROXIMATE POSITIONS: ",
+    // A time between `AREA` and the list.
+    "GUNNERY IN AREA, BETWEEN 0800 AND 1200 UTC: ",
+    "AREA CLOSED BETWEEN 23 NOV 26 - 12 JAN 27: "
+  ]) {
+    for (const list of LISTS) {
+      const { geometry, unlocatedReason } = read(words + list);
+      const [g] = geometry;
+      const inside = g !== undefined && pathDistanceM([[20.5, 10.5]], g.shape) === 0;
+      if (geometry.length !== 1 || !inside || unlocatedReason !== undefined) {
+        wrong.push(`${words + list}: ${types(words + list).join()} ${unlocatedReason ?? ""}`);
+      }
+    }
+  }
+  // Before the fix: an open line, or points for `ZONE BOUND BY`, with no reason.
+  expect(wrong).toEqual([]);
+});
+
+test("a line that bounds nothing is still a line", () => {
+  for (const words of [
+    "IN VICINITY OF LINE JOINING ",
+    "WITHIN THREE MILES OF TRACKLINE JOINING ",
+    "BETWEEN ",
+    "BETWEEN THE FOLLOWING POSITIONS: ",
+    "BETWEEN APPROXIMATE POSITIONS\n",
+    "ICE BOOM DEPLOYED BETWEEN:\nA. "
+  ]) {
+    expect([words, types(`${words}${CORNERS[0]} AND ${CORNERS[1]}`)]).toEqual([
+      words,
+      ["LineString"]
+    ]);
+  }
+});
+
+test("BETWEEN before a time, a date or two places says nothing of the list", () => {
+  // HHI 423/26: two buoys, before the fix a line between them.
+  const hhi =
+    "PASSAGE BETWEEN GONAR POINT AND MAMAN ISLAND, TWO LIGHTED BUOYS, SPECIAL MARK, ESTABLISHED IN:\n" +
+    "A) 44-48,580N 014-41,970E,\nB) 44-48,560N 014-41,900E.";
+  expect([types(hhi), read(hhi).unlocatedReason]).toEqual([["Point", "Point"], undefined]);
+  const buoys = `BUOYS ESTABLISHED BETWEEN 01 DEC AND 05 DEC IN: A. ${CORNERS[0]} B. ${CORNERS[1]}`;
+  expect(types(buoys)).toEqual(["Point", "Point"]);
+});
+
+test("a distance after WITHIN makes the positions centres, not the corners of an area", () => {
+  // Before the fix: a triangle through the three centres.
+  for (const words of ["WITHIN 5 NM OF ", "WITHIN ABOUT 5 NM OF ", "WITHIN FIVE MILES OF "]) {
+    const text = words + CORNERS.slice(0, 3).join(", ");
+    expect([words, types(text)]).toEqual([words, ["Point", "Point", "Point"]]);
+    expect(read(text).unlocatedReason).toContain("is a radius that is not drawn");
+  }
+  expect(types(`WITHIN ${CORNERS.join(", ")}`)).toEqual(["Polygon"]);
+});

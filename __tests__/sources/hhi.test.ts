@@ -134,7 +134,8 @@ describe("HHI adapter on the recorded pages", () => {
       // `RADIUS 2 MILES FROM POSITION`: a circle of 2 NM round the position before it.
       ["HHI-437-2026", ["Polygon"]],
       ["HHI-436-2026", ["Polygon"]],
-      ["HHI-423-2026", ["LineString"]],
+      // `PASSAGE BETWEEN GONAR POINT AND MAMAN ISLAND, TWO LIGHTED BUOYS`: two buoys, no line.
+      ["HHI-423-2026", ["Point", "Point"]],
       ["HHI-399-2026", ["Point"]],
       ["HHI-393-2026", []],
       ["HHI-384-2026", []]

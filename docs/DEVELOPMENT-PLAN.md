@@ -1034,9 +1034,16 @@ first> B. <four corners>`) belongs to a list with no position read and breaks no
   smaller area or line and no member lost without a reason. Finding
   these pieces takes time in proportion to the text. One position is a point. Two or more after `BETWEEN`, `ALONG`, `CABLE`, `PIPELINE`, `LINE JOINING` or `TRACKLINE JOINING` are a line; `CABLES`
   after a number is a distance (`WITHIN 5 CABLES`), not a cable, unless the number is the cable's
-  own after `NO`, `NR` or `NUMBER` (`NO. 2 CABLE`).
-  Three or more after `AREA`, `BOUNDED BY`, `WITHIN` are a polygon, closed if the text does not
-  repeat the first corner. Of an area word and a line word before one list, the nearer counts.
+  own after `NO`, `NR` or `NUMBER` (`NO. 2 CABLE`). `BETWEEN` counts right before the first
+  position, or before a word that says positions follow (`BETWEEN THE FOLLOWING POSITIONS:`); before
+  a time, a date or two places it says nothing of the list (`BETWEEN 0800 AND 1200 UTC`; `PASSAGE
+BETWEEN GONAR POINT AND MAMAN ISLAND, TWO LIGHTED BUOYS`, HHI 423/26, two points).
+  Three or more after `AREA`, `BOUNDED BY`, `BOUND BY`, `DELIMITED BY`, `ENCLOSED BY` or `WITHIN` are
+  a polygon, closed if the text does not repeat the first corner. `WITHIN` before a distance is a
+  radius, not an area word (`WITHIN 5 NM OF a, b, c` is three points). `LINES JOINING` or
+  `CONNECTING` right after `BOUNDED BY`, its like, `FORMED BY` or `WITHIN` is the edge of that area, not a
+  line. Of an area word and a line word before one list, the nearer counts
+  (`src/text/heading.ts`).
   When a list's first item is one position, its words, from its number or letter on, or from
   its radius wording and the words that lead into it (`AREA WITH`, `WITH A`, `APPROX.`) when it
   has none, are that position's and do not make the items after it an area or a line: `ALONG
