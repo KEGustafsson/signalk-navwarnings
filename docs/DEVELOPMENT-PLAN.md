@@ -1386,9 +1386,12 @@ coverage and the panel's Sources tab (invariant 2). REST, under
 - `GET /warnings/{key}`: one warning with the reports of the sources that are read.
 - `GET /sources`: each source's state, last complete read, counts, attribution.
 - `PUT /sources/{id}` with `{"enabled": true}` or `{"enabled": false}`: switches a source in the
-  saved settings (`savePluginOptions`) and restarts the reading with them; the store is kept, so
-  a source switched off and on again shows what it held at once, and nothing is withdrawn by the
-  switch (invariant 1). It is on the plugin's router itself, so only an administrator may; the
+  saved settings (`savePluginOptions`) and starts or stops the reading of that source; the store
+  is kept, so a source switched off and on again shows what it held at once, and nothing is
+  withdrawn by the switch (invariant 1). The other sources go on as they were: they are not read
+  again, which some services bar a client for (§2.18), and no notification is ended and sounded
+  again. A notification of a warning that no source that is read reports any more ends, saying so.
+  The listeners of the warnings service are told, since its answer changes. It is on the plugin's router itself, so only an administrator may; the
   read routes above are opened to read-only users where the server can. A body that is not
   exactly one of the two, with no other field, is refused (400), an unknown source is 404, a
   stopped plugin 503. Switches are made one at a time, each from the settings the one before

@@ -110,7 +110,7 @@ describe("Notifier", () => {
     notifier.update(notices(), []);
     expect(sent.slice(1).map((s) => s[0]?.value?.message)).toEqual([
       `Navigational warning no longer in force. TEST NAV WARN ${key(1)}: BUOY UNLIT.`,
-      `Navigational warning no longer in force. ${key(2)}`
+      `Navigational warning no longer shown: no source that is read reports it. ${key(2)}`
     ]);
   });
 

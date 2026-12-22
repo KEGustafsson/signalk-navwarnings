@@ -350,6 +350,63 @@ describe("plugin with Traficom enabled", () => {
     });
   });
 
+  test("switching one source reads only that one, and leaves the alerts and the service as they are", async () => {
+    const asked: string[] = [];
+    const answer = traficomFetch();
+    globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      const { host } = new URL(String(input));
+      asked.push(host);
+      return host === "julkinen.traficom.fi"
+        ? answer(input, init)
+        : new Response("", { status: 503 });
+    }) as typeof fetch;
+    const f = fakeApp(dir);
+    f.app.getSelfPath = (p: string): unknown =>
+      p === "navigation.position"
+        ? { value: { latitude: 60.353543, longitude: 26.953379 } }
+        : undefined;
+    const plugin = navWarnings(f.app as never);
+    const put = sourceSwitchOf(plugin);
+    plugin.start(config, () => undefined);
+    await settle();
+    const alerts = () =>
+      f.deltas
+        .flatMap((d) => d.values)
+        .filter((v) => v.path.startsWith("notifications."))
+        .map((v) => (v.value as { state?: string } | null)?.state ?? null);
+    const g = globalThis as { [WARNINGS_SERVICE]?: NavWarningsApiV1 };
+    const api = g[WARNINGS_SERVICE];
+    let told = 0;
+    api?.onChange(() => {
+      told += 1;
+    });
+    expect(alerts()).toEqual(["alert"]);
+    asked.length = 0;
+    // Before: alert, null, alert, null, alert, and Traficom read again at each switch.
+    expect((await put("ukho-rnw", true)).status).toBe(200);
+    expect(told).toBeGreaterThan(0);
+    await jest.advanceTimersByTimeAsync(0);
+    expect((await put("ukho-rnw", false)).status).toBe(200);
+    await jest.advanceTimersByTimeAsync(0);
+    expect([asked, alerts(), g[WARNINGS_SERVICE] === api]).toEqual([
+      ["msi.admiralty.co.uk"],
+      ["alert"],
+      true
+    ]);
+    // Switched off, the alert of the source's own warning ends, saying why.
+    expect((await put("traficom", false)).status).toBe(200);
+    const last = f.deltas.at(-1)?.values.at(-1)?.value as { state: string; message: string };
+    expect([last.state, last.message]).toEqual([
+      "normal",
+      expect.stringContaining("no source that is read reports it")
+    ]);
+    // Off, it is not read again.
+    asked.length = 0;
+    await jest.advanceTimersByTimeAsync(2 * 3_600_000);
+    expect(asked).toEqual([]);
+    plugin.stop();
+  });
+
   test("switches made together are saved one after another, so each keeps the other's", async () => {
     globalThis.fetch = traficomFetch();
     const f = fakeApp(dir);

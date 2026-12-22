@@ -93,10 +93,14 @@ function ended(
   warning: NavWarning | undefined,
   before: NotificationValue | undefined
 ): NotificationValue {
+  // A warning that is not listed ends its notice when its sources are switched off (plan §6.5):
+  // it may well be in force.
   const why =
-    warning?.state.status === "inForce"
-      ? "no longer near the boat or its route"
-      : "no longer in force";
+    warning === undefined
+      ? "no longer shown: no source that is read reports it"
+      : warning.state.status === "inForce"
+        ? "no longer near the boat or its route"
+        : "no longer in force";
   const data = warning === undefined ? before?.data : dataOf(key, warning);
   return {
     state: "normal",
