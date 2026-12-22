@@ -284,3 +284,30 @@ export function readPositions(text: string): PositionsRead {
   all.sort((a, b) => a.start - b.start);
   return { positions, problems: all };
 }
+
+/** Figures of a coordinate in any notation: `12.7450\u00b0`, `553106`, `55 - 31.1`. */
+const FIGURES = String.raw`(?<![\w.])\d[\d\s.,'"\u00b0\u2032\u2033-]{0,20}`;
+const UNREAD_NOTATION = new RegExp(
+  String.raw`${FIGURES}(?:NORTH|SOUTH|[NS])\b[\s,;/&-]{0,6}(?:AND\s{1,4})?\d[\d\s.,'"\u00b0\u2032\u2033-]{0,20}(?:EAST|WEST|[EW])\b|(?<![\w.])\d{1,2}(?:[.,]\d{1,8})?\s{0,2}DEG(?:REES?)?\b[^A-Z]{0,20}(?:MIN(?:UTES?)?\b[^A-Z]{0,20}(?:SEC(?:ONDS?)?\b\s{0,2})?)?(?:NORTH|SOUTH|[NS])\b`,
+  "g"
+);
+
+/**
+ * A latitude with minutes or decimals: two numbers, or four figures and more written together. Whole
+ * degrees alone name a limit (`10\u00baS AND 131\u00baW`, SHN NAVAREA VI 0391/26), not a position.
+ */
+const MINUTES_TOO = /^(?:\d+[^\dA-Z]+\d|\d{4}|[\d\s]+DEG[A-Z]*\s+\d)/;
+
+/**
+ * What looks like a position in a text of which `readPositions` found nothing: `55-31.1 NORTH
+ * 012-44.7 EAST`, `55.5167N 012.7450E`, `55 DEGREES 31 MINUTES NORTH`. It is named, so the warning
+ * does not say that its text gives no position.
+ */
+export function unreadNotation(text: string): PositionProblem[] {
+  const found = [...text.matchAll(UNREAD_NOTATION)].filter((m) => MINUTES_TOO.test(m[0]));
+  return found.map((m) => ({
+    start: m.index,
+    end: m.index + m[0].length,
+    reason: "a position in a notation that is not read"
+  }));
+}

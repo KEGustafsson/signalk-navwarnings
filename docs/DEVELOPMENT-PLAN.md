@@ -918,7 +918,8 @@ the span of text it read, so every coordinate can be shown beside its source.
 - **Letters and marks.** The text is read in upper case, with a no-break space as a space, an
   en dash, em dash or minus sign as a hyphen, the ordinal sign as the degree sign and a right
   quotation mark, a grave accent (AMSA's `12-24.93` S`) or an acute accent (SHN's `35-20,680´(S)`)
-  as the minute mark, so sentence case (Niord) and these look-alikes read as the notations below. Each is one character for one, so a span still indexes the text as written.
+as the minute mark, a curly double quotation mark as the second mark (`38°19’30”N`), and the curly
+  marks of Windows-1252 text read as Latin-1 (U+0092 to U+0094) as those, so sentence case (Niord) and these look-alikes read as the notations below. Each is one character for one, so a span still indexes the text as written.
 - **Positions.** Degrees and decimal minutes with `.` or `,` as the decimal mark and any number
   of decimals: `55-31.1N
 012-44.7E`, `55-31,1N`, `5531.1N`, `55 31.1 N`, `55°31.1'N`, optional `PSN`, the latitude and
@@ -1178,7 +1179,10 @@ PARAGRAPH` (IHM) is no part of the warnings before it.
 
 - **Failure.** A warning whose positions cannot be read keeps its text and area and is unlocated
   (invariant 4) with the reason: "the text gives no position", or the first piece of text not
-  read and why. A shape with a position outside the source's service area is not used and is
+  read and why. A text in which nothing is read, and that writes a position in another notation
+  (`55-31.1 NORTH 012-44.7 EAST`, `55.5167N 012.7450E`, `40 DEGREES 21 MINUTES NORTH`), is said to have
+  a position in a notation that is not read; whole degrees are limits, not a position (`10ºS AND
+131ºW`). A shape with a position outside the source's service area is not used and is
   named in the reason. A warning with some shapes read and some text not read keeps the shapes
   and says what was not read. The status counts unlocated warnings per source.
 - **Not read.** Start times and time windows in the text (`08-09 DEC 09:00-11:00 UTC`); the
