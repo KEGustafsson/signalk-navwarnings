@@ -1045,9 +1045,11 @@ LINES A. WITHIN 9 NM OF PSN a B. b c d` is a circle and a line, and with no head
 AREAS WITHIN: A. 11 MILES OF a B. 106 MILES OF b`), makes one position a circle
   of 36 sides, stored as a polygon; a radius over 50 NM is not used, and its wording is named in
   the reason as a radius not drawn (`WITHIN 106 MILES`, `106 MILES OF`). The number has up to five
-  digits, with decimals, or a space before its thousands (`2 500 M`), or a whole number written as
-  a word, `ONE` to `TEN`, `TWELVE`, `FIFTEEN` or `TWENTY` (`WITHIN ONE MILE OF`, NGA NAVAREA XII
-  843/26), also in the distances §5 names as not drawn (`TWO MILE BERTH`). The parser looks for it only near the position, after it first,
+  digits, with decimals, or a space before its thousands (`2 500 M`), or a whole number written in
+  words, `ONE` to `NINETY NINE` (`WITHIN ONE MILE OF`, NGA NAVAREA XII 843/26; `TWENTY FIVE`,
+  `TWENTY-FIVE`), also in the distances §5 names as not drawn (`TWO MILE BERTH`). The last words of
+  a longer number are no radius (`ONE HUNDRED TEN MILES`, `ONE POINT FIVE MILES`): the wording is
+  named. The parser looks for it only near the position, after it first,
   so a radius farther away in a long sentence is not read and the position stays a point. A
   sentence ends at a full stop that is not a decimal point (one between two digits) and does not
   end `POS.`, `PSN.` or `APPROX.`, not at a line break. A number is read whole, so `1000.5 NM AROUND` is not a radius of 5 NM, and

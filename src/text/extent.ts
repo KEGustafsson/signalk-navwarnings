@@ -7,7 +7,7 @@
  * (plan §5), so it is named too: the shape is a platform's box and the berth asked is wider.
  */
 
-import { NUMBER_WORD } from "./radius";
+import { NUMBER_WORD } from "./amount";
 
 /**
  * A distance: an amount, in figures or a word, and its unit, maybe parted by a hyphen (`5-CABLE`,

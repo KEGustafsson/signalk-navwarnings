@@ -6,28 +6,11 @@
  * reads their amount and unit as an amount, so a radius it can read is never
  * unread text beside a position.
  */
+import { continuesNumber, NUMBER_WORD, wordValue } from "./amount";
 
-/** Whole numbers written as words: `WITHIN ONE MILE OF` (NGA NAVAREA XII 843/26). */
-const WORDS: Readonly<Record<string, number>> = {
-  ONE: 1,
-  TWO: 2,
-  THREE: 3,
-  FOUR: 4,
-  FIVE: 5,
-  SIX: 6,
-  SEVEN: 7,
-  EIGHT: 8,
-  NINE: 9,
-  TEN: 10,
-  TWELVE: 12,
-  FIFTEEN: 15,
-  TWENTY: 20
-};
-/** A whole number written as a word, ended where the word does. */
-export const NUMBER_WORD = String.raw`(?:${Object.keys(WORDS).join("|")})(?![A-Z])`;
 /**
  * A number of up to five digits, with decimals or with a space before its thousands (`2 500`),
- * or a whole number written as a word.
+ * or a whole number written in words.
  */
 const AMOUNT = String.raw`(\d{1,2} \d{3}|\d{1,5}(?:[.,]\d{1,2})?|${NUMBER_WORD})`;
 /**
@@ -136,7 +119,7 @@ function endsWording(text: string, distanceOf: boolean, start: number, end: numb
  * the search: not inside a word or a number, not signed (`-5 NM RADIUS` is no
  * radius of 5 NM), and not after another number and spaces or a tab (`1  005 NM`),
  * however far back that number stands, nor a fraction's denominator (`1/5 NM`, `denominator`),
- * nor three figures after a line break that may part them from their thousands
+ * nor the end of a number written in words (`ONE HUNDRED TEN MILES`, `continuesNumber`), nor three figures after a line break that may part them from their thousands
  * (`thousandsAcrossLine`).
  */
 function standsAlone(text: string, at: number): boolean {
@@ -146,7 +129,9 @@ function standsAlone(text: string, at: number): boolean {
   }
   const before = text[k - 1] ?? "";
   const alone = k === at ? !/[\w.,+\-\u2212\u2013]/.test(before) : !/\d/.test(before);
-  return alone && !denominator(text, k) && !thousandsAcrossLine(text, at);
+  return (
+    alone && !denominator(text, k) && !thousandsAcrossLine(text, at) && !continuesNumber(text, at)
+  );
 }
 
 /**
@@ -196,7 +181,7 @@ function unitMetres(unit: string): number {
  * part numbered corners into centres either.
  */
 export function radiusMetres(w: RadiusWording): number | undefined {
-  const amount = WORDS[w.amount] ?? Number(w.amount.replace(" ", "").replace(",", "."));
+  const amount = wordValue(w.amount) ?? Number(w.amount.replace(" ", "").replace(",", "."));
   const metres = amount * unitMetres(w.unit);
   return metres > 0 && metres <= MAX_RADIUS_M ? metres : undefined;
 }
