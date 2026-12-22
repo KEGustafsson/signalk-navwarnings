@@ -33,14 +33,24 @@ export interface PathValue {
   readonly value: NotificationValue | null;
 }
 
+/**
+ * Lines that open a message and say nothing of the warning: the safety call, the sender, and the
+ * time sent (`SECURITE`, `FM JRCC AUSTRALIA 170230Z DEC 26`, `301327Z JUN 26`).
+ */
+const PREAMBLE = /^(?:SECURITE\b.{0,20}|FM\b.*|\d{6} ?(?:Z|UTC)? [A-Z]{3} \d{2,4}\.?)$/i;
+
+/** Letters and digits alone, to tell a line that only repeats the identifier. */
+const bare = (text: string): string => text.toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+/** The first line that says something of the warning, or the first line when none does. */
 function firstLine(warning: NavWarning): string {
   const text = warning.text.en ?? Object.values(warning.text)[0] ?? "";
-  return (
-    text
-      .split("\n")
-      .find((line) => line.trim() !== "")
-      ?.trim() ?? ""
-  );
+  const lines = text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+  const own = bare(warning.identifier);
+  return lines.find((line) => !PREAMBLE.test(line) && bare(line) !== own) ?? lines[0] ?? "";
 }
 
 function title(warning: NavWarning | undefined, key: WarningKey): string {

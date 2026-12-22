@@ -1313,7 +1313,11 @@ The alert distance and look-ahead time are settings (`notifications.alertDistanc
 rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
 
 - Only warnings in force with a shape are judged. A cancelled, expired or withdrawn warning raises
-  nothing, and one that had a notification ends it. An unlocated warning raises nothing (§13).
+  nothing, and one that had a notification ends it. A warning whose start time (`validFrom`) has
+  not come is judged the same way and raises a `warn` at most, whatever the state it will have,
+  with `, from 2026-12-29 00:00 UTC` in its message: it is shown and does not sound, and becomes
+  an `alert` at its start when the boat is in or near it. Decided on 2026-12-22, when 14 of the
+  4 486 warnings listed had not started and would have sounded as if they had. An unlocated warning raises nothing (§13).
 - `alert` when the boat's position is inside the shape or within the alert distance of it. Its
   message says the boat is inside only for an area of the warning; a point or line of the same
   warning near the boat neither makes it inside nor keeps an earlier "inside".
@@ -1356,7 +1360,8 @@ notice, a changed state, message or set of reporting sources, or a notice that e
 as `normal` with whether the warning ended or the boat is clear of it. A send that the server
 refuses is sent again at the next evaluation. The message names why (`near the boat`, `the boat
 is inside it`, `ahead on the boat's course within 30 min`, `on the active route`), the
-identifier and the first line of the text; a raised notice's message ends with `Unofficial
+identifier and the first line of the text that says something of the warning, not `SECURITE`, the
+sender, the time sent or the identifier again; a raised notice's message ends with `Unofficial
 copy: keep NAVTEX and VHF.`, since a client may show the notification and nothing else of the
 warning. `data` holds the notice of invariant 6, the key, authority, identifier and each
 reporting source with its attribution, in source id order (invariant 6), so a source that stops

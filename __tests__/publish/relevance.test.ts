@@ -48,7 +48,7 @@ function stateOf(
   route?: Position[],
   previous?: Map<WarningKey, Notice>
 ) {
-  return relevance(warnings, vessel, route, SETTINGS, previous).get(key(1));
+  return relevance(warnings, vessel, route, SETTINGS, previous ?? new Map(), T0).get(key(1));
 }
 
 describe("relevance", () => {
@@ -229,7 +229,7 @@ describe("relevance", () => {
     const onIt: Vessel = { position: BUOY, cogRad: NORTH, sogMs: 5 };
     const route: Position[] = [BUOY, [21, 60]];
     const raised = [withdrawn, expired, unlocated].map(
-      (ws) => relevance(ws, onIt, route, SETTINGS).size
+      (ws) => relevance(ws, onIt, route, SETTINGS, new Map(), T0).size
     );
     expect(raised).toEqual([0, 0, 0]);
   });
@@ -240,9 +240,33 @@ describe("relevance", () => {
       inForce(located(1, POINT), located(2, far)),
       south(0.2),
       undefined,
-      SETTINGS
+      SETTINGS,
+      new Map(),
+      T0
     );
     expect([...notices.keys()]).toEqual([key(1)]);
+  });
+
+  test("a warning that starts later is a warn that says when, and an alert from its start on", () => {
+    const starts = T0 + 7 * 24 * 3_600_000;
+    const [later] = [inForce(located(1, POINT, { validFrom: toIso(starts) }))];
+    const at = (vessel: Vessel, nowMs: number, was: Map<WarningKey, Notice> = new Map()) =>
+      relevance(later, vessel, undefined, SETTINGS, was, nowMs);
+    const first = at(south(0.5), T0);
+    expect(first.get(key(1))).toMatchObject({
+      state: "warn",
+      reason: "near the boat, from 2026-12-13 10:00 UTC"
+    });
+    // The margins of an alert hold for it too, so it does not come and go at the edge.
+    expect(at(south(1.05), T0, first).size).toBe(1);
+    expect(at(south(1.05), T0).size).toBe(0);
+    expect(at(south(0.5), starts, first).get(key(1))).toEqual({
+      state: "alert",
+      reason: "near the boat"
+    });
+    expect(at(south(3, { cogRad: NORTH, sogMs: 5 }), T0).get(key(1))?.reason).toBe(
+      "ahead on the boat's course within 30 min, from 2026-12-13 10:00 UTC"
+    );
   });
 });
 
@@ -262,7 +286,7 @@ describe("the cost of an evaluation (plan §10)", () => {
     try {
       const calls = (of: Position[]): [number, number] => {
         measured.mockClear();
-        const raised = relevance(warnings, boat, of, SETTINGS).size;
+        const raised = relevance(warnings, boat, of, SETTINGS, new Map(), T0).size;
         return [measured.mock.calls.length, raised];
       };
       // 50 for the boat's own position each time, and 50 for the route the first time.

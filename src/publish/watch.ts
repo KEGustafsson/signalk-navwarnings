@@ -185,7 +185,7 @@ export function startWatch(
         notifier.endExcept(inForce, warnings);
       } else {
         notifier.update(
-          relevance(warnings, vessel, route.waypoints, host.settings, notifier.raised()),
+          relevance(warnings, vessel, route.waypoints, host.settings, notifier.raised(), nowMs),
           warnings
         );
       }

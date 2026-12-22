@@ -7,8 +7,10 @@ import {
 import type { Position, WarningShape } from "../foundation/geometry";
 import type { WarningKey } from "../foundation/key";
 import type { NavWarning } from "../foundation/model";
+import { parseIso } from "../foundation/time";
 
-/** `alert`: the boat is in it or near it. `warn`: its look-ahead or its active route reaches it. */
+/** `alert`: the boat is in it or near it. `warn`: its look-ahead or its active route reaches it, or
+ *  the boat is in or near one that starts later. */
 export type NoticeState = "alert" | "warn";
 
 export interface Vessel {
@@ -30,6 +32,8 @@ export interface Notice {
   readonly state: NoticeState;
   /** What raised it, for the notification's message. */
   readonly reason: string;
+  /** For a warning that starts later: the notice it raises from its start on. */
+  readonly atStart?: Notice;
 }
 
 /**
@@ -135,6 +139,15 @@ interface Tracks {
   readonly lookAheadS: number;
 }
 
+/**
+ * A notice of a warning that starts later: a `warn`, which is shown and does not sound, that says
+ * from when. At its start the notice changes to what the boat's position gives.
+ */
+function before(start: string, notice: Notice): Notice {
+  const from = `${start.slice(0, 16).replace("T", " ")} UTC`;
+  return { state: "warn", reason: `${notice.reason}, from ${from}`, atStart: notice };
+}
+
 /** The notice for one warning in force with a shape, given the one raised before. */
 function judge(warning: NavWarning, was: Notice | undefined, t: Tracks): Notice | undefined {
   const here = nearest(t.at, warning);
@@ -160,13 +173,15 @@ function judge(warning: NavWarning, was: Notice | undefined, t: Tracks): Notice 
  * holds what was raised before: a raised notice is kept with the wider
  * `KEEP_FACTOR` margin. `route` is the active route's waypoints, if any; give
  * the same array for the same route, and it is measured against each shape once.
+ * A warning that starts after `nowMs` raises a `warn` at most, which says when.
  */
 export function relevance(
   warnings: readonly NavWarning[],
   vessel: Vessel,
   route: readonly Position[] | undefined,
   settings: RelevanceSettings,
-  previous: ReadonlyMap<WarningKey, Notice> = new Map()
+  previous: ReadonlyMap<WarningKey, Notice>,
+  nowMs: number
 ): Map<WarningKey, Notice> {
   const { alertDistanceM: raise, lookAheadS } = settings;
   const keep = raise * KEEP_FACTOR;
@@ -185,9 +200,12 @@ export function relevance(
     if (w.state.status !== "inForce" || w.geometry.length === 0) {
       continue;
     }
-    const notice = judge(w, previous.get(w.key), tracks);
+    const was = previous.get(w.key);
+    // Judged by where the boat is as after its start, with the same margins.
+    const notice = judge(w, was?.atStart ?? was, tracks);
     if (notice !== undefined) {
-      out.set(w.key, notice);
+      const later = w.validFrom !== undefined && (parseIso(w.validFrom) ?? 0) > nowMs;
+      out.set(w.key, later ? before(w.validFrom, notice) : notice);
     }
   }
   return out;

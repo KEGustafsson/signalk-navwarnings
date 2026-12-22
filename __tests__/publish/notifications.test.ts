@@ -54,6 +54,21 @@ describe("Notifier", () => {
     ]);
   });
 
+  test.each([
+    // AMSA and NGA open every message so; the last repeats the identifier (Kystverket).
+    ["SECURITE\nFM JRCC AUSTRALIA 140832Z DEC 26\nVESSEL AT WORK\nNNNN", "VESSEL AT WORK"],
+    ["301327Z JUN 26\nSOUTH ATLANTIC.\n1. ICEBERGS", "SOUTH ATLANTIC"],
+    [`TEST NAV WARN ${key(1)}.\n\n  Light unlit`, "Light unlit"],
+    ["SECURITE", "SECURITE"]
+  ])("the message names the first line that says something: %j", (text, named) => {
+    const { sent, notifier } = recording();
+    const listed = answerAt(T0, [complete("a", T0, [observation(key(1), { text: { en: text } })])]);
+    notifier.update(notices([key(1), ALERT]), listed.warnings);
+    expect(sent[0]?.[0]?.value?.message).toBe(
+      `Navigational warning near the boat. TEST NAV WARN ${key(1)}: ${named}. ${UNOFFICIAL}`
+    );
+  });
+
   test("a warn is shown without sound", () => {
     const { sent, notifier } = recording();
     notifier.update(notices([key(2), WARN]), warnings);
