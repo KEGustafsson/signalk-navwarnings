@@ -244,7 +244,8 @@ The service implements SECOM 1.0.0 for `dataProductType=S124` (`/v1/capability`)
   and would have withdrawn the rest. Both lists are now read page by page until the items
   counted equal the stated total; a short or overlong count, or a total that changes from one
   page to the next, is incomplete (invariant 1). A summary item without a reference, change
-  time or status does not read, and makes the summary incomplete. A warning withdrawn and
+  time or status does not read, and makes the summary incomplete; the datasets of the other items
+  are still read, and nothing held is dropped. A warning withdrawn and
   another added between pages keeps the total and moves a listed warning off every page, so a
   read that could withdraw (any before the first complete one, since the store may hold
   warnings from before a restart, or one whose summary lacks a reference held) reads the

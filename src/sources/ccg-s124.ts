@@ -169,9 +169,16 @@ function summaryItem(item: unknown): SummaryItem | null | undefined {
   };
 }
 
-/** Every published item of the summary, or why the list is not whole. */
-export async function readSummary(ctx: ReadContext): Promise<Step<SummaryItem[]>> {
+interface Summary {
+  readonly items: SummaryItem[];
+  /** Why the items are not all the summary lists: one of them does not read. */
+  readonly unread?: ReadFailure;
+}
+
+/** Every published item of the summary that reads, or why the list is not whole. */
+async function readSummary(ctx: ReadContext): Promise<Step<Summary>> {
   const items: SummaryItem[] = [];
+  let unread: ReadFailure | undefined;
   const failure = await readPages(
     ctx,
     summaryUrl,
@@ -181,12 +188,11 @@ export async function readSummary(ctx: ReadContext): Promise<Step<SummaryItem[]>
       for (const raw of list) {
         const item = summaryItem(raw);
         if (item === undefined) {
-          return {
+          unread ??= {
             kind: "parse",
             detail: "a CCG S-124 summary item has no reference, change time or status"
           };
-        }
-        if (item !== null) {
+        } else if (item !== null) {
           items.push(item);
         }
       }
@@ -202,7 +208,7 @@ export async function readSummary(ctx: ReadContext): Promise<Step<SummaryItem[]>
       "a CCG S-124 item was listed twice; the list changed while read"
     );
   }
-  return { ok: true, value: items };
+  return { ok: true, value: unread === undefined ? { items } : { items, unread } };
 }
 
 /** `NW-C-5079-26`, as the summary names a warning, from a dataset's own identifier. */
@@ -346,6 +352,24 @@ async function byPages(
   return unread ?? failure;
 }
 
+/** The items whose dataset is not held as the summary dates it. */
+const staleOf = (held: Held, items: readonly SummaryItem[]): SummaryItem[] =>
+  items.filter((i) => held.get(i.dataReference)?.modified !== i.modified);
+
+/** Fetches the datasets of `items` that are not held: at most `limit` one by one, more by pages. */
+function fetchStale(
+  held: Held,
+  items: readonly SummaryItem[],
+  ctx: ReadContext,
+  limit: number,
+  signer: string
+): Promise<ReadFailure | undefined> {
+  const stale = staleOf(held, items);
+  return stale.length <= limit
+    ? oneByOne(held, stale, ctx, signer)
+    : byPages(held, items, ctx, signer);
+}
+
 /**
  * `oneByOne`: the most changed datasets fetched one by one; more are fetched by pages.
  * `signer`: the MRN each dataset's signing certificate must be issued to; tests sign with
@@ -364,14 +388,19 @@ export function makeCcgS124(
   let completeOnce = false;
   const heldFor = (items: readonly SummaryItem[]): WarningObservation[] =>
     items.flatMap((i) => held.get(i.dataReference)?.warnings ?? []);
+  const allHeld = (): WarningObservation[] => [...held.values()].flatMap((h) => h.warnings);
 
   async function read(ctx: ReadContext): Promise<SourceRead> {
     const summary = await readSummary(ctx);
     if (!summary.ok) {
-      const all = [...held.values()].flatMap((h) => h.warnings);
-      return incomplete(CCG_S124.id, ctx.now(), summary.failure, all);
+      return incomplete(CCG_S124.id, ctx.now(), summary.failure, allHeld());
     }
-    const items = summary.value;
+    const { items, unread } = summary.value;
+    if (unread !== undefined) {
+      // What the other items name is read; what is held stays, as any of it may be the one unread.
+      await fetchStale(held, items, ctx, limit, signer);
+      return incomplete(CCG_S124.id, ctx.now(), unread, allHeld());
+    }
     const listed = new Set(items.map((i) => i.dataReference));
     // The summary is read by offset pages. An item withdrawn and another added between
     // pages keeps the total and shifts a still-listed item off every page. A read that
@@ -382,37 +411,28 @@ export function makeCcgS124(
       const again = await readSummary(ctx);
       const same =
         again.ok &&
-        again.value.length === items.length &&
-        again.value.every((i) => listed.has(i.dataReference));
+        again.value.items.length === items.length &&
+        again.value.items.every((i) => listed.has(i.dataReference));
       if (!same) {
-        const all = [...held.values()].flatMap((h) => h.warnings);
         return incomplete(
           CCG_S124.id,
           ctx.now(),
           again.ok
-            ? {
+            ? (again.value.unread ?? {
                 kind: "completenessMarker",
                 detail:
                   "the CCG S-124 summary listed other warnings when read again; it changed while read"
-              }
+              })
             : again.failure,
-          all
+          allHeld()
         );
       }
     }
     for (const ref of [...held.keys()].filter((r) => !listed.has(r))) {
       held.delete(ref);
     }
-    const stale = (): SummaryItem[] =>
-      items.filter((i) => held.get(i.dataReference)?.modified !== i.modified);
-    const changed = stale();
-    const failure =
-      changed.length === 0
-        ? undefined
-        : changed.length <= limit
-          ? await oneByOne(held, changed, ctx, signer)
-          : await byPages(held, items, ctx, signer);
-    const missing = stale();
+    const failure = await fetchStale(held, items, ctx, limit, signer);
+    const missing = staleOf(held, items);
     if (failure === undefined && missing.length === 0) {
       completeOnce = true;
       return {

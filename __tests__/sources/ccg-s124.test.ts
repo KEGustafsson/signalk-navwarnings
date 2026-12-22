@@ -484,6 +484,27 @@ describe("a dataset that does not read leaves the others read", () => {
     expect([outcome(next), next.warnings.length]).toEqual(["complete", 8]);
   });
 
+  test("a summary item that does not read leaves the others read, and drops nothing held", async () => {
+    const s = server();
+    const [bad, gone] = s.items;
+    const modified = bad!.info_lastModifiedDate;
+    delete (bad as Partial<Item>).info_lastModifiedDate;
+    const adapter = makeCcgS124();
+    const first = await readOnce(adapter, s);
+    bad!.info_lastModifiedDate = modified;
+    const second = await readOnce(adapter, s);
+    // One held is no longer listed while an item does not read: which one that is, is not known.
+    delete (bad as Partial<Item>).info_lastModifiedDate;
+    s.items.splice(s.items.indexOf(gone!), 1);
+    const third = await readOnce(adapter, s);
+    const unread = "parse: a CCG S-124 summary item has no reference, change time or status";
+    expect([first, second, third].map((r) => [outcome(r), r.warnings.length])).toEqual([
+      [unread, 7],
+      ["complete", 8],
+      [unread, 8]
+    ]);
+  });
+
   test("a service that is down is not asked for every changed dataset", async () => {
     const s = server();
     const f = fetchFrom(s);
