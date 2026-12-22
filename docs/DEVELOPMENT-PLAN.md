@@ -1068,7 +1068,14 @@ AREAS WITHIN: A. 11 MILES OF a B. 106 MILES OF b`), makes one position a circle
   a number whose first digits lie before the stretch searched is not read (`150000 M` is not
   `50000 M`), nor the end of a number written with spaces or a tab in it (`1  005 NM RADIUS`),
   wherever the look for a radius starts, nor an amount with a sign before it (`-5 NM RADIUS`,
-  `+5 CABLES AROUND`), nor a fraction's denominator (`1/5 NM RADIUS`, `1 / 5 NM`, `1⁄5 NM`); a dash and a space before it are a separator (`a - 5 NM RADIUS`). A radius
+  `+5 CABLES AROUND`), nor a fraction's denominator (`1/5 NM RADIUS`, `1 / 5 NM`, `1⁄5 NM`); a dash and a space before it are a separator (`a - 5 NM RADIUS`).
+  One radius stated for several centres is a circle around each (`src/text/shared.ts`): where the
+  first number or letter of the list stands between the radius and the first position (`IN AREAS
+WITHIN 15 MILES OF: A. a B. b`, HYDROPAC 3734/26), or words that name several do (`OF THE FOLLOWING
+POSITIONS: a, b`, `OF EACH OF`). Each circle spans the text from the radius to its own centre. A
+  radius over 50 NM, a list that lost a member or goes on with an item whose position is not beside
+  its letter, numbers of two levels, and another radius in the list leave points and the radius
+  named; so does `WITHIN 5 NM OF a AND b`, which may mean the water between the two as well. A radius
   that a position took is not taken again by the next one, and a radius followed straight away by
   a centre (`RADIUS OF 2 NM FROM CENTRE PSN`, `2 NM RADIUS CENTRED ON`) belongs to the position
   after it in the same sentence. So does a radius with nothing but `OF PSN`, `FROM POS.`, `FROM APPROX.` or the

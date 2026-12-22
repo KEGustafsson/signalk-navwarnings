@@ -11,6 +11,7 @@ import {
   radiusMetres,
   radiusWordings
 } from "./radius";
+import { sharedRadius } from "./shared";
 import { widened } from "./widen";
 import type { Span } from "./words";
 
@@ -238,11 +239,12 @@ function single(text: string, p: ReadPosition, from: number, to: number): ReadSh
   const radius = radiusOf(text, p, from, to);
   return radius === undefined
     ? point(p)
-    : {
-        shape: { type: "Polygon", coordinates: [circle(p.position, radius.metres)] },
-        start: Math.min(p.start, radius.start),
-        end: Math.max(p.end, radius.end)
-      };
+    : circleShape(p, radius.metres, Math.min(p.start, radius.start), Math.max(p.end, radius.end));
+}
+
+/** The circle of `metres` around `p`, spanning its text and its radius's, `start` to `end`. */
+function circleShape(p: ReadPosition, metres: number, start: number, end: number): ReadShape {
+  return { shape: { type: "Polygon", coordinates: [circle(p.position, metres)] }, start, end };
 }
 
 /** The radius of the position written from `p.start` to `p.end`, searched between `from` and `to`. */
@@ -369,6 +371,13 @@ function listShapes(text: string, run: Run, bounds: Bounds): ListRead {
   const first = run.positions[0];
   if (first === undefined) {
     return { shapes: [], reach: 0 };
+  }
+  const shared = sharedRadius(text, run, bounds);
+  if (shared !== undefined) {
+    return {
+      shapes: shared.centres.map((p) => circleShape(p, shared.metres, shared.start, p.end)),
+      reach: 0
+    };
   }
   const parts = subLists(run, text, { from: bounds.radiusFrom, to: bounds.to });
   const shapes: ReadShape[] = [];

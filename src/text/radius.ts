@@ -29,17 +29,25 @@ const UNIT = String.raw`(NM|MN|NAUTICAL\s+MILES?|MILES?|CABLES?|CBLS?|METRES|MET
  * number of its own (`1  005 NM` is not) is `standsAlone`'s to say, in the whole text: a look back
  * in the pattern read a whole run of spaces from each of its spaces, in quadratic time.
  */
-const RADIUS: readonly RegExp[] = [
-  new RegExp(String.raw`\b(?:WITHIN|RADIUS(?:\s+OF|:)?)\s+${AMOUNT}\s*${UNIT}\b`, "gd"),
-  new RegExp(String.raw`${AMOUNT}\s*${UNIT}\s+(?:(?:RADIUS|AROUND)\b|(OF))`, "gd")
-];
+const WORDS_FIRST = new RegExp(
+  String.raw`\b(?:WITHIN|RADIUS(?:\s+OF|:)?)\s+${AMOUNT}\s*${UNIT}(?:\s+(?:RADIUS|AROUND))?\b`,
+  "gd"
+);
+const AMOUNT_FIRST = new RegExp(
+  String.raw`${AMOUNT}\s*${UNIT}\s+(?:(?:RADIUS|AROUND)\b|(OF))`,
+  "gd"
+);
 /**
  * The words before an amount that make the first pattern read it, so the second does not read
- * it again as a distance of a position (`WITHIN 2 NM OF`).
+ * it again (`WITHIN 2 NM OF`, `WITHIN 2 NM RADIUS`).
  */
 const RADIUS_WORDS_BEFORE = /\b(?:WITHIN|RADIUS(?:\s+OF|:)?)\s+$/;
-/** How much of the text before a distance of a position is read for those words. */
+/** How much of the text before an amount is read for those words. */
 const WORDS_BEFORE_SPAN = 40;
+/** Whether a match of `pattern` at `start` is one the first pattern reads, from words before it. */
+const readByWords = (text: string, pattern: RegExp, start: number): boolean =>
+  pattern === AMOUNT_FIRST &&
+  RADIUS_WORDS_BEFORE.test(text.slice(Math.max(0, start - WORDS_BEFORE_SPAN), start));
 /** A position after the wording, in the whole text: a search may end where the position starts. */
 const POSITION_AFTER = /\s+\d/y;
 
@@ -68,7 +76,7 @@ export function radiusWordings(text: string, from = 0, to = text.length): Radius
   const offset = Math.max(0, from - LOOK_BEHIND);
   const searched = text.slice(offset, to);
   const found: RadiusWording[] = [];
-  for (const pattern of RADIUS) {
+  for (const pattern of [WORDS_FIRST, AMOUNT_FIRST]) {
     for (const m of searched.matchAll(pattern)) {
       const amount = m.indices?.[1];
       const unit = m.indices?.[2];
@@ -78,7 +86,8 @@ export function radiusWordings(text: string, from = 0, to = text.length): Radius
         amount === undefined ||
         unit === undefined ||
         start < from ||
-        !endsWording(text, m[3] !== undefined, start, end) ||
+        readByWords(text, pattern, start) ||
+        !endsWording(text, m[3] !== undefined, end) ||
         !standsAlone(text, offset + amount[0])
       ) {
         continue;
@@ -100,7 +109,7 @@ export function radiusWordings(text: string, from = 0, to = text.length): Radius
  * A distance with no position after it is no radius: `110 METRES OF CABLE` measures the cable.
  * The search may end where the position starts, so the position is looked for in all the text.
  */
-function endsWording(text: string, distanceOf: boolean, start: number, end: number): boolean {
+function endsWording(text: string, distanceOf: boolean, end: number): boolean {
   if (/\w/.test(text[end] ?? "")) {
     return false;
   }
@@ -108,10 +117,7 @@ function endsWording(text: string, distanceOf: boolean, start: number, end: numb
     return true;
   }
   POSITION_AFTER.lastIndex = end;
-  return (
-    POSITION_AFTER.test(text) &&
-    !RADIUS_WORDS_BEFORE.test(text.slice(Math.max(0, start - WORDS_BEFORE_SPAN), start))
-  );
+  return POSITION_AFTER.test(text);
 }
 
 /**
