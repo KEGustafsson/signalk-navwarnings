@@ -1,5 +1,10 @@
-import { destination, pathDistanceM } from "../foundation/distance";
-import type { Position } from "../foundation/geometry";
+import {
+  destination,
+  preparedDistanceM,
+  preparePath,
+  type PreparedPath
+} from "../foundation/distance";
+import type { Position, WarningShape } from "../foundation/geometry";
 import type { WarningKey } from "../foundation/key";
 import type { NavWarning } from "../foundation/model";
 
@@ -59,20 +64,49 @@ export function lookAhead(vessel: Vessel, lookAheadS: number): Position[] | unde
   return [vessel.position, destination(vessel.position, cogRad, sogMs * lookAheadS)];
 }
 
-function nearest(
-  paths: readonly Position[][],
-  warning: NavWarning,
-  within: number,
-  areasOnly = false
-): number {
+function nearest(path: PreparedPath, warning: NavWarning, areasOnly = false): number {
   let best = Infinity;
   for (const g of warning.geometry) {
-    if (areasOnly && g.shape.type !== "Polygon") {
-      continue;
+    if (!areasOnly || g.shape.type === "Polygon") {
+      best = Math.min(best, preparedDistanceM(path, g.shape));
     }
-    for (const path of paths) {
-      best = Math.min(best, pathDistanceM(path, g.shape, within));
+  }
+  return best;
+}
+
+/**
+ * The distances from one route to the shapes measured so far. Neither changes, so each is
+ * measured once: a route of 4 000 NM against every warning of every source took over a second,
+ * and it is asked for every second (plan §10).
+ */
+interface RouteDistances {
+  readonly within: number;
+  readonly path: PreparedPath;
+  readonly distances: WeakMap<WarningShape, number>;
+}
+
+const ROUTES = new WeakMap<readonly Position[], RouteDistances>();
+
+/** `route` as measured before with the same `within`, by the array itself: it is not changed. */
+function routeDistances(route: readonly Position[], within: number): RouteDistances {
+  const known = ROUTES.get(route);
+  if (known?.within === within) {
+    return known;
+  }
+  const made = { within, path: preparePath(route, within), distances: new WeakMap() };
+  ROUTES.set(route, made);
+  return made;
+}
+
+function nearestOnRoute(route: RouteDistances, warning: NavWarning): number {
+  let best = Infinity;
+  for (const { shape } of warning.geometry) {
+    let metres = route.distances.get(shape);
+    if (metres === undefined) {
+      metres = preparedDistanceM(route.path, shape);
+      route.distances.set(shape, metres);
     }
+    best = Math.min(best, metres);
   }
   return best;
 }
@@ -84,17 +118,48 @@ function nearest(
  */
 function alert(position: Position, warning: NavWarning, was: Notice | undefined): Notice {
   const wasInside = was?.state === "alert" && was.reason === INSIDE;
-  const area = nearest([[position]], warning, INSIDE_KEEP_M, true);
+  const area = nearest(preparePath([position], INSIDE_KEEP_M), warning, true);
   const inside = area === 0 || (wasInside && area <= INSIDE_KEEP_M);
   // No distance in it: a message that changed with every fix would be sent again each time.
   return { state: "alert", reason: inside ? INSIDE : "near the boat" };
+}
+
+/** What each warning is judged by: the boat, its look-ahead and its route, ready to measure. */
+interface Tracks {
+  readonly position: Position;
+  readonly at: PreparedPath;
+  readonly ahead: PreparedPath | undefined;
+  readonly route: RouteDistances | undefined;
+  readonly raise: number;
+  readonly keep: number;
+  readonly lookAheadS: number;
+}
+
+/** The notice for one warning in force with a shape, given the one raised before. */
+function judge(warning: NavWarning, was: Notice | undefined, t: Tracks): Notice | undefined {
+  const here = nearest(t.at, warning);
+  if (here <= t.raise || (was?.state === "alert" && here <= t.keep)) {
+    return alert(t.position, warning, was);
+  }
+  const limit = was === undefined ? t.raise : t.keep;
+  if (t.ahead !== undefined && nearest(t.ahead, warning) <= limit) {
+    return {
+      state: "warn",
+      reason: `ahead on the boat's course within ${Math.round(t.lookAheadS / 60)} min`
+    };
+  }
+  if (t.route !== undefined && nearestOnRoute(t.route, warning) <= limit) {
+    return { state: "warn", reason: "on the active route" };
+  }
+  return undefined;
 }
 
 /**
  * The notice each warning in force raises for the boat (plan §7.2). Warnings
  * that are cancelled, expired, withdrawn or unlocated raise none. `previous`
  * holds what was raised before: a raised notice is kept with the wider
- * `KEEP_FACTOR` margin. `route` is the active route's waypoints, if any.
+ * `KEEP_FACTOR` margin. `route` is the active route's waypoints, if any; give
+ * the same array for the same route, and it is measured against each shape once.
  */
 export function relevance(
   warnings: readonly NavWarning[],
@@ -103,31 +168,26 @@ export function relevance(
   settings: RelevanceSettings,
   previous: ReadonlyMap<WarningKey, Notice> = new Map()
 ): Map<WarningKey, Notice> {
-  const raise = settings.alertDistanceM;
+  const { alertDistanceM: raise, lookAheadS } = settings;
   const keep = raise * KEEP_FACTOR;
-  const ahead = lookAhead(vessel, settings.lookAheadS);
+  const course = lookAhead(vessel, lookAheadS);
+  const tracks: Tracks = {
+    position: vessel.position,
+    at: preparePath([vessel.position], keep),
+    ahead: course === undefined ? undefined : preparePath(course, keep),
+    route: route === undefined || route.length === 0 ? undefined : routeDistances(route, keep),
+    raise,
+    keep,
+    lookAheadS
+  };
   const out = new Map<WarningKey, Notice>();
   for (const w of warnings) {
     if (w.state.status !== "inForce" || w.geometry.length === 0) {
       continue;
     }
-    const was = previous.get(w.key);
-    const before = was?.state;
-    const here = nearest([[vessel.position]], w, keep);
-    if (here <= raise || (before === "alert" && here <= keep)) {
-      out.set(w.key, alert(vessel.position, w, was));
-      continue;
-    }
-    const limit = before === undefined ? raise : keep;
-    if (ahead !== undefined && nearest([ahead], w, keep) <= limit) {
-      out.set(w.key, {
-        state: "warn",
-        reason: `ahead on the boat's course within ${Math.round(settings.lookAheadS / 60)} min`
-      });
-      continue;
-    }
-    if (route !== undefined && route.length > 0 && nearest([[...route]], w, keep) <= limit) {
-      out.set(w.key, { state: "warn", reason: "on the active route" });
+    const notice = judge(w, previous.get(w.key), tracks);
+    if (notice !== undefined) {
+      out.set(w.key, notice);
     }
   }
   return out;

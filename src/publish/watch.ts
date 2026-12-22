@@ -54,9 +54,13 @@ interface RouteState {
  * The route after a read. A read that failed, or that gave a route that
  * cannot be used, keeps the waypoints last read, so it does not end a `warn`
  * as if the boat were clear of the warning; the status names the failure and
- * says which route is checked. A read that gives no active route ends them.
+ * says which route is checked. A read that gives no active route ends them. A read
+ * of the same route keeps the array of before, whose distances are measured already.
  */
 function afterRead(before: RouteState, next: RouteState): RouteState {
+  if (sameWaypoints(before.waypoints, next.waypoints)) {
+    return { ...next, waypoints: before.waypoints };
+  }
   if (next.failed === undefined || before.waypoints === undefined) {
     return next;
   }
@@ -65,6 +69,14 @@ function afterRead(before: RouteState, next: RouteState): RouteState {
     problem: `${next.failed}; the route last read is checked`,
     failed: next.failed
   };
+}
+
+function sameWaypoints(a: Position[] | undefined, b: Position[] | undefined): boolean {
+  return (
+    a !== undefined &&
+    a.length === b?.length &&
+    a.every((p, i) => p[0] === b[i]?.[0] && p[1] === b[i]?.[1])
+  );
 }
 
 /** The active route's waypoints, `undefined` for none, or why they cannot be used. */

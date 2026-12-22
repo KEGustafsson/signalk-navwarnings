@@ -1,5 +1,12 @@
 import fc from "fast-check";
-import { destination, haversineM, pathDistanceM, shapeBoxes } from "../../src/foundation/distance";
+import {
+  destination,
+  haversineM,
+  pathDistanceM,
+  preparedDistanceM,
+  preparePath,
+  shapeBoxes
+} from "../../src/foundation/distance";
 import {
   boxesAround,
   bboxesMeet,
@@ -276,6 +283,29 @@ describe("the boxes around a shape", () => {
         }
       ),
       { numRuns: 2000 }
+    );
+  });
+});
+
+describe("a prepared path", () => {
+  test("property: a long route within a distance measures as the whole route does, across 180° too", () => {
+    fc.assert(
+      fc.property(
+        fc.array(fc.tuple(fc.integer({ min: 170, max: 190 }), fc.integer({ min: -8, max: 8 })), {
+          minLength: 2,
+          maxLength: 4
+        }),
+        fc.tuple(fc.integer({ min: 1700, max: 1900 }), fc.integer({ min: -80, max: 80 })),
+        (legs, [x, y]) => {
+          const at = (lon: number, lat: number): Position => [lon > 180 ? lon - 360 : lon, lat];
+          const route = legs.map(([lon, lat]) => at(lon, lat));
+          const shape: WarningShape = { type: "Point", coordinates: at(x / 10, y / 10) };
+          const whole = pathDistanceM(route, shape);
+          const near = preparedDistanceM(preparePath(route, 50_000), shape);
+          return whole <= 50_000 ? near === whole : near > 50_000;
+        }
+      ),
+      { numRuns: 150 }
     );
   });
 });

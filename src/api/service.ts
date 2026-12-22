@@ -1,4 +1,9 @@
-import { pathDistanceM, shapeBoxes } from "../foundation/distance";
+import {
+  preparedDistanceM,
+  preparePath,
+  shapeBoxes,
+  type PreparedPath
+} from "../foundation/distance";
 import {
   bboxesMeet,
   bboxOf,
@@ -122,6 +127,19 @@ function inForceDuring(warning: NavWarning, from: number, to: number): boolean {
  * more warnings than either reading alone, never fewer.
  */
 export function meetsArea(area: WarningShape & { type: "Polygon" }, shape: WarningShape): boolean {
+  return ringsMeet(area, ringPaths(area), shape);
+}
+
+/** The area's rings ready to be measured against many shapes. */
+function ringPaths(area: WarningShape & { type: "Polygon" }): PreparedPath[] {
+  return area.coordinates.map((ring) => preparePath(ring, 0));
+}
+
+function ringsMeet(
+  area: WarningShape & { type: "Polygon" },
+  rings: readonly PreparedPath[],
+  shape: WarningShape
+): boolean {
   const box = bboxOf([area]) as BBox;
   if (box[2] - box[0] >= 180) {
     const shapeBox = bboxOf([shape]);
@@ -129,7 +147,7 @@ export function meetsArea(area: WarningShape & { type: "Polygon" }, shape: Warni
       return true;
     }
   }
-  if (area.coordinates.some((ring) => pathDistanceM(ring, shape, 0) === 0)) {
+  if (rings.some((ring) => preparedDistanceM(ring, shape) === 0)) {
     return true;
   }
   const first =
@@ -138,7 +156,7 @@ export function meetsArea(area: WarningShape & { type: "Polygon" }, shape: Warni
       : shape.type === "LineString"
         ? shape.coordinates[0]
         : shape.coordinates[0]?.[0];
-  return first !== undefined && pathDistanceM([first], area, 0) === 0;
+  return first !== undefined && preparedDistanceM(preparePath([first], 0), area) === 0;
 }
 
 /**
@@ -162,6 +180,7 @@ export function selectForArea(
       const serviceArea = served.get(r.sourceId);
       return serviceArea === undefined || boxes.some((box) => bboxesMeet(serviceArea, box));
     });
+  const rings = ringPaths(area);
   return answer.warnings.filter((warning) => {
     if (!inForceDuring(warning, from, to)) {
       return false;
@@ -170,7 +189,7 @@ export function selectForArea(
     if (unlocated && servesArea(warning)) {
       return true;
     }
-    return warning.geometry.some((g) => meetsArea(area, g.shape));
+    return warning.geometry.some((g) => ringsMeet(area, rings, g.shape));
   });
 }
 
@@ -202,7 +221,9 @@ export function warningsService(host: ServiceHost): WarningsService {
       const shape = readArea(area);
       const [a, b] = readWindow(from, to);
       const answer = host.answer();
-      return { ...answer, warnings: selectForArea(answer, shape, a, b) };
+      // Copies: another plugin may write to what it is given, and the store keeps its warnings.
+      const warnings = selectForArea(answer, shape, a, b).map((w) => ({ ...w }));
+      return { ...answer, warnings };
     },
     onChange(listener) {
       if (!stopped) {

@@ -230,6 +230,19 @@ function boxesMeet(a: BBox, b: BBox): boolean {
  * reaches past it, which `boxesMeet` compares by whole turns.
  */
 function shapeBox(shape: WarningShape): BBox {
+  const known = SHAPE_BOXES.get(shape);
+  if (known !== undefined) {
+    return known;
+  }
+  const box = measuredBox(shape);
+  SHAPE_BOXES.set(shape, box);
+  return box;
+}
+
+/** The box of each shape measured: a shape is never changed, and is asked for every second. */
+const SHAPE_BOXES = new WeakMap<WarningShape, BBox>();
+
+function measuredBox(shape: WarningShape): BBox {
   const lines = edges(shape);
   const near = lines[0]?.[0]?.[0] ?? 0;
   let [west, south, east, north] = [Infinity, Infinity, -Infinity, -Infinity];
@@ -274,27 +287,87 @@ export function shapeBoxes(shape: WarningShape): BBox[] {
   return [[w, south, e, north], ...edge, ...across];
 }
 
+/** How many stretches of a path share one box, which is tried before theirs. */
+const GROUP = 64;
+
+interface Stretches {
+  readonly box: BBox;
+  readonly pieces: readonly {
+    readonly from: Position;
+    readonly to: Position;
+    readonly box: BBox;
+  }[];
+}
+
 /**
- * The least distance from `path` to `shape`, metres: 0 where the path touches
- * or enters it. A stretch of the path whose box, grown by `within`, does not
- * meet the shape's box is not measured; when no stretch is, the answer is
- * `Infinity`, which says only that the shape is farther than `within`.
+ * A path made ready to be measured against many shapes: its stretches with the boxes around
+ * them grown by `within`, in groups, so that a shape far from a long route costs a few
+ * comparisons and not one per stretch.
  */
+export interface PreparedPath {
+  readonly box: BBox;
+  readonly groups: readonly Stretches[];
+}
+
+function around(boxes: readonly BBox[]): BBox {
+  let [west, south, east, north] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const b of boxes) {
+    west = Math.min(west, b[0]);
+    south = Math.min(south, b[1]);
+    east = Math.max(east, b[2]);
+    north = Math.max(north, b[3]);
+  }
+  return [west, south, east, north];
+}
+
+export function preparePath(path: readonly Position[], within = Infinity): PreparedPath {
+  const every: BBox = [-Infinity, -Infinity, Infinity, Infinity];
+  const all = pieces(path).map(([from, to]) => ({
+    from,
+    to,
+    box: Number.isFinite(within) ? grownBox(from, to, within) : every
+  }));
+  const groups: Stretches[] = [];
+  for (let i = 0; i < all.length; i += GROUP) {
+    const part = all.slice(i, i + GROUP);
+    groups.push({ box: around(part.map((p) => p.box)), pieces: part });
+  }
+  return { box: around(groups.map((g) => g.box)), groups };
+}
+
+/**
+ * The least distance from the path to `shape`, metres: 0 where the path touches or enters it. A
+ * stretch of the path whose box, grown by the path's `within`, does not meet the shape's box is
+ * not measured; when no stretch is, the answer is `Infinity`, which says only that the shape is
+ * farther than `within`.
+ */
+export function preparedDistanceM(path: PreparedPath, shape: WarningShape): number {
+  const box = shapeBox(shape);
+  let best = Infinity;
+  if (!boxesMeet(path.box, box)) {
+    return best;
+  }
+  for (const group of path.groups) {
+    if (!boxesMeet(group.box, box)) {
+      continue;
+    }
+    for (const { from, to, box: near } of group.pieces) {
+      if (boxesMeet(near, box)) {
+        best = Math.min(best, pieceDistance(from, to, shape));
+        if (best === 0) {
+          return 0;
+        }
+      }
+    }
+  }
+  return best;
+}
+
+/** `preparedDistanceM` for a path measured against one shape. */
 export function pathDistanceM(
   path: readonly Position[],
   shape: WarningShape,
   within = Infinity
 ): number {
-  const box = shapeBox(shape);
-  let best = Infinity;
-  for (const [a, b] of pieces(path)) {
-    if (Number.isFinite(within) && !boxesMeet(grownBox(a, b, within), box)) {
-      continue;
-    }
-    best = Math.min(best, pieceDistance(a, b, shape));
-    if (best === 0) {
-      return 0;
-    }
-  }
-  return best;
+  return preparedDistanceM(preparePath(path, within), shape);
 }

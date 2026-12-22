@@ -1577,15 +1577,19 @@ The answer never says an area is clear (invariant 3).
 Raspberry Pi 4 is the reference, as for `signalk-underkeel`.
 
 - **Polling.** Default intervals: Traficom and Niord 15 min, Sjöfartsverket 30 min, NGA and
-  BarentsWatch 60 min, each with random jitter of up to 10 % and conditional requests
-  (`If-Modified-Since`, `ETag`) where the source sends them. After a failed read the interval
+  BarentsWatch 60 min, each with random jitter of up to 10 %. No request is
+  conditional (`If-Modified-Since`, `ETag`) yet. After a failed read the interval
   doubles, up to 2 h.
 - **Response size.** A read over 5 MB is cut off and counts as incomplete.
 - **Memory.** The Sjöfartsverket page listed about 30 warnings for the Baltic on 2026-12-06. The
   store is sized for 5 000 warnings under 20 MB.
-- **Relevance.** Under 5 ms per evaluation for 5 000 warnings, with an R-tree over their bounding
-  boxes.
-- **Resources.** Made on each request and not kept. With
+- **Relevance.** Under 5 ms per evaluation for 5 000 warnings. The merged warnings are kept
+  until a read or an end time changes them, each shape's box is made once, a long path is tried by
+  the boxes of its groups of 64 stretches, and each shape is measured against a route once, until
+  the route changes. On 2026-12-22, with the 4 486 warnings of all 46 sources, on the development
+  container: 1.5 to 4 ms for no route and for routes of 100 to 4 000 NM, where 0.1.1 took 52 to
+  1 066 ms, every second. Not measured on a Pi 4.
+- **Resources.** Made on each request and not kept, and only those the request asks for. With
   5 000 warnings of 1 200 characters each, on the development container on 2026-12-06: 30 ms to
   make the resources. A line of 10 000 positions gives 25 notes,
   89 kB in all. Not measured on a Pi 4.

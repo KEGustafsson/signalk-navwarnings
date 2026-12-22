@@ -94,17 +94,20 @@ export function readResourceFilter(
   };
 }
 
+/** Whether a shape with `boxes` around it is in every area the filter asks for. */
+export function inAreas(filter: ResourceFilter, boxes: readonly BBox[]): boolean {
+  return (
+    !filter.none &&
+    filter.areas.every((area) => area.some((box) => boxes.some((b) => bboxesMeet(b, box))))
+  );
+}
+
 /** The resources the filter lets through, in the order given. */
 export function filterResources(
   resources: readonly WarningResource[],
   filter: ResourceFilter
 ): WarningResource[] {
-  if (filter.none) {
-    return [];
-  }
-  const matching = resources.filter((r) =>
-    filter.areas.every((boxes) => boxes.some((box) => r.boxes.some((b) => bboxesMeet(b, box))))
-  );
+  const matching = resources.filter((r) => inAreas(filter, r.boxes));
   if (filter.limit === undefined) {
     return matching;
   }

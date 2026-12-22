@@ -1,4 +1,4 @@
-import { destination } from "../../src/foundation/distance";
+import * as distance from "../../src/foundation/distance";
 import type { Position } from "../../src/foundation/geometry";
 import type { NavWarning } from "../../src/foundation/model";
 import { toIso } from "../../src/foundation/time";
@@ -20,6 +20,8 @@ import {
 import { answerAt, complete, key, observation, T0, emptied } from "../helpers/make";
 
 /** Plan §7.2: the watch that reads the boat and the route and raises notifications. */
+
+const { destination } = distance;
 
 const NM = 1852;
 const BUOY: Position = [20, 60];
@@ -225,6 +227,24 @@ describe("startWatch", () => {
     await jest.advanceTimersByTimeAsync(ROUTE_EVERY_MS);
     expect(t.states()).toEqual(["warn"]);
     watch.stop();
+  });
+
+  test("the same route read again is not measured again (plan §10)", async () => {
+    const far = destination(BUOY, Math.PI, 20 * NM);
+    const t = host({
+      // A new array at each read, as the Course API gives it.
+      course: async () => ({ activeRoute: { waypoints: [far, destination(BUOY, 0, 5 * NM)] } })
+    });
+    t.self.set("navigation.position", position(far));
+    const prepared = jest.spyOn(distance, "preparePath");
+    try {
+      const watch = startWatch(t.h);
+      await jest.advanceTimersByTimeAsync(5 * ROUTE_EVERY_MS);
+      watch.stop();
+      expect(prepared.mock.calls.filter(([path]) => path.length > 1)).toHaveLength(1);
+    } finally {
+      prepared.mockRestore();
+    }
   });
 
   test("reads the route resource when the Course API gives only its href", async () => {

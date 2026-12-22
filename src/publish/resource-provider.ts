@@ -2,10 +2,11 @@ import type { ResourceProvider } from "@signalk/server-api";
 import type { Position } from "../foundation/geometry";
 import { PLUGIN_ID } from "../foundation/ids";
 import type { WarningsAnswer } from "../foundation/model";
-import { filterResources, readResourceFilter } from "./resource-query";
+import { filterResources, inAreas, readResourceFilter } from "./resource-query";
 import {
   WARNING_RESOURCE_TYPES,
   warningResources,
+  type ResourcesWanted,
   type WarningResource,
   type WarningResourceType
 } from "./resources";
@@ -60,12 +61,12 @@ function property(value: unknown, path: string): unknown {
  * or any other resource (invariant 7).
  */
 export function warningResourceProviders(host: ResourceHost): ResourceProvider[] {
-  const current = (type: WarningResourceType): WarningResource[] => {
+  const current = (wanted: ResourcesWanted): WarningResource[] => {
     const answer = host.answer();
     if (answer === undefined) {
       throw stopped();
     }
-    return warningResources(answer).filter((r) => r.type === type);
+    return warningResources(answer, wanted);
   };
   return WARNING_RESOURCE_TYPES.map((type) => ({
     type,
@@ -73,13 +74,12 @@ export function warningResourceProviders(host: ResourceHost): ResourceProvider[]
       listResources: (query) =>
         promised(() => {
           const filter = readResourceFilter(query, host.vessel);
-          return Object.fromEntries(
-            filterResources(current(type), filter).map((r) => [r.id, r.value])
-          );
+          const listed = current({ type, within: (boxes) => inAreas(filter, boxes) });
+          return Object.fromEntries(filterResources(listed, filter).map((r) => [r.id, r.value]));
         }),
       getResource: (id, path) =>
         promised(() => {
-          const resource = current(type).find((r) => r.id === id);
+          const [resource] = current({ type, id });
           if (resource === undefined) {
             throw notFound(type, id);
           }

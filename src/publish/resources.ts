@@ -395,6 +395,19 @@ function shapeResources(
   }
 }
 
+/** What a request asks for; only that is made. Everything when a field is absent. */
+export interface ResourcesWanted {
+  readonly type?: WarningResourceType;
+  /** The id of one resource. */
+  readonly id?: string;
+  /** Whether a shape with these boxes around it is asked for. */
+  readonly within?: (boxes: readonly BBox[]) => boolean;
+}
+
+function typeOf(shape: WarningShape): WarningResourceType {
+  return shape.type === "Polygon" ? "regions" : "notes";
+}
+
 /**
  * The resources for the warnings in force (plan §7.1): a region for each
  * polygon, a note for each point and for each position of a line, up to
@@ -405,10 +418,19 @@ function shapeResources(
  * and 6), and says so when a source that reported it is not current
  * (invariant 2).
  */
-export function warningResources(answer: WarningsAnswer): WarningResource[] {
-  return answer.warnings
-    .filter((warning) => warning.state.status === "inForce")
+export function warningResources(
+  answer: WarningsAnswer,
+  { type, id, within }: ResourcesWanted = {}
+): WarningResource[] {
+  const made = answer.warnings
+    .filter((w) => w.state.status === "inForce" && (id === undefined || id.startsWith(`${w.key}-`)))
     .flatMap((warning) =>
-      warning.geometry.flatMap((geometry, i) => shapeResources(warning, geometry, i + 1, answer))
+      warning.geometry.flatMap((geometry, i) =>
+        (type === undefined || typeOf(geometry.shape) === type) &&
+        (within === undefined || within(shapeBoxes(geometry.shape)))
+          ? shapeResources(warning, geometry, i + 1, answer)
+          : []
+      )
     );
+  return id === undefined ? made : made.filter((r) => r.id === id);
 }

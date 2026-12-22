@@ -1,4 +1,4 @@
-import { destination } from "../../src/foundation/distance";
+import * as distance from "../../src/foundation/distance";
 import type { Position, WarningShape } from "../../src/foundation/geometry";
 import type { WarningKey } from "../../src/foundation/key";
 import type { NavWarning, WarningObservation } from "../../src/foundation/model";
@@ -15,6 +15,8 @@ import {
   type Vessel
 } from "../../src/publish/relevance";
 import { answerAt, complete, key, observation, T0, emptied } from "../helpers/make";
+
+const { destination } = distance;
 
 /** Plan §7.2: which warnings raise a notice for the boat, and which state. */
 
@@ -241,5 +243,36 @@ describe("relevance", () => {
       SETTINGS
     );
     expect([...notices.keys()]).toEqual([key(1)]);
+  });
+});
+
+describe("the cost of an evaluation (plan §10)", () => {
+  test("the same route is measured against each shape once, however often it is asked for", () => {
+    const warnings = inForce(
+      ...Array.from({ length: 50 }, (_, i) =>
+        located(i + 1, { type: "Point", coordinates: [20 + i / 20, 50] })
+      )
+    );
+    const route: Position[] = [
+      [18, 50.001],
+      [24, 50.001]
+    ];
+    const boat: Vessel = { position: [0, 0] };
+    const measured = jest.spyOn(distance, "preparedDistanceM");
+    try {
+      const calls = (of: Position[]): [number, number] => {
+        measured.mockClear();
+        const raised = relevance(warnings, boat, of, SETTINGS).size;
+        return [measured.mock.calls.length, raised];
+      };
+      // 50 for the boat's own position each time, and 50 for the route the first time.
+      expect([calls(route), calls(route), calls([...route])]).toEqual([
+        [100, 50],
+        [50, 50],
+        [100, 50]
+      ]);
+    } finally {
+      measured.mockRestore();
+    }
   });
 });
