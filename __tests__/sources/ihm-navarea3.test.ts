@@ -554,7 +554,7 @@ describe("IHM NAVAREA III grammars", () => {
           }),
           { minLength: 1, maxLength: 4, selector: (c) => `${c.number}/${c.year}` }
         ),
-        fc.constantFrom(", ", " AND ", " & "),
+        fc.constantFrom(", ", " AND ", ", AND ", " & "),
         fc.boolean(),
         fc.constantFrom("/", "-"),
         (cited, joint, fourDigits, mark) => {

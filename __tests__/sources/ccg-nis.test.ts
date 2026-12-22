@@ -10,7 +10,7 @@ import {
   readBulletin,
   readRow
 } from "../../src/sources/ccg-nis";
-import { withoutCancelsLine } from "../../src/sources/ccg-text";
+import { cancelsOf, withoutCancelsLine } from "../../src/sources/ccg-text";
 import { projectAll } from "../../src/store/project";
 import { applyRead } from "../../src/store/reduce";
 import { emptyState } from "../../src/store/state";
@@ -196,6 +196,14 @@ describe("Canadian Coast Guard NAVAREA XVII and XVIII on the recorded list", () 
     ]);
     expect(warning(read, "NAVAREAXVII-7-2025").cancels).toEqual(["NAVAREAXVII-51-2019"]);
     expect(read.warnings.filter((w) => w.cancels.length > 0).length).toBe(24);
+    // Before: the number after `, AND` was left out.
+    expect(
+      cancelsOf(
+        "CANCEL NAVAREA XVII 1/26, NAVAREA XVII 2/26, AND NAVAREA XVII 3/26.",
+        "",
+        "NAVAREAXVII-9-2026" as never
+      )
+    ).toEqual(["NAVAREAXVII-1-2026", "NAVAREAXVII-2-2026", "NAVAREAXVII-3-2026"]);
   });
 
   test("text outside the paragraphs is the warning's text too", async () => {

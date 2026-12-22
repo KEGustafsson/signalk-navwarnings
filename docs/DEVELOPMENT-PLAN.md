@@ -669,10 +669,10 @@ Japan Coast Guard's Hydrographic and Oceanographic Department (JHOD) coordinates
   `[-180, -15, 180, 50]` for NAVAREA XI and `[118, 20, 150, 48]` for NAVTEX. The NAVAREA XI box
   takes every longitude, as NAVAREA XII's does (§2.21), since a box cannot cross 180: on 2026-12-22
   the space debris areas 0553/26 and 0554/26 ran to `145-26W` and `150-15W`, and a box that ended at
-  180 left both unlocated. Located: 29 of 33 NAVAREA XI and 57 of 60 NAVTEX warnings, degrees, minutes and seconds
+  180 left both unlocated. Located: 29 of 33 NAVAREA XI and 59 of 60 NAVTEX warnings, degrees, minutes and seconds
   (`34-41-04N 128-43-27E`) included. Unlocated: 5 whose text gives no position (4 NAVAREA XI, 1
-  NAVTEX), and NAVTEX 2324/26 and 2267/26, written with latitudes and longitudes apart (`AREA BETWEEN
-31-47-12N 32-20-12N AND 128-45-52E 129-09-52E`), which §5 does not read.
+  NAVTEX). NAVTEX 2324/26 and 2267/26 write a box by its sides
+  (`AREA BETWEEN 31-47-12N 32-20-12N AND 128-45-52E 129-09-52E`, §5).
 
   `WITHIN 3 MILES OF` is a circle of 3 NM (§5): 2399/26, 2396/26 and 2379/26. `IN VICINITY OF LINE
 JOINING` is a line (§5): 1721/15 is one line through its four positions.
@@ -899,7 +899,8 @@ the span of text it read, so every coordinate can be shown beside its source.
   clock is behind does not date a warning to the year before and end it at once. One case needs
   an anchor, the page's own "Latest Update" time or else the clock: a warning numbered in the
   new year can be issued late on 31 December UTC, and that group is put in the year before when
-  the identifier's year would put it more than a day after the anchor. The "Latest Update" time
+  the identifier's year would put it more than a day after the anchor; §2.7 gives the wider rule of
+  the Sjöfartsverket pages, whose time group can be later than the number. The "Latest Update" time
   is read as written, also a year under 100 and 29 February of year 0000. A group that is no date
   in the identifier's year takes the year that puts it before the anchor, with a day of slack.
   An end time without a year takes the year that puts it at or after the issue: an end time

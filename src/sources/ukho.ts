@@ -249,7 +249,7 @@ function outsideRows(body: string, rows: readonly Slice[]): string {
 
 /** `CANCEL WZ 689/26`, `CANCEL NAVAREA I 258/26`, `CANCEL WZ 600/26, 601/26 AND 602/26`. */
 const CANCEL =
-  /\bCANCEL\s+(WZ|NAVAREA\s+I)\s+((?:\d{1,4}\/\d{2}(?:\s*(?:,|AND|&)\s*(?=\d))?)+)(?!\d)/g;
+  /\bCANCEL\s+(WZ|NAVAREA\s+I)\s+((?:\d{1,4}\/\d{2}(?:\s*(?:,\s*AND\b|,|AND|&)\s*(?=\d))?)+)(?!\d)/g;
 
 /** The warnings of the UKHO's own series that `text` cancels; never the warning itself. */
 export function readUkhoCancels(text: string, own: WarningKey): WarningKey[] {

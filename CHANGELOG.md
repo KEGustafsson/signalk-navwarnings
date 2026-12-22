@@ -27,6 +27,28 @@ All notable changes to signalk-navwarnings are documented here.
 - `warnings.json` is flushed to the disk before it replaces the last one, and a file that cannot
   be read is set aside, not overwritten.
 
+#### Text parser
+
+- A radius written in two number words is read whole: `WITHIN TWENTY FIVE MILES OF` draws 25 NM,
+  not 5. One radius given for a list of positions (`WITHIN 15 MILES OF: A. … B. …`) draws a circle
+  around each.
+- A latitude is no longer paired with the longitude of the next position or box side, which could
+  draw a point the text does not give.
+- Areas written `BOUNDED BY LINES JOINING`, `BOUND BY`, or with a time before the list, are drawn
+  as areas, not open lines; boxes written `AREA BETWEEN` two latitudes and two longitudes are
+  drawn; two closed areas in one list are two.
+- Corners joined by `THENCE`, `VIA`, brackets or notes such as `(SE CORNER)` stay in their area. An
+  area or line that may go on past what is drawn says so.
+- `BETWEEN` two named places no longer joins buoys with a line, and numbered paragraphs no longer
+  break the areas beside them.
+- A cancellation of part of a warning (`PARA 2`), on a condition or for a later time no longer
+  cancels the whole warning. The last of `258/26, 259/26, AND 260/26` is read.
+- A radius or distance to keep clear that is not drawn is named in any unit, also yards, feet and
+  `HALF A MILE`. Curly second marks are read, and a position in a notation the plugin does not
+  read is named instead of "the text gives no position".
+- Iceberg names, ship numbers, dates and counts beside a position are no longer reported as unread
+  text.
+
 #### Sources
 
 - DHN Peru NAVAREA XVI: a bulletin that writes its numbers with a hyphen (`SERIE:110-113`) is

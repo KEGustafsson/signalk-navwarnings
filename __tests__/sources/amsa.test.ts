@@ -614,7 +614,7 @@ describe("AMSA text grammar", () => {
           minLength: 1,
           maxLength: 5
         }),
-        fc.constantFrom(", ", ",", " AND ", " & "),
+        fc.constantFrom(", ", ",", " AND ", ", AND ", " & "),
         ([written, authority], numbers, gap) => {
           const list = numbers.map(([n, long]) => `${pad(n, 3)}/${long ? "2026" : "26"}`).join(gap);
           const text = `SECURITE\nFM JRCC AUSTRALIA 120000Z DEC 26\nNAVAREA X 140/26\n2. CANCEL ${written} ${list}.\nNNNN`;

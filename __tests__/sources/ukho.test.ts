@@ -427,7 +427,7 @@ describe("UKHO text grammars", () => {
         fc.constantFrom("WZ", "NAVAREA I"),
         fc.uniqueArray(fc.integer({ min: 1, max: 9999 }), { minLength: 1, maxLength: 5 }),
         fc.integer({ min: 0, max: 99 }),
-        fc.constantFrom(", ", " AND ", ",", " & "),
+        fc.constantFrom(", ", " AND ", ", AND ", ",", " & "),
         (authority, ns, yy, sep) => {
           const y = String(yy).padStart(2, "0");
           const text = `THAMES.\n2. CANCEL ${authority} ${ns.map((n) => `${n}/${y}`).join(sep)}.`;

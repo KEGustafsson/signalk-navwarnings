@@ -33,7 +33,10 @@ export function keyOf(navarea: string, number: string, year: string): WarningKey
 const CITED = String.raw`NAVAREA\s+(XVIII|XVII)\s+(\d{1,4})\/(\d{4}|\d{2})(?!\d)`;
 export const IDENTIFIER = new RegExp(`^${CITED}$`);
 // `CANCEL NAVAREA XVII 152/2026`, `CANCELS NAVAREA XVIII 91/26 AND NAVAREA XVIII 92/26`.
-const CANCELS = new RegExp(String.raw`\bCANCELS?\s+((?:${CITED}(?:\s*(?:,|AND|&)\s*)?)+)`, "g");
+const CANCELS = new RegExp(
+  String.raw`\bCANCELS?\s+((?:${CITED}(?:\s*(?:,\s*AND\b|,|AND|&)\s*)?)+)`,
+  "g"
+);
 
 function citedKeys(text: string): WarningKey[] {
   const keys: WarningKey[] = [];

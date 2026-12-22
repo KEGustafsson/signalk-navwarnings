@@ -126,7 +126,7 @@ function citation(key: WarningKey): string {
 // `CANCEL NAVAREA III 0123-25` (0146/25).
 const NUMBER = String.raw`(\d{1,4})[/-](\d{4}|\d{2})(?!\d)`;
 const CANCEL_NAVAREA = new RegExp(
-  String.raw`\bCANCEL\s+NAVAREA\s+III\s+((?:${NUMBER}(?:\s*(?:,|AND|&)\s*)?)+)`,
+  String.raw`\bCANCEL\s+NAVAREA\s+III\s+((?:${NUMBER}(?:\s*(?:,\s*AND\b|,|AND|&)\s*)?)+)`,
   "g"
 );
 const NUMBERS = new RegExp(NUMBER, "g");

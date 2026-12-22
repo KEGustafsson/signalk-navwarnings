@@ -679,7 +679,7 @@ describe("Kystverket page grammar", () => {
     fc.assert(
       fc.property(
         fc.uniqueArray(fc.integer({ min: 1, max: 9999 }), { minLength: 1, maxLength: 6 }),
-        fc.constantFrom(", ", " AND ", " & "),
+        fc.constantFrom(", ", " AND ", ", AND ", " & "),
         (numbers, sep) => {
           const own = numbers[0] ?? 1;
           const text = `CANCEL NAVAREA XIX ${numbers.map((n) => `${n}/26`).join(sep)}`;
