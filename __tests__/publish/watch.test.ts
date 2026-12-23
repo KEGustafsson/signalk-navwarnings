@@ -203,6 +203,35 @@ describe("startWatch", () => {
     watch.stop();
   });
 
+  test("a warning that starts after the position is lost sounds at its start, once", async () => {
+    // Decided on 2026-12-23: the boat may still be where it was last known to be.
+    let nowMs = T0;
+    const t = host({ now: () => nowMs });
+    const starts = toIso(T0 + 3 * EVALUATE_EVERY_MS);
+    t.setWarnings(IN_FORCE.map((w) => ({ ...w, validFrom: starts })));
+    const step = async () => {
+      nowMs += EVALUATE_EVERY_MS;
+      await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
+    };
+    const watch = startWatch(t.h);
+    t.self.delete("navigation.position");
+    await step();
+    await step();
+    expect(t.states()).toEqual(["warn"]);
+    await step();
+    await step();
+    expect(t.states()).toEqual(["warn", "alert"]);
+    expect(t.sent.at(-1)?.value?.method).toEqual(["visual", "sound"]);
+    expect(t.problems.at(-1)).toBe("notifications not updated: no vessel position");
+    t.self.set("navigation.position", position(BUOY, nowMs));
+    await step();
+    expect(t.states()).toEqual(["warn", "alert"]);
+    t.self.set("navigation.position", position(destination(BUOY, 0, 5 * NM), nowMs));
+    await step();
+    expect(t.states()).toEqual(["warn", "alert", "normal"]);
+    watch.stop();
+  });
+
   test("without a position, a warning no longer in force is still cleared", async () => {
     const t = host();
     const watch = startWatch(t.h);

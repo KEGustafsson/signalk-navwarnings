@@ -141,7 +141,8 @@ interface Tracks {
 
 /**
  * A notice of a warning that starts later: a `warn`, which is shown and does not sound, that says
- * from when. At its start the notice changes to what the boat's position gives.
+ * from when. At its start the notice changes to what the boat's position gives, or its last known
+ * one.
  */
 function before(start: string, notice: Notice): Notice {
   const from = `${start.slice(0, 16).replace("T", " ")} UTC`;
@@ -156,17 +157,14 @@ function startsLater(
 }
 
 /**
- * A notice raised before, for the warning as it is now, when the boat's position is not known:
- * the start is the warning's own, which another source may give differently. One raised as a
- * `warn` for a later start stays a `warn` after it, since only a position makes it an `alert`.
+ * A notice raised before, for the warning as it is now, when the boat's position is not known.
+ * The start is the warning's own, which another source may give differently. Once it has come the
+ * notice is the one the boat's last known position gives from then on, so an `alert` sounds: the
+ * boat may still be there.
  */
 export function restated(warning: NavWarning, notice: Notice, nowMs: number): Notice {
-  if (notice.atStart === undefined) {
-    return startsLater(warning, nowMs) ? before(warning.validFrom, notice) : notice;
-  }
-  return warning.validFrom === undefined
-    ? { state: "warn", reason: notice.atStart.reason, atStart: notice.atStart }
-    : before(warning.validFrom, notice.atStart);
+  const fromStart = notice.atStart ?? notice;
+  return startsLater(warning, nowMs) ? before(warning.validFrom, fromStart) : fromStart;
 }
 
 /** The notice for one warning in force with a shape, given the one raised before. */
