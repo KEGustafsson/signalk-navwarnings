@@ -365,19 +365,39 @@ describe("StateFile (plan §6.4)", () => {
     }
   }
 
-  test("a save cut short after it set the file aside loses nothing: the next start loads it", async () => {
+  /** As on a file system without hard links. */
+  const withoutLinks = () =>
+    jest.spyOn(fs.promises, "link").mockRejectedValue(new Error("EPERM: operation not permitted"));
+
+  test("a save cut short after a file that could not be read leaves it in its place", async () => {
     const { state, second } = await unread();
     await withoutRenameTo(file, async () => {
       second.save(emptyState());
       await second.idle();
     });
+    expect(fs.readdirSync(dir).sort()).toEqual([
+      "warnings.json",
+      "warnings.json.tmp",
+      "warnings.json.unreadable"
+    ]);
+    expect(json(open().load().state)).toEqual(json(state));
+  });
+
+  test("one cut short after it moved the file loses nothing: the next start loads it and puts it back", async () => {
+    const { state, second } = await unread();
+    const link = withoutLinks();
+    try {
+      await withoutRenameTo(file, async () => {
+        second.save(emptyState());
+        await second.idle();
+      });
+    } finally {
+      link.mockRestore();
+    }
     expect(fs.existsSync(file)).toBe(false);
-    const next = open();
-    expect(json(next.load().state)).toEqual(json(state));
-    // And saves as usual from then on, after which the one set aside is not loaded.
-    next.save(emptyState());
-    await next.idle();
-    expect(open().load()).toEqual({ state: emptyState() });
+    expect(json(open().load().state)).toEqual(json(state));
+    expect([fs.existsSync(file), fs.existsSync(`${file}.unreadable`)]).toEqual([true, false]);
+    expect(json(open().load().state)).toEqual(json(state));
   });
 
   test("a file that could not be read and cannot be set aside is not replaced, and that is reported", async () => {
