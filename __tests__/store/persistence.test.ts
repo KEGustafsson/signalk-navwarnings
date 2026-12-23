@@ -333,46 +333,81 @@ describe("StateFile (plan §6.4)", () => {
     expect(open().load()).toEqual({ state: emptyState() });
   });
 
-  test.each(["link", "copy"])(
-    "a save cut short after a file that could not be read leaves it for the next start (%s)",
-    async (way) => {
-      const state = sampleState();
-      const whole = open();
-      whole.save(state);
-      await whole.idle();
-      const stored = fs.readFileSync(file, "utf8");
-      const failing = jest.spyOn(fs, "readFileSync").mockImplementationOnce(() => {
-        throw Object.assign(new Error("EIO: i/o error, read"), { code: "EIO" });
-      });
-      const second = open();
-      second.load();
-      failing.mockRestore();
-      // A power cut after the set-aside and before the new file takes the name.
-      const { rename } = fs.promises;
-      const cut = jest.spyOn(fs.promises, "rename").mockImplementation(async (from, to) => {
-        if (to === file) {
-          throw new Error("cut");
-        }
-        await rename(from, to);
-      });
-      const link = jest.spyOn(fs.promises, "link");
-      if (way === "copy") {
-        link.mockRejectedValue(new Error("EPERM: operation not permitted, link"));
+  /** A store file, and an instance whose read of it failed. */
+  async function unread() {
+    const state = sampleState();
+    const whole = open();
+    whole.save(state);
+    await whole.idle();
+    const failing = jest.spyOn(fs, "readFileSync").mockImplementationOnce(() => {
+      throw Object.assign(new Error("EIO: i/o error, read"), { code: "EIO" });
+    });
+    const second = open();
+    second.load();
+    failing.mockRestore();
+    results.length = 0;
+    return { state, second };
+  }
+
+  /** Runs `during` with every rename to `to` failing, as when the power goes or access is refused. */
+  async function withoutRenameTo(to: string, during: () => Promise<void>) {
+    const { rename } = fs.promises;
+    const spy = jest.spyOn(fs.promises, "rename").mockImplementation(async (from, dest) => {
+      if (dest === to) {
+        throw new Error("refused");
       }
-      try {
-        second.save(emptyState());
-        await second.idle();
-      } finally {
-        cut.mockRestore();
-        link.mockRestore();
-      }
-      expect(json(open().load().state)).toEqual(json(state));
-      expect(fs.readFileSync(`${file}.unreadable`, "utf8")).toBe(stored);
-      expect(fs.readdirSync(dir).filter((f) => f.startsWith("warnings.json.unreadable"))).toEqual([
-        "warnings.json.unreadable"
-      ]);
+      await rename(from, dest);
+    });
+    try {
+      await during();
+    } finally {
+      spy.mockRestore();
     }
-  );
+  }
+
+  test("a save cut short after it set the file aside loses nothing: the next start loads it", async () => {
+    const { state, second } = await unread();
+    await withoutRenameTo(file, async () => {
+      second.save(emptyState());
+      await second.idle();
+    });
+    expect(fs.existsSync(file)).toBe(false);
+    const next = open();
+    expect(json(next.load().state)).toEqual(json(state));
+    // And saves as usual from then on, after which the one set aside is not loaded.
+    next.save(emptyState());
+    await next.idle();
+    expect(open().load()).toEqual({ state: emptyState() });
+  });
+
+  test("a file that could not be read and cannot be set aside is not replaced, and that is reported", async () => {
+    const { state, second } = await unread();
+    await withoutRenameTo(`${file}.unreadable`, async () => {
+      second.save(emptyState());
+      await second.idle();
+    });
+    expect(results).toEqual(["warnings not stored: refused"]);
+    expect(json(open().load().state)).toEqual(json(state));
+    second.save(emptyState());
+    await second.idle();
+    expect(results.at(-1)).toBeUndefined();
+    expect(open().load()).toEqual({ state: emptyState() });
+  });
+
+  test("a file that could not be read and is gone since does not stop the saves", async () => {
+    const { second } = await unread();
+    fs.rmSync(file);
+    second.save(emptyState());
+    await second.idle();
+    expect([results, fs.readdirSync(dir)]).toEqual([[undefined], ["warnings.json"]]);
+  });
+
+  test("a damaged file set aside is reported at each start until a save", () => {
+    fs.writeFileSync(file, "{");
+    const problem = open().load().problem;
+    expect(problem).toMatch(/^stored warnings not used: /);
+    expect(open().load().problem).toBe(problem);
+  });
 
   test("a save that fails is reported and the next save still runs", async () => {
     const saver = new StateFile(

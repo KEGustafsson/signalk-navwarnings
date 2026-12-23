@@ -29,8 +29,10 @@ function deltaCacheOf(app: unknown): DeltaCache | undefined {
  */
 export class OwnValues {
   private readonly raised = new Map<string, PathValue>();
-  /** The source was removed and the raised notifications are not yet sent again. */
-  private owed = false;
+  /** Raised paths that a removal of the source took and that are not yet sent again. */
+  private readonly owed = new Set<string>();
+  /** Raised paths whose newer value was refused: the caller sends it again, so not the old one. */
+  private readonly refused = new Set<string>();
 
   constructor(
     private readonly app: unknown,
@@ -41,7 +43,8 @@ export class OwnValues {
   /** Removes whatever the server holds from this plugin, such as values restored after a restart. */
   removeAll(): void {
     this.raised.clear();
-    this.owed = false;
+    this.refused.clear();
+    this.owed.clear();
     this.removeSource();
   }
 
@@ -49,12 +52,26 @@ export class OwnValues {
    * Sends `values`; a value that is `null` or a `normal` state ends its path. A send that throws
    * throws to the caller, which sends again, and changes nothing here: a path whose end was not
    * sent is still raised, and is sent again after a removal. The raised notifications owed after
-   * a removal are sent with the next update or `retry`, in an update without those it just sent.
+   * a removal are sent with the next update or `retry`, but one whose newer value was refused only
+   * when the caller sends that again, or its end is refused in turn.
    */
   update(values: readonly PathValue[]): void {
-    this.send(values);
+    try {
+      this.send(values);
+    } catch (e) {
+      for (const v of values) {
+        if (isEnd(v.value)) {
+          this.refused.delete(v.path);
+        } else {
+          this.refused.add(v.path);
+        }
+      }
+      throw e;
+    }
     let ended = false;
     for (const v of values) {
+      this.refused.delete(v.path);
+      this.owed.delete(v.path);
       if (isEnd(v.value)) {
         this.raised.delete(v.path);
         ended = true;
@@ -62,11 +79,10 @@ export class OwnValues {
         this.raised.set(v.path, v);
       }
     }
-    const removed = ended && this.removeSource();
-    if (removed) {
-      this.owed = true;
+    if (ended && this.removeSource()) {
+      [...this.raised.keys()].forEach((path) => this.owed.add(path));
     }
-    this.sendOwed(removed ? new Set() : new Set(values.map((v) => v.path)));
+    this.retry();
   }
 
   /**
@@ -75,15 +91,13 @@ export class OwnValues {
    * evaluation, so they come back though no notification changes, and as it left them.
    */
   retry(): void {
-    this.sendOwed(new Set());
-  }
-
-  private sendOwed(without: ReadonlySet<string>): void {
-    const values = this.owed ? [...this.raised.values()].filter((v) => !without.has(v.path)) : [];
+    const values = [...this.raised.values()].filter(
+      ({ path }) => this.owed.has(path) && !this.refused.has(path)
+    );
     if (values.length > 0) {
       this.send(values);
+      values.forEach(({ path }) => this.owed.delete(path));
     }
-    this.owed = false;
   }
 
   /** Whether the server had a cache to remove this plugin's values from. */

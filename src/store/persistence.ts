@@ -16,7 +16,7 @@ export interface Loaded {
 export class StateFile {
   private pending: StoreState | undefined;
   private writing: Promise<void> | undefined;
-  /** The file is there and could not be read: it is kept aside before the first save. */
+  /** The file is there and could not be read: it is set aside before the first save. */
   private unread = false;
 
   constructor(
@@ -26,60 +26,88 @@ export class StateFile {
     private readonly onResult: (problem: string | undefined) => void
   ) {}
 
-  /** Synchronous, at plugin start. A file that cannot be used is kept beside the new one as
-   *  `<file>.unreadable` and reported; the store starts empty. One that could not be read may be
-   *  whole, so it stays in its place until a save replaces it, for a start before that to load. */
+  /** The name a file that could not be used is kept under. */
+  private get aside(): string {
+    return `${this.file}.unreadable`;
+  }
+
+  /**
+   * Synchronous, at plugin start. A file that cannot be used is kept as `<file>.unreadable` and
+   * reported; the store starts empty. One that could not be read may be whole, so it stays in its
+   * place until the first save, for a start before that to load. With no file but one set aside, a
+   * save was cut short between the two renames, and that one is loaded.
+   */
   load(): Loaded {
+    const found = this.read(this.file) ?? this.read(this.aside);
+    if (found === undefined) {
+      return { state: emptyState() };
+    }
+    if (found.from === this.file) {
+      this.unread = found.unread;
+      if (found.problem !== undefined && !found.unread) {
+        this.setAside();
+      }
+    }
+    const { state, problem } = found;
+    return problem === undefined ? { state } : { state, problem };
+  }
+
+  /** What `from` holds, or `undefined` when there is no such file. */
+  private read(from: string): (Loaded & { from: string; unread: boolean }) | undefined {
     let raw: string;
     try {
-      raw = fs.readFileSync(this.file, "utf8");
+      raw = fs.readFileSync(from, "utf8");
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-        return { state: emptyState() };
-      }
-      this.unread = true;
-      return { state: emptyState(), problem: `stored warnings not read: ${message(error)}` };
+      return isMissing(error)
+        ? undefined
+        : {
+            from,
+            unread: true,
+            state: emptyState(),
+            problem: `stored warnings not read: ${message(error)}`
+          };
     }
     let problem: string;
     try {
       const decoded = decodeState(JSON.parse(raw));
       if (decoded.ok) {
-        return { state: decoded.state };
+        return { from, unread: false, state: decoded.state };
       }
       problem = decoded.problem;
     } catch (error) {
       problem = message(error);
     }
-    this.setAside();
-    return { state: emptyState(), problem: `stored warnings not used: ${problem}` };
+    return {
+      from,
+      unread: false,
+      state: emptyState(),
+      problem: `stored warnings not used: ${problem}`
+    };
   }
 
-  /** Keeps a file that could not be used from being replaced by the next save. */
+  /** Keeps a damaged file from being replaced by the next save. */
   private setAside(): void {
     try {
-      fs.renameSync(this.file, `${this.file}.unreadable`);
+      fs.renameSync(this.file, this.aside);
     } catch {
       // The next save replaces the file either way.
     }
   }
 
-  /**
-   * `setAside` with the file left in its place, so that a save cut short before its rename leaves
-   * it for the next start: a second name for the file, or a copy where the file system has none.
-   * One that gives neither is moved.
-   */
-  private async keepAside(): Promise<void> {
-    const aside = `${this.file}.unreadable`;
-    const made = `${aside}.tmp`;
-    try {
-      await fs.promises.rm(made, { force: true });
-      await fs.promises.link(this.file, made).catch(() => fs.promises.copyFile(this.file, made));
-      await fs.promises.rename(made, aside);
-      // A rename between two names of one file does nothing and leaves both.
-      await fs.promises.rm(made, { force: true });
-    } catch {
-      this.setAside();
+  /** Moves a file that could not be read, and may be whole, out of the way of a save. Throws when
+   *  it cannot, which fails the save: the next one tries again. */
+  private async clearUnread(): Promise<void> {
+    if (!this.unread) {
+      return;
     }
+    try {
+      await fs.promises.rename(this.file, this.aside);
+    } catch (error) {
+      if (!isMissing(error)) {
+        throw error;
+      }
+    }
+    this.unread = false;
   }
 
   /** Writes `state` after any write under way; of several waiting states only the last is
@@ -104,10 +132,7 @@ export class StateFile {
         // On the disk before the rename: a file system may otherwise do the rename first, and a
         // power cut then leaves an empty file in place of the previous one.
         await fs.promises.writeFile(tmp, text, { flush: true });
-        if (this.unread) {
-          await this.keepAside();
-          this.unread = false;
-        }
+        await this.clearUnread();
         await fs.promises.rename(tmp, this.file);
         this.onResult(undefined);
       } catch (error) {
@@ -116,6 +141,10 @@ export class StateFile {
     }
     this.writing = undefined;
   }
+}
+
+function isMissing(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException).code === "ENOENT";
 }
 
 function message(error: unknown): string {
