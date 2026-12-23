@@ -1309,11 +1309,13 @@ read is written within 30 minutes, with the next change or at stop: the file hol
 and with all sources on, 6.9 MB on 2026-12-22, a write after each of the 66 reads an hour would
 put 11 GB a day on an SD card. After a write that failed, the next read is written at once. The
 file carries a version. A file that is damaged or of another version is renamed to
-`warnings.json.unreadable`, the store starts empty and the plugin status says so. So with a file
-that cannot be read, which may be whole, but it stays in its place until the first save, for a
-start before that to read again; when it cannot be renamed, the save is refused and the status
-says so. When only `warnings.json.unreadable` is there, a save was cut short after that rename, and
-the start loads it: whole, nothing is lost and nothing is reported; damaged, the status says so. At start each stored report takes the attribution and licence its source's
+`warnings.json.unreadable`, the store starts empty and the plugin status says so. A file that
+cannot be read may be whole. The store starts empty and the status says so, but the file stays in
+its place until the first save, for a start before that to read again. The save gives it the
+second name too before it replaces it, or moves it where the file system has no hard links; when
+neither can be done, the save fails and the status says so. A start that finds only
+`warnings.json.unreadable`, after a save cut short once it had moved the file, loads it and gives it
+its name back; when it is damaged, the status says so. At start each stored report takes the attribution and licence its source's
 descriptor now gives (invariant 6), so a report no read updates, one the source has withdrawn,
 does not keep those of the version that stored it. This holds for a disabled source too, as its
 descriptor is known; only a report from a source this version does not know keeps its own.
@@ -1486,10 +1488,10 @@ not change, and sound again, at each fix. An `alert` has the methods `visual` an
 `warn` has `visual`. At stop each path the plugin set is set to `null`. A notification that
 ends leaves no path behind: its end (`null` or `normal`) is sent so that clients see it, then the
 plugin removes its values from the server (§7.1) and sends again the notifications still raised.
-A path counts as ended only once its end has been sent, so a raised notice whose end the server
-refused comes back after a removal. Raised notices that a removal left unsent are sent again at
+A path counts as ended only once its end has been sent: an end the server refused is sent again,
+and the notice it ends does not come back after a removal meanwhile. Raised notices that a removal left unsent are sent again at
 every evaluation until a send succeeds, whether or not any notification changes, and never with
-an end. They are sent after the notices are judged, without those whose newer value was refused, so
+an end. They are sent after the notices are judged, without those whose newer value or end was refused, so
 none sounds for a source that has since been switched off. A server without that removal keeps the end it was sent. The plugin keeps what it
 sent across a stop and start, so when the server refuses that removal, the next start ends what
 is no longer raised and sends again what is still raised, since the removal may have reached the

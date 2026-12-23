@@ -35,7 +35,7 @@ export class StateFile {
    * Synchronous, at plugin start. A file that cannot be used is kept as `<file>.unreadable` and
    * reported; the store starts empty. One that could not be read may be whole, so it stays in its
    * place until the first save, for a start before that to load. With no file but one set aside, a
-   * save was cut short between the two renames, and that one is loaded.
+   * save was cut short after it moved the file: that one is loaded and gets its name back.
    */
   load(): Loaded {
     const found = this.read(this.file) ?? this.read(this.aside);
@@ -47,6 +47,8 @@ export class StateFile {
       if (found.problem !== undefined && !found.unread) {
         this.setAside();
       }
+    } else if (found.problem === undefined) {
+      this.putBack();
     }
     const { state, problem } = found;
     return problem === undefined ? { state } : { state, problem };
@@ -94,14 +96,34 @@ export class StateFile {
     }
   }
 
-  /** Moves a file that could not be read, and may be whole, out of the way of a save. Throws when
-   *  it cannot, which fails the save: the next one tries again. */
-  private async clearUnread(): Promise<void> {
+  private putBack(): void {
+    try {
+      fs.renameSync(this.aside, this.file);
+    } catch {
+      // The next start finds it where it is.
+    }
+  }
+
+  /**
+   * Keeps a file that could not be read, and may be whole, from being lost to a save. It gets the
+   * other name as well as its own, so that it is in its place until the save replaces it; where the
+   * file system gives a file one name only, it is moved. Throws when neither can be done, which
+   * fails the save: the next one tries again.
+   */
+  private async keepUnread(): Promise<void> {
     if (!this.unread) {
       return;
     }
+    const second = `${this.aside}.tmp`;
     try {
-      await fs.promises.rename(this.file, this.aside);
+      await fs.promises.rm(second, { force: true });
+      const linked = await fs.promises.link(this.file, second).then(
+        () => true,
+        () => false
+      );
+      await fs.promises.rename(linked ? second : this.file, this.aside);
+      // A rename between two names of one file does nothing and leaves both.
+      await fs.promises.rm(second, { force: true });
     } catch (error) {
       if (!isMissing(error)) {
         throw error;
@@ -132,7 +154,7 @@ export class StateFile {
         // On the disk before the rename: a file system may otherwise do the rename first, and a
         // power cut then leaves an empty file in place of the previous one.
         await fs.promises.writeFile(tmp, text, { flush: true });
-        await this.clearUnread();
+        await this.keepUnread();
         await fs.promises.rename(tmp, this.file);
         this.onResult(undefined);
       } catch (error) {

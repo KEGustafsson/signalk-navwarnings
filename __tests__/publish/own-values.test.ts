@@ -103,7 +103,7 @@ describe("OwnValues", () => {
     expect(s.sent.at(-1)).toEqual([{ path: path(2), value: alert(2) }]);
   });
 
-  test("raised paths owed after a removal are sent with the next update when the send throws", () => {
+  test("raised paths owed after a removal are sent with the next update when their send throws, which is reported", () => {
     const s = server();
     s.own.update([
       { path: path(1), value: alert(1) },
@@ -118,18 +118,21 @@ describe("OwnValues", () => {
       }
       return send(...items);
     };
-    expect(() => s.own.update([{ path: path(1), value: null }])).toThrow("refused");
-    expect(s.tree.size).toBe(0);
+    // The end itself was sent, so the caller is not told to send it again.
+    s.own.update([{ path: path(1), value: null }]);
+    expect([s.errors, s.tree.size]).toEqual([[new Error("refused")], 0]);
     s.sent.push = send;
     s.own.update([{ path: path(3), value: alert(3) }]);
     expect([...s.tree.keys()].sort()).toEqual([path(2), path(3)]);
   });
 
-  test("an end whose send throws leaves its path raised, so a later removal sends it again", () => {
+  test("a notice whose end was refused does not come back after a removal; its end is sent again", () => {
+    // Before: the alert of a source switched off could sound again.
     const s = server();
     s.own.update([
       { path: path(1), value: alert(1) },
-      { path: path(2), value: alert(2) }
+      { path: path(2), value: alert(2) },
+      { path: path(3), value: alert(3) }
     ]);
     const send = s.sent.push.bind(s.sent);
     s.sent.push = () => {
@@ -137,9 +140,12 @@ describe("OwnValues", () => {
     };
     expect(() => s.own.update([{ path: path(1), value: normal }])).toThrow("refused");
     s.sent.push = send;
-    // Path 2 ends: the source is removed, and path 1, whose end was never sent, comes back.
     s.own.update([{ path: path(2), value: null }]);
-    expect([...s.tree]).toEqual([[path(1), alert(1)]]);
+    s.own.retry();
+    expect([...s.tree]).toEqual([[path(3), alert(3)]]);
+    s.own.update([{ path: path(1), value: normal }]);
+    expect(s.sent).toContainEqual([{ path: path(1), value: normal }]);
+    expect([...s.tree]).toEqual([[path(3), alert(3)]]);
   });
 
   test("raised paths owed after a removal are sent by retry, with no update", () => {
@@ -157,7 +163,7 @@ describe("OwnValues", () => {
       }
       return send(...items);
     };
-    expect(() => s.own.update([{ path: path(1), value: normal }])).toThrow("refused");
+    s.own.update([{ path: path(1), value: normal }]);
     s.sent.push = send;
     s.own.retry();
     const sentAfter = s.sent.length;
@@ -181,7 +187,7 @@ describe("OwnValues", () => {
         const send = s.sent.push.bind(s.sent);
         // The raised paths whose last value was delivered.
         const model = new Map<string, unknown>();
-        // Those whose newer value was refused: the notifier sends each again until it goes through.
+        // Those whose newer value or end was refused: the notifier sends it until it goes through.
         const refused = new Set<string>();
         const sorted = (keys: Iterable<string>) => JSON.stringify([...keys].sort());
         s.own.removeAll();
@@ -205,10 +211,7 @@ describe("OwnValues", () => {
             delivered = calls > 1;
           }
           if (!delivered) {
-            // One whose end was refused is still raised, as it was.
-            values.forEach((v) =>
-              v.value?.state === "alert" ? refused.add(v.path) : refused.delete(v.path)
-            );
+            values.forEach((v) => refused.add(v.path));
           } else {
             for (const v of values) {
               refused.delete(v.path);

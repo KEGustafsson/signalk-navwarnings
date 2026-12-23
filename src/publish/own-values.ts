@@ -31,7 +31,7 @@ export class OwnValues {
   private readonly raised = new Map<string, PathValue>();
   /** Raised paths that a removal of the source took and that are not yet sent again. */
   private readonly owed = new Set<string>();
-  /** Raised paths whose newer value was refused: the caller sends it again, so not the old one. */
+  /** Paths whose newer value or end was refused: the caller sends that again, so not the old one. */
   private readonly refused = new Set<string>();
 
   constructor(
@@ -50,22 +50,15 @@ export class OwnValues {
 
   /**
    * Sends `values`; a value that is `null` or a `normal` state ends its path. A send that throws
-   * throws to the caller, which sends again, and changes nothing here: a path whose end was not
-   * sent is still raised, and is sent again after a removal. The raised notifications owed after
-   * a removal are sent with the next update or `retry`, but one whose newer value was refused only
-   * when the caller sends that again, or its end is refused in turn.
+   * throws to the caller, which sends again; until then the old value of its paths is not sent
+   * after a removal. The raised notifications owed after a removal are sent at once, or when that
+   * fails with the next update or `retry`: `values` were sent, so that is reported and not thrown.
    */
   update(values: readonly PathValue[]): void {
     try {
       this.send(values);
     } catch (e) {
-      for (const v of values) {
-        if (isEnd(v.value)) {
-          this.refused.delete(v.path);
-        } else {
-          this.refused.add(v.path);
-        }
-      }
+      values.forEach((v) => this.refused.add(v.path));
       throw e;
     }
     let ended = false;
@@ -82,7 +75,11 @@ export class OwnValues {
     if (ended && this.removeSource()) {
       [...this.raised.keys()].forEach((path) => this.owed.add(path));
     }
-    this.retry();
+    try {
+      this.retry();
+    } catch (e) {
+      this.onError(e);
+    }
   }
 
   /**
