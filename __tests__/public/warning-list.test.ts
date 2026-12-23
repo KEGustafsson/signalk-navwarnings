@@ -206,6 +206,32 @@ test("an area across 180° has a box with west > east: near a boat inside it, an
   expect(boxOf({ geometry: [{ shape: { type: "Polygon", coordinates: [band] } }] })).toEqual([-180, 60, 180, 70]);
 });
 
+test("a shape that touches 180° is in a view on either side of it", () => {
+  const line = boxOf({ geometry: [{ shape: { type: "LineString", coordinates: [[180, 0], [-179, 0]] } }] });
+  const point = boxOf({ geometry: [{ shape: { type: "Point", coordinates: [180, 0] } }] });
+  if (line === undefined || point === undefined) {
+    throw new Error("no box");
+  }
+  const west = { bounds: [179.9, -1, 180, 1] as Box };
+  const east = { bounds: [-180, -1, -179.9, 1] as Box };
+  expect([inRange(line, west), inRange(line, east), inRange(point, west), inRange(point, east)]).toEqual([
+    true, true, true, true
+  ]);
+  expect(inRange(line, { bounds: [170, -1, 179, 1] })).toBe(false);
+});
+
+test("a band around the Earth keeps every longitude beside another shape", () => {
+  const band = [[-180, 60], [180, 60], [180, 70], [-180, 70], [-180, 60]];
+  const box = boxOf({
+    geometry: [
+      { shape: { type: "Polygon", coordinates: [band] } },
+      { shape: { type: "Point", coordinates: [20, 65] } }
+    ]
+  });
+  // Before: [20, 60, 180, 70].
+  expect(box).toEqual([-180, 60, 180, 70]);
+});
+
 test("the regions drawing a warning are found by its key", () => {
   const regions = {
     "K-1-2026-1": { feature: { properties: { navWarning: { key: "K-1-2026" } } } },

@@ -266,6 +266,32 @@ describe("invariant 1: a read that is not whole withdraws nothing", () => {
     ]);
   });
 
+  test("a summary read again with an item that does not read withdraws nothing", async () => {
+    // The first summary misses B; the second lists it, but without its change time. Before: the
+    // two readable lists agreed, the read was complete and B was withdrawn.
+    const s = server();
+    const adapter = makeCcgS124();
+    await readOnce(adapter, s);
+    const [b] = s.items.splice(3, 1);
+    let summaries = 0;
+    const f = fetchFrom(s);
+    const partial = (async (input: Parameters<typeof fetch>[0]) => {
+      if (String(input).includes("/object/summary") && ++summaries === 2) {
+        const { info_lastModifiedDate: _, ...unread } = b!;
+        s.items.push(unread as Item);
+        const res = await f(input);
+        s.items.pop();
+        return res;
+      }
+      return f(input);
+    }) as typeof fetch;
+    const r = await adapter.read(context(partial, READ_AT));
+    expect([outcome(r), r.warnings.length]).toEqual([
+      "parse: a CCG S-124 summary item has no reference, change time or status",
+      8
+    ]);
+  });
+
   test("a summary item without a status keeps the warning held for it", async () => {
     const s = server();
     const adapter = makeCcgS124();

@@ -607,4 +607,12 @@ describe("NGA list grammar", () => {
     );
     expect(g).toBeLessThan(8);
   });
+
+  test("a line of a time and a long run of spaces is read in time linear in its length", async () => {
+    // Before: 1 s for 32 000 spaces, four times as long for each doubling.
+    const line = (n: number): string =>
+      `151805${" ".repeat(n)}!\nNAVAREA IV 1/26${" ".repeat(n)}!\n`;
+    const g = await growth(async (n) => readList(line(n), "NAVAREA IV", FRESH), 8000, 32000);
+    expect(g).toBeLessThan(8);
+  });
 });

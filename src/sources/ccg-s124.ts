@@ -352,6 +352,19 @@ async function byPages(
   return unread ?? failure;
 }
 
+/**
+ * Whether a summary read again lists exactly `items`. One with an item that does not read does
+ * not say so: that item may be the warning the first read missed.
+ */
+function sameList(again: Summary, items: readonly SummaryItem[]): boolean {
+  const listed = new Set(items.map((i) => i.dataReference));
+  return (
+    again.unread === undefined &&
+    again.items.length === items.length &&
+    again.items.every((i) => listed.has(i.dataReference))
+  );
+}
+
 /** The items whose dataset is not held as the summary dates it. */
 const staleOf = (held: Held, items: readonly SummaryItem[]): SummaryItem[] =>
   items.filter((i) => held.get(i.dataReference)?.modified !== i.modified);
@@ -409,11 +422,7 @@ export function makeCcgS124(
     // only when both list the same references (invariant 1).
     if (!completeOnce || [...held.keys()].some((r) => !listed.has(r))) {
       const again = await readSummary(ctx);
-      const same =
-        again.ok &&
-        again.value.items.length === items.length &&
-        again.value.items.every((i) => listed.has(i.dataReference));
-      if (!same) {
+      if (!again.ok || !sameList(again.value, items)) {
         return incomplete(
           CCG_S124.id,
           ctx.now(),

@@ -393,14 +393,12 @@ describe("plugin with Traficom enabled", () => {
       ["alert"],
       true
     ]);
-    // Switched off, the alert of the source's own warning ends, saying why.
     expect((await put("traficom", false)).status).toBe(200);
     const last = f.deltas.at(-1)?.values.at(-1)?.value as { state: string; message: string };
     expect([last.state, last.message]).toEqual([
       "normal",
       expect.stringContaining("no source that is read reports it")
     ]);
-    // Off, it is not read again.
     asked.length = 0;
     await jest.advanceTimersByTimeAsync(2 * 3_600_000);
     expect(asked).toEqual([]);

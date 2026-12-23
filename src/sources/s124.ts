@@ -190,16 +190,27 @@ class Members {
    */
   linked(preamble: XmlElement): XmlElement[] | string {
     const out: XmlElement[] = [];
-    for (const r of childrenNamed(preamble, "theReferences")) {
-      const href = r.attrs["xlink:href"];
-      const named = this.byId.get(Members.href(r) ?? "");
+    for (const [id, href] of Members.references(preamble)) {
+      const named = this.byId.get(id);
       if (named !== undefined) {
         named.forEach((m) => out.push(m));
-      } else if (href?.startsWith("#") === true) {
+      } else if (href.startsWith("#")) {
         return href;
       }
     }
     return out;
+  }
+
+  /**
+   * What a preamble refers to, each id once with its `xlink:href`: a dataset that gives many
+   * members one id, and refers to it as often, would else be read many times over.
+   */
+  private static references(preamble: XmlElement): Map<string, string> {
+    const found = new Map<string, string>();
+    for (const r of childrenNamed(preamble, "theReferences")) {
+      found.set(Members.href(r) ?? "", r.attrs["xlink:href"] ?? "");
+    }
+    return found;
   }
 
   /**
@@ -208,11 +219,8 @@ class Members {
    */
   orphans(preambles: readonly XmlElement[]): XmlElement[] {
     const ids = new Set<string | undefined>(preambles.map((p) => p.attrs["gml:id"]));
-    const linked = new Set(
-      preambles.flatMap((p) =>
-        childrenNamed(p, "theReferences").flatMap((r) => this.byId.get(Members.href(r) ?? "") ?? [])
-      )
-    );
+    const named = new Set(preambles.flatMap((p) => [...Members.references(p).keys()]));
+    const linked = new Set([...named].flatMap((id) => this.byId.get(id) ?? []));
     return this.all.filter((m) => {
       const header = Members.href(find(m, ["header"]));
       return isPart(m) && !linked.has(m) && (header === undefined || !ids.has(header));
