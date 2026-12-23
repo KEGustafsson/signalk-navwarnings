@@ -183,8 +183,12 @@ export function startWatch(
           warnings
         );
       }
-      // What a removal left unsent, after the notices are judged: before, or when their own send
-      // failed, it could sound one of a source that has since been switched off.
+    } catch (e) {
+      host.onError(e);
+    }
+    try {
+      // What a removal left unsent, after the notices are judged: before, it could sound one of a
+      // source that has since been switched off.
       host.retry?.();
     } catch (e) {
       host.onError(e);

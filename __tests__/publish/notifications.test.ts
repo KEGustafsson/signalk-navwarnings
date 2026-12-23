@@ -514,6 +514,29 @@ describe("Notifier.endExcept", () => {
     ]);
   });
 
+  test("a notice whose end was not confirmed is kept as the sources still read give it", () => {
+    const sent: PathValue[][] = [];
+    let fail = false;
+    const notifier = new Notifier((values) => {
+      if (fail) {
+        throw new Error("bus down");
+      }
+      sent.push(values);
+    });
+    notifier.update(notices([key(1), ALERT]), warnings);
+    fail = true;
+    expect(() => notifier.update(new Map(), warnings)).toThrow("bus down");
+    fail = false;
+    const other = answerAt(T0, [complete("b", T0, [observation(key(1))])]).warnings;
+    notifier.endExcept(new Set([key(1)]), other, T0);
+    notifier.endExcept(new Set([key(1)]), other, T0);
+    const said = sent.map((s) => [s[0]?.value?.state, s[0]?.value?.data?.sources[0]?.sourceId]);
+    expect(said).toEqual([
+      ["alert", "a"],
+      ["alert", "b"]
+    ]);
+  });
+
   test("a notice whose send threw is sent again as the sources still read give it", () => {
     const sent: PathValue[][] = [];
     let fail = true;

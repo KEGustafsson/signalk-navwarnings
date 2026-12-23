@@ -166,7 +166,7 @@ describe("OwnValues", () => {
     expect([[...s.tree], s.sent.length]).toEqual([[[path(2), alert(2)]], sentAfter]);
   });
 
-  test("property: the server holds only raised paths, never an ended one, and after a retry all of them", () => {
+  test("property: the server holds only raised paths, never an ended one, and after a retry all but those refused, which come with the caller's next send", () => {
     const step = fc.record({
       changes: fc.array(
         fc.record({ n: fc.integer({ min: 0, max: 5 }), end: fc.boolean(), asNormal: fc.boolean() }),
@@ -181,6 +181,8 @@ describe("OwnValues", () => {
         const send = s.sent.push.bind(s.sent);
         // The raised paths whose last value was delivered.
         const model = new Map<string, unknown>();
+        // Those whose newer value was refused: the notifier sends each again until it goes through.
+        const refused = new Set<string>();
         const sorted = (keys: Iterable<string>) => JSON.stringify([...keys].sort());
         s.own.removeAll();
         for (const { changes, fails } of steps) {
@@ -202,8 +204,14 @@ describe("OwnValues", () => {
           } catch {
             delivered = calls > 1;
           }
-          if (delivered) {
+          if (!delivered) {
+            // One whose end was refused is still raised, as it was.
+            values.forEach((v) =>
+              v.value?.state === "alert" ? refused.add(v.path) : refused.delete(v.path)
+            );
+          } else {
             for (const v of values) {
+              refused.delete(v.path);
               const ended = v.value === null || (v.value as { state: string }).state === "normal";
               if (ended) {
                 model.delete(v.path);
@@ -218,15 +226,16 @@ describe("OwnValues", () => {
           const extra = [...s.tree.keys()].filter((k) => !model.has(k));
           s.sent.push = send;
           s.own.retry();
-          if (
-            ends.length > 0 ||
-            extra.length > 0 ||
-            sorted(s.tree.keys()) !== sorted(model.keys())
-          ) {
+          const missing = [...model.keys()].filter((k) => !s.tree.has(k));
+          if (ends.length > 0 || extra.length > 0 || missing.some((k) => !refused.has(k))) {
             return false;
           }
         }
-        return true;
+        for (const p of refused) {
+          s.own.update([{ path: p, value: alert(9) }]);
+          model.set(p, alert(9));
+        }
+        return sorted(s.tree.keys()) === sorted(model.keys());
       }),
       { numRuns: 300 }
     );
