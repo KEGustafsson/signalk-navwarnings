@@ -453,6 +453,36 @@ describe("startWatch", () => {
     ]).toEqual([true, retries - 1, new Set(["bus down"]), true]);
   });
 
+  test("a notice whose end was refused before the position was lost stays when another ends", () => {
+    // Before: the removal took it from the server and nothing sent it again.
+    const tree = new Map<string, string | undefined>();
+    let down = false;
+    const own = new OwnValues(
+      { deltaCache: { removeSource: () => tree.clear() } },
+      (values) => {
+        if (down) {
+          throw new Error("bus down");
+        }
+        values.forEach((v) => tree.set(v.path, v.value?.state));
+      },
+      () => undefined
+    );
+    const t = host({ send: (values) => own.update(values), retry: () => own.retry() });
+    const second = observation(key(2), { geometry: buoy.geometry });
+    t.setWarnings(answerAt(T0, [complete("a", T0, [buoy, second])]).warnings);
+    const watch = startWatch(t.h);
+    down = true;
+    t.self.set("navigation.position", position(destination(BUOY, 0, 5 * NM)));
+    watch.evaluate();
+    down = false;
+    t.self.delete("navigation.position");
+    t.setWarnings(IN_FORCE);
+    watch.evaluate();
+    watch.evaluate();
+    expect([...tree]).toEqual([[PATH, "alert"]]);
+    watch.stop();
+  });
+
   describe("what a removal left unsent", () => {
     const at = (n: number) => observation(key(n), { geometry: buoy.geometry });
     const later = { ...buoy, validFrom: toIso(T0 + 3_600_000) };

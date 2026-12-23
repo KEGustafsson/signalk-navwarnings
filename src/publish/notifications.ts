@@ -189,7 +189,7 @@ export class Notifier {
    * sent when its message, sources or state change, as when a source that
    * reported it is switched off or its start has come. A kept `alert` or `warn` whose last send is
    * uncertain is sent again; a kept `normal` is not, since that would clear a
-   * notice without a position: the notice it was to end stays the one kept.
+   * notice without a position: the notice it was to end is kept and sent again.
    */
   endExcept(keep: ReadonlySet<WarningKey>, warnings: readonly NavWarning[], nowMs: number): void {
     const byKey = new Map(warnings.map((w) => [w.key, w]));
@@ -206,7 +206,7 @@ export class Notifier {
       }
       const notice = warning === undefined ? was : restated(warning, was, nowMs);
       const value = raise(key, warning, notice);
-      if (again || !same(last, value)) {
+      if (tried !== undefined || !same(last, value)) {
         changed.set(key, value);
         notices.set(key, notice);
       }
