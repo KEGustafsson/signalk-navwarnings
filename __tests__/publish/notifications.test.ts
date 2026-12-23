@@ -431,7 +431,7 @@ describe("Notifier.endExcept", () => {
     expect(notifier.raised()).toEqual(new Map([[key(1), ALERT]]));
   });
 
-  test("a kept normal whose send threw is not sent again without a position", () => {
+  test("a kept normal whose send threw is not sent again without a position; its notice is", () => {
     const sent: PathValue[][] = [];
     let fail = false;
     const notifier = new Notifier((values) => {
@@ -447,12 +447,17 @@ describe("Notifier.endExcept", () => {
     expect(notifier.raised()).toEqual(new Map([[key(1), ALERT]]));
     fail = false;
     notifier.endExcept(new Set([key(1)]), warnings, T0);
-    expect(sent.map((s) => s.map((v) => v.value?.state))).toEqual([["alert"], ["normal"]]);
+    notifier.endExcept(new Set([key(1)]), warnings, T0);
+    expect(sent.map((s) => s.map((v) => v.value?.state))).toEqual([
+      ["alert"],
+      ["normal"],
+      ["alert"]
+    ]);
     expect(notifier.raised()).toEqual(new Map([[key(1), ALERT]]));
     // With the position known again and the boat still clear, the end is sent.
     notifier.update(new Map(), warnings);
     expect(sent.at(-1)?.map((v) => v.value?.state)).toEqual(["normal"]);
-    expect(sent).toHaveLength(3);
+    expect(sent).toHaveLength(4);
   });
 
   test("a kept notice whose removal was delivered before its send threw is sent again", () => {

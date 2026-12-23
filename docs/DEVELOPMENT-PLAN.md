@@ -1257,7 +1257,7 @@ its place until the first save, for a start before that to read again. The save 
 second name too before it replaces it, or moves it where the file system has no hard links; when
 neither can be done, the save fails and the status says so. A start that finds only
 `warnings.json.unreadable`, after a save cut short once it had moved the file, loads it and gives it
-its name back; when it is damaged, the status says so. At start each stored report takes the attribution and licence its source's
+its name back when it can, else the next start loads it from there again; when it is damaged, the status says so. At start each stored report takes the attribution and licence its source's
 descriptor now gives (invariant 6), so a report no read updates, one the source has withdrawn,
 does not keep those of the version that stored it. This holds for a disabled source too, as its
 descriptor is known; only a report from a source this version does not know keeps its own.
@@ -1405,8 +1405,8 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
   warning in force whose last send was not confirmed is sent again. That notice
   was judged with a position and may already be shown, so sending it again keeps it from going
   missing. A `normal` whose send was not confirmed is not sent again without a position, since
-  that would clear a notice; it is sent when the position is known again and the boat is still
-  clear of the warning.
+  that would clear a notice: the notice it was to end is sent again in its place. The `normal` is
+  sent when the position is known again and the boat is still clear of the warning.
 - The route is read every 10 s, one read at a time. A read with no answer within 30 s is given
   up and a new one started; the answer of a read given up is dropped. A server without the
   Course API, a route without waypoints, a route that could not be read and a read given up are
@@ -1431,7 +1431,8 @@ not change, and sound again, at each fix. An `alert` has the methods `visual` an
 ends leaves no path behind: its end (`null` or `normal`) is sent so that clients see it, then the
 plugin removes its values from the server (§7.1) and sends again the notifications still raised.
 A path counts as ended only once its end has been sent: an end the server refused is sent again,
-and the notice it ends does not come back after a removal meanwhile. Raised notices that a removal left unsent are sent again at
+and the notice it ends does not come back after a removal meanwhile, unless the position is lost and
+the notice is kept (above). Raised notices that a removal left unsent are sent again at
 every evaluation until a send succeeds, whether or not any notification changes, and never with
 an end. They are sent after the notices are judged, without those whose newer value or end was refused, so
 none sounds for a source that has since been switched off. A server without that removal keeps the end it was sent. The plugin keeps what it
