@@ -165,7 +165,11 @@ class Members {
   constructor(root: XmlElement) {
     this.all = find(root, ["members"])?.children ?? [];
     for (const m of this.all) {
-      append(this.byId, m.attrs["gml:id"] ?? "", m);
+      const id = m.attrs["gml:id"];
+      // Nothing can refer to a member without an id, nor can a reference without a link name one.
+      if (id !== undefined && id !== "") {
+        append(this.byId, id, m);
+      }
     }
     this.affected = this.all.some((m) => localName(m.name) === "NavwarnAreaAffected");
     this.order = new Map(this.all.map((m, i) => [m, i]));
@@ -208,7 +212,10 @@ class Members {
   private static references(preamble: XmlElement): Map<string, string> {
     const found = new Map<string, string>();
     for (const r of childrenNamed(preamble, "theReferences")) {
-      found.set(Members.href(r) ?? "", r.attrs["xlink:href"] ?? "");
+      const id = Members.href(r);
+      if (id !== undefined) {
+        found.set(id, r.attrs["xlink:href"] ?? "");
+      }
     }
     return found;
   }
