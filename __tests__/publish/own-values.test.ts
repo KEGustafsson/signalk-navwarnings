@@ -126,13 +126,11 @@ describe("OwnValues", () => {
     expect([...s.tree.keys()].sort()).toEqual([path(2), path(3)]);
   });
 
-  test("a notice whose end was refused does not come back after a removal; its end is sent again", () => {
-    // Before: the alert of a source switched off could sound again.
+  test("an end whose send throws leaves its path raised, so a later removal sends it again", () => {
     const s = server();
     s.own.update([
       { path: path(1), value: alert(1) },
-      { path: path(2), value: alert(2) },
-      { path: path(3), value: alert(3) }
+      { path: path(2), value: alert(2) }
     ]);
     const send = s.sent.push.bind(s.sent);
     s.sent.push = () => {
@@ -140,12 +138,9 @@ describe("OwnValues", () => {
     };
     expect(() => s.own.update([{ path: path(1), value: normal }])).toThrow("refused");
     s.sent.push = send;
+    // Path 2 ends: the source is removed, and path 1, whose end was never sent, comes back.
     s.own.update([{ path: path(2), value: null }]);
-    s.own.retry();
-    expect([...s.tree]).toEqual([[path(3), alert(3)]]);
-    s.own.update([{ path: path(1), value: normal }]);
-    expect(s.sent).toContainEqual([{ path: path(1), value: normal }]);
-    expect([...s.tree]).toEqual([[path(3), alert(3)]]);
+    expect([...s.tree]).toEqual([[path(1), alert(1)]]);
   });
 
   test("raised paths owed after a removal are sent by retry, with no update", () => {
@@ -172,7 +167,32 @@ describe("OwnValues", () => {
     expect([[...s.tree], s.sent.length]).toEqual([[[path(2), alert(2)]], sentAfter]);
   });
 
-  test("property: the server holds only raised paths, never an ended one, and after a retry all but those refused, which come with the caller's next send", () => {
+  test("an owed one that names a source that is not read any more is not sent by retry, and still owed", () => {
+    // Before: the alert of a source switched off sounded again when the evaluation failed.
+    const s = server();
+    const of = (n: number, sourceId: string): PathValue => ({
+      path: path(n),
+      value: { ...alert(n), data: { sources: [{ sourceId }] } } as unknown as NotificationValue
+    });
+    s.own.update([of(1, "a"), of(2, "b"), of(3, "b")]);
+    const send = s.sent.push.bind(s.sent);
+    let calls = 0;
+    s.sent.push = (...items) => {
+      calls += 1;
+      if (calls === 2) {
+        throw new Error("refused");
+      }
+      return send(...items);
+    };
+    s.own.update([{ path: path(3), value: null }]);
+    s.own.retry((id) => id !== "a");
+    expect([...s.tree.keys()]).toEqual([path(2)]);
+    // Switched on again before anything ended it.
+    s.own.retry(() => true);
+    expect([...s.tree.keys()].sort()).toEqual([path(1), path(2)]);
+  });
+
+  test("property: the server holds only raised paths, never an ended one, and after a retry all of them", () => {
     const step = fc.record({
       changes: fc.array(
         fc.record({ n: fc.integer({ min: 0, max: 5 }), end: fc.boolean(), asNormal: fc.boolean() }),
@@ -187,8 +207,6 @@ describe("OwnValues", () => {
         const send = s.sent.push.bind(s.sent);
         // The raised paths whose last value was delivered.
         const model = new Map<string, unknown>();
-        // Those whose newer value or end was refused: the notifier sends it until it goes through.
-        const refused = new Set<string>();
         const sorted = (keys: Iterable<string>) => JSON.stringify([...keys].sort());
         s.own.removeAll();
         for (const { changes, fails } of steps) {
@@ -210,11 +228,8 @@ describe("OwnValues", () => {
           } catch {
             delivered = calls > 1;
           }
-          if (!delivered) {
-            values.forEach((v) => refused.add(v.path));
-          } else {
+          if (delivered) {
             for (const v of values) {
-              refused.delete(v.path);
               const ended = v.value === null || (v.value as { state: string }).state === "normal";
               if (ended) {
                 model.delete(v.path);
@@ -229,16 +244,15 @@ describe("OwnValues", () => {
           const extra = [...s.tree.keys()].filter((k) => !model.has(k));
           s.sent.push = send;
           s.own.retry();
-          const missing = [...model.keys()].filter((k) => !s.tree.has(k));
-          if (ends.length > 0 || extra.length > 0 || missing.some((k) => !refused.has(k))) {
+          if (
+            ends.length > 0 ||
+            extra.length > 0 ||
+            sorted(s.tree.keys()) !== sorted(model.keys())
+          ) {
             return false;
           }
         }
-        for (const p of refused) {
-          s.own.update([{ path: p, value: alert(9) }]);
-          model.set(p, alert(9));
-        }
-        return sorted(s.tree.keys()) === sorted(model.keys());
+        return true;
       }),
       { numRuns: 300 }
     );
