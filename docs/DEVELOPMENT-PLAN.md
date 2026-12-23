@@ -1250,9 +1250,10 @@ once. A read that changes only the times at which warnings were last seen and th
 read is written within 30 minutes, with the next change or at stop: the file holds every warning,
 and with all sources on, 6.9 MB on 2026-12-22, a write after each of the 66 reads an hour would
 put 11 GB a day on an SD card. After a write that failed, the next read is written at once. The
-file carries a version. A file that cannot be read, is damaged or is of
-another version is renamed to `warnings.json.unreadable`, the store starts empty and the plugin
-status says so. At start each stored report takes the attribution and licence its source's
+file carries a version. A file that is damaged or of another version is renamed to
+`warnings.json.unreadable`, the store starts empty and the plugin status says so. So with a file
+that cannot be read, which may be whole: it is renamed at the first save, and a start before that
+reads it again. At start each stored report takes the attribution and licence its source's
 descriptor now gives (invariant 6), so a report no read updates, one the source has withdrawn,
 does not keep those of the version that stored it. This holds for a disabled source too, as its
 descriptor is known; only a report from a source this version does not know keeps its own.
@@ -1390,9 +1391,12 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
   agrees with the great-circle distance to 0.5 %.
 - A position, COG or SOG older than 2 min is not used. Without a current position nothing is
   raised or cleared, and the status says `notifications not updated: no vessel position` (or
-  that the position is old). Two exceptions: the notices of warnings no longer in force end (a
-  warning in force that has lost its shape keeps its notice), and an `alert` or `warn` of a
-  warning in force whose last send was not confirmed is sent again as it was tried. That notice
+  that the position is old). Three exceptions. The notices of warnings no longer in force end (a
+  warning in force that has lost its shape keeps its notice). A notice that stays keeps why it was
+  raised, and is sent again when the warning's text, sources or start change, as when one of its
+  sources is switched off (§6.5): it names no source that is not read, and is a `warn` when the
+  start its other sources give has not come. An `alert` or `warn` of a
+  warning in force whose last send was not confirmed is sent again. That notice
   was judged with a position and may already be shown, so sending it again keeps it from going
   missing. A `normal` whose send was not confirmed is not sent again without a position, since
   that would clear a notice; it is sent when the position is known again and the boat is still
@@ -1426,8 +1430,8 @@ every evaluation until a send succeeds, whether or not any notification changes,
 an end. A server without that removal keeps the end it was sent. The plugin keeps what it
 sent across a stop and start, so when the server refuses that removal, the next start ends what
 is no longer raised and sends again what is still raised, since the removal may have reached the
-server. Without a vessel position it ends only what is no longer in force and sends again, as
-last sent, each notice still in force. The next stop removes the paths again.
+server. Without a vessel position it ends only what is no longer in force and sends again each
+notice still in force. The next stop removes the paths again.
 
 ### 7.3 Status and REST
 

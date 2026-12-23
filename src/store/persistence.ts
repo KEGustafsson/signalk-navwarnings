@@ -16,6 +16,8 @@ export interface Loaded {
 export class StateFile {
   private pending: StoreState | undefined;
   private writing: Promise<void> | undefined;
+  /** The file is there and could not be read: it is set aside before the first save. */
+  private unread = false;
 
   constructor(
     private readonly file: string,
@@ -24,8 +26,9 @@ export class StateFile {
     private readonly onResult: (problem: string | undefined) => void
   ) {}
 
-  /** Synchronous, at plugin start. An unreadable file is kept beside the new one as
-   *  `<file>.unreadable` and reported; the store starts empty. */
+  /** Synchronous, at plugin start. A file that cannot be used is kept beside the new one as
+   *  `<file>.unreadable` and reported; the store starts empty. One that could not be read may be
+   *  whole, so it stays in its place until a save needs it, for a start before that to load. */
   load(): Loaded {
     let raw: string;
     try {
@@ -34,7 +37,7 @@ export class StateFile {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") {
         return { state: emptyState() };
       }
-      this.setAside();
+      this.unread = true;
       return { state: emptyState(), problem: `stored warnings not read: ${message(error)}` };
     }
     let problem: string;
@@ -82,6 +85,10 @@ export class StateFile {
         // On the disk before the rename: a file system may otherwise do the rename first, and a
         // power cut then leaves an empty file in place of the previous one.
         await fs.promises.writeFile(tmp, text, { flush: true });
+        if (this.unread) {
+          this.setAside();
+          this.unread = false;
+        }
         await fs.promises.rename(tmp, this.file);
         this.onResult(undefined);
       } catch (error) {

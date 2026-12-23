@@ -1,4 +1,5 @@
 import type { WarningKey } from "../../src/foundation/key";
+import type { SourceRead } from "../../src/foundation/model";
 import { NOT_A_SUBSTITUTE } from "../../src/foundation/ids";
 import {
   NOTIFICATION_ROOT,
@@ -401,8 +402,8 @@ describe("Notifier.endExcept", () => {
   test("ends only what is not kept, and leaves the rest as sent", () => {
     const { sent, notifier } = recording();
     notifier.update(notices([key(1), ALERT], [key(2), WARN]), warnings);
-    notifier.endExcept(new Set([key(1)]), warnings);
-    notifier.endExcept(new Set([key(1)]), warnings);
+    notifier.endExcept(new Set([key(1)]), warnings, T0);
+    notifier.endExcept(new Set([key(1)]), warnings, T0);
     expect(
       sent
         .slice(1)
@@ -423,8 +424,8 @@ describe("Notifier.endExcept", () => {
     });
     expect(() => notifier.update(notices([key(1), ALERT]), warnings)).toThrow("bus down");
     fail = false;
-    notifier.endExcept(new Set([key(1)]), warnings);
-    notifier.endExcept(new Set([key(1)]), warnings);
+    notifier.endExcept(new Set([key(1)]), warnings, T0);
+    notifier.endExcept(new Set([key(1)]), warnings, T0);
     expect(sent).toHaveLength(2);
     expect(sent[1]).toEqual(sent[0]);
     expect(notifier.raised()).toEqual(new Map([[key(1), ALERT]]));
@@ -445,7 +446,7 @@ describe("Notifier.endExcept", () => {
     // The end may not have been delivered: the alert is held with its reason.
     expect(notifier.raised()).toEqual(new Map([[key(1), ALERT]]));
     fail = false;
-    notifier.endExcept(new Set([key(1)]), warnings);
+    notifier.endExcept(new Set([key(1)]), warnings, T0);
     expect(sent.map((s) => s.map((v) => v.value?.state))).toEqual([["alert"], ["normal"]]);
     expect(notifier.raised()).toEqual(new Map([[key(1), ALERT]]));
     // With the position known again and the boat still clear, the end is sent.
@@ -467,12 +468,67 @@ describe("Notifier.endExcept", () => {
     fail = true;
     expect(() => notifier.clear()).toThrow("bus down");
     fail = false;
-    notifier.endExcept(new Set([key(1)]), warnings);
-    notifier.endExcept(new Set([key(1)]), warnings);
+    notifier.endExcept(new Set([key(1)]), warnings, T0);
+    notifier.endExcept(new Set([key(1)]), warnings, T0);
     expect(sent.map((s) => s.map((v) => v.value?.state ?? null))).toEqual([
       ["alert"],
       [null],
       ["alert"]
     ]);
+  });
+
+  test("a kept notice names only the sources still read, and the start they give", () => {
+    // Before: the notice of a source switched off stayed, with its name and its sound, until the
+    // boat's position was known again.
+    const from = "2026-12-24T06:00:00.000Z";
+    const shown = (...reads: SourceRead[]) => answerAt(T0, reads).warnings;
+    const now = complete("a", T0, [observation(key(1), { text: { en: "Now" } })]);
+    const later = complete("b", T0, [
+      observation(key(1), { text: { en: "Later" }, validFrom: from })
+    ]);
+    const { sent, notifier } = recording();
+    const kept = new Set([key(1)]);
+    const last = () => {
+      const v = sent.at(-1)?.[0]?.value;
+      return [v?.state, v?.method, v?.message, v?.data?.sources.map((s) => s.sourceId)];
+    };
+    notifier.update(notices([key(1), ALERT]), shown(now));
+    notifier.endExcept(kept, shown(later), T0);
+    notifier.endExcept(kept, shown(later), T0);
+    expect(sent).toHaveLength(2);
+    const text = `TEST NAV WARN ${key(1)}`;
+    expect(last()).toEqual([
+      "warn",
+      ["visual"],
+      `Navigational warning near the boat, from 2026-12-24 06:00 UTC. ${text}: Later. ${UNOFFICIAL}`,
+      ["b"]
+    ]);
+    // At its start it stays as it is: only a position makes it an alert.
+    notifier.endExcept(kept, shown(later), Date.parse(from));
+    expect(sent).toHaveLength(2);
+    notifier.endExcept(kept, shown(now), T0);
+    expect(last()).toEqual([
+      "warn",
+      ["visual"],
+      `Navigational warning near the boat. ${text}: Now. ${UNOFFICIAL}`,
+      ["a"]
+    ]);
+    expect(notifier.raised().get(key(1))?.atStart).toEqual(ALERT);
+  });
+
+  test("a notice whose send threw is sent again as the sources still read give it", () => {
+    const sent: PathValue[][] = [];
+    let fail = true;
+    const notifier = new Notifier((values) => {
+      sent.push(values);
+      if (fail) {
+        throw new Error("bus down");
+      }
+    });
+    expect(() => notifier.update(notices([key(1), ALERT]), warnings)).toThrow("bus down");
+    fail = false;
+    const other = answerAt(T0, [complete("b", T0, [observation(key(1))])]).warnings;
+    notifier.endExcept(new Set([key(1)]), other, T0);
+    expect(sent[1]?.[0]?.value?.data?.sources.map((s) => s.sourceId)).toEqual(["b"]);
   });
 });
