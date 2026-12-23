@@ -503,17 +503,15 @@ describe("Notifier.endExcept", () => {
       `Navigational warning near the boat, from 2026-12-24 06:00 UTC. ${text}: Later. ${UNOFFICIAL}`,
       ["b"]
     ]);
-    // At its start it stays as it is: only a position makes it an alert.
-    notifier.endExcept(kept, shown(later), Date.parse(from));
-    expect(sent).toHaveLength(2);
+    expect(notifier.raised().get(key(1))?.atStart).toEqual(ALERT);
+    // In force by the source switched on again: an alert, as it was judged.
     notifier.endExcept(kept, shown(now), T0);
     expect(last()).toEqual([
-      "warn",
-      ["visual"],
+      "alert",
+      ["visual", "sound"],
       `Navigational warning near the boat. ${text}: Now. ${UNOFFICIAL}`,
       ["a"]
     ]);
-    expect(notifier.raised().get(key(1))?.atStart).toEqual(ALERT);
   });
 
   test("a notice whose send threw is sent again as the sources still read give it", () => {

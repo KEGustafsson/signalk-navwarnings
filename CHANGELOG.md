@@ -7,7 +7,8 @@ All notable changes to signalk-navwarnings are documented here.
 ### Changed
 
 - A warning whose start time has not come raises a `warn` at most, shown without sound, that says
-  from when; it becomes an `alert` at its start when the boat is in or near it. It used to sound
+  from when; it becomes an `alert` at its start when the boat is in or near it, or was when its
+  position was last known. It used to sound
   as if it had started (plan §7.2).
 - A notification names the first line of the warning's text that says something of it, not
   `SECURITE` or the time it was sent (AMSA, NGA).

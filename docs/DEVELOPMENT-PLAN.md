@@ -1425,7 +1425,8 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
   nothing, and one that had a notification ends it. A warning whose start time (`validFrom`) has
   not come is judged the same way and raises a `warn` at most, whatever the state it will have,
   with `, from 2026-12-29 00:00 UTC` in its message: it is shown and does not sound, and becomes
-  an `alert` at its start when the boat is in or near it. Decided on 2026-12-22, when 14 of the
+  an `alert` at its start when the boat is in or near it, or was at its last known position when
+  that is lost before the start (decided on 2026-12-23: a missed alarm is worse than a false one). Decided on 2026-12-22, when 14 of the
   4 486 warnings listed had not started and would have sounded as if they had. An unlocated warning raises nothing (§13).
 - `alert` when the boat's position is inside the shape or within the alert distance of it. Its
   message says the boat is inside only for an area of the warning; a point or line of the same
@@ -1453,7 +1454,8 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
   warning in force that has lost its shape keeps its notice). A notice that stays keeps why it was
   raised, and is sent again when the warning's text, sources or start change, as when one of its
   sources is switched off (§6.5): it names no source that is not read, and is a `warn` when the
-  start its other sources give has not come. An `alert` or `warn` of a
+  start its other sources give has not come. At its start it becomes what the last known position
+  gave, an `alert` that sounds when the boat was in or near it. An `alert` or `warn` of a
   warning in force whose last send was not confirmed is sent again. That notice
   was judged with a position and may already be shown, so sending it again keeps it from going
   missing. A `normal` whose send was not confirmed is not sent again without a position, since
