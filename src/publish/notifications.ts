@@ -147,7 +147,8 @@ export class Notifier {
   private readonly touched = new Set<WarningKey>();
   /** The notice of each key's last send that returned, while it is raised. */
   private readonly sentNotices = new Map<WarningKey, Notice>();
-  /** The notice each uncertain send tried, so a retry reports the same reason. */
+  /** The latest notice tried and not confirmed, kept until a send for its key returns: when its
+   *  end is not confirmed either, it is still the one last raised. */
   private readonly unsureNotices = new Map<WarningKey, Notice>();
 
   constructor(private readonly send: (values: PathValue[]) => void) {}
@@ -185,34 +186,21 @@ export class Notifier {
   /**
    * Ends every notice whose key is not in `keep` and keeps the others: for when
    * the boat's position is not known, so nothing can be judged but whether a
-   * warning is still in force. A kept notice keeps why it was raised, and is
-   * sent when its message, sources or state change, as when a source that
-   * reported it is switched off or its start has come. A kept `alert` or `warn` whose last send is
-   * uncertain is sent again; a kept `normal` is not, since that would clear a
-   * notice without a position: the notice it was to end is kept and sent again.
+   * warning is still in force. A kept notice keeps why it was last raised, and
+   * is sent when its message, sources or state change, as when a source that
+   * reported it is switched off or its start has come. One whose last send is
+   * uncertain is sent again, also when that was its end: the `normal` is not,
+   * since that would clear a notice without a position.
    */
   endExcept(keep: ReadonlySet<WarningKey>, warnings: readonly NavWarning[], nowMs: number): void {
-    const byKey = new Map(warnings.map((w) => [w.key, w]));
-    const changed = new Map<WarningKey, NotificationValue>();
     const notices = new Map<WarningKey, Notice>();
-    for (const key of keep) {
-      const tried = this.unsure.get(key);
-      const again = tried !== undefined && tried.state !== "normal";
-      const last = again ? tried : this.sent.get(key);
-      const was = (again ? this.unsureNotices : this.sentNotices).get(key);
-      const warning = byKey.get(key);
-      if (last === undefined || last.state === "normal" || was === undefined) {
-        continue;
-      }
-      const notice = warning === undefined ? was : restated(warning, was, nowMs);
-      const value = raise(key, warning, notice);
-      if (tried !== undefined || !same(last, value)) {
-        changed.set(key, value);
-        notices.set(key, notice);
+    for (const w of warnings) {
+      const was = this.unsureNotices.get(w.key) ?? this.sentNotices.get(w.key);
+      if (keep.has(w.key) && was !== undefined) {
+        notices.set(w.key, restated(w, was, nowMs));
       }
     }
-    this.ends(changed, (key) => keep.has(key), byKey);
-    this.commit(changed, (key) => notices.get(key));
+    this.update(notices, warnings);
   }
 
   /** Adds to `changed` the `normal` of each notice that may be set and is not kept. */
@@ -243,17 +231,16 @@ export class Notifier {
       return;
     }
     for (const [key, value] of changed) {
-      const notice = value.state === "normal" ? undefined : noticeOf(key);
       if (value.state !== "normal") {
         this.touched.add(key);
+        setOrDelete(this.unsureNotices, key, noticeOf(key));
       }
       this.unsure.set(key, value);
-      setOrDelete(this.unsureNotices, key, notice);
     }
     this.send([...changed].map(([key, value]) => ({ path: `${NOTIFICATION_ROOT}.${key}`, value })));
     for (const [key, value] of changed) {
       this.sent.set(key, value);
-      setOrDelete(this.sentNotices, key, this.unsureNotices.get(key));
+      setOrDelete(this.sentNotices, key, value.state === "normal" ? undefined : noticeOf(key));
       this.unsure.delete(key);
       this.unsureNotices.delete(key);
     }
