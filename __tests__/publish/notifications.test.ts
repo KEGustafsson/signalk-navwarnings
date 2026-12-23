@@ -460,6 +460,34 @@ describe("Notifier.endExcept", () => {
     expect(sent).toHaveLength(4);
   });
 
+  test.each([
+    ["a first alert", [] as Notice[], ALERT],
+    ["a warn after a confirmed alert", [ALERT], WARN]
+  ])(
+    "%s and then its end not confirmed: without a position it is what is kept",
+    (_, confirmed, last) => {
+      const sent: PathValue[][] = [];
+      let fail = false;
+      const notifier = new Notifier((values) => {
+        if (fail) {
+          throw new Error("bus down");
+        }
+        sent.push(values);
+      });
+      confirmed.forEach((notice) => notifier.update(notices([key(1), notice]), warnings));
+      fail = true;
+      expect(() => notifier.update(notices([key(1), last]), warnings)).toThrow("bus down");
+      expect(() => notifier.update(new Map(), warnings)).toThrow("bus down");
+      fail = false;
+      sent.length = 0;
+      notifier.endExcept(new Set([key(1)]), warnings, T0);
+      notifier.endExcept(new Set([key(1)]), warnings, T0);
+      // Before: nothing was sent for the first, and the older alert, with its sound, for the second.
+      expect(sent.map((s) => s.map((v) => v.value?.state))).toEqual([[last.state]]);
+      expect(notifier.raised()).toEqual(new Map([[key(1), last]]));
+    }
+  );
+
   test("a kept notice whose removal was delivered before its send threw is sent again", () => {
     const sent: PathValue[][] = [];
     let fail = false;

@@ -1405,8 +1405,9 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
   warning in force whose last send was not confirmed is sent again. That notice
   was judged with a position and may already be shown, so sending it again keeps it from going
   missing. A `normal` whose send was not confirmed is not sent again without a position, since
-  that would clear a notice: the notice it was to end is sent again in its place. The `normal` is
-  sent when the position is known again and the boat is still clear of the warning.
+  that would clear a notice: the notice last raised before it, whether or not its own send was
+  confirmed, is sent again in its place. The `normal` is sent when the position is known again and
+  the boat is still clear of the warning.
 - The route is read every 10 s, one read at a time. A read with no answer within 30 s is given
   up and a new one started; the answer of a read given up is dropped. A server without the
   Course API, a route without waypoints, a route that could not be read and a read given up are
@@ -1418,7 +1419,9 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
 Relevance is evaluated every second and on every store change. Only a change is sent: a new
 notice, a changed state, message or set of reporting sources, or a notice that ended, sent once
 as `normal` with whether the warning ended or the boat is clear of it. A send that the server
-refuses is sent again at the next evaluation. The message names why (`near the boat`, `the boat
+refuses is sent again at the next evaluation. It refuses none for what one path holds:
+`handleMessage` catches and logs what goes wrong with a delta (signalk-server 2.38.2), so a send
+that throws is the server failing for every path in it. The message names why (`near the boat`, `the boat
 is inside it`, `ahead on the boat's course within 30 min`, `on the active route`), the
 identifier and the first line of the text that says something of the warning, not `SECURITE`, the
 sender, the time sent or the identifier again; a raised notice's message ends with `Unofficial
