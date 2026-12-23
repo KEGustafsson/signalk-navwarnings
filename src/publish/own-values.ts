@@ -1,4 +1,5 @@
 import { PLUGIN_ID } from "../foundation/ids";
+import type { IsRead } from "../store/read-sources";
 import type { PathValue } from "./notifications";
 
 /**
@@ -31,8 +32,6 @@ export class OwnValues {
   private readonly raised = new Map<string, PathValue>();
   /** Raised paths that a removal of the source took and that are not yet sent again. */
   private readonly owed = new Set<string>();
-  /** Paths whose newer value or end was refused: the caller sends that again, so not the old one. */
-  private readonly refused = new Set<string>();
 
   constructor(
     private readonly app: unknown,
@@ -43,27 +42,21 @@ export class OwnValues {
   /** Removes whatever the server holds from this plugin, such as values restored after a restart. */
   removeAll(): void {
     this.raised.clear();
-    this.refused.clear();
     this.owed.clear();
     this.removeSource();
   }
 
   /**
    * Sends `values`; a value that is `null` or a `normal` state ends its path. A send that throws
-   * throws to the caller, which sends again; until then the old value of its paths is not sent
-   * after a removal. The raised notifications owed after a removal are sent at once, or when that
-   * fails with the next update or `retry`: `values` were sent, so that is reported and not thrown.
+   * throws to the caller, which sends again, and changes nothing here: a path whose end was not
+   * sent is still raised, and is sent again after a removal. The raised notifications owed after
+   * a removal are sent at once, or when that fails with the next update or `retry`: `values` were
+   * sent, so that is reported and not thrown.
    */
   update(values: readonly PathValue[]): void {
-    try {
-      this.send(values);
-    } catch (e) {
-      values.forEach((v) => this.refused.add(v.path));
-      throw e;
-    }
+    this.send(values);
     let ended = false;
     for (const v of values) {
-      this.refused.delete(v.path);
       this.owed.delete(v.path);
       if (isEnd(v.value)) {
         this.raised.delete(v.path);
@@ -85,11 +78,13 @@ export class OwnValues {
   /**
    * Sends again the raised notifications a removal left unsent, as they were raised: never an
    * end, so a retry clears nothing while the boat's position is not known. Called after every
-   * evaluation, so they come back though no notification changes, and as it left them.
+   * evaluation, so they come back though no notification changes, and as it left them. One that
+   * names a source that is not read any more is left to the evaluation, also when that failed.
    */
-  retry(): void {
+  retry(isRead: IsRead = () => true): void {
     const values = [...this.raised.values()].filter(
-      ({ path }) => this.owed.has(path) && !this.refused.has(path)
+      ({ path, value }) =>
+        this.owed.has(path) && (value?.data?.sources ?? []).every((s) => isRead(s.sourceId))
     );
     if (values.length > 0) {
       this.send(values);

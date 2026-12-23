@@ -187,8 +187,8 @@ export function startWatch(
       host.onError(e);
     }
     try {
-      // What a removal left unsent, after the notices are judged: before, it could sound one of a
-      // source that has since been switched off.
+      // What a removal left unsent, after the notices are judged: before, one that changes now
+      // would first be sent as it was.
       host.retry?.();
     } catch (e) {
       host.onError(e);

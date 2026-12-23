@@ -16,7 +16,7 @@ export interface Loaded {
 export class StateFile {
   private pending: StoreState | undefined;
   private writing: Promise<void> | undefined;
-  /** The file is there and could not be read: it is set aside before the first save. */
+  /** The file is there and could not be read: it is kept beside the new one at the first save. */
   private unread = false;
 
   constructor(
@@ -26,102 +26,56 @@ export class StateFile {
     private readonly onResult: (problem: string | undefined) => void
   ) {}
 
-  /** The name a file that could not be used is kept under. */
-  private get aside(): string {
-    return `${this.file}.unreadable`;
-  }
-
-  /**
-   * Synchronous, at plugin start. A file that cannot be used is kept as `<file>.unreadable` and
-   * reported; the store starts empty. One that could not be read may be whole, so it stays in its
-   * place until the first save, for a start before that to load. With no file but one set aside, a
-   * save was cut short after it moved the file: that one is loaded and gets its name back.
-   */
+  /** Synchronous, at plugin start. A damaged file is kept as `<file>.unreadable` and reported; the
+   *  store starts empty. One that could not be read may be whole, so it stays in its place until a
+   *  save replaces it, for a start before that to load. */
   load(): Loaded {
-    const found = this.read(this.file) ?? this.read(this.aside);
-    if (found === undefined) {
-      return { state: emptyState() };
-    }
-    if (found.from === this.file) {
-      this.unread = found.unread;
-      if (found.problem !== undefined && !found.unread) {
-        this.setAside();
-      }
-    } else if (found.problem === undefined) {
-      this.putBack();
-    }
-    const { state, problem } = found;
-    return problem === undefined ? { state } : { state, problem };
-  }
-
-  /** What `from` holds, or `undefined` when there is no such file. */
-  private read(from: string): (Loaded & { from: string; unread: boolean }) | undefined {
     let raw: string;
     try {
-      raw = fs.readFileSync(from, "utf8");
+      raw = fs.readFileSync(this.file, "utf8");
     } catch (error) {
-      return isMissing(error)
-        ? undefined
-        : {
-            from,
-            unread: true,
-            state: emptyState(),
-            problem: `stored warnings not read: ${message(error)}`
-          };
+      if (isMissing(error)) {
+        return { state: emptyState() };
+      }
+      this.unread = true;
+      return { state: emptyState(), problem: `stored warnings not read: ${message(error)}` };
     }
     let problem: string;
     try {
       const decoded = decodeState(JSON.parse(raw));
       if (decoded.ok) {
-        return { from, unread: false, state: decoded.state };
+        return { state: decoded.state };
       }
       problem = decoded.problem;
     } catch (error) {
       problem = message(error);
     }
-    return {
-      from,
-      unread: false,
-      state: emptyState(),
-      problem: `stored warnings not used: ${problem}`
-    };
-  }
-
-  /** Keeps a damaged file from being replaced by the next save. */
-  private setAside(): void {
     try {
-      fs.renameSync(this.file, this.aside);
+      fs.renameSync(this.file, `${this.file}.unreadable`);
     } catch {
       // The next save replaces the file either way.
     }
-  }
-
-  private putBack(): void {
-    try {
-      fs.renameSync(this.aside, this.file);
-    } catch {
-      // The next start finds it where it is.
-    }
+    return { state: emptyState(), problem: `stored warnings not used: ${problem}` };
   }
 
   /**
-   * Keeps a file that could not be read, and may be whole, from being lost to a save. It gets the
-   * other name as well as its own, so that it is in its place until the save replaces it; where the
-   * file system gives a file one name only, it is moved. Throws when neither can be done, which
-   * fails the save: the next one tries again.
+   * Gives a file that could not be read, and may be whole, a second name before a save replaces
+   * it, or copies it where the file system has no hard links. It is never moved: a save cut short
+   * leaves it in its place. Throws when neither can be done, which fails the save: the next one
+   * tries again.
    */
   private async keepUnread(): Promise<void> {
     if (!this.unread) {
       return;
     }
-    const second = `${this.aside}.tmp`;
+    const aside = `${this.file}.unreadable`;
+    const second = `${aside}.tmp`;
     try {
       await fs.promises.rm(second, { force: true });
-      const linked = await fs.promises.link(this.file, second).then(
-        () => true,
-        () => false
-      );
-      await fs.promises.rename(linked ? second : this.file, this.aside);
+      await fs.promises
+        .link(this.file, second)
+        .catch(() => fs.promises.copyFile(this.file, second));
+      await fs.promises.rename(second, aside);
       // A rename between two names of one file does nothing and leaves both.
       await fs.promises.rm(second, { force: true });
     } catch (error) {

@@ -383,7 +383,8 @@ describe("StateFile (plan §6.4)", () => {
     expect(json(open().load().state)).toEqual(json(state));
   });
 
-  test("one cut short after it moved the file loses nothing: the next start loads it and puts it back", async () => {
+  test("without hard links it is copied, so a save cut short leaves it in its place too", async () => {
+    // Before: it was moved, and an earlier version of the plugin then found no file.
     const { state, second } = await unread();
     const link = withoutLinks();
     try {
@@ -394,9 +395,23 @@ describe("StateFile (plan §6.4)", () => {
     } finally {
       link.mockRestore();
     }
-    expect(fs.existsSync(file)).toBe(false);
     expect(json(open().load().state)).toEqual(json(state));
-    expect([fs.existsSync(file), fs.existsSync(`${file}.unreadable`)]).toEqual([true, false]);
+    expect(fs.readFileSync(`${file}.unreadable`, "utf8")).toBe(fs.readFileSync(file, "utf8"));
+  });
+
+  test("one that can be given no second name and not copied is not replaced, and that is reported", async () => {
+    const { state, second } = await unread();
+    const spies = [
+      withoutLinks(),
+      jest.spyOn(fs.promises, "copyFile").mockRejectedValue(new Error("EIO: i/o error, copyfile"))
+    ];
+    try {
+      second.save(emptyState());
+      await second.idle();
+    } finally {
+      spies.forEach((s) => s.mockRestore());
+    }
+    expect(results).toEqual(["warnings not stored: EIO: i/o error, copyfile"]);
     expect(json(open().load().state)).toEqual(json(state));
   });
 
@@ -420,13 +435,6 @@ describe("StateFile (plan §6.4)", () => {
     second.save(emptyState());
     await second.idle();
     expect([results, fs.readdirSync(dir)]).toEqual([[undefined], ["warnings.json"]]);
-  });
-
-  test("a damaged file set aside is reported at each start until a save", () => {
-    fs.writeFileSync(file, "{");
-    const problem = open().load().problem;
-    expect(problem).toMatch(/^stored warnings not used: /);
-    expect(open().load().problem).toBe(problem);
   });
 
   test("a save that fails is reported and the next save still runs", async () => {
