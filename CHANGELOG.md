@@ -53,7 +53,7 @@ All notable changes to signalk-navwarnings are documented here.
 
 - DHN Peru NAVAREA XVI: a bulletin that writes its numbers with a hyphen (`SERIE:110-113`) is
   read; the source had given no warnings since 19 December 2026. A bulletin whose number, year or
-  SERIE line does not read keeps its warnings, and the first bulletins of a new year are read.
+  SERIE line does not read keeps its warnings, and the first bulletins of a new year are read. A warning whose heading does not read no longer gives its area and end time to the one before it.
 - NGA: a warning whose time sent is mistyped is read (HYDROARC 380/26 was missing and its list
   never complete). A warning that does not fit its list's form no longer gives its positions,
   cancellations and end time to the warning before it, which could end that one while it was in

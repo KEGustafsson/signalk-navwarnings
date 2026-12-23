@@ -125,6 +125,16 @@ function positions(shape) {
 const nextTo = (lon, near) => lon - 360 * Math.round((lon - near) / 360);
 
 /**
+ * Whether a shape has positions at both -180° and 180°, as a ring around the Earth has. It may be
+ * meant straight across, and the short way round would then collapse it to one meridian.
+ * @param {number[][]} list
+ */
+function allRound(list) {
+  const lons = new Set(list.map(([lon]) => lon));
+  return lons.has(-180) && lons.has(180);
+}
+
+/**
  * The box around a warning's shapes, or undefined when it has none. Each position is taken the
  * short way round from the one before it, so shapes across 180° give a box with west > east.
  * @param {unknown} warning
@@ -132,7 +142,8 @@ const nextTo = (lon, near) => lon - 360 * Math.round((lon - near) / 360);
  */
 export function boxOf(warning) {
   const geometry = /** @type {any} */ (warning)?.geometry;
-  const all = Array.isArray(geometry) ? geometry.flatMap((g) => positions(g?.shape)) : [];
+  const shapes = Array.isArray(geometry) ? geometry.map((g) => positions(g?.shape)) : [];
+  const all = shapes.flat();
   if (all.length === 0) {
     return undefined;
   }
@@ -150,9 +161,7 @@ export function boxOf(warning) {
     east = Math.max(east, lon);
     north = Math.max(north, lat);
   }
-  // A ring from -180° to 180° straight across collapses the short way round: every longitude.
-  const lons = all.map((/** @type {number[]} */ p) => p[0]);
-  if (east - west >= 360 || (east === west && lons.includes(-180) && lons.includes(180))) {
+  if (east - west >= 360 || shapes.some(allRound)) {
     return [-180, south, 180, north];
   }
   if (west === east) {
@@ -167,14 +176,28 @@ export function boxOf(warning) {
 /** Degrees of longitude from a box's west to its east. @param {Box} b */
 const lonSpan = (b) => b[2] - b[0] + (b[0] > b[2] ? 360 : 0);
 
-/** A box as one or two boxes that do not cross 180°. @param {Box} b @returns {Box[]} */
+/**
+ * A box as boxes that do not cross 180°. One that ends at 180° or starts at -180° has that
+ * meridian by its other name too.
+ * @param {Box} b
+ * @returns {Box[]}
+ */
 function split(b) {
-  return b[0] <= b[2]
-    ? [b]
-    : [
-        [b[0], b[1], 180, b[3]],
-        [-180, b[1], b[2], b[3]]
-      ];
+  if (b[0] > b[2]) {
+    return [
+      [b[0], b[1], 180, b[3]],
+      [-180, b[1], b[2], b[3]]
+    ];
+  }
+  /** @type {Box[]} */
+  const parts = [b];
+  if (b[0] === -180) {
+    parts.push([180, b[1], 180, b[3]]);
+  }
+  if (b[2] === 180) {
+    parts.push([-180, b[1], -180, b[3]]);
+  }
+  return parts;
 }
 
 /**

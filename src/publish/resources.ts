@@ -222,7 +222,7 @@ function details(
     authority: warning.authority,
     identifier: warning.identifier,
     kind: warning.kind,
-    text: warning.text,
+    text: { ...warning.text },
     shapeType: geometry.shape.type,
     positions: shapePositions(geometry.shape).length,
     restPath: `/plugins/${PLUGIN_ID}/v1/warnings/${warning.key}`,

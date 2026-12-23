@@ -249,6 +249,11 @@ interface Named {
 /** The newest bulletin's warnings, and why they are not known to be all in force, if so. */
 interface InForce {
   readonly warnings: readonly Listed[];
+  /**
+   * Whether the warnings are the numbers the bulletin names. If not, one's heading may not have
+   * read, and its text then stands under the warning before it.
+   */
+  readonly matched: boolean;
   readonly problem?: string;
 }
 
@@ -301,11 +306,12 @@ function inForce(bulletin: Dated): InForce | string {
   const lines = bulletin.lines.slice(start + 1, end);
   const list = named(bulletin, lines);
   if (typeof list === "string") {
-    return { warnings: listed(lines).warnings, problem: list };
+    return { warnings: listed(lines).warnings, matched: false, problem: list };
   }
   const { warnings, before } = listed(lines.slice(list.at + 1));
-  const problem = before ?? mismatch(list, warnings);
-  return { warnings, ...(problem === undefined ? {} : { problem }) };
+  const wrong = mismatch(list, warnings);
+  const problem = before ?? wrong;
+  return { warnings, matched: wrong === undefined, ...(problem === undefined ? {} : { problem }) };
 }
 
 /**
@@ -380,15 +386,21 @@ export function headingYear(yy: string, bulletinYear: number): number {
   return year > latest ? year - 100 : year;
 }
 
+const MAYBE_ANOTHERS =
+  "the bulletin's warnings are not the numbers it names, so a position in this text may be another warning's";
+
 /**
  * One warning of the bulletin as an observation, or the reason it cannot be one. The
  * bulletin gives no issue time; `nowMs`, the time of the read, places an end time
- * without a year.
+ * without a year. Of a bulletin whose warnings are not `matched` with its numbers, no end or
+ * cancellation is taken, and no position of a text with a blank line in it, which parts two
+ * warnings: they may be another's. The store then keeps the shapes it holds.
  */
 export function mapListed(
   warning: Listed,
   year: number,
-  nowMs: number
+  nowMs: number,
+  matched = true
 ): WarningObservation | string {
   const identifier = `NAVAREA XVI ${warning.number}/${warning.yy}`;
   const named = { authority: AUTHORITY, number: warning.number, year };
@@ -400,8 +412,11 @@ export function mapListed(
     return `${identifier} has no text`;
   }
   const id: NavWarnIdentifier = { ...named, key };
-  const location = locateText(warning.text, "en", DHN_NAVAREA_XVI.serviceArea);
-  const end = readTextEnd(warning.text, id, undefined, nowMs);
+  const location =
+    matched || !/\n[ \t]*\n/.test(warning.text)
+      ? locateText(warning.text, "en", DHN_NAVAREA_XVI.serviceArea)
+      : { geometry: [], unlocatedReason: MAYBE_ANOTHERS };
+  const end = matched ? readTextEnd(warning.text, id, undefined, nowMs) : { cancels: [] };
   const locality = localityOf(warning.text);
   return {
     key,
@@ -430,24 +445,30 @@ export function mapListed(
 function currentList(
   html: string,
   nowMs: number
-): { warnings: readonly Listed[]; year: number; problem?: string } {
+): { warnings: readonly Listed[]; matched: boolean; year: number; problem?: string } {
   const ends = html.trimEnd().toLowerCase().endsWith("</html>");
   const entries = entriesOf(html);
   const newest = typeof entries === "string" ? entries : newestOf(entries);
   if (typeof newest === "string") {
-    return { warnings: [], year: 0, problem: ends ? newest : "the page does not end" };
+    return {
+      warnings: [],
+      matched: false,
+      year: 0,
+      problem: ends ? newest : "the page does not end"
+    };
   }
   const list = inForce(newest);
   const year = new Date(newest.dateMs).getUTCFullYear();
   if (typeof list === "string") {
-    return { warnings: [], year, problem: list };
+    return { warnings: [], matched: false, year, problem: list };
   }
   const old =
     nowMs - newest.dateMs >= MAX_BULLETIN_AGE_MS
       ? `the newest bulletin, ${newest.title.replace(" MESSAGE IN FORCE", "")} of ${toIso(newest.dateMs)}, is 36 h old or more`
       : undefined;
   const problem = ends ? (old ?? list.problem) : "the page does not end";
-  return { warnings: list.warnings, year, ...(problem === undefined ? {} : { problem }) };
+  const { warnings, matched } = list;
+  return { warnings, matched, year, ...(problem === undefined ? {} : { problem }) };
 }
 
 async function read(ctx: ReadContext): Promise<SourceRead> {
@@ -457,11 +478,11 @@ async function read(ctx: ReadContext): Promise<SourceRead> {
     return incomplete(id, ctx.now(), fetched.failure);
   }
   const nowMs = ctx.now();
-  const { warnings: given, year, problem } = currentList(fetched.body, nowMs);
+  const { warnings: given, matched, year, problem } = currentList(fetched.body, nowMs);
   const warnings: WarningObservation[] = [];
   const unmapped: string[] = [];
   for (const w of given) {
-    const mapped = mapListed(w, headingYear(w.yy, year), nowMs);
+    const mapped = mapListed(w, headingYear(w.yy, year), nowMs, matched);
     if (typeof mapped === "string") {
       unmapped.push(mapped);
     } else {

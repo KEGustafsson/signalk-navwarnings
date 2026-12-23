@@ -221,8 +221,7 @@ export function warningsService(host: ServiceHost): WarningsService {
       const shape = readArea(area);
       const [a, b] = readWindow(from, to);
       const answer = host.answer();
-      // Copies: another plugin may write to what it is given, and the store keeps its warnings.
-      const warnings = selectForArea(answer, shape, a, b).map((w) => ({ ...w }));
+      const warnings = selectForArea(answer, shape, a, b).map(copied);
       return { ...answer, warnings };
     },
     onChange(listener) {
@@ -245,6 +244,22 @@ export function warningsService(host: ServiceHost): WarningsService {
       call(true);
       listeners.clear();
     }
+  };
+}
+
+/**
+ * A warning with all that is made for it copied: another plugin may write to what it is given, and
+ * the store gives the same warnings until something changes. The shapes and the reports' own
+ * fields are the store's, as they always were.
+ */
+function copied(w: NavWarning): NavWarning {
+  return {
+    ...w,
+    text: { ...w.text },
+    state: { ...w.state },
+    cancels: [...w.cancels],
+    geometry: w.geometry.map((g) => ({ ...g })),
+    reports: [...w.reports]
   };
 }
 

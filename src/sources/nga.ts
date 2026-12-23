@@ -121,10 +121,11 @@ const MONTH = `(${MONTHS.join("|")})`;
 /**
  * `091347Z DEC 26`: the time a warning was sent, on the line before its heading; also written
  * `041739Z DEC 26.` and, once, `041659 DEC 26.` (HYDROLANT 2457/26), read as UTC like the rest.
- * Other spacing, `UTC` for `Z` and a year of four digits read the same.
+ * Other spacing, `UTC` for `Z` and a year of four digits read the same. The spaces after the zone are
+ * in its group: two runs of spaces side by side take time growing with the square of a long one.
  */
 const SENT = new RegExp(
-  String.raw`^(\d{2})(\d{2})(\d{2}) *(?:Z|UTC)? *${MONTH} *(?:20)?(\d{2})\.?$`
+  String.raw`^(\d{2})(\d{2})(\d{2}) *(?:(?:Z|UTC) *)?${MONTH} *(?:20)?(\d{2})\.?$`
 );
 /**
  * A time that is mistyped, `1815437Z DEC 26` before HYDROARC 380/26 on 2026-12-22: which digit is

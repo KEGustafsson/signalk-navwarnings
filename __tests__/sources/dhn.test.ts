@@ -208,6 +208,46 @@ describe("DHN Peru NAVAREA XVI on the page of 2026-12-22, whose SERIE is parted 
     ]);
   });
 
+  test("a warning whose heading does not read gives the one before it no area, end or cancellation", async () => {
+    // 113/26 under 110/26: before, 110/26 had the debris area and ended on 22 January.
+    const [whole, ...merged] = await Promise.all(
+      [
+        LATER,
+        LATER.replace("NAVAREA XVI 113/26<br />", ""),
+        LATER.replace("NAVAREA XVI 113/26<br />", "NAVAREA XVI 113 26<br />")
+      ].map((page) => readPage(page, AT))
+    );
+    const buoy = warning(whole!, "NAVAREAXVI-110-2026");
+    for (const read of merged) {
+      const w = warning(read, "NAVAREAXVI-110-2026");
+      expect([read.outcome, w.geometry, w.validUntil, w.cancels, w.unlocatedReason]).toEqual([
+        "incomplete",
+        [],
+        undefined,
+        [],
+        expect.stringContaining("may be another warning's")
+      ]);
+      expect(w.text.en).toContain("SPACE DEBRIS");
+      // The store keeps the buoy where the read before put it.
+      const d = DHN_NAVAREA_XVI;
+      const state = applyRead(applyRead(emptyState(), whole!, d), read, d);
+      const held = projectAll(state, Date.UTC(2027, 0, 23)).find((x) => x.key === w.key);
+      expect([held?.state.status, held?.text, held?.geometry.map((g) => g.shape)]).toEqual([
+        "inForce",
+        buoy.text,
+        buoy.geometry.map((g) => g.shape)
+      ]);
+    }
+  });
+
+  test("a bulletin whose SERIE does not read keeps each warning's own position, and takes no end", async () => {
+    const read = await readPage(LATER.replace("SERIE:110-113", "SERIE:110+113"), AT);
+    expect(read.warnings.map((w) => [w.key, w.geometry.length, w.validUntil])).toEqual([
+      ["NAVAREAXVI-110-2026", 1, undefined],
+      ["NAVAREAXVI-113-2026", 1, undefined]
+    ]);
+  });
+
   test("a hyphen between numbers the bulletin does not match is incomplete and keeps the warnings", async () => {
     const edits: readonly (readonly [string, string])[] = [
       ["NAVAREA XVI 113/26<br />", ""],

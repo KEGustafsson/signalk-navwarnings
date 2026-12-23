@@ -271,7 +271,6 @@ describe("invariants 4 and 5: what a dataset holds is read or said to be left ou
     ">45.230167 -74.012722<",
     ">45.3 -74.1<"
   );
-  /** `BASE` with the recorded geometry of its part replaced. */
   const withGeometry = (property: string): string =>
     BASE.replace(
       /<S124:geometry>[\s\S]*?<\/S124:geometry>/,
@@ -392,6 +391,12 @@ describe("reading a dataset takes time in proportion to it", () => {
   // Linear grows by about 4 from n to 4n, quadratic by 16.
   test.each([
     ["one warning of many parts", manyParts, 2500],
+    // Before: each reference took every part, 100 million for 10 000 of each.
+    [
+      "many parts of one id, referred to as often",
+      (n: number) => manyParts(n).replace(/"(#?)p\d+"/g, '"$1p"'),
+      2500
+    ],
     ["many warnings of one part each", manyWarnings, 500]
   ])("%s", async (_name, make, n) => {
     const xml = new Map([n, 4 * n].map((k) => [k, make(k)]));
