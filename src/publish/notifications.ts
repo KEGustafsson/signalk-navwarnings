@@ -186,7 +186,7 @@ export class Notifier {
    * Ends every notice whose key is not in `keep` and keeps the others: for when
    * the boat's position is not known, so nothing can be judged but whether a
    * warning is still in force. A kept notice keeps why it was raised, and is
-   * sent when the warning now says something else, as when a source that
+   * sent when its message, sources or state change, as when a source that
    * reported it is switched off or its start has come. A kept `alert` or `warn` whose last send is
    * uncertain is sent again; a kept `normal` is not, since that would clear a
    * notice without a position.

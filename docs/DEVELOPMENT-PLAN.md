@@ -1252,8 +1252,8 @@ and with all sources on, 6.9 MB on 2026-12-22, a write after each of the 66 read
 put 11 GB a day on an SD card. After a write that failed, the next read is written at once. The
 file carries a version. A file that is damaged or of another version is renamed to
 `warnings.json.unreadable`, the store starts empty and the plugin status says so. So with a file
-that cannot be read, which may be whole: it is renamed at the first save, and a start before that
-reads it again. At start each stored report takes the attribution and licence its source's
+that cannot be read, which may be whole: it stays in its place, for a start before the first save
+to read again, and that save gives it the second name before it replaces it. At start each stored report takes the attribution and licence its source's
 descriptor now gives (invariant 6), so a report no read updates, one the source has withdrawn,
 does not keep those of the version that stored it. This holds for a disabled source too, as its
 descriptor is known; only a report from a source this version does not know keeps its own.
@@ -1394,8 +1394,8 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
   raised or cleared, and the status says `notifications not updated: no vessel position` (or
   that the position is old). Three exceptions. The notices of warnings no longer in force end (a
   warning in force that has lost its shape keeps its notice). A notice that stays keeps why it was
-  raised, and is sent again when the warning's text, sources or start change, as when one of its
-  sources is switched off (§6.5): it names no source that is not read, and is a `warn` when the
+  raised, and is sent again when what it says changes: the line of the warning's text it names, its
+  sources or its start, as when one of its sources is switched off (§6.5): it names no source that is not read, and is a `warn` when the
   start its other sources give has not come. At its start it becomes what the last known position
   gave, an `alert` that sounds when the boat was in or near it. An `alert` or `warn` of a
   warning in force whose last send was not confirmed is sent again. That notice
@@ -1429,7 +1429,8 @@ plugin removes its values from the server (§7.1) and sends again the notificati
 A path counts as ended only once its end has been sent, so a raised notice whose end the server
 refused comes back after a removal. Raised notices that a removal left unsent are sent again at
 every evaluation until a send succeeds, whether or not any notification changes, and never with
-an end. A server without that removal keeps the end it was sent. The plugin keeps what it
+an end. They are sent after the notices are judged, and not when the send of those failed, so none
+sounds for a source that has since been switched off. A server without that removal keeps the end it was sent. The plugin keeps what it
 sent across a stop and start, so when the server refuses that removal, the next start ends what
 is no longer raised and sends again what is still raised, since the removal may have reached the
 server. Without a vessel position it ends only what is no longer in force and sends again each

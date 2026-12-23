@@ -16,7 +16,7 @@ export interface Loaded {
 export class StateFile {
   private pending: StoreState | undefined;
   private writing: Promise<void> | undefined;
-  /** The file is there and could not be read: it is set aside before the first save. */
+  /** The file is there and could not be read: it is kept aside before the first save. */
   private unread = false;
 
   constructor(
@@ -28,7 +28,7 @@ export class StateFile {
 
   /** Synchronous, at plugin start. A file that cannot be used is kept beside the new one as
    *  `<file>.unreadable` and reported; the store starts empty. One that could not be read may be
-   *  whole, so it stays in its place until a save needs it, for a start before that to load. */
+   *  whole, so it stays in its place until a save replaces it, for a start before that to load. */
   load(): Loaded {
     let raw: string;
     try {
@@ -63,6 +63,25 @@ export class StateFile {
     }
   }
 
+  /**
+   * `setAside` with the file left in its place, so that a save cut short before its rename leaves
+   * it for the next start: a second name for the file, or a copy where the file system has none.
+   * One that gives neither is moved.
+   */
+  private async keepAside(): Promise<void> {
+    const aside = `${this.file}.unreadable`;
+    const made = `${aside}.tmp`;
+    try {
+      await fs.promises.rm(made, { force: true });
+      await fs.promises.link(this.file, made).catch(() => fs.promises.copyFile(this.file, made));
+      await fs.promises.rename(made, aside);
+      // A rename between two names of one file does nothing and leaves both.
+      await fs.promises.rm(made, { force: true });
+    } catch {
+      this.setAside();
+    }
+  }
+
   /** Writes `state` after any write under way; of several waiting states only the last is
    *  written. */
   save(state: StoreState): void {
@@ -86,7 +105,7 @@ export class StateFile {
         // power cut then leaves an empty file in place of the previous one.
         await fs.promises.writeFile(tmp, text, { flush: true });
         if (this.unread) {
-          this.setAside();
+          await this.keepAside();
           this.unread = false;
         }
         await fs.promises.rename(tmp, this.file);

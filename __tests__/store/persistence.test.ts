@@ -333,6 +333,47 @@ describe("StateFile (plan §6.4)", () => {
     expect(open().load()).toEqual({ state: emptyState() });
   });
 
+  test.each(["link", "copy"])(
+    "a save cut short after a file that could not be read leaves it for the next start (%s)",
+    async (way) => {
+      const state = sampleState();
+      const whole = open();
+      whole.save(state);
+      await whole.idle();
+      const stored = fs.readFileSync(file, "utf8");
+      const failing = jest.spyOn(fs, "readFileSync").mockImplementationOnce(() => {
+        throw Object.assign(new Error("EIO: i/o error, read"), { code: "EIO" });
+      });
+      const second = open();
+      second.load();
+      failing.mockRestore();
+      // A power cut after the set-aside and before the new file takes the name.
+      const { rename } = fs.promises;
+      const cut = jest.spyOn(fs.promises, "rename").mockImplementation(async (from, to) => {
+        if (to === file) {
+          throw new Error("cut");
+        }
+        await rename(from, to);
+      });
+      const link = jest.spyOn(fs.promises, "link");
+      if (way === "copy") {
+        link.mockRejectedValue(new Error("EPERM: operation not permitted, link"));
+      }
+      try {
+        second.save(emptyState());
+        await second.idle();
+      } finally {
+        cut.mockRestore();
+        link.mockRestore();
+      }
+      expect(json(open().load().state)).toEqual(json(state));
+      expect(fs.readFileSync(`${file}.unreadable`, "utf8")).toBe(stored);
+      expect(fs.readdirSync(dir).filter((f) => f.startsWith("warnings.json.unreadable"))).toEqual([
+        "warnings.json.unreadable"
+      ]);
+    }
+  );
+
   test("a save that fails is reported and the next save still runs", async () => {
     const saver = new StateFile(
       path.join(dir, "missing", "warnings.json"),

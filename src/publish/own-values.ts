@@ -49,7 +49,7 @@ export class OwnValues {
    * Sends `values`; a value that is `null` or a `normal` state ends its path. A send that throws
    * throws to the caller, which sends again, and changes nothing here: a path whose end was not
    * sent is still raised, and is sent again after a removal. The raised notifications owed after
-   * a removal are sent with the next update or `retry`.
+   * a removal are sent with the next update or `retry`, in an update without those it just sent.
    */
   update(values: readonly PathValue[]): void {
     this.send(values);
@@ -62,20 +62,26 @@ export class OwnValues {
         this.raised.set(v.path, v);
       }
     }
-    if (ended && this.removeSource()) {
+    const removed = ended && this.removeSource();
+    if (removed) {
       this.owed = true;
     }
-    this.retry();
+    this.sendOwed(removed ? new Set() : new Set(values.map((v) => v.path)));
   }
 
   /**
    * Sends again the raised notifications a removal left unsent, as they were raised: never an
-   * end, so a retry clears nothing while the boat's position is not known. Called with every
-   * evaluation, so they come back though no notification changes.
+   * end, so a retry clears nothing while the boat's position is not known. Called after every
+   * evaluation, so they come back though no notification changes, and as it left them.
    */
   retry(): void {
-    if (this.owed && this.raised.size > 0) {
-      this.send([...this.raised.values()]);
+    this.sendOwed(new Set());
+  }
+
+  private sendOwed(without: ReadonlySet<string>): void {
+    const values = this.owed ? [...this.raised.values()].filter((v) => !without.has(v.path)) : [];
+    if (values.length > 0) {
+      this.send(values);
     }
     this.owed = false;
   }
