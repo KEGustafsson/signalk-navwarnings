@@ -330,6 +330,21 @@ describe("invariants 4 and 5: what a dataset holds is read or said to be left ou
     ]).toEqual([[["LineString"], undefined], [["Polygon"], undefined], unread, unread, unread]);
   });
 
+  test("a member referred to as in the dataset and not there is a problem, however else it is named", () => {
+    const refer = (...hrefs: string[]): string =>
+      BASE.replace(
+        /<S124:theReferences [^>]*\/>/,
+        hrefs.map((h) => `<S124:theReferences xlink:href="${h}"/>`).join("")
+      );
+    const problems = (xml: string) => readS124(xml, "x", AREA).problems;
+    const missing = [`urn:mrn:${ID} refers to #missing, which is not in the dataset`];
+    expect([
+      problems(refer("#missing", "missing")),
+      problems(refer("missing", "#missing")),
+      problems(refer("missing"))
+    ]).toEqual([missing, missing, []]);
+  });
+
   test("a reference that names nothing links no part without an id", () => {
     // Before: every part without an id was linked, with the text and position of its own warning.
     const other = "CCG.S124.CA01.C.9.26";

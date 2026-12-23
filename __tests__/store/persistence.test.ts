@@ -312,11 +312,25 @@ describe("StateFile (plan §6.4)", () => {
     );
   });
 
-  test("a file that cannot be read is reported", () => {
-    fs.mkdirSync(file);
-    expect(open().load().problem).toMatch(/^stored warnings not read: /);
-    // Kept beside the next save, which would replace it.
-    expect(fs.readdirSync(dir)).toEqual(["warnings.json.unreadable"]);
+  test("a file that cannot be read is reported, and set aside only when a save needs its place", async () => {
+    const state = sampleState();
+    const whole = open();
+    whole.save(state);
+    await whole.idle();
+    const stored = fs.readFileSync(file, "utf8");
+    const failing = jest.spyOn(fs, "readFileSync").mockImplementationOnce(() => {
+      throw Object.assign(new Error("EIO: i/o error, read"), { code: "EIO" });
+    });
+    const second = open();
+    expect(second.load().problem).toBe("stored warnings not read: EIO: i/o error, read");
+    failing.mockRestore();
+    // A start before any save loads what is there.
+    expect(json(open().load().state)).toEqual(json(state));
+    second.save(emptyState());
+    await second.idle();
+    expect(fs.readdirSync(dir).sort()).toEqual(["warnings.json", "warnings.json.unreadable"]);
+    expect(fs.readFileSync(`${file}.unreadable`, "utf8")).toBe(stored);
+    expect(open().load()).toEqual({ state: emptyState() });
   });
 
   test("a save that fails is reported and the next save still runs", async () => {

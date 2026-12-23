@@ -207,13 +207,14 @@ class Members {
 
   /**
    * What a preamble refers to, each id once with its `xlink:href`: a dataset that gives many
-   * members one id, and refers to it as often, would else be read many times over.
+   * members one id, and refers to it as often, would else be read many times over. Of `#id` and
+   * `id` the first is kept, since it says that the dataset holds the member.
    */
   private static references(preamble: XmlElement): Map<string, string> {
     const found = new Map<string, string>();
     for (const r of childrenNamed(preamble, "theReferences")) {
       const id = Members.href(r);
-      if (id !== undefined) {
+      if (id !== undefined && !found.get(id)?.startsWith("#")) {
         found.set(id, r.attrs["xlink:href"] ?? "");
       }
     }

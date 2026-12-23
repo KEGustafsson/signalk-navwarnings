@@ -148,6 +148,27 @@ function before(start: string, notice: Notice): Notice {
   return { state: "warn", reason: `${notice.reason}, from ${from}`, atStart: notice };
 }
 
+function startsLater(
+  warning: NavWarning,
+  nowMs: number
+): warning is NavWarning & { readonly validFrom: string } {
+  return warning.validFrom !== undefined && (parseIso(warning.validFrom) ?? 0) > nowMs;
+}
+
+/**
+ * A notice raised before, for the warning as it is now, when the boat's position is not known:
+ * the start is the warning's own, which another source may give differently. One raised as a
+ * `warn` for a later start stays a `warn` after it, since only a position makes it an `alert`.
+ */
+export function restated(warning: NavWarning, notice: Notice, nowMs: number): Notice {
+  if (notice.atStart === undefined) {
+    return startsLater(warning, nowMs) ? before(warning.validFrom, notice) : notice;
+  }
+  return warning.validFrom === undefined
+    ? { state: "warn", reason: notice.atStart.reason, atStart: notice.atStart }
+    : before(warning.validFrom, notice.atStart);
+}
+
 /** The notice for one warning in force with a shape, given the one raised before. */
 function judge(warning: NavWarning, was: Notice | undefined, t: Tracks): Notice | undefined {
   const here = nearest(t.at, warning);
@@ -204,8 +225,7 @@ export function relevance(
     // Judged by where the boat is as after its start, with the same margins.
     const notice = judge(w, was?.atStart ?? was, tracks);
     if (notice !== undefined) {
-      const later = w.validFrom !== undefined && (parseIso(w.validFrom) ?? 0) > nowMs;
-      out.set(w.key, later ? before(w.validFrom, notice) : notice);
+      out.set(w.key, startsLater(w, nowMs) ? before(w.validFrom, notice) : notice);
     }
   }
   return out;

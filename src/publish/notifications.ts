@@ -1,7 +1,7 @@
 import { NOT_A_SUBSTITUTE } from "../foundation/ids";
 import type { WarningKey } from "../foundation/key";
 import type { NavWarning } from "../foundation/model";
-import type { Notice, NoticeState } from "./relevance";
+import { restated, type Notice, type NoticeState } from "./relevance";
 
 /** Invariant 8: the plugin's own path, never `notifications.grounding` or another plugin's. */
 export const NOTIFICATION_ROOT = "notifications.navigation.navWarnings";
@@ -183,21 +183,34 @@ export class Notifier {
   }
 
   /**
-   * Ends every notice whose key is not in `keep` and leaves the others as they
-   * are: for when the boat's position is not known, so nothing can be judged
-   * but whether a warning is still in force. A kept `alert` or `warn` whose
-   * last send is uncertain is sent again as it was tried; a kept `normal` is
-   * not, since that would clear a notice without a position.
+   * Ends every notice whose key is not in `keep` and keeps the others: for when
+   * the boat's position is not known, so nothing can be judged but whether a
+   * warning is still in force. A kept notice keeps why it was raised, and is
+   * sent when the warning now says something else, as when a source that
+   * reported it is switched off. A kept `alert` or `warn` whose last send is
+   * uncertain is sent again; a kept `normal` is not, since that would clear a
+   * notice without a position.
    */
-  endExcept(keep: ReadonlySet<WarningKey>, warnings: readonly NavWarning[]): void {
+  endExcept(keep: ReadonlySet<WarningKey>, warnings: readonly NavWarning[], nowMs: number): void {
+    const byKey = new Map(warnings.map((w) => [w.key, w]));
     const changed = new Map<WarningKey, NotificationValue>();
-    for (const [key, tried] of this.unsure) {
-      if (keep.has(key) && tried.state !== "normal") {
-        changed.set(key, tried);
+    const notices = new Map<WarningKey, Notice>();
+    for (const key of keep) {
+      const last = this.unsure.get(key) ?? this.sent.get(key);
+      const was = this.unsureNotices.get(key) ?? this.sentNotices.get(key);
+      const warning = byKey.get(key);
+      if (last === undefined || last.state === "normal" || was === undefined) {
+        continue;
+      }
+      const notice = warning === undefined ? was : restated(warning, was, nowMs);
+      const value = raise(key, warning, notice);
+      if (this.unsure.has(key) || !same(last, value)) {
+        changed.set(key, value);
+        notices.set(key, notice);
       }
     }
-    this.ends(changed, (key) => keep.has(key), new Map(warnings.map((w) => [w.key, w])));
-    this.commit(changed, (key) => this.unsureNotices.get(key));
+    this.ends(changed, (key) => keep.has(key), byKey);
+    this.commit(changed, (key) => notices.get(key));
   }
 
   /** Adds to `changed` the `normal` of each notice that may be set and is not kept. */
