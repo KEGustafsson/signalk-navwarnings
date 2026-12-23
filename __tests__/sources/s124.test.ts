@@ -330,6 +330,26 @@ describe("invariants 4 and 5: what a dataset holds is read or said to be left ou
     ]).toEqual([[["LineString"], undefined], [["Polygon"], undefined], unread, unread, unread]);
   });
 
+  test("a reference that names nothing links no part without an id", () => {
+    // Before: every part without an id was linked, with the text and position of its own warning.
+    const other = "CCG.S124.CA01.C.9.26";
+    const nameless = PART.replaceAll(ID, other)
+      .replace(/ gml:id="[^"]*"/, "")
+      .replaceAll("Unlit", "Another warning");
+    const members = /<S124:NavwarnPreamble [\s\S]*?<\/S124:NavwarnPreamble>/.exec(BASE)![0];
+    const texts = read(
+      withPart(
+        members
+          .replaceAll(ID, other)
+          .replace(/<S124:theReferences [^>]*\/>/g, "<S124:theReferences/>") + nameless
+      ).replace(/<S124:theReferences xlink/, "<S124:theReferences/><S124:theReferences xlink")
+    ).map((w) => [w.text.en?.includes("Another warning"), w.geometry.length]);
+    expect(texts).toEqual([
+      [false, 1],
+      [true, 1]
+    ]);
+  });
+
   test("an area affected, which is not drawn, is named", () => {
     const affected = `<S124:NavwarnAreaAffected gml:id="a"><S124:geometry>${surface(`<gml:PolygonPatch>${ring("", SQUARE)}</gml:PolygonPatch>`)}</S124:geometry></S124:NavwarnAreaAffected>`;
     const [w] = read(withPart(affected));
