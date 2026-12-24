@@ -5,6 +5,7 @@ import {
   isJudged,
   restated,
   silent,
+  startsLater,
   type Judged,
   type Notice,
   type NoticeState,
@@ -155,8 +156,8 @@ export class Notifier {
   private readonly touched = new Set<WarningKey>();
   /** The notice of each key's last send that returned, while it is raised. */
   private readonly sentNotices = new Map<WarningKey, Notice>();
-  /** The latest notice tried and not confirmed, kept until a send for its key returns: when its
-   *  end is not confirmed either, it is still the one last raised. */
+  /** The latest notice raised by a send that threw, kept until a send for its key returns: when
+   *  its end is not confirmed either, it is still the one last raised. */
   private readonly unsureNotices = new Map<WarningKey, Notice>();
   /** What a position gave the warnings that had a notice when one last judged them, whatever was
    *  sent or has ended since, also by `clear`: the `previous` of the next evaluation. */
@@ -197,10 +198,10 @@ export class Notifier {
 
   /**
    * For when the boat's position is not known: ends every notice whose key is not in `keep`, the
-   * warnings in force. One of those that a position had given a notice, and that has a shape, has
-   * what the last known position gives it as it now is (`byLast`), also when it had ended since.
+   * warnings in force. One of those that has a notice, or had one when a position last judged it,
+   * and that has a shape, has what the last known position gives it as it now is (`byLast`).
    * Any other that may still be shown stays, since a `normal` would clear it without a position,
-   * and does not begin to sound. An alert that no send has confirmed comes before both. What changed
+   * and does not begin to sound. An alert whose own send was not confirmed comes first. What changed
    * is sent, and what a send left uncertain is sent again.
    */
   endExcept(
@@ -222,14 +223,17 @@ export class Notifier {
   /** The notice of a warning in force while the boat's position is not known, if it has one, with
    *  what the last known position gives the warning. */
   private keptNotice(w: NavWarning, byLast: Notice | undefined, nowMs: number): Notice | undefined {
-    const judged = this.judged.has(w.key) && isJudged(w);
-    const given = judged ? byLast : undefined;
-    const shown = this.unsureNotices.get(w.key) ?? this.sentNotices.get(w.key);
-    // An alert goes on when it is not judged, as without a shape, and until a send of one has
-    // returned: nobody may have heard it. Nothing else sounds that is not given.
-    const sounds = shown?.state === "alert" && restated(w, shown, nowMs).state === "alert";
-    const unheard = this.sent.get(w.key)?.state !== "alert";
-    if (sounds && (!judged || unheard) && given?.state !== "alert") {
+    const tried = this.unsureNotices.get(w.key);
+    const shown = tried ?? this.sentNotices.get(w.key);
+    const had = this.judged.has(w.key);
+    const given = had || shown !== undefined ? byLast : undefined;
+    // A warn never becomes an alert here, nor at its start, unless it is given. What was an alert is
+    // sent first when its own last send has not returned: nobody may have heard it. It goes on
+    // when no position can say it ended: without a shape, or when its `normal` was not confirmed.
+    const wasAlert = shown?.state === "alert" && !startsLater(w, nowMs);
+    const unheard = tried !== undefined && given?.state !== "alert";
+    const goesOn = given === undefined && !(had && isJudged(w));
+    if (wasAlert && (unheard || goesOn)) {
       return shown;
     }
     return given ?? (shown && silent(shown));
@@ -293,7 +297,6 @@ export class Notifier {
       const before = this.sent.get(key);
       if (before !== undefined && before.state !== "normal" && !this.unsure.has(key)) {
         this.unsure.set(key, before);
-        setOrDelete(this.unsureNotices, key, this.sentNotices.get(key));
       }
     }
     const values = [...this.touched].map((key) => ({

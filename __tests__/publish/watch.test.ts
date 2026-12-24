@@ -237,7 +237,8 @@ describe("startWatch", () => {
   const from = (second: number) =>
     IN_FORCE.map((w) => ({ ...w, validFrom: toIso(T0 + second * 1000) }));
   const NEAR: Change = { boat: BUOY };
-  const LEAVES: Change = { boat: destination(BUOY, 0, 5 * NM) };
+  const LEFT_TO = destination(BUOY, 0, 5 * NM);
+  const LEAVES: Change = { boat: LEFT_TO };
   const LOST: Change = { boat: null, fails: false };
   /** `warnings` with their area corrected to a point elsewhere. */
   const corrected = (
@@ -450,6 +451,55 @@ describe("startWatch", () => {
       ],
       ["alert", "warn"]
     ],
+    // Before, for these three: not judged any more, so the first two never sounded.
+    [
+      "its area was corrected away, not confirmed, and back",
+      [
+        { ...NEAR, warnings: from(5) },
+        { ...corrected(from(5)), ...NOT_CONFIRMED },
+        LOST,
+        { warnings: from(5) }
+      ],
+      ["warn", "warn", "alert"]
+    ],
+    [
+      "the boat left, not confirmed, and its area was corrected to where the boat then was",
+      [
+        { ...NEAR, warnings: from(5) },
+        { ...LEAVES, ...NOT_CONFIRMED },
+        LOST,
+        corrected(from(5), LEFT_TO)
+      ],
+      ["warn", "warn", "alert"]
+    ],
+    [
+      "the boat left, not confirmed, and its area was corrected to one ahead of it",
+      [
+        { ...NEAR, warnings: IN_FORCE },
+        { ...LEAVES, course: 0, ...NOT_CONFIRMED },
+        LOST,
+        corrected(IN_FORCE, destination(LEFT_TO, 0, 3 * NM))
+      ],
+      ["alert", "alert", "warn"]
+    ],
+    [
+      "a newer alert was not confirmed after one that was, and its area was corrected",
+      [
+        { boat: destination(BUOY, 0, NM / 2), ...areaAdded(IN_FORCE) },
+        { boat: BUOY, ...NOT_CONFIRMED },
+        { ...LOST, ...corrected(IN_FORCE) }
+      ],
+      ["alert", "alert", "warn"]
+    ],
+    [
+      "its alert was confirmed, the stop was not, and the boat had sailed to an old position",
+      [
+        { ...NEAR, warnings: IN_FORCE },
+        { ...LEAVES, ...NOT_CONFIRMED, restarts: 3 },
+        { fails: false }
+      ],
+      ["alert", "warn"]
+    ],
     [
       "its alert was not confirmed, and it gives an area around the boat too and starts later",
       [
@@ -537,7 +587,7 @@ describe("startWatch", () => {
       ["alert", "warn"]
     ],
     [
-      "only a source that gives it no shape was left",
+      "it lost its shape before its start, so it does not begin to sound at it",
       [{ ...NEAR, warnings: from(5) }, LOST, noShape(from(5))],
       ["warn", "warn"]
     ],
