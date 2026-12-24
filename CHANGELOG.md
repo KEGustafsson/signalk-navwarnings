@@ -24,8 +24,6 @@ All notable changes to signalk-navwarnings are documented here.
   raised, and is removed then where the server can, as signalk-server 2.38.2 does. It was removed at
   once and the others were sent again, which could sound them again (plan §7.2). At a stop it
   ends as `normal` too, no longer as `null`.
-- The store is written when what it knows changes, and otherwise within 30 minutes or at stop,
-  where every read wrote the whole file (plan §6.4).
 
 ### Fixed
 

@@ -1243,19 +1243,16 @@ cancellation comes before every other state.
 
 ### 6.4 Persistence
 
-The store is written to `warnings.json` in the plugin's data directory by write-then-rename, flushed
-to the disk before the rename, and read at start, so a restart away from the network keeps what was
-known, with each report's last-seen time. A change of what is known (a warning, its text, shapes,
-times, cancellation or withdrawal, or whether and how a source fails) is written at once. A read
-that changes only the times at which warnings were last seen and the source last read is written
-within 30 minutes, with the next change or at stop: the file holds every warning, and with all
-sources on, 6.9 MB on 2026-12-22, a write after each of the 66 reads an hour would put 11 GB a day
-on an SD card. At a shutdown the stop ends when that write has, and fails when it failed:
-signalk-server 2.38.2 waits for it before it exits, for up to 6 s, and logs the failure. Any other
-stop ends at once, since the server starts the plugin again only after it, and the next start goes
-on with the same store and writer; the plugin then logs a write that fails, having no status to show
-it in. After a write that failed, a read that waits is written at once, or else the next one. The
-file carries a version. A file that is damaged or of another version is renamed to
+The store is written to `warnings.json` in the plugin's data directory after every read, by
+write-then-rename, flushed to the disk before the rename, and read at start, so a restart away from
+the network keeps what was known, with each report's last-seen time. The file holds every warning.
+On 2026-12-22 that was 59 MB a day with 8 sources of the Baltic on, 0.4 GB with the 6 for the coasts
+of the United States and 11 GB with all 46, which an SSD takes for decades and an SD card may not.
+At a shutdown the stop ends when the last write has, and fails when it failed: signalk-server 2.38.2
+waits for it before it exits, for up to 6 s, and logs the failure. Any other stop ends at once,
+since the server starts the plugin again only after it, and the next start goes on with the same
+store and writer; the plugin then logs a write that fails, having no status to show it in. The file
+carries a version. A file that is damaged or of another version is renamed to
 `warnings.json.unreadable`, the store starts empty and the plugin status says so. With one that
 cannot be read the store starts empty too, and the status says so; it stays in its place until the
 next save replaces it. At start each stored report takes the attribution and licence its source's

@@ -726,7 +726,6 @@ describe("plugin with Traficom enabled", () => {
     const plugin = navWarnings(f.app as never);
     plugin.start(config, () => undefined);
     await settle();
-    // The next read finds the same warnings, so its time waits to be written.
     await jest.advanceTimersByTimeAsync(17 * 60_000);
     await settle();
     expect(f.statuses.at(-1)).toContain("11 in force, read 2026-12-06 10:2");
@@ -748,8 +747,8 @@ describe("plugin with Traficom enabled", () => {
     const plugin = navWarnings(f.app as never);
     plugin.start(config, () => undefined);
     await settle();
-    await jest.advanceTimersByTimeAsync(17 * 60_000);
     const write = jest.spyOn(fs.promises, "writeFile").mockRejectedValue(new Error("disk full"));
+    await jest.advanceTimersByTimeAsync(17 * 60_000);
     const failures: string[] = [];
     try {
       await Promise.resolve(plugin.stop({ reason })).catch((e: Error) => failures.push(e.message));
