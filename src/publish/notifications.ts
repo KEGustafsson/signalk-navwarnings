@@ -162,8 +162,8 @@ export class Notifier {
   private readonly unsureNotices = new Map<WarningKey, Notice>();
   /** What a current position gave each warning when one last judged it, if that was a notice, else
    *  what the last known position first gave it since, without its shapes: also when it was not
-   *  sent, or has ended since for another reason, as by `clear`. The plugin takes out a warning
-   *  that the store drops. The `previous` of the next evaluation. */
+   *  sent, or has ended since for another reason, as by `clear`. The `previous` of the next
+   *  evaluation. */
   readonly judged = new Map<WarningKey, Judged>();
   /** The boat as last known. The plugin keeps it, with what it gave, while it is stopped. */
   last: Vessel | undefined;
@@ -286,6 +286,25 @@ export class Notifier {
       setOrDelete(this.sentNotices, key, value.state === "normal" ? undefined : noticeOf(key));
       this.unsure.delete(key);
       this.unsureNotices.delete(key);
+    }
+  }
+
+  /**
+   * Forgets the warnings that the store does not hold any more (plan §7.2): one that is listed
+   * again is a new one. An end that was not confirmed is still sent again.
+   */
+  forgetAllBut(held: ReadonlyMap<WarningKey, unknown>): void {
+    for (const key of new Set([...this.judged.keys(), ...this.touched])) {
+      if (held.has(key)) {
+        continue;
+      }
+      this.judged.delete(key);
+      this.sentNotices.delete(key);
+      this.unsureNotices.delete(key);
+      if (!this.unsure.has(key) && this.sent.get(key)?.state === "normal") {
+        this.sent.delete(key);
+        this.touched.delete(key);
+      }
     }
   }
 

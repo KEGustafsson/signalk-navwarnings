@@ -90,12 +90,7 @@ function openStore(app: ServerAPI): Held {
   store.onChange(() => {
     const now = store.snapshot();
     schedule.changed(now);
-    // What a position gave a warning goes when the store drops the warning (plan §7.2).
-    for (const key of notifier.judged.keys()) {
-      if (!now.warnings.has(key)) {
-        notifier.judged.delete(key);
-      }
-    }
+    notifier.forgetAllBut(now.warnings);
   });
   // Warning notes and regions are served by the providers only, never sent as deltas: the
   // server would keep each one in its data tree, and a withdrawn one as `null` (plan §7.1).
