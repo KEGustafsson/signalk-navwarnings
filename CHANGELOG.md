@@ -13,7 +13,7 @@ All notable changes to signalk-navwarnings are documented here.
 - A notification names the first line of the warning's text that says something of it, not
   `SECURITE` or the time it was sent (AMSA, NGA).
 - Switching a source on or off starts or stops only that source. It no longer ends every
-  notification and sounds it again, nor reads every other source again (plan §7.3).
+  notification, nor reads every other source again (plan §7.3).
 - The store is written when what it knows changes, and otherwise within 30 minutes or at stop,
   where every read wrote the whole file (plan §6.4).
 
@@ -26,6 +26,8 @@ All notable changes to signalk-navwarnings are documented here.
 - A warning whose area crosses 180° was left out of requests for the waters between its last
   corner and 180°, in the resources, `/v1/warnings` and the panel's range.
 - `warnings.json` is flushed to the disk before it replaces the last one.
+- A notification that stays while the boat is just outside the alert distance now does so only for
+  the areas it was raised for, not for one that was corrected since.
 - While the boat's position is not known, a notification that stays no longer names a source that
   was switched off when another still reports the warning.
 - A notification that ended because the plugin stopped, its source was switched off, or its warning

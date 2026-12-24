@@ -10,7 +10,7 @@ import {
   lookAhead,
   MIN_LOOK_AHEAD_SOG,
   relevance,
-  relevanceByLast,
+  type Judged,
   type Notice,
   type RelevanceSettings,
   type Vessel
@@ -47,9 +47,19 @@ function stateOf(
   warnings: readonly NavWarning[],
   vessel: Vessel,
   route?: Position[],
-  previous?: Map<WarningKey, Notice>
+  previous: ReadonlyMap<WarningKey, Notice> = new Map()
 ) {
-  return relevance(warnings, vessel, route, SETTINGS, previous ?? new Map(), T0).get(key(1));
+  const judged = givenFor(warnings, previous);
+  return relevance(warnings, vessel, route, SETTINGS, judged, T0).get(key(1));
+}
+
+/** `notices` as a position gave them, for the shapes the first of `warnings` has. */
+function givenFor(
+  warnings: readonly NavWarning[],
+  notices: ReadonlyMap<WarningKey, Notice>
+): Map<WarningKey, Judged> {
+  const geometry = warnings[0]?.geometry ?? [];
+  return new Map([...notices].map(([k, notice]) => [k, { notice, geometry }]));
 }
 
 describe("relevance", () => {
@@ -252,7 +262,7 @@ describe("relevance", () => {
     const starts = T0 + 7 * 24 * 3_600_000;
     const [later] = [inForce(located(1, POINT, { validFrom: toIso(starts) }))];
     const at = (vessel: Vessel, nowMs: number, was: Map<WarningKey, Notice> = new Map()) =>
-      relevance(later, vessel, undefined, SETTINGS, was, nowMs);
+      relevance(later, vessel, undefined, SETTINGS, givenFor(later, was), nowMs);
     const first = at(south(0.5), T0);
     expect(first.get(key(1))).toMatchObject({
       state: "warn",
@@ -271,7 +281,7 @@ describe("relevance", () => {
   });
 });
 
-describe("relevanceByLast", () => {
+describe("the margin that keeps a notice", () => {
   const BESIDE: WarningShape = {
     type: "Point",
     coordinates: destination(BUOY, Math.PI / 2, 1.05 * NM)
@@ -308,15 +318,16 @@ describe("relevanceByLast", () => {
       "near the boat"
     ]
   ])(
-    "only a shape the notice was given for has its margin: %s",
+    "counts only for a shape the notice was given for: %s",
     (_, boat, route, notice, shape, without) => {
       const warnings = inForce(located(1, shape));
-      const reasonWhenGivenFor = (geometry: NavWarning["geometry"]) => {
-        const judged = new Map([[key(1), { notice, geometry, boat }]]);
-        return relevanceByLast(warnings, boat, route, SETTINGS, judged, T0).get(key(1))?.reason;
+      const reasonWhenGivenFor = (had: readonly NavWarning[]) => {
+        const judged = givenFor(had, new Map([[key(1), notice]]));
+        return relevance(warnings, boat, route, SETTINGS, judged, T0).get(key(1))?.reason;
       };
-      expect(reasonWhenGivenFor(warnings[0]?.geometry ?? [])).toBe(notice.reason);
-      expect(reasonWhenGivenFor(one[0]?.geometry ?? [])).toBe(without);
+      // Read again, so equal and not the same.
+      expect(reasonWhenGivenFor(inForce(located(1, shape)))).toBe(notice.reason);
+      expect(reasonWhenGivenFor(one)).toBe(without);
     }
   );
 });

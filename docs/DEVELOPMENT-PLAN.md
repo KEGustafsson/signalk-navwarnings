@@ -1443,7 +1443,9 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
   `alert` the boat has left becomes a `warn` while its look-ahead or route is within that. A
   `warn` becomes an `alert` only within the alert distance itself. An `alert` that said the boat
   is inside an area says so until the boat is 100 m from it, so a boat lying on the edge does
-  not change the message, and sound the alert again, at each fix that crosses it.
+  not change the message, and sound the alert again, at each fix that crosses it. These margins
+  count for the shapes the warning had when a position last gave it a notice, whether or not that
+  is still raised, and for no others: a new or corrected shape has to be within the distance itself.
 - Distances are measured in a flat projection around each short stretch of the path
   (`src/foundation/distance.ts`), which holds near the path and not near the poles. A property
   test checks one case: from a position to a point within 30 km, up to 70° of latitude, it
@@ -1458,13 +1460,12 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
     that is not read (§6.5). So at its start it becomes an `alert`, which sounds, when the last
     known position was in or near it. That holds also when its notice had ended because its shape
     or its source was gone, the warning was withdrawn or had expired, or the plugin was stopped, and
-    that is back. The margin that keeps a notice counts for the shapes the warning had when the last
-    known position gave it, whether or not it is raised, and for no others.
+    that is back.
   - When the last known position no longer gives such a warning one, as when its shape was
     corrected, the notice it has stays as a `warn`, which does not sound.
   - One that has no shape cannot be judged: it keeps the notice it has, and does not begin to sound
-    until it has a shape again, except that an `alert` whose last send was not confirmed is sent
-    again as below.
+    until it has a shape again, except that an `alert` is sent again as below when its own last
+    send, or that of its `normal`, was not confirmed.
   - An `alert` or `warn` whose last send was not confirmed is sent again: it may already be shown,
     so this keeps it from going missing. A `normal` of a listed warning in force whose send was not
     confirmed is not, since that would clear a notice: the notice last raised before it, whether or
@@ -1504,6 +1505,8 @@ not change, and sound again, at each fix. An `alert` has the methods `visual` an
 `warn` has `visual`. At stop each path the plugin set is set to `null`. A notification that
 ends leaves no path behind: its end (`null` or `normal`) is sent so that clients see it, then the
 plugin removes its values from the server (§7.1) and sends again the notifications still raised.
+They are sent as they were raised, so an `alert` among them can sound again: without its sound, a
+client that reads it from the server later would show it and not sound.
 A path counts as ended only once its end has been sent, so a raised notice whose end the server
 refused comes back after a removal. Raised notices that a removal left unsent are sent again after
 every evaluation until a send succeeds, whether or not any notification changes, and never with
@@ -1536,8 +1539,9 @@ coverage and the panel's Sources tab (invariant 2). REST, under
   saved settings (`savePluginOptions`) and starts or stops the reading of that source; the store
   is kept, so a source switched off and on again shows what it held at once, and nothing is
   withdrawn by the switch (invariant 1). The other sources go on as they were: they are not read
-  again, which some services bar a client for (§2.18), and no notification is ended and sounded
-  again. A notification of a warning that no source that is read reports any more ends, saying so.
+  again, which some services bar a client for (§2.18), and none of their notifications ends. A
+  notification of a warning that no source that is read reports any more ends, saying so; the others
+  are then sent again, as after any end (§7.2).
   The listeners of the warnings service are told, since its answer changes. It is on the plugin's router itself, so only an administrator may; the
   read routes above are opened to read-only users where the server can. A body that is not
   exactly one of the two, with no other field, is refused (400), an unknown source is 404, a

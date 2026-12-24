@@ -86,15 +86,9 @@ describe("Notifier", () => {
     expect(sent.map((s) => s.map((v) => v.value?.state))).toEqual([["alert"], ["alert"], ["warn"]]);
   });
 
-  test("a notice that ends is sent once as normal, and raised() forgets it", () => {
+  test("a notice that ends is sent once as normal", () => {
     const { sent, notifier } = recording();
     notifier.update(notices([key(1), ALERT], [key(2), WARN]), warnings);
-    expect(notifier.raised()).toEqual(
-      new Map([
-        [key(1), ALERT],
-        [key(2), WARN]
-      ])
-    );
     notifier.update(notices([key(2), WARN]), warnings);
     notifier.update(notices([key(2), WARN]), warnings);
     expect(sent).toHaveLength(2);
@@ -109,7 +103,6 @@ describe("Notifier", () => {
         }
       }
     ]);
-    expect(notifier.raised()).toEqual(new Map([[key(2), WARN]]));
   });
 
   test("a warning that ended says so; one gone from the store still ends with its key", () => {
@@ -141,7 +134,6 @@ describe("Notifier", () => {
       { path: `${NOTIFICATION_ROOT}.${key(2)}`, value: null }
     ]);
     expect(sent).toHaveLength(3);
-    expect(notifier.raised().size).toBe(0);
   });
 
   test("clear with nothing set sends nothing", () => {
@@ -163,24 +155,6 @@ describe("Notifier", () => {
 });
 
 describe("Notifier when sending fails", () => {
-  test("a notice with nothing to send is reported as it is, also when the send for another throws", () => {
-    let fails = false;
-    const notifier = new Notifier(() => {
-      if (fails) {
-        throw new Error("down");
-      }
-    });
-    // Until the start both say the same: only the first sounds from then on.
-    const sounds: Notice = { state: "warn", reason: "near the boat, from noon", atStart: ALERT };
-    const isSilent: Notice = { ...sounds, atStart: { ...ALERT, state: "warn" } };
-    notifier.update(notices([key(1), sounds]), warnings);
-    fails = true;
-    expect(() => notifier.update(notices([key(1), isSilent], [key(2), ALERT]), warnings)).toThrow(
-      "down"
-    );
-    expect(notifier.raised()).toEqual(notices([key(1), isSilent]));
-  });
-
   test("a change that could not be sent is sent again at the next update", () => {
     const sent: PathValue[][] = [];
     let fail = true;
@@ -191,7 +165,6 @@ describe("Notifier when sending fails", () => {
       sent.push(values);
     });
     expect(() => notifier.update(notices([key(1), ALERT]), warnings)).toThrow("bus down");
-    expect(notifier.raised().size).toBe(0);
     fail = false;
     notifier.update(notices([key(1), ALERT]), warnings);
     expect(sent.map((s) => s.map((v) => v.value?.state))).toEqual([["alert"]]);
@@ -412,7 +385,6 @@ describe("Notifier: a send that may have reached the server", () => {
       [null],
       ["alert"]
     ]);
-    expect(notifier.raised()).toEqual(new Map([[key(1), ALERT]]));
   });
 });
 
@@ -432,7 +404,6 @@ describe("Notifier.endExcept", () => {
         .flat()
         .map((v) => [v.path, v.value?.state])
     ).toEqual([[`${NOTIFICATION_ROOT}.${key(2)}`, "normal"]]);
-    expect(notifier.raised()).toEqual(new Map([[key(1), ALERT]]));
   });
 
   test("a kept notice whose first send threw is sent again as it was tried", () => {
@@ -450,7 +421,6 @@ describe("Notifier.endExcept", () => {
     notifier.endExcept(new Set([key(1)]), warnings, T0, NEAR);
     expect(sent).toHaveLength(2);
     expect(sent[1]).toEqual(sent[0]);
-    expect(notifier.raised()).toEqual(new Map([[key(1), ALERT]]));
   });
 
   test("a kept normal whose send threw is not sent again without a position; its notice is", () => {
@@ -465,8 +435,6 @@ describe("Notifier.endExcept", () => {
     notifier.update(notices([key(1), ALERT]), warnings);
     fail = true;
     expect(() => notifier.update(new Map(), warnings)).toThrow("bus down");
-    // The end may not have been delivered: the alert is held with its reason.
-    expect(notifier.raised()).toEqual(new Map([[key(1), ALERT]]));
     fail = false;
     notifier.endExcept(new Set([key(1)]), warnings, T0, CLEAR);
     notifier.endExcept(new Set([key(1)]), warnings, T0, CLEAR);
@@ -475,7 +443,6 @@ describe("Notifier.endExcept", () => {
       ["normal"],
       ["alert"]
     ]);
-    expect(notifier.raised()).toEqual(new Map([[key(1), ALERT]]));
     // With the position known again and the boat still clear, the end is sent.
     notifier.update(new Map(), warnings);
     expect(sent.at(-1)?.map((v) => v.value?.state)).toEqual(["normal"]);
@@ -506,7 +473,6 @@ describe("Notifier.endExcept", () => {
       notifier.endExcept(new Set([key(1)]), warnings, T0, CLEAR);
       // Before: nothing was sent for the first, and the older alert, with its sound, for the second.
       expect(sent.map((s) => s.map((v) => v.value?.state))).toEqual([[last.state]]);
-      expect(notifier.raised()).toEqual(new Map([[key(1), last]]));
     }
   );
 
@@ -558,7 +524,6 @@ describe("Notifier.endExcept", () => {
       `Navigational warning near the boat, from 2026-12-24 06:00 UTC. ${text}: Later. ${UNOFFICIAL}`,
       ["b"]
     ]);
-    expect(notifier.raised().get(key(1))?.atStart).toEqual(ALERT);
     // In force by the source switched on again: an alert, as it was judged.
     notifier.endExcept(kept, shown(now), T0, NEAR);
     expect(last()).toEqual([

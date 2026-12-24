@@ -398,6 +398,33 @@ describe("startWatch", () => {
       ],
       ["warn", "warn", "warn", "alert"]
     ],
+    // Before: silent, since the position read again had made the margin count no more.
+    [
+      "its source was off while the position was read again, in the margin",
+      [
+        { ...NEAR, warnings: from(6) },
+        { boat: IN_MARGIN },
+        { warnings: [] },
+        LOST,
+        { warnings: from(6) }
+      ],
+      ["warn", "normal", "warn", "alert"]
+    ],
+    // Before: an alert at the start, with the margin of the area it had before.
+    [
+      "its area was corrected to just outside the alert distance while the position was known",
+      [{ ...NEAR, warnings: from(5) }, corrected(from(5), IN_MARGIN), LOST],
+      ["warn", "normal"]
+    ],
+    [
+      "the plugin was stopped until the position was old, and the boat had been heading for it",
+      [
+        { boat: destination(BUOY, Math.PI, 3 * NM), course: 0, warnings: IN_FORCE },
+        { restarts: 3 }
+      ],
+      ["warn", "removed", "warn"]
+    ],
+    ["a warning near the last known position is listed", [NEAR, LOST, { warnings: IN_FORCE }], []],
     [
       "old and current positions take turns, in the margin",
       [
