@@ -140,7 +140,8 @@ function stopped(before: NotificationValue | undefined): NotificationValue {
   return { state: "normal", method: [], message: "", ...(data === undefined ? {} : { data }) };
 }
 
-function same(a: NotificationValue, b: NotificationValue): boolean {
+/** Whether `a` and `b` say the same: their state, text and sources. */
+export function same(a: NotificationValue, b: NotificationValue): boolean {
   return (
     a.state === b.state &&
     a.message === b.message &&
@@ -180,7 +181,7 @@ export class Notifier {
 
   constructor(
     private readonly send: (values: PathValue[]) => void,
-    /** Sends again the ends that the server lost: at each evaluation, after its own sends. */
+    /** Sends again what the server lost: at each evaluation, after its own sends. */
     private readonly sendAgain: () => void = () => undefined
   ) {}
 

@@ -32,6 +32,8 @@ All notable changes to signalk-navwarnings are documented here.
 - `warnings.json` is flushed to the disk before it replaces the last one.
 - Each area of a warning is now judged on its own: a notification stays while the boat is just
   outside the alert distance of the area that raised it, not of another or a corrected one.
+- A notification, or its end, that the server loses without an error or that another plugin's filter
+  drops is sent again until the server shows it (plan §7.2).
 - While the boat's position is not known, a notification that stays no longer names a source that
   was switched off when another still reports the warning.
 - A notification that ended because the plugin stopped, its source was switched off, or its warning

@@ -3,44 +3,67 @@ import { PLUGIN_ID } from "../../src/foundation/ids";
 import type { NotificationValue, PathValue } from "../../src/publish/notifications";
 import { OwnValues } from "../../src/publish/own-values";
 
-/** A server that keeps the last value of each path, as the delta cache does, and can remove them. */
+/** A server that keeps the last value of each path, as signalk-server does, and can remove them. */
 function server(withCache = true) {
-  const tree = new Map<string, unknown>();
-  /** What the server drops without a word, as a filter of another plugin does. */
-  const loses = { value: (_: unknown): boolean => false };
+  const tree = new Map<string, PathValue["value"]>();
+  /** When it took the value of each path. */
+  const taken = new Map<string, string>();
   const sent: (readonly PathValue[])[] = [];
   const removed: string[] = [];
   const errors: unknown[] = [];
-  const app = withCache
-    ? {
-        deltaCache: {
-          removeSource: (ref: string) => {
-            removed.push(ref);
-            tree.clear();
-          }
+  /** What it loses without a word, what a filter makes of the rest, whether its data tree can be
+   *  read, and how that shows this plugin's value. */
+  const is = {
+    loses: (_: PathValue): boolean => false,
+    makes: (value: PathValue["value"]) => value,
+    reads: true,
+    shows: (own: object | undefined): unknown => own,
+    nowMs: 0
+  };
+  const app = {
+    getSelfPath: (p: string): unknown => {
+      if (!is.reads) {
+        throw new Error("no tree");
+      }
+      if (p === "navigation.position") {
+        return { $source: "gps", value: {} };
+      }
+      const own = { $source: PLUGIN_ID, value: tree.get(p), timestamp: taken.get(p) };
+      return is.shows(tree.has(p) ? own : undefined);
+    },
+    ...(withCache && {
+      deltaCache: {
+        removeSource: (ref: string) => {
+          removed.push(ref);
+          tree.clear();
         }
       }
-    : {};
+    })
+  };
+  /** The server takes a value at a path of this plugin. */
+  const take = (p: string, value: PathValue["value"]): void => {
+    tree.set(p, value);
+    taken.set(p, `${++takes}`);
+  };
+  let takes = 0;
   const own = new OwnValues(
     app,
     (values) => {
       sent.push(values);
-      for (const v of values.filter(({ value }) => !loses.value(value))) {
-        tree.set(v.path, v.value);
-      }
+      values.filter((v) => !is.loses(v)).forEach((v) => take(v.path, is.makes(v.value)));
     },
     (e) => errors.push(e),
-    (p) => (tree.has(p) ? !isEnd(tree.get(p)) : undefined)
+    () => is.nowMs
   );
-  return {
-    own,
-    loses,
-    tree,
-    sent,
-    removed,
-    errors,
-    app
-  };
+  /** The seconds at which something was sent again, evaluating every second. */
+  const evaluate = (seconds: number): number[] =>
+    Array.from({ length: seconds }, (_, n) => n + 1).filter(() => {
+      const before = sent.length;
+      is.nowMs += 1000;
+      own.sendAgain();
+      return sent.length > before;
+    });
+  return { own, is, tree, take, sent, removed, errors, app, evaluate };
 }
 
 const alert = (n: number): NotificationValue => ({
@@ -48,9 +71,11 @@ const alert = (n: number): NotificationValue => ({
   method: ["visual"],
   message: `warning ${n}`
 });
+const warn: NotificationValue = { state: "warn", method: ["visual"], message: "" };
 const normal: NotificationValue = { state: "normal", method: [], message: "" };
 const path = (n: number) => `notifications.navigation.navWarnings.w${n}`;
-const isEnd = (value: unknown) => value === null || (value as NotificationValue).state === "normal";
+const isEnd = ({ value }: { value: PathValue["value"] }) =>
+  value === null || value.state === "normal";
 
 describe("OwnValues", () => {
   test("removeAll removes what the server holds from this plugin", () => {
@@ -114,59 +139,163 @@ describe("OwnValues", () => {
     expect(s.tree.size).toBe(0);
   });
 
-  test("the last end is removed also when the server lost it, and sent again until it arrives", () => {
-    // Before: not removed until it arrived, so the server went on showing the alert.
+  test.each([
+    ["a notification", [], alert(1)],
+    ["an alert in place of a warn", [warn], alert(1)],
+    ["a new text", [alert(2)], alert(1)],
+    ["an end", [alert(1)], normal]
+  ])(
+    "%s that the server loses is sent again after 1 s, then after twice as long each time and at most every 60 s, until the server shows it",
+    (_, before, value) => {
+      // Before: taken as sent, so clients were never told.
+      const s = server();
+      const values = [{ path: path(1), value }];
+      before.forEach((of) => s.own.update([{ path: path(1), value: of }]));
+      s.is.loses = () => s.is.nowMs < 130_000;
+      s.own.update(values);
+      expect(s.evaluate(600)).toEqual([1, 3, 7, 15, 31, 63, 123, 183]);
+      expect(s.sent.slice(before.length)).toEqual(Array(9).fill(values));
+      expect([...s.tree]).toEqual(isEnd({ value }) ? [] : [[path(1), value]]);
+    }
+  );
+
+  test("the last end is followed by a removal at once, also when the server lost it", () => {
+    // Before: not removed until the end arrived, so the server went on showing the alert.
     const s = server();
     s.own.update([{ path: path(1), value: alert(1) }]);
-    s.loses.value = isEnd;
+    s.is.loses = () => true;
     s.own.update([{ path: path(1), value: normal }]);
-    expect([s.removed.length, s.tree.size]).toEqual([1, 0]);
-    // Lost again, it leaves nothing to remove.
-    s.own.sendAgain();
-    expect(s.removed).toHaveLength(1);
-    s.loses.value = () => false;
-    s.own.sendAgain();
-    s.own.sendAgain();
-    expect(s.sent.slice(1).flat()).toEqual([1, 2, 3].map(() => ({ path: path(1), value: normal })));
-    expect([s.removed.length, s.tree.size]).toEqual([2, 0]);
+    expect([s.removed, s.tree.size]).toEqual([[PLUGIN_ID], 0]);
   });
 
-  test("an end lost while another is raised is sent again on its own, and the raised one is left as it is", () => {
-    // A removal would take it too, and what loses the end may lose it when it is sent again.
+  test("what is sent again goes on its own, and the raised ones that arrived are left as they are", () => {
+    // A removal would take them too, and what loses the end may lose them when they are sent again.
+    const s = server();
+    s.own.update([1, 2].map((n) => ({ path: path(n), value: alert(n) })));
+    const values = [
+      { path: path(1), value: normal },
+      { path: path(3), value: alert(3) }
+    ];
+    s.is.loses = () => true;
+    s.own.update(values);
+    s.is.loses = isEnd;
+    expect(s.evaluate(1)).toEqual([1]);
+    expect(s.sent.slice(2)).toEqual(values.map((v) => [v]));
+    expect([s.removed, s.tree.get(path(2)), s.tree.get(path(3))]).toEqual([[], alert(2), alert(3)]);
+  });
+
+  test("a later value takes the place of one that was lost, and one that was only late is not sent again", () => {
+    const s = server();
+    s.own.update([{ path: path(1), value: alert(1) }]);
+    s.is.loses = () => true;
+    s.own.update([{ path: path(1), value: normal }]);
+    s.own.update([{ path: path(1), value: alert(1) }]);
+    // As behind a filter that passes a delta on later.
+    s.own.sendAgain();
+    s.take(path(1), alert(1));
+    expect(s.evaluate(100)).toEqual([]);
+    expect(s.sent).toHaveLength(3);
+  });
+
+  test("a lost end has not arrived when a notification comes late, or the user acknowledges it", () => {
+    const s = server();
+    s.own.update([{ path: path(1), value: alert(1) }]);
+    s.is.loses = () => true;
+    s.own.update([{ path: path(1), value: normal }]);
+    s.is.loses = () => false;
+    s.take(path(1), alert(1));
+    expect(s.evaluate(100)).toEqual([1]);
+    expect(s.sent.at(-1)).toEqual([{ path: path(1), value: normal }]);
+  });
+
+  test("a lost notification has not arrived when the server still shows the one before its end", () => {
+    // Before: taken as arrived, so it was missing once the end came late.
+    const s = server(false);
+    s.own.update([{ path: path(1), value: alert(1) }]);
+    s.is.loses = () => true;
+    s.own.update([{ path: path(1), value: normal }]);
+    s.own.update([{ path: path(1), value: alert(1) }]);
+    s.is.loses = () => false;
+    s.take(path(1), normal);
+    expect(s.evaluate(100)).toEqual([1]);
+    expect(s.tree.get(path(1))).toEqual(alert(1));
+  });
+
+  test("a value that a filter changes has arrived, and is not sent again", () => {
+    const s = server();
+    for (const state of ["warn", "alert"] as const) {
+      s.is.makes = (value) => value && { ...value, state, message: "changed" };
+      s.own.update([{ path: path(1), value: alert(1) }]);
+      s.own.update([{ path: path(1), value: alert(2) }]);
+      expect(s.evaluate(100)).toEqual([]);
+    }
+  });
+
+  test("while the data tree cannot be read nothing is sent again, and then only what was lost", () => {
+    // Before: an end that was lost was taken as sent when the first look failed.
     const s = server();
     s.own.update([
       { path: path(1), value: alert(1) },
-      { path: path(2), value: alert(2) },
-      { path: path(3), value: alert(3) }
+      { path: path(2), value: warn }
     ]);
-    s.loses.value = isEnd;
-    s.own.update([
+    const lost = [
       { path: path(1), value: normal },
-      { path: path(2), value: null }
-    ]);
-    s.own.sendAgain();
-    s.loses.value = () => false;
-    s.own.sendAgain();
-    s.own.sendAgain();
-    const each = [[{ path: path(1), value: normal }], [{ path: path(2), value: null }]];
-    expect(s.sent.slice(2)).toEqual([...each, ...each]);
-    expect([s.removed, s.tree.get(path(3))]).toEqual([[], alert(3)]);
+      { path: path(2), value: alert(2) }
+    ];
+    s.is.reads = false;
+    s.is.loses = (v) => v.path !== path(3);
+    s.own.update([...lost, { path: path(3), value: alert(3) }]);
+    s.is.loses = () => false;
+    expect(s.evaluate(100)).toEqual([]);
+    expect(s.errors[0]).toEqual(new Error("no tree"));
+    s.is.reads = true;
+    expect(s.evaluate(100)).toEqual([1]);
+    expect(s.sent.slice(2)).toEqual(lost.map((v) => [v]));
   });
 
-  test("an end that was lost is not sent again while its path is raised again, though that is lost too", () => {
+  test("another source's value at the path is not this plugin's, whose own is looked for beside it", () => {
+    // Before: taken as if the end had arrived.
+    const other = { $source: "other", value: normal };
+    const beside = (own?: object) => ({ ...other, values: { other, [PLUGIN_ID]: own } });
+    const again = [
+      [() => other, false],
+      [beside, true],
+      [beside, false]
+    ].map(([shows, loses]) => {
+      const s = server(false);
+      s.own.update([{ path: path(1), value: alert(1) }]);
+      Object.assign(s.is, { shows, loses: () => loses });
+      s.own.update([{ path: path(1), value: normal }]);
+      return s.evaluate(1).length;
+    });
+    expect(again).toEqual([1, 1, 0]);
+  });
+
+  test("a server whose data tree names no source, or that has none, is sent nothing again", () => {
+    const sent: unknown[] = [];
+    let nowMs = 0;
+    for (const app of [{}, { getSelfPath: () => ({ value: {} }) }]) {
+      const own = new OwnValues(
+        app,
+        (values) => sent.push(values),
+        () => undefined,
+        () => nowMs
+      );
+      own.update([{ path: path(1), value: alert(1) }]);
+      nowMs += 100_000;
+      own.sendAgain();
+    }
+    expect(sent).toHaveLength(2);
+  });
+
+  test("a clock that is set back holds nothing up", () => {
     const s = server();
+    s.is.nowMs = 3_600_000;
+    s.is.loses = () => true;
     s.own.update([{ path: path(1), value: alert(1) }]);
-    s.loses.value = () => true;
-    s.own.update([{ path: path(1), value: normal }]);
-    s.own.update([{ path: path(1), value: alert(1) }]);
+    s.is.nowMs = 0;
     s.own.sendAgain();
-    expect(s.sent).toHaveLength(3);
-    // Before: the end after it was taken as arrived, so a client went on showing the first alert.
-    s.own.update([{ path: path(1), value: normal }]);
-    s.loses.value = () => false;
-    s.own.sendAgain();
-    s.own.sendAgain();
-    expect(s.sent.slice(3)).toEqual([1, 2].map(() => [{ path: path(1), value: normal }]));
+    expect(s.sent).toHaveLength(2);
   });
 
   test("an end whose send throws leaves its path raised, so nothing is removed until it is sent", () => {
@@ -188,70 +317,64 @@ describe("OwnValues", () => {
     expect(s.tree.size).toBe(0);
   });
 
-  test("property: ends that are lost change no raised path, and once they arrive the server and a client show no other as raised", () => {
+  test("property: once nothing is lost, the server and a client show what is raised and nothing else, and nothing is sent again", () => {
     const step = fc.record({
-      changes: fc.array(
-        fc.record({ n: fc.integer({ min: 0, max: 3 }), end: fc.boolean(), asNormal: fc.boolean() }),
-        { minLength: 1, maxLength: 4 }
+      // A send has one value for a path.
+      changes: fc.uniqueArray(
+        fc.record({
+          n: fc.integer({ min: 0, max: 3 }),
+          value: fc.constantFrom(alert(0), alert(1), warn, normal, null)
+        }),
+        { minLength: 1, maxLength: 4, selector: ({ n }) => n }
       ),
-      /** For how many evaluations the server loses each end, or everything. */
-      loses: fc.integer({ min: 0, max: 3 }),
-      all: fc.boolean()
+      loses: fc.constantFrom("nothing", "ends", "all"),
+      reads: fc.boolean(),
+      seconds: fc.integer({ min: 0, max: 9 })
     });
-    const raisedOf = (of: Iterable<[string, unknown]>) =>
-      JSON.stringify([...of].filter(([, value]) => !isEnd(value)).sort());
+    const raisedOf = (of: Iterable<[string, PathValue["value"]]>) =>
+      JSON.stringify([...of].filter(([, value]) => !isEnd({ value })).sort());
     fc.assert(
       fc.property(fc.array(step, { maxLength: 8 }), fc.boolean(), (steps, withCache) => {
         const s = server(withCache);
-        const wanted = new Map<string, unknown>();
-        // The raised ones that were lost themselves, which nothing tells the plugin.
-        const unheard = new Set<string>();
-        const heard = (of: Iterable<[string, unknown]>) =>
-          raisedOf(
-            [...of].filter(([p, value]) => isEnd(wanted.get(p) ?? value) || !unheard.has(p))
-          );
+        const wanted = new Map<string, PathValue["value"]>();
         // What a client that listens all the time shows: a removal tells it nothing.
-        const client = new Map<string, unknown>();
+        const client = new Map<string, PathValue["value"]>();
+        /** The paths whose last value arrived. */
+        const arrived = new Set<string>();
         const { set } = s.tree;
         s.tree.set = (p, value) => {
           client.set(p, value);
+          arrived.add(p);
           return set.call(s.tree, p, value);
         };
-        return steps.every(({ changes, loses, all }) => {
-          const values: PathValue[] = changes.map(({ n, end, asNormal }) => ({
-            path: path(n),
-            value: end ? (asNormal ? normal : null) : alert(n)
-          }));
+        // A raised one that arrived stays in the server, whatever is lost.
+        const held = () =>
+          [...wanted].every(([p, value]) => isEnd({ value }) || !arrived.has(p) || s.tree.has(p));
+        const during = steps.every(({ changes, loses, reads, seconds }) => {
+          const values = changes.map(({ n, value }) => ({ path: path(n), value }));
           for (const v of values) {
             wanted.set(v.path, v.value);
-            unheard.delete(v.path);
-            if (all && loses > 0 && !isEnd(v.value)) {
-              unheard.add(v.path);
-            }
+            arrived.delete(v.path);
           }
-          const before = s.sent.length;
-          s.loses.value = loses > 0 ? (value) => all || isEnd(value) : () => false;
+          s.is.loses = (v) => loses === "all" || (loses === "ends" && isEnd(v));
+          s.is.reads = reads;
           s.own.update(values);
-          for (let n = 0; n < loses; n += 1) {
-            s.own.sendAgain();
-          }
-          const none = raisedOf(wanted) === "[]";
-          const during =
-            heard([...s.tree].filter(([p]) => !isEnd(wanted.get(p)))) === heard(wanted) &&
-            (!withCache || !none || raisedOf(s.tree) === "[]");
-          s.loses.value = () => false;
-          s.own.sendAgain();
-          const again = s.sent.slice(before + 1).flat();
-          s.own.sendAgain();
-          return (
-            during &&
-            heard(s.tree) === heard(wanted) &&
-            heard(client) === heard(wanted) &&
-            (!withCache || !none || s.tree.size === 0) &&
-            again.every(({ value }) => isEnd(value)) &&
-            s.sent.length === before + 1 + again.length
-          );
+          s.evaluate(seconds);
+          return held();
         });
+        const faults = steps.some(({ loses, reads }) => loses !== "nothing" || !reads);
+        const sent = s.sent.length;
+        s.is.loses = () => false;
+        s.is.reads = true;
+        s.evaluate(60);
+        return (
+          during &&
+          (faults || sent === steps.length) &&
+          raisedOf(s.tree) === raisedOf(wanted) &&
+          raisedOf(client) === raisedOf(wanted) &&
+          (!withCache || raisedOf(wanted) !== "[]" || s.tree.size === 0) &&
+          s.evaluate(130).length === 0
+        );
       }),
       { numRuns: 300 }
     );

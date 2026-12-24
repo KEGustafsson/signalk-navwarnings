@@ -1456,33 +1456,39 @@ a changed state, message or set of reporting sources, or a notice that ended, se
 with whether the warning ended, the boat is clear of it or no source that is read reports it. A send
 that the server refuses is sent again at the next evaluation. It refuses none for what one path
 holds: `handleMessage` catches and logs what goes wrong with a delta (signalk-server 2.38.2), so a
-send that throws is the server failing for every path in it. An end can be lost so without a word,
-or to the delta filter of another plugin. When the server's data tree still shows the notice right
-after its end was sent, the end is sent again at each evaluation, in a send of its own, until the
-tree shows it: also without a position, and after a stop and start. It makes no sound. The message
-names why (`near the boat`, `the boat is inside it`, `ahead on the boat's course within 30 min`, `on
-the active route`), the identifier and the first line of the text that says something of the
-warning, not `SECURITE`, the sender, the time sent or the identifier again; a raised notice's
-message ends with `Unofficial copy: keep NAVTEX and VHF.`, since a client may show the notification
-and nothing else of the warning. `data` holds the notice of invariant 6, the key, authority,
-identifier and each reporting source with its attribution, in source id order (invariant 6), so a
-source that stops listing a warning another still lists does not send the notice again. The message
-carries no distance, so it does not change, and sound again, at each fix. An `alert` has the methods
-`visual` and `sound`; a `warn` has `visual`. At stop each path the plugin set is ended, save one it
-has forgotten with its warning (above): with a `normal`, since for a `null` signalk-server 2.38.2
-ends the notification it holds itself, also when the delta is lost then, so the loss would not show.
-The end of a notification is sent so that clients see it. The server keeps the path of an ended one
-too, and can only remove all of a plugin's values at once (`deltaCache.removeSource`, signalk-server
-2.38.2), so the plugin removes its values (§7.1) when none of its notifications is raised any more,
-and again at stop when that failed. Until then an ended one stays as it ended, and one whose end was
-lost stays raised until that arrives: removing it would take the raised ones too. Sending those
-again, as 0.1.1 did, could sound them again, and what lost the end could lose them as well: a missed
-alarm is worse than a false one. A path counts as ended only once its end has been sent. A server
-without that removal keeps the ends it was sent. The plugin keeps what it sent across a stop and
-start, so when the server refuses the ends of a stop, the next start ends what is no longer raised
-and sends again what is still raised, since the ends may have reached the server. Without a vessel
-position it ends only the notice of a warning that is no longer in force, or that no source that is
-read reports, and sends the others again. The next stop removes the paths again.
+send that throws is the server failing for every path in it. A notification or its end can be lost
+so without a word, or to the delta filter of another plugin. So the plugin looks at what the
+server's data tree shows of it at that path, after the send and at each evaluation. A value has
+arrived when the tree shows its state, text and sources and did not before, or a newer value of the
+plugin that is raised or ended as it is, as when a filter has changed it. One that has not is sent
+again after 1 s, then after twice as long each time and at most every 60 s, each in a send of its
+own: also without a position, and an end also after a stop and start. An `alert` sounds when it is
+sent again, since nothing shows that anybody heard it, and so does one that a filter moves to
+another path or holds back for over a second: a missed alarm is worse than a false one. Nothing is
+sent again while the tree cannot be read, or when it names no source, not even the position's: then
+it cannot say what it lacks. The message names why (`near the boat`, `the boat is inside it`, `ahead
+on the boat's course within 30 min`, `on the active route`), the identifier and the first line of
+the text that says something of the warning, not `SECURITE`, the sender, the time sent or the
+identifier again; a raised notice's message ends with `Unofficial copy: keep NAVTEX and VHF.`, since
+a client may show the notification and nothing else of the warning. `data` holds the notice of
+invariant 6, the key, authority, identifier and each reporting source with its attribution, in
+source id order (invariant 6), so a source that stops listing a warning another still lists does not
+send the notice again. The message carries no distance, so it does not change, and sound again, at
+each fix. An `alert` has the methods `visual` and `sound`; a `warn` has `visual`. At stop each path
+the plugin set is ended, save one it has forgotten with its warning (above): with a `normal`, since
+for a `null` signalk-server 2.38.2 ends the notification it holds itself, also when the delta is
+lost then, so the loss would not show. The end of a notification is sent so that clients see it. The
+server keeps the path of an ended one too, and can only remove all of a plugin's values at once
+(`deltaCache.removeSource`, signalk-server 2.38.2), so the plugin removes its values (§7.1) when
+none of its notifications is raised any more, and again at stop when that failed. Until then an
+ended one stays as it ended, and one whose end was lost stays raised until that arrives: removing it
+would take the raised ones too. Sending those again, as 0.1.1 did, could sound them again, and what
+lost the end could lose them as well. A path counts as ended only once its end has been sent. A
+server without that removal keeps the ends it was sent. The plugin keeps what it sent across a stop
+and start, so when the server refuses the ends of a stop, the next start ends what is no longer
+raised and sends again what is still raised, since the ends may have reached the server. Without a
+vessel position it ends only the notice of a warning that is no longer in force, or that no source
+that is read reports, and sends the others again. The next stop removes the paths again.
 
 ### 7.3 Status and REST
 
