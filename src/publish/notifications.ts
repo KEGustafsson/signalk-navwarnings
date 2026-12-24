@@ -2,7 +2,7 @@ import { NOT_A_SUBSTITUTE } from "../foundation/ids";
 import type { WarningKey } from "../foundation/key";
 import type { NavWarning } from "../foundation/model";
 import { parseIso } from "../foundation/time";
-import type { Notice, NoticeState, Vessel } from "./relevance";
+import type { Notice, NoticeState } from "./relevance";
 
 /** Invariant 8: the plugin's own path, never `notifications.grounding` or another plugin's. */
 export const NOTIFICATION_ROOT = "notifications.navigation.navWarnings";
@@ -14,7 +14,7 @@ export const NOTIFICATION_ROOT = "notifications.navigation.navWarnings";
 export const UNOFFICIAL = "Unofficial copy: keep NAVTEX and VHF.";
 
 /** Who issued the warning and which sources report it, and the notice (invariant 6). */
-export interface NotificationData {
+interface NotificationData {
   readonly notice: string;
   readonly key: string;
   readonly authority: string;
@@ -26,7 +26,7 @@ export interface NotificationValue {
   readonly state: NoticeState | "normal";
   readonly method: readonly ("visual" | "sound")[];
   readonly message: string;
-  readonly data?: NotificationData;
+  readonly data: NotificationData;
 }
 
 export interface PathValue {
@@ -54,10 +54,7 @@ function firstLine(warning: NavWarning): string {
   return lines.find((line) => !PREAMBLE.test(line) && bare(line) !== own) ?? lines[0] ?? "";
 }
 
-function title(warning: NavWarning | undefined, key: WarningKey): string {
-  if (warning === undefined) {
-    return key;
-  }
+function title(warning: NavWarning): string {
   const line = firstLine(warning);
   return line === "" ? warning.identifier : `${warning.identifier}: ${line}`;
 }
@@ -74,7 +71,7 @@ function dataOf(key: WarningKey, warning: NavWarning): NotificationData {
     authority: warning.authority,
     identifier: warning.identifier,
     // By source id: the order of the reports changes when a source stops listing the
-    // warning, and that alone is no reason to send, and sound, an alert again.
+    // warning, and that alone is no reason to send, and sound, a notification again.
     sources: warning.reports
       .map((r) => ({ sourceId: r.sourceId, attribution: r.attribution }))
       .sort((a, b) => (a.sourceId < b.sourceId ? -1 : a.sourceId > b.sourceId ? 1 : 0))
@@ -91,7 +88,7 @@ function raise(warning: NavWarning, notice: Notice, nowMs: number): Notification
   return {
     state,
     method: state === "warn" ? ["visual", "sound"] : ["visual"],
-    message: `Navigational warning ${notice.reason}${from}. ${sentence(title(warning, key))} ${UNOFFICIAL}`,
+    message: `Navigational warning ${notice.reason}${from}. ${sentence(title(warning))} ${UNOFFICIAL}`,
     data: dataOf(key, warning)
   };
 }
@@ -102,14 +99,17 @@ function whyEnded(warning: NavWarning | undefined): string {
     // It is not listed when its sources are switched off (plan §6.5), and may well be in force.
     return "no longer shown: no source that is read reports it";
   }
-  return warning.state.status === "inForce"
-    ? "no longer near the boat or its route"
-    : "no longer in force";
+  if (warning.state.status !== "inForce") {
+    return "no longer in force";
+  }
+  return warning.geometry.length === 0
+    ? "no longer shown: its position is not known"
+    : "no longer near the boat or its route";
 }
 
 /** The `normal` that ends a notification, with the data last sent. */
-function ended(before: NotificationValue, why: string, what: string): NotificationValue {
-  const message = `Navigational warning ${why}. ${what}`;
+function ended(before: NotificationValue, why: string): NotificationValue {
+  const message = `Navigational warning ${why}. ${before.data.identifier}.`;
   return { ...before, state: "normal", method: [], message };
 }
 
@@ -118,7 +118,7 @@ function same(a: NotificationValue, b: NotificationValue): boolean {
   return (
     a.state === b.state &&
     a.message === b.message &&
-    JSON.stringify(a.data?.sources) === JSON.stringify(b.data?.sources)
+    JSON.stringify(a.data.sources) === JSON.stringify(b.data.sources)
   );
 }
 
@@ -134,8 +134,6 @@ interface Shown {
  */
 export class Notifier {
   private readonly shown = new Map<WarningKey, Shown>();
-  /** The boat as last known. The plugin keeps it while it is stopped. */
-  last: Vessel | undefined;
 
   constructor(private readonly deliver: (values: readonly PathValue[]) => void) {}
 
@@ -166,9 +164,7 @@ export class Notifier {
     }
     for (const [key, { value }] of [...this.shown]) {
       if (!notices.has(key)) {
-        const warning = listed.get(key);
-        const end = ended(value, whyEnded(warning), title(warning, key));
-        changed.push({ path: pathOf(key), value: end });
+        changed.push({ path: pathOf(key), value: ended(value, whyEnded(listed.get(key))) });
         this.shown.delete(key);
       }
     }
@@ -181,7 +177,7 @@ export class Notifier {
     this.deliver(
       [...this.shown].map(([key, { value }]) => ({
         path: pathOf(key),
-        value: ended(value, why, key)
+        value: ended(value, why)
       }))
     );
     this.shown.clear();

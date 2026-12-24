@@ -69,6 +69,13 @@ interface SentDelta {
   values: { path: string; value: unknown }[];
 }
 
+/** At warnings 1643 (RACON RANKIN KIVIKARI) and 1647 of the recorded Traficom read, and far from all. */
+const BOAT = {
+  at1643: { latitude: 60.353543, longitude: 26.953379 },
+  at1647: { latitude: 65.117289, longitude: 25.114172 },
+  clear: { latitude: 45, longitude: -30 }
+};
+
 function fakeApp(dataDir = "") {
   const statuses: string[] = [];
   const errors: string[] = [];
@@ -76,6 +83,15 @@ function fakeApp(dataDir = "") {
   const providers: Provider[] = [];
   const deltas: SentDelta[] = [];
   const saved: unknown[] = [];
+  /** What the server holds: as signalk-server does, the last value of each path it was sent. */
+  const server = {
+    tree: new Map<string, { $source: string; value: unknown; timestamp: string }>(),
+    position: BOAT.clear as { latitude: number; longitude: number } | undefined,
+    /** It loses what it is sent without a word. */
+    loses: false,
+    /** It gives the notifications it holds, and does not throw. */
+    readable: true
+  };
   const app = {
     savePluginOptions: (c: unknown, cb: (err: Error | null) => void) => {
       saved.push(c);
@@ -85,18 +101,31 @@ function fakeApp(dataDir = "") {
     setPluginError: (s: string) => errors.push(s),
     error: (s: string) => logged.push(s),
     getDataDirPath: () => dataDir,
-    // A boat far from every recorded warning, so no notification is raised unless a test moves it.
-    getSelfPath: (p: string): unknown =>
-      p === "navigation.position" ? { value: { latitude: 45, longitude: -30 } } : undefined,
+    getSelfPath: (p: string): unknown => {
+      if (p === "navigation.position") {
+        return server.position && { $source: "gps", value: server.position };
+      }
+      if (!server.readable && p.startsWith("notifications.")) {
+        throw new Error("no tree");
+      }
+      return server.tree.get(p);
+    },
     getCourse: async (): Promise<unknown> => ({ activeRoute: null }),
     registerResourceProvider: (provider: Provider) => providers.push(provider),
     handleMessage: (
       id: string,
       delta: { updates: { values: SentDelta["values"] }[] },
       version: unknown
-    ) => deltas.push({ id, version, values: delta.updates.flatMap((u) => u.values) })
+    ) => {
+      const values = delta.updates.flatMap((u) => u.values);
+      deltas.push({ id, version, values });
+      const timestamp = new Date().toISOString();
+      for (const { path: p, value } of server.loses ? [] : values) {
+        server.tree.set(p, { $source: id, value, timestamp });
+      }
+    }
   };
-  return { app, statuses, errors, logged, providers, deltas, saved };
+  return { app, server, statuses, errors, logged, providers, deltas, saved };
 }
 
 /** `PUT /v1/sources/:id` on the plugin's admin router. */
@@ -127,41 +156,6 @@ function sentPaths(f: ReturnType<typeof fakeApp>): string[] {
   return f.deltas.flatMap((d) => d.values.map((v) => v.path));
 }
 
-/** At warnings 1643 (RACON RANKIN KIVIKARI) and 1647 of the recorded Traficom read, and far from all. */
-const BOAT = {
-  at1643: { latitude: 60.353543, longitude: 26.953379 },
-  at1647: { latitude: 65.117289, longitude: 25.114172 },
-  clear: { latitude: 45, longitude: -30 }
-};
-
-/** Gives the server a data tree with the last value of each path, as signalk-server has it, and a
- *  boat at warning 1643. It can lose what it is sent without a word, and be one that throws when a
- *  notification is read. */
-function withTree(f: ReturnType<typeof fakeApp>, removes: boolean) {
-  const tree = new Map<string, { $source: string; value: unknown; timestamp: string }>();
-  const server = { tree, position: BOAT.at1643, loses: false, readable: true };
-  if (removes) {
-    Object.assign(f.app, { deltaCache: { removeSource: () => tree.clear() } });
-  }
-  f.app.getSelfPath = (p: string): unknown => {
-    if (p === "navigation.position") {
-      return { $source: "gps", value: server.position };
-    }
-    if (!server.readable && p.startsWith("notifications.")) {
-      throw new Error("no tree");
-    }
-    return tree.get(p);
-  };
-  const { handleMessage } = f.app;
-  f.app.handleMessage = (id, delta, version) => {
-    const values = server.loses ? [] : delta.updates.flatMap((u) => u.values);
-    const timestamp = new Date().toISOString();
-    values.forEach(({ path: p, value }) => tree.set(p, { $source: id, value, timestamp }));
-    return handleMessage(id, delta, version);
-  };
-  return server;
-}
-
 const stateOf = ({ value }: { value: unknown }): string => (value as { state: string }).state;
 
 /** What `raised` is set to at a stop. */
@@ -171,7 +165,7 @@ const endOf = (raised: { path: string; value: unknown } | undefined) => ({
     ...(raised?.value as object),
     state: "normal",
     method: [],
-    message: `Navigational warning no longer shown: the plugin has stopped. ${raised?.path.split(".").at(-1)}`
+    message: `Navigational warning no longer shown: the plugin has stopped. ${(raised?.value as { data: { identifier: string } }).data.identifier}.`
   }
 });
 
@@ -185,6 +179,7 @@ function withDeltaCache(f: ReturnType<typeof fakeApp>): { removeSource: (ref: st
   const deltaCache = {
     removeSource: (ref: string): void => {
       f.deltas.push({ id: "evict", version: ref, values: [] });
+      f.server.tree.clear();
     }
   };
   Object.assign(f.app, { deltaCache });
@@ -265,7 +260,7 @@ describe("plugin lifecycle", () => {
   test("invariant 2: before a vessel position is known the status says there are no notifications", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "navwarnings-plugin-"));
     const f = fakeApp(dir);
-    f.app.getSelfPath = () => undefined;
+    f.server.position = undefined;
     const plugin = navWarnings(f.app as never);
     jest.useFakeTimers();
     try {
@@ -423,10 +418,7 @@ describe("plugin with Traficom enabled", () => {
         : new Response("", { status: 503 });
     }) as typeof fetch;
     const f = fakeApp(dir);
-    f.app.getSelfPath = (p: string): unknown =>
-      p === "navigation.position"
-        ? { value: { latitude: 60.353543, longitude: 26.953379 } }
-        : undefined;
+    f.server.position = BOAT.at1643;
     const plugin = navWarnings(f.app as never);
     const put = sourceSwitchOf(plugin);
     plugin.start(config, () => undefined);
@@ -773,16 +765,14 @@ describe("plugin with Traficom enabled", () => {
     const f = fakeApp(dir);
     const deltaCache = withDeltaCache(f);
     const { removeSource } = deltaCache;
-    let position = BOAT.at1643;
-    f.app.getSelfPath = (p: string): unknown =>
-      p === "navigation.position" ? { value: position } : undefined;
+    f.server.position = BOAT.at1643;
     const plugin = navWarnings(f.app as never);
     plugin.start(config, () => undefined);
     await settle();
     deltaCache.removeSource = () => {
       throw new Error("no cache");
     };
-    position = BOAT.clear;
+    f.server.position = BOAT.clear;
     await jest.advanceTimersByTimeAsync(5_000);
     expect(f.deltas.slice(1).map((d) => d.values.map(stateOf))).toEqual([["warn"], ["normal"]]);
     expect(f.logged).toEqual(["notifications: no cache"]);
@@ -911,8 +901,7 @@ describe("plugin with Traficom enabled", () => {
   test("plan §7.1: the warnings in force are read-only notes and regions, never sent as values", async () => {
     globalThis.fetch = traficomFetch();
     const f = fakeApp(dir);
-    f.app.getSelfPath = (p: string) =>
-      p === "navigation.position" ? { value: { latitude: 60.1, longitude: 24.9 } } : undefined;
+    f.server.position = { latitude: 60.1, longitude: 24.9 };
     const plugin = navWarnings(f.app as never);
     const get = routesOf(plugin);
     plugin.start(config, () => undefined);
@@ -988,11 +977,7 @@ describe("plugin with Traficom enabled", () => {
     globalThis.fetch = traficomFetch();
     const f = fakeApp(dir);
     withDeltaCache(f);
-    // RACON RANKIN KIVIKARI, warning 1643 in the recorded Traficom read.
-    f.app.getSelfPath = (p: string): unknown =>
-      p === "navigation.position"
-        ? { value: { latitude: 60.353543, longitude: 26.953379 } }
-        : undefined;
+    f.server.position = BOAT.at1643;
     const plugin = navWarnings(f.app as never);
     plugin.start(config, () => undefined);
     await settle();
@@ -1012,8 +997,9 @@ describe("plugin with Traficom enabled", () => {
     // Before: taken as sent, so nobody was told of the warning.
     globalThis.fetch = traficomFetch();
     const f = fakeApp(dir);
-    const server = withTree(f, true);
-    server.loses = true;
+    const { server } = f;
+    withDeltaCache(f);
+    Object.assign(server, { position: BOAT.at1643, loses: true });
     const plugin = navWarnings(f.app as never);
     plugin.start(config, () => undefined);
     await settle();
@@ -1031,7 +1017,11 @@ describe("plugin with Traficom enabled", () => {
     // Before: taken as sent, so clients went on showing it.
     globalThis.fetch = traficomFetch();
     const f = fakeApp(dir);
-    const server = withTree(f, removes);
+    const { server } = f;
+    if (removes) {
+      withDeltaCache(f);
+    }
+    server.position = BOAT.at1643;
     const shown = () => [...server.tree.values()].map(stateOf);
     const plugin = navWarnings(f.app as never);
     plugin.start(config, () => undefined);
@@ -1055,7 +1045,8 @@ describe("plugin with Traficom enabled", () => {
     // Before: forgotten at the stop, so clients went on showing the one of a warning left behind.
     globalThis.fetch = traficomFetch();
     const f = fakeApp(dir);
-    const server = withTree(f, false);
+    const { server } = f;
+    server.position = BOAT.at1643;
     const plugin = navWarnings(f.app as never);
     plugin.start(config, () => undefined);
     await settle();
@@ -1069,30 +1060,25 @@ describe("plugin with Traficom enabled", () => {
     plugin.stop();
   });
 
-  test.each([
-    ["sends nothing twice when all arrived", false, []],
-    ["sends again what was lost", true, ["warn", "normal"]]
-  ])(
-    "plan §7.2: a data tree that cannot be read keeps no notification back, and once it can the plugin %s",
-    async (_, loses, again) => {
-      globalThis.fetch = traficomFetch();
-      const f = fakeApp(dir);
-      const server = withTree(f, false);
-      const plugin = navWarnings(f.app as never);
-      plugin.start(config, () => undefined);
-      await settle();
-      Object.assign(server, { position: BOAT.at1647, readable: false, loses });
-      await jest.advanceTimersByTimeAsync(3_000);
-      // One evaluation raises the second and ends the first, and looks for both.
-      expect(f.deltas.map((d) => d.values.map(stateOf))).toEqual([["warn"], ["warn", "normal"]]);
-      expect(f.logged.slice(0, 2)).toEqual(Array(2).fill("notifications: no tree"));
-      Object.assign(server, { readable: true, loses: false });
-      await jest.advanceTimersByTimeAsync(130_000);
-      expect(f.deltas.slice(2).map((d) => d.values.map(stateOf))).toEqual(again.map((of) => [of]));
-      expect([...server.tree.values()].map(stateOf)).toEqual(["normal", "warn"]);
-      plugin.stop();
-    }
-  );
+  test("plan §7.2: a data tree that cannot be read keeps no notification back", async () => {
+    globalThis.fetch = traficomFetch();
+    const f = fakeApp(dir);
+    f.server.position = BOAT.at1643;
+    const plugin = navWarnings(f.app as never);
+    plugin.start(config, () => undefined);
+    await settle();
+    Object.assign(f.server, { position: BOAT.at1647, readable: false });
+    await jest.advanceTimersByTimeAsync(2_000);
+    // One evaluation raises the second and ends the first, and the next sends each again.
+    const states = [["warn"], ["warn", "normal"], ["warn"], ["normal"]];
+    expect(f.deltas.map((d) => d.values.map(stateOf))).toEqual(states);
+    expect(f.logged[0]).toBe("notifications: no tree");
+    f.server.readable = true;
+    await jest.advanceTimersByTimeAsync(130_000);
+    expect(f.deltas).toHaveLength(states.length);
+    expect([...f.server.tree.values()].map(stateOf)).toEqual(["normal", "warn"]);
+    plugin.stop();
+  });
 
   test("invariant 2: a server that takes no resource provider is named in the status", () => {
     const f = fakeApp(dir);
@@ -1112,11 +1098,7 @@ describe("plugin with Traficom enabled", () => {
   test("plan §7.2: a boat at a warning raises a notification on the plugin's own path, cleared at stop", async () => {
     globalThis.fetch = traficomFetch();
     const f = fakeApp(dir);
-    // RACON RANKIN KIVIKARI, warning 1643 in the recorded Traficom read.
-    f.app.getSelfPath = (p: string): unknown =>
-      p === "navigation.position"
-        ? { value: { latitude: 60.353543, longitude: 26.953379 } }
-        : undefined;
+    f.server.position = BOAT.at1643;
     const plugin = navWarnings(f.app as never);
     plugin.start(config, () => undefined);
     await settle();
@@ -1134,11 +1116,7 @@ describe("plugin with Traficom enabled", () => {
   test("plan §6.5: a source switched off is held and not shown, and shows again when switched on", async () => {
     globalThis.fetch = traficomFetch();
     const f = fakeApp(dir);
-    // RACON RANKIN KIVIKARI, warning 1643 in the recorded Traficom read.
-    f.app.getSelfPath = (p: string): unknown =>
-      p === "navigation.position"
-        ? { value: { latitude: 60.353543, longitude: 26.953379 } }
-        : undefined;
+    f.server.position = BOAT.at1643;
     const plugin = navWarnings(f.app as never);
     const get = routesOf(plugin);
     const service = () =>
@@ -1266,10 +1244,7 @@ describe("plugin with Traficom enabled", () => {
   test("an end that the server refused at a stop is sent again after the next start", async () => {
     globalThis.fetch = traficomFetch();
     const f = fakeApp(dir);
-    f.app.getSelfPath = (p: string): unknown =>
-      p === "navigation.position"
-        ? { value: { latitude: 60.353543, longitude: 26.953379 } }
-        : undefined;
+    f.server.position = BOAT.at1643;
     const accept = f.app.handleMessage;
     const plugin = navWarnings(f.app as never);
     plugin.start(config, () => undefined);
@@ -1288,8 +1263,7 @@ describe("plugin with Traficom enabled", () => {
 
     // The server still holds it. The boat has moved away by the next start: it is ended.
     f.app.handleMessage = accept;
-    f.app.getSelfPath = (p: string): unknown =>
-      p === "navigation.position" ? { value: { latitude: 45, longitude: -30 } } : undefined;
+    f.server.position = BOAT.clear;
     plugin.start(config, () => undefined);
     await jest.advanceTimersByTimeAsync(60_000);
     expect(notifications().slice(1)).toEqual([endOf(notifications()[0])]);
@@ -1300,10 +1274,7 @@ describe("plugin with Traficom enabled", () => {
   test("a restart without a vessel position raises a notification again, also when its end was refused at the stop", async () => {
     globalThis.fetch = traficomFetch();
     const f = fakeApp(dir);
-    f.app.getSelfPath = (p: string): unknown =>
-      p === "navigation.position"
-        ? { value: { latitude: 60.353543, longitude: 26.953379 } }
-        : undefined;
+    f.server.position = BOAT.at1643;
     const accept = f.app.handleMessage;
     const plugin = navWarnings(f.app as never);
     plugin.start(config, () => undefined);
@@ -1318,7 +1289,7 @@ describe("plugin with Traficom enabled", () => {
 
     // The boat's last known position raises it once, in place of its end.
     f.app.handleMessage = accept;
-    f.app.getSelfPath = () => undefined;
+    f.server.position = undefined;
     plugin.start(config, () => undefined);
     await settle();
     await jest.advanceTimersByTimeAsync(3000);
@@ -1334,11 +1305,7 @@ describe("plugin with Traficom enabled", () => {
   test("a delta the server refuses is logged, sent again, and does not stop the plugin", async () => {
     globalThis.fetch = traficomFetch();
     const f = fakeApp(dir);
-    // RACON RANKIN KIVIKARI, warning 1643 in the recorded Traficom read.
-    f.app.getSelfPath = (p: string): unknown =>
-      p === "navigation.position"
-        ? { value: { latitude: 60.353543, longitude: 26.953379 } }
-        : undefined;
+    f.server.position = BOAT.at1643;
     const accept = f.app.handleMessage;
     f.app.handleMessage = (): never => {
       throw new Error("no delta");

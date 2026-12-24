@@ -29,28 +29,23 @@ interface SourcedValue {
   readonly values?: Readonly<Record<string, SourcedValue>>;
 }
 
-const read = (app: unknown, path: string): SourcedValue | undefined =>
-  (app as { getSelfPath?: (path: string) => SourcedValue | undefined }).getSelfPath?.(path);
-
 /** This plugin's own value at `path`, also when another source has written there since. */
 function ownAt(app: unknown, path: string): SourcedValue | undefined {
-  const at = read(app, path);
-  const own = at?.$source === PLUGIN_ID ? at : at?.values?.[PLUGIN_ID];
-  return own?.value === undefined ? undefined : own;
+  const server = app as { getSelfPath?: (path: string) => SourcedValue | undefined };
+  const at = server.getSelfPath?.(path);
+  return at?.$source === PLUGIN_ID ? at : at?.values?.[PLUGIN_ID];
 }
 
 const isEnd = (value: SourcedValue["value"]): boolean => (value?.state ?? "normal") === "normal";
 
 /** What has not arrived is sent again after this, then after twice as long each time. */
-export const SEND_AGAIN_MS = 1000;
+const SEND_AGAIN_MS = 1000;
 /** The longest such wait. */
-export const SEND_AGAIN_AT_MOST_MS = 60_000;
+const SEND_AGAIN_AT_MOST_MS = 60_000;
 
 /** What was last sent for a path, until it has arrived. */
 interface Sent {
   readonly value: NotificationValue;
-  /** The send threw. */
-  readonly refused: boolean;
   readonly sentMs: number;
   /** How long after `sentMs` it is sent again. */
   readonly waitMs: number;
@@ -100,28 +95,26 @@ export class OwnValues {
     if (values.length > 0) {
       this.sendNow(values, SEND_AGAIN_MS);
     }
-    for (const [path, sent] of [...this.waiting]) {
-      const arrived = this.hasArrived(path, sent);
+    for (const [path, { value, sentMs, waitMs }] of [...this.waiting]) {
       // Also when the clock was set back.
-      const waited = Math.abs(this.now() - sent.sentMs) >= sent.waitMs;
-      if (arrived === true) {
+      if (Math.abs(this.now() - sentMs) < waitMs) {
+        continue;
+      }
+      if (this.hasArrived(path, value, sentMs)) {
         this.waiting.delete(path);
-      } else if (waited && (arrived === false || sent.refused)) {
-        const waitMs = Math.min(2 * sent.waitMs, SEND_AGAIN_AT_MOST_MS);
-        this.sendNow([{ path, value: sent.value }], waitMs);
+      } else {
+        this.sendNow([{ path, value }], Math.min(2 * waitMs, SEND_AGAIN_AT_MOST_MS));
       }
     }
   }
 
   private sendNow(values: readonly PathValue[], waitMs: number): void {
     const sentMs = this.now();
-    let refused = false;
     this.holds = true;
     try {
       // A copy: the server and its filters change what they are given.
       this.send(structuredClone(values));
     } catch (e) {
-      refused = true;
       this.onError(e);
     }
     for (const { path, value } of values) {
@@ -130,35 +123,27 @@ export class OwnValues {
       } else {
         this.raised.add(path);
       }
-      const sent = { value, refused, sentMs, waitMs };
-      if (this.hasArrived(path, sent) === true) {
+      if (this.hasArrived(path, value, sentMs)) {
         this.waiting.delete(path);
       } else {
-        this.waiting.set(path, sent);
+        this.waiting.set(path, { value, sentMs, waitMs });
       }
     }
     this.removeAll();
   }
 
   /**
-   * Whether the server shows at `path` a value of this plugin that it was given since `sent` was,
-   * raised or ended as that is: a filter may have changed it, and the user may have acknowledged one
-   * whose end was lost. `undefined` when it cannot say.
+   * Whether the server shows at `path` a value of this plugin that it was given since `sentMs`,
+   * raised or ended as `value` is: a filter may have changed it, and the user may have acknowledged
+   * one whose end was lost.
    */
-  private hasArrived(path: string, sent: Sent): boolean | undefined {
+  private hasArrived(path: string, value: NotificationValue, sentMs: number): boolean {
     try {
       const own = ownAt(this.app, path);
-      if (own === undefined) {
-        // A data tree that names no source, not even the position's, cannot say that it lacks one.
-        return read(this.app, "navigation.position")?.$source === undefined ? undefined : false;
-      }
-      const givenMs = Date.parse(own.timestamp ?? "");
-      return Number.isNaN(givenMs)
-        ? undefined
-        : givenMs >= sent.sentMs && isEnd(own.value) === isEnd(sent.value);
+      return Date.parse(own?.timestamp ?? "") >= sentMs && isEnd(own?.value) === isEnd(value);
     } catch (e) {
       this.onError(e);
-      return undefined;
+      return false;
     }
   }
 }

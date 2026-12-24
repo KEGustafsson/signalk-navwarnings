@@ -37,7 +37,8 @@ All notable changes to signalk-navwarnings are documented here.
   corner and 180°, in the resources, `/v1/warnings` and the panel's range.
 - `warnings.json` is flushed to the disk before it replaces the last one.
 - A notification, or its end, that the server loses without an error or that another plugin's filter
-  drops is sent again until the server shows it (plan §7.2).
+  drops is sent again until the server shows it (plan §7.2). One that such a filter changes could be
+  sent again every second, with its sound; it is sent once now.
 
 #### Sources
 

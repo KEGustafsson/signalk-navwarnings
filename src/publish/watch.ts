@@ -2,7 +2,7 @@ import type { Position } from "../foundation/geometry";
 import type { WarningKey } from "../foundation/key";
 import type { NavWarning } from "../foundation/model";
 import { Notifier, type PathValue } from "./notifications";
-import { relevance, type Notice, type RelevanceSettings } from "./relevance";
+import { relevance, type Notice, type RelevanceSettings, type Vessel } from "./relevance";
 import { activeRoute, readVessel, routeResourceWaypoints, vesselPosition } from "./vessel";
 
 export const EVALUATE_EVERY_MS = 1000;
@@ -19,7 +19,10 @@ export interface WatchHost {
   readonly course: (() => Promise<unknown>) | undefined;
   /** A route resource by id; `undefined` when the server has no Resources API. */
   readonly route: ((id: string) => Promise<unknown>) | undefined;
+  /** Delivers notifications: called at each evaluation, also with none. */
   send(values: readonly PathValue[]): void;
+  /** The boat as last known, kept while the plugin is stopped. */
+  readonly boat: { last: Vessel | undefined };
   /** What keeps notifications from being whole, for the plugin status; `undefined` when nothing. */
   problem(text: string | undefined): void;
   onError(error: unknown): void;
@@ -152,10 +155,9 @@ function routeReader(host: WatchHost, install: (route: RouteState) => void): () 
  * be: without a current position the status says so. A route that cannot be read is named in the
  * status, and the other checks go on.
  */
-export function startWatch(
-  host: WatchHost,
-  notifier: Notifier = new Notifier((values) => host.send(values))
-): Watch {
+export function startWatch(host: WatchHost): Watch {
+  const { boat } = host;
+  const notifier = new Notifier((values) => host.send(values));
   let route: RouteState = {
     waypoints: undefined,
     problem:
@@ -167,8 +169,8 @@ export function startWatch(
   // The boat may have moved while the plugin was stopped: then the server holds another position than
   // the last one used, without a course. After this every current position is used.
   const held = vesselPosition(readPath(host, "navigation.position"));
-  if (held !== undefined && String(held) !== String(notifier.last?.position)) {
-    notifier.last = { position: held };
+  if (held !== undefined && String(held) !== String(boat.last?.position)) {
+    boat.last = { position: held };
   }
 
   const evaluate = (): void => {
@@ -177,9 +179,9 @@ export function startWatch(
       const warnings = host.warnings(nowMs);
       const vessel = readVessel((p) => readPath(host, p), nowMs);
       if (typeof vessel !== "string") {
-        notifier.last = vessel;
+        boat.last = vessel;
       }
-      const { last } = notifier;
+      const { last } = boat;
       const by =
         last === undefined
           ? "no notifications"

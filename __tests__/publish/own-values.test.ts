@@ -77,13 +77,15 @@ function server(withCache = true) {
   return { own, is, tree, give, sent, removed, errors, app, evaluate };
 }
 
+const data = { notice: "", key: "", authority: "", identifier: "", sources: [] };
 const warn = (n: number): NotificationValue => ({
   state: "warn",
   method: ["visual", "sound"],
-  message: `warning ${n}`
+  message: `warning ${n}`,
+  data
 });
-const alert: NotificationValue = { state: "alert", method: ["visual"], message: "" };
-const normal: NotificationValue = { state: "normal", method: [], message: "" };
+const alert: NotificationValue = { state: "alert", method: ["visual"], message: "", data };
+const normal: NotificationValue = { state: "normal", method: [], message: "", data };
 const path = (n: number) => `notifications.navigation.navWarnings.w${n}`;
 const isEnd = ({ value }: { value: NotificationValue }) => value.state === "normal";
 
@@ -227,26 +229,14 @@ describe("what has not arrived", () => {
     expect(values).toEqual([{ path: path(1), value: warn(1) }]);
   });
 
-  test("while the data tree cannot be read nothing is sent again, and then only what was lost", () => {
+  test("while the data tree cannot be read all is sent again, and what arrived no more once it can", () => {
     const s = server();
-    s.own.update([
-      { path: path(1), value: warn(1) },
-      { path: path(2), value: alert }
-    ]);
-    s.is.nowMs += 1000;
-    const lost = [
-      { path: path(1), value: normal },
-      { path: path(2), value: warn(2) }
-    ];
     s.is.reads = false;
-    s.is.loses = (v) => v.path !== path(3);
-    s.own.update([...lost, { path: path(3), value: warn(3) }]);
-    s.is.loses = () => false;
-    expect(s.evaluate(100)).toEqual([]);
-    expect(s.errors[0]).toEqual(new Error("no tree"));
+    s.own.update([{ path: path(1), value: warn(1) }]);
+    expect(s.evaluate(10)).toEqual([1, 3, 7]);
+    expect(s.errors).toEqual(Array(7).fill(new Error("no tree")));
     s.is.reads = true;
-    expect(s.evaluate(100)).toEqual([1]);
-    expect(s.sent.slice(2)).toEqual(lost.map((v) => [v]));
+    expect(s.evaluate(100)).toEqual([]);
   });
 
   test("another source's value at the path is not this plugin's, whose own is looked for beside it", () => {
@@ -265,24 +255,6 @@ describe("what has not arrived", () => {
       return s.evaluate(1).length;
     });
     expect(again).toEqual([1, 1, 0]);
-  });
-
-  test("a server that names no source or time, or has no data tree, is sent nothing again", () => {
-    const nodes = [undefined, { value: {} }, { $source: PLUGIN_ID, value: normal }];
-    const sent: unknown[] = [];
-    let nowMs = T0;
-    for (const app of [{}, ...nodes.map((node) => ({ getSelfPath: () => node }))]) {
-      const own = new OwnValues(
-        app,
-        (values) => sent.push(values),
-        () => undefined,
-        () => nowMs
-      );
-      own.update([{ path: path(1), value: warn(1) }]);
-      nowMs += 100_000;
-      own.update([]);
-    }
-    expect(sent).toHaveLength(4);
   });
 
   test("a clock that is set back holds nothing up", () => {
