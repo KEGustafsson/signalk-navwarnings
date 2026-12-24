@@ -225,6 +225,8 @@ describe("startWatch", () => {
    *  whether a send throws. What is not given stays as it was. */
   interface Change {
     readonly boat?: Position | null;
+    /** The boat makes way on this course, radians, so there is a look-ahead. */
+    readonly course?: number;
     readonly warnings?: readonly NavWarning[];
     readonly fails?: boolean;
     /** The plugin stops and starts again in this second. */
@@ -243,6 +245,15 @@ describe("startWatch", () => {
     warnings: warnings.map((w) => ({
       ...w,
       geometry: w.geometry.map((g) => ({ ...g, shape: { type: "Point", coordinates: to } }))
+    }))
+  });
+  const withFarPart = (warnings: readonly NavWarning[]): { warnings: NavWarning[] } => ({
+    warnings: warnings.map((w) => ({
+      ...w,
+      geometry: w.geometry.flatMap((g) => [
+        g,
+        { ...g, shape: { type: "Point", coordinates: [20, 61] } }
+      ])
     }))
   });
   const noShape = (warnings: readonly NavWarning[]): Change => ({
@@ -382,6 +393,38 @@ describe("startWatch", () => {
       [{ ...NEAR, warnings: from(5) }, { boat: IN_MARGIN }, LOST],
       ["warn", "alert"]
     ],
+    // Before, for these three: silent, since the margin was lost with a part or with the notice.
+    [
+      "a distant part of its area was removed, with the boat in the margin",
+      [{ ...NEAR, ...withFarPart(from(5)) }, { boat: IN_MARGIN }, { ...LOST, warnings: from(5) }],
+      ["warn", "alert"]
+    ],
+    [
+      "its source was off, with the boat last in the margin",
+      [
+        { ...NEAR, warnings: from(5) },
+        { boat: IN_MARGIN },
+        { ...LOST, warnings: [] },
+        { warnings: from(5) }
+      ],
+      ["warn", "normal", "warn", "alert"]
+    ],
+    [
+      "the plugin had stopped, with the boat last in the margin",
+      [{ ...NEAR, warnings: from(5) }, { boat: IN_MARGIN }, { ...LOST, restarts: true }],
+      ["warn", "removed", "warn", "alert"]
+    ],
+    // Before: an alert, by the margin of the area it had in between.
+    [
+      "it was only ahead of the boat, and its area was near the boat in between",
+      [
+        { boat: IN_MARGIN, course: Math.PI, warnings: from(5) },
+        LOST,
+        corrected(from(5), IN_MARGIN),
+        { warnings: from(5) }
+      ],
+      ["warn", "warn", "warn", "warn"]
+    ],
     [
       "it had started and then had no shape",
       [{ ...NEAR, warnings: IN_FORCE }, LOST, noShape(IN_FORCE)],
@@ -399,7 +442,16 @@ describe("startWatch", () => {
     const t = host({
       now: () => T0 + second * 1000,
       warnings: () => is.warnings ?? [],
-      read: (p) => (p === "navigation.position" && is.boat ? position(is.boat) : undefined),
+      read: (p) => {
+        if (is.boat && p === "navigation.position") {
+          return position(is.boat);
+        }
+        const course: Record<string, number | undefined> = {
+          "navigation.courseOverGroundTrue": is.course,
+          "navigation.speedOverGround": is.course === undefined ? undefined : 5
+        };
+        return course[p] === undefined ? undefined : { value: course[p], timestamp: toIso(T0) };
+      },
       send: (values) => {
         if (is.fails === true) {
           throw new Error("bus down");

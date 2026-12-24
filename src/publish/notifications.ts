@@ -5,6 +5,7 @@ import {
   isJudged,
   restated,
   silent,
+  type Judged,
   type Notice,
   type NoticeState,
   type Vessel
@@ -157,9 +158,9 @@ export class Notifier {
   /** The latest notice tried and not confirmed, kept until a send for its key returns: when its
    *  end is not confirmed either, it is still the one last raised. */
   private readonly unsureNotices = new Map<WarningKey, Notice>();
-  /** The warnings in force that had a notice when a position last judged them, whatever was sent
-   *  or has ended since, also by `clear`; with the shapes they then had. */
-  private readonly judged = new Map<WarningKey, string>();
+  /** What a position gave the warnings in force that had a notice when one last judged them,
+   *  whatever was sent or has ended since, also by `clear`. */
+  readonly judged = new Map<WarningKey, Judged>();
   /** The boat as last known. The plugin keeps it, with the notices it gave, while it is stopped. */
   last: Vessel | undefined;
 
@@ -178,22 +179,18 @@ export class Notifier {
   }
 
   /** Sends what changed in the notices that the boat's position gives. */
-  update(notices: ReadonlyMap<WarningKey, Notice>, warnings: readonly NavWarning[]): void {
+  update(
+    notices: ReadonlyMap<WarningKey, Notice>,
+    warnings: readonly NavWarning[],
+    boat?: Vessel
+  ): void {
+    this.last = boat;
     for (const w of warnings.filter(isJudged)) {
-      setOrDelete(this.judged, w.key, notices.has(w.key) ? shapesOf(w) : undefined);
+      const notice = notices.get(w.key);
+      const judged = notice && { notice, geometry: w.geometry, boat };
+      setOrDelete(this.judged, w.key, judged);
     }
     this.sendChanged(notices, warnings);
-  }
-
-  /** What `raised` gives, of the warnings with the shapes a position last judged them by. */
-  raisedAsJudged(warnings: readonly NavWarning[]): Map<WarningKey, Notice> {
-    const out = this.raised();
-    for (const w of warnings) {
-      if (out.has(w.key) && this.judged.get(w.key) !== shapesOf(w)) {
-        out.delete(w.key);
-      }
-    }
-    return out;
   }
 
   /**
@@ -238,7 +235,8 @@ export class Notifier {
       const judged = this.judged.has(w.key) && isJudged(w);
       const given = judged ? byLast.get(w.key) : undefined;
       const shown = this.unsureNotices.get(w.key) ?? this.sentNotices.get(w.key);
-      // Not judged, as without a shape: an alert goes on, and nothing begins to sound.
+      // Not judged, as without a shape: an alert goes on, also one whose send was not confirmed,
+      // and nothing else sounds.
       const goesOn = !judged && shown?.state === "alert";
       const notice = given ?? (shown === undefined || goesOn ? shown : silent(shown));
       if (keep.has(w.key) && notice !== undefined) {
@@ -321,10 +319,6 @@ export class Notifier {
     this.sentNotices.clear();
     this.unsureNotices.clear();
   }
-}
-
-function shapesOf(warning: NavWarning): string {
-  return JSON.stringify(warning.geometry.map((g) => g.shape));
 }
 
 function setOrDelete<V>(map: Map<WarningKey, V>, key: WarningKey, value: V | undefined): void {

@@ -2,7 +2,7 @@ import type { Position } from "../foundation/geometry";
 import type { WarningKey } from "../foundation/key";
 import type { NavWarning } from "../foundation/model";
 import { Notifier, type PathValue } from "./notifications";
-import { relevance, type Notice, type RelevanceSettings } from "./relevance";
+import { relevance, relevanceByLast, type Notice, type RelevanceSettings } from "./relevance";
 import { activeRoute, readVessel, routeResourceWaypoints } from "./vessel";
 
 export const EVALUATE_EVERY_MS = 1000;
@@ -180,17 +180,6 @@ export function startWatch(
       ];
       // The status first: it holds even when sending the notifications fails.
       host.problem(problems.length > 0 ? problems.join("; ") : undefined);
-      if (typeof vessel !== "string") {
-        notifier.last = vessel;
-      }
-      // The margin that keeps a notice is for the shapes the boat was near: without a position they
-      // may have been corrected since.
-      const previous =
-        typeof vessel === "string" ? notifier.raisedAsJudged(warnings) : notifier.raised();
-      const notices =
-        notifier.last === undefined
-          ? new Map<WarningKey, Notice>()
-          : relevance(warnings, notifier.last, route.waypoints, host.settings, previous, nowMs);
       if (typeof vessel === "string") {
         // What was raised, also before a restart, stays until the boat's position is
         // known again, except for a warning that is no longer in force. One that has
@@ -198,9 +187,19 @@ export function startWatch(
         const inForce = new Set(
           warnings.filter((w) => w.state.status === "inForce").map((w) => w.key)
         );
-        notifier.endExcept(inForce, warnings, nowMs, notices);
+        const { last, judged } = notifier;
+        const { settings } = host;
+        const byLast =
+          last === undefined
+            ? new Map<WarningKey, Notice>()
+            : relevanceByLast(warnings, last, route.waypoints, settings, judged, nowMs);
+        notifier.endExcept(inForce, warnings, nowMs, byLast);
       } else {
-        notifier.update(notices, warnings);
+        notifier.update(
+          relevance(warnings, vessel, route.waypoints, host.settings, notifier.raised(), nowMs),
+          warnings,
+          vessel
+        );
       }
     } catch (e) {
       host.onError(e);
