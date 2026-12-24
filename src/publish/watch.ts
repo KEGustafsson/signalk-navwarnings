@@ -1,7 +1,7 @@
 import type { Position } from "../foundation/geometry";
 import type { NavWarning } from "../foundation/model";
 import { Notifier, type PathValue } from "./notifications";
-import { relevance, type RelevanceSettings } from "./relevance";
+import { relevance, type RelevanceSettings, type Vessel } from "./relevance";
 import { activeRoute, readVessel, routeResourceWaypoints } from "./vessel";
 
 export const EVALUATE_EVERY_MS = 1000;
@@ -107,6 +107,16 @@ async function routeState(host: WatchHost): Promise<RouteState> {
   }
 }
 
+/** The vessel, or why there is none. One that cannot be read is as one without a position, so what
+ *  no source reports any more still ends. */
+function vesselState(host: WatchHost, nowMs: number): Vessel | string {
+  try {
+    return readVessel((p) => host.read(p), nowMs);
+  } catch (e) {
+    return `the vessel's state could not be read: ${describe(e)}`;
+  }
+}
+
 /**
  * Reads the route, one read at a time. A read with no answer within
  * ROUTE_TIMEOUT_MS is given up, named in the status, and a new one started;
@@ -162,7 +172,7 @@ export function startWatch(
     try {
       const nowMs = host.now();
       const warnings = host.warnings(nowMs);
-      const vessel = readVessel((p) => host.read(p), nowMs);
+      const vessel = vesselState(host, nowMs);
       const problems = [
         ...(typeof vessel === "string" ? [`notifications not updated: ${vessel}`] : []),
         ...(route.problem === undefined ? [] : [route.problem])

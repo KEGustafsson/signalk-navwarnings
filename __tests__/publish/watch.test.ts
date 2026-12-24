@@ -204,6 +204,24 @@ describe("startWatch", () => {
     watch.stop();
   });
 
+  test("a vessel state that cannot be read is as no position: what is not reported any more ends", async () => {
+    // Before: nothing was judged, so the alert of a source switched off stayed.
+    const t = host();
+    const watch = startWatch(t.h);
+    t.h.read = () => {
+      throw new Error("no state");
+    };
+    await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
+    expect(t.states()).toEqual(["alert"]);
+    t.setWarnings([]);
+    await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
+    expect(t.states()).toEqual(["alert", "normal"]);
+    expect(t.problems.at(-1)).toBe(
+      "notifications not updated: the vessel's state could not be read: no state"
+    );
+    watch.stop();
+  });
+
   test("a warning that starts after the position is lost sounds at its start, once", async () => {
     // Decided on 2026-12-23: the boat may still be where it was last known to be.
     let nowMs = T0;
@@ -488,11 +506,11 @@ describe("startWatch", () => {
     const later = { ...buoy, validFrom: toIso(T0 + 3_600_000) };
 
     /**
-     * Alerts of warning 1 (source a), 2 and 3 (source c). 2 ends and the others are not sent again
+     * Alerts of warning 1 (source a, and b when `both`), 2 and 3 (source c). 2 ends and the others are not sent again
      * after its removal, then the position is lost. Gives the watch, what it sends from then on
      * and how to refuse a send or switch source a off.
      */
-    function owing() {
+    function owing(both = false) {
       const out: string[] = [];
       let refuses: (values: readonly PathValue[]) => boolean = () => false;
       let off = false;
@@ -521,10 +539,10 @@ describe("startWatch", () => {
         t.setWarnings(
           answerAt(T0, [complete("a", T0, a), complete("b", T0, b), complete("c", T0, c)]).warnings
         );
-      list([buoy], [at(2), at(3)]);
+      list([buoy], [at(2), at(3)], both ? [buoy] : []);
       const watch = startWatch(t.h);
       t.self.delete("navigation.position");
-      list([buoy], [at(3)]);
+      list([buoy], [at(3)], both ? [buoy] : []);
       watch.evaluate();
       jest.clearAllTimers();
       out.length = 0;
@@ -535,10 +553,10 @@ describe("startWatch", () => {
         refuse: (when: typeof refuses) => {
           refuses = when;
         },
-        /** Source a is switched off; b gives warning 1 for a later start. */
+        /** Source a is switched off; b gives warning 1, for a later start unless it did before. */
         switchOff: () => {
           off = true;
-          list([], [at(3)], [later]);
+          list([], [at(3)], [both ? buoy : later]);
         },
         said: () => [...new Set(out)].sort()
       };
@@ -564,11 +582,23 @@ describe("startWatch", () => {
       const o = owing();
       o.refuse(() => false);
       o.switchOff();
+      o.t.h.warnings = () => {
+        throw new Error("no store");
+      };
+      o.watch.evaluate();
+      expect(o.said()).toEqual(["3-2026 alert c"]);
+    });
+
+    test("comes back as its other source gives it when the vessel's state cannot be read", () => {
+      // Before: nothing was judged, and the notice that names source a was rightly not sent again.
+      const o = owing(true);
+      o.refuse(() => false);
+      o.switchOff();
       o.t.h.read = () => {
         throw new Error("no state");
       };
       o.watch.evaluate();
-      expect(o.said()).toEqual(["3-2026 alert c"]);
+      expect(o.said()).toEqual(["1-2026 alert b", "3-2026 alert c"]);
     });
 
     test("comes back on its own when it is refused together with the end of another", () => {

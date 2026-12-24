@@ -1309,12 +1309,9 @@ read is written within 30 minutes, with the next change or at stop: the file hol
 and with all sources on, 6.9 MB on 2026-12-22, a write after each of the 66 reads an hour would
 put 11 GB a day on an SD card. After a write that failed, the next read is written at once. The
 file carries a version. A file that is damaged or of another version is renamed to
-`warnings.json.unreadable`, the store starts empty and the plugin status says so. A file that
-cannot be read may be whole. The store starts empty and the status says so, but the file stays in
-its place until the first save, for a start before that to read again. Before it replaces the
-file, the save gives it the second name too, or copies it where the file system has no hard links;
-when neither can be done, the save fails and the status says so. The file is never moved, so a
-save cut short leaves it for the next start, also of an earlier version. At start each stored report takes the attribution and licence its source's
+`warnings.json.unreadable`, the store starts empty and the plugin status says so. With one that
+cannot be read the store starts empty too, and the status says so; it stays in its place until
+the next save replaces it. At start each stored report takes the attribution and licence its source's
 descriptor now gives (invariant 6), so a report no read updates, one the source has withdrawn,
 does not keep those of the version that stored it. This holds for a disabled source too, as its
 descriptor is known; only a report from a source this version does not know keeps its own.
@@ -1453,7 +1450,7 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
   agrees with the great-circle distance to 0.5 %.
 - A position, COG or SOG older than 2 min is not used. Without a current position nothing is
   raised or cleared, and the status says `notifications not updated: no vessel position` (or
-  that the position is old). Three exceptions. The notices of warnings no longer in force end (a
+  that the position is old or could not be read). Three exceptions. The notices of warnings no longer in force end (a
   warning in force that has lost its shape keeps its notice). A notice that stays keeps why it was
   raised, and is sent again when what it says changes: the line of the warning's text it names, its
   sources or its start, as when one of its sources is switched off (§6.5): it names no source that is not read, and is a `warn` when the
