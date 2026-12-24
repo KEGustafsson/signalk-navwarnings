@@ -97,7 +97,7 @@ no notification is raised or cleared, and the plugin status says so, except that
 
 - one for a warning that is no longer in force, or whose sources are all switched off, ends;
 - one that now says something else, or whose last send was not confirmed, is sent again;
-- a warning that had one is judged by the boat's last known position: a `warn` of one that starts
+- a warning that has or had one is judged by the boat's last known position: a `warn` of one that starts
   later becomes an `alert` at its start when the boat was in or near it, an `alert` becomes a `warn`
   when the warning's area is corrected and the boat was not, and one that ended because the plugin
   stopped, its source was switched off, or its warning was withdrawn or lost its position is raised

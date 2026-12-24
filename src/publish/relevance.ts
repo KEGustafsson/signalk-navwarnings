@@ -121,7 +121,7 @@ function before(start: string, notice: Notice): Notice {
   return { state: "warn", reason: `${notice.reason}, from ${from}`, atStart: notice };
 }
 
-function startsLater(
+export function startsLater(
   warning: NavWarning,
   nowMs: number
 ): warning is NavWarning & { readonly validFrom: string } {
