@@ -1448,9 +1448,9 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
   (`src/foundation/distance.ts`), which holds near the path and not near the poles. A property
   test checks one case: from a position to a point within 30 km, up to 70° of latitude, it
   agrees with the great-circle distance to 0.5 %.
-- A position, COG or SOG older than 2 min is not used. Without a current position nothing is
+- A position, COG or SOG older than 2 min, or that cannot be read, is not used. Without a current position nothing is
   raised or cleared, and the status says `notifications not updated: no vessel position` (or
-  that the position is old or could not be read). Three exceptions. The notices of warnings no longer in force end (a
+  that the position is old). Three exceptions. The notices of warnings no longer in force end (a
   warning in force that has lost its shape keeps its notice). A notice that stays keeps why it was
   raised, and is sent again when what it says changes: the line of the warning's text it names, its
   sources or its start, as when one of its sources is switched off (§6.5): it names no source that is not read, and is a `warn` when the
