@@ -225,14 +225,14 @@ describe("startWatch", () => {
    *  whether a send throws. What is not given stays as it was. */
   interface Change {
     readonly boat?: Position | null;
-    /** The position is older than 2 min. */
-    readonly old?: boolean;
+    /** The position's time is 3 min back: it comes from a receiver whose clock is. */
+    readonly behind?: boolean;
     /** The boat makes way on this course, radians, so there is a look-ahead. */
     readonly course?: number;
     readonly warnings?: readonly NavWarning[];
     readonly fails?: boolean;
-    /** The plugin stops and starts again in this second. */
-    readonly restarts?: true;
+    /** The plugin stops and starts again in this second, or this many minutes later. */
+    readonly restarts?: true | number;
   }
   const from = (second: number) =>
     IN_FORCE.map((w) => ({ ...w, validFrom: toIso(T0 + second * 1000) }));
@@ -377,9 +377,33 @@ describe("startWatch", () => {
       "the boat sailed while the plugin was stopped, to an old position",
       [
         { ...NEAR, warnings: from(5) },
-        { ...LEAVES, old: true, restarts: true }
+        { ...LEAVES, restarts: 3 }
       ],
       ["warn", "removed"]
+    ],
+    [
+      "the plugin was stopped until the position was old, and the boat had stayed in the margin",
+      [{ ...NEAR, warnings: IN_FORCE }, { boat: IN_MARGIN }, { restarts: 3 }],
+      ["alert", "removed", "alert"]
+    ],
+    [
+      "old and current positions take turns, in the margin",
+      [
+        { ...NEAR, warnings: IN_FORCE },
+        { boat: IN_MARGIN, behind: true },
+        { behind: false },
+        { behind: true }
+      ],
+      ["alert"]
+    ],
+    [
+      "its shape was gone, and was back with the position, in the margin",
+      [
+        { ...NEAR, warnings: from(5) },
+        { ...LOST, ...noShape(from(5)) },
+        { boat: IN_MARGIN, warnings: from(5) }
+      ],
+      ["warn", "alert"]
     ],
     // Before: an alert at the start, with the margin of the area it had before.
     [
@@ -491,14 +515,15 @@ describe("startWatch", () => {
     ]
   ])("what is sent when the position is lost: %s", (_, changes, states) => {
     let second = 0;
+    let stoppedMs = 0;
     let is: Change = {};
     const sent: string[] = [];
     const t = host({
-      now: () => T0 + second * 1000,
+      now: () => T0 + second * 1000 + stoppedMs,
       warnings: () => is.warnings ?? [],
       read: (p) => {
         if (is.boat && p === "navigation.position") {
-          return position(is.boat, is.old === true ? T0 - 3 * 60_000 : T0);
+          return position(is.boat, is.behind === true ? T0 - 3 * 60_000 : T0);
         }
         const course: Record<string, number | undefined> = {
           "navigation.courseOverGroundTrue": is.course,
@@ -519,8 +544,10 @@ describe("startWatch", () => {
     let watch = startWatch(t.h, notifier);
     for (second = 1; second <= 7; second += 1) {
       is = { ...is, ...changes[second] };
-      if (changes[second]?.restarts) {
+      const restarts = changes[second]?.restarts;
+      if (restarts !== undefined) {
         watch.stop();
+        stoppedMs = restarts === true ? 0 : restarts * 60_000;
         watch = startWatch(t.h, notifier);
       } else {
         watch.evaluate();

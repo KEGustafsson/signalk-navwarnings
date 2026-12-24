@@ -1467,14 +1467,16 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
   - An `alert` or `warn` whose last send was not confirmed is sent again: it may already be shown,
     so this keeps it from going missing. A `normal` whose send was not confirmed is not, since that
     would clear a notice: the notice last raised before it, whether or not its own send was
-    confirmed, is sent again in its place, as it was, and again when the warning's text or sources
-    change. An `alert` is sent with its sound, so it can sound again when the `normal` did reach the
-    server. A `warn` is sent as a `warn`: only the last known position, as above, makes it an
-    `alert` at its start. The `normal` is sent when the position is known again and the boat is
-    still clear of the warning.
-  - The last known position is the one the server holds, however old, or the last one used when it
-    holds none. That one, and which warnings had a notice by a position, are held in memory: they
-    are kept while the plugin is stopped and lost when the server restarts.
+    confirmed, is sent again in its place. When the last known position does not judge the warning,
+    since the boat was clear of it or it has no shape, that is as it was, and again each time the
+    warning's text or sources change. An `alert` is sent with its sound, so it can sound again when
+    the `normal` did reach the server. A `warn` is sent as a `warn`: only the last known position,
+    as above, makes it an `alert` at its start. The `normal` is sent when the position is known
+    again and the boat is still clear of the warning.
+  - The last known position is the last one used. When the plugin starts, it is the one the server
+    then holds, if any, however old, since the boat may have moved while the plugin was stopped. It,
+    and which warnings had a notice by a position, are held in memory: they are kept while the
+    plugin is stopped and lost when the server restarts.
 - The route is read every 10 s, one read at a time. A read with no answer within 30 s is given
   up and a new one started; the answer of a read given up is dropped. A server without the
   Course API, a route without waypoints, a route that could not be read and a read given up are
