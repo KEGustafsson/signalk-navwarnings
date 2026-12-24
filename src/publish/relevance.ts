@@ -239,3 +239,60 @@ export function relevance(
   }
   return out;
 }
+
+/** What a position gave a warning, with the shapes it was given for. */
+export interface Judged {
+  readonly notice: Notice;
+  readonly geometry: NavWarning["geometry"];
+  readonly boat: Vessel | undefined;
+}
+
+/**
+ * What the boat's last known position gives the warnings that had a notice when a position last
+ * judged them, as they now are. When that was this position, the notice it gave is kept with the
+ * wider margin, as at a further fix, by the shapes the warning still has. Any other shape has to be
+ * within the distance.
+ */
+export function relevanceByLast(
+  warnings: readonly NavWarning[],
+  boat: Vessel,
+  route: readonly Position[] | undefined,
+  settings: RelevanceSettings,
+  judged: ReadonlyMap<WarningKey, Judged>,
+  nowMs: number
+): Map<WarningKey, Notice> {
+  const had = warnings.filter((w) => judged.has(w.key));
+  const out = relevance(had, boat, route, settings, new Map(), nowMs);
+  const gave = new Map<WarningKey, Notice>();
+  const unchanged: NavWarning[] = [];
+  for (const w of had) {
+    const was = judged.get(w.key);
+    if (was?.boat === boat) {
+      const shapes = new Set(was.geometry.map((g) => textOf(g.shape)));
+      gave.set(w.key, was.notice);
+      unchanged.push({ ...w, geometry: w.geometry.filter((g) => shapes.has(textOf(g.shape))) });
+    }
+  }
+  for (const [key, notice] of relevance(unchanged, boat, route, settings, gave, nowMs)) {
+    if (isAlert(notice) || !isAlert(out.get(key))) {
+      out.set(key, notice);
+    }
+  }
+  return out;
+}
+
+function isAlert(notice: Notice | undefined): boolean {
+  return (notice?.atStart ?? notice)?.state === "alert";
+}
+
+/** A shape as text, to compare it with one that was read again. Shapes do not change. */
+function textOf(shape: WarningShape): string {
+  let text = TEXTS.get(shape);
+  if (text === undefined) {
+    text = JSON.stringify(shape);
+    TEXTS.set(shape, text);
+  }
+  return text;
+}
+
+const TEXTS = new WeakMap<WarningShape, string>();

@@ -1399,17 +1399,20 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
     that is not read (§6.5). So at its start it becomes an `alert`, which sounds, when the last
     known position was in or near it. That holds also when its notice had ended because its shape
     or its source was gone or the plugin was stopped, and that is back. The margin that keeps a
-    raised notice counts only for the shapes it was raised for.
+    notice counts for the shapes the warning had when the last known position gave it, whether or
+    not it is raised, and for no others.
   - One that has no shape cannot be judged: it keeps the notice it has, and does not begin to sound
-    until it has a shape again.
+    until it has a shape again, except that an `alert` whose last send was not confirmed is sent
+    again as below.
   - When the last known position does not give it one, as when its shape was corrected, the notice
     it has stays as a `warn`, which does not sound.
   - An `alert` or `warn` whose last send was not confirmed is sent again: it may already be shown,
     so this keeps it from going missing. A `normal` whose send was not confirmed is not, since that
     would clear a notice: the notice last raised before it, whether or not its own send was
-    confirmed, is sent again in its place. An `alert` is sent with its sound, so it can sound again
-    when the `normal` did reach the server; a `warn` does not become an `alert` at a start to come.
-    The `normal` is sent when the position is known again and the boat is still clear of the warning.
+    confirmed, is sent again in its place, as it was. An `alert` is sent with its sound, so it can
+    sound again when the `normal` did reach the server. A `warn` is sent as a `warn`: only the last
+    known position, as above, makes it an `alert` at its start. The `normal` is sent when the
+    position is known again and the boat is still clear of the warning.
   - The last known position, and which warnings had a notice by a position, are held in memory: they
     are kept while the plugin is stopped and lost when the server restarts.
 - The route is read every 10 s, one read at a time. A read with no answer within 30 s is given
