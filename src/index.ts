@@ -177,7 +177,6 @@ function startNotifications(
           ? (id) => resources.getResource("routes", id)
           : undefined,
       send: (values) => held.own.update(values),
-      retry: () => held.own.retry(isRead()),
       problem: (text) => {
         const before = problems.get("notifications");
         if (text === before) {

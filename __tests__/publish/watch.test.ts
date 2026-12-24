@@ -852,35 +852,10 @@ describe("startWatch", () => {
     expect(t.problems.at(-1)).toBeUndefined();
   });
 
-  test("every evaluation retries what is owed, and one whose retry fails still sets the status", async () => {
-    let retries = 0;
-    let fail = true;
-    const t = host({
-      retry: () => {
-        retries += 1;
-        if (fail) {
-          throw new Error("bus down");
-        }
-      }
-    });
-    const watch = startWatch(t.h);
-    t.self.delete("navigation.position");
-    await jest.advanceTimersByTimeAsync(2 * EVALUATE_EVERY_MS);
-    fail = false;
-    await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
-    watch.stop();
-    // Each evaluation retried; each while it failed was reported, and evaluation went on.
-    expect([
-      retries >= 4,
-      t.errors.length,
-      new Set(t.errors.map((e) => (e as Error).message)),
-      t.problems.filter((p) => p?.startsWith("notifications not updated")).length >= 2
-    ]).toEqual([true, retries - 1, new Set(["bus down"]), true]);
-  });
-
-  test("a notice whose end was refused before the position was lost stays when another ends", () => {
-    // Before: the removal took it from the server and nothing sent it again.
+  test("a notice that ends takes no other from the server, and sends none again", () => {
+    // Before: every one was removed, and those still raised were sent again, with their sound.
     const tree = new Map<string, string | undefined>();
+    const sent: string[] = [];
     let down = false;
     const own = new OwnValues(
       { deltaCache: { removeSource: () => tree.clear() } },
@@ -888,14 +863,25 @@ describe("startWatch", () => {
         if (down) {
           throw new Error("bus down");
         }
-        values.forEach((v) => tree.set(v.path, v.value?.state));
+        for (const { path, value } of values) {
+          tree.set(path, value?.state);
+          sent.push(`${path.slice(-6)} ${value?.state}`);
+        }
       },
       () => undefined
     );
-    const t = host({ send: (values) => own.update(values), retry: () => own.retry() });
+    const t = host({ send: (values) => own.update(values) });
     const second = observation(key(2), { geometry: buoy.geometry });
     t.setWarnings(answerAt(T0, [complete("a", T0, [buoy, second])]).warnings);
     const watch = startWatch(t.h);
+    expect(sent.splice(0)).toEqual(["1-2026 alert", "2-2026 alert"]);
+    t.setWarnings(IN_FORCE);
+    watch.evaluate();
+    watch.evaluate();
+    expect(sent.splice(0)).toEqual(["2-2026 normal"]);
+    // Also when the end of the other was refused before the position was lost.
+    t.setWarnings(answerAt(T0, [complete("a", T0, [buoy, second])]).warnings);
+    watch.evaluate();
     down = true;
     t.self.set("navigation.position", position(destination(BUOY, 0, 5 * NM)));
     watch.evaluate();
@@ -903,122 +889,9 @@ describe("startWatch", () => {
     t.self.delete("navigation.position");
     t.setWarnings(IN_FORCE);
     watch.evaluate();
-    watch.evaluate();
-    expect([...tree]).toEqual([[PATH, "alert"]]);
+    expect(tree.get(PATH)).toBe("alert");
     watch.stop();
-  });
-
-  describe("what a removal left unsent", () => {
-    const at = (n: number) => observation(key(n), { geometry: buoy.geometry });
-    const later = { ...buoy, validFrom: toIso(T0 + 3_600_000) };
-
-    /**
-     * Alerts of warning 1 (source a, and b when `both`), 2 and 3 (source c). 2 ends and the others are not sent again
-     * after its removal, then the position is lost. Gives the watch, what it sends from then on
-     * and how to refuse a send or switch source a off.
-     */
-    function owing(both = false) {
-      const out: string[] = [];
-      let refuses: (values: readonly PathValue[]) => boolean = () => false;
-      let off = false;
-      const own = new OwnValues(
-        { deltaCache: { removeSource: () => undefined } },
-        (values) => {
-          if (refuses(values)) {
-            throw new Error("bus down");
-          }
-          for (const { path, value } of values) {
-            out.push(`${path.slice(-6)} ${value?.state} ${value?.data?.sources[0]?.sourceId}`);
-          }
-          // Until it is set again: what follows the end of 2 is refused.
-          if (values.some((v) => v.value?.state === "normal")) {
-            refuses = () => true;
-          }
-        },
-        () => undefined
-      );
-      const t = host({
-        send: (values) => own.update(values),
-        retry: () => own.retry((id) => !off || id !== "a")
-      });
-      type Listed = (typeof buoy)[];
-      const list = (a: Listed, c: Listed, b: Listed = []) =>
-        t.setWarnings(
-          answerAt(T0, [complete("a", T0, a), complete("b", T0, b), complete("c", T0, c)]).warnings
-        );
-      list([buoy], [at(2), at(3)], both ? [buoy] : []);
-      const watch = startWatch(t.h);
-      t.self.delete("navigation.position");
-      list([buoy], [at(3)], both ? [buoy] : []);
-      watch.evaluate();
-      jest.clearAllTimers();
-      out.length = 0;
-      return {
-        t,
-        watch,
-        list,
-        refuse: (when: typeof refuses) => {
-          refuses = when;
-        },
-        /** Source a is switched off; b gives warning 1, for a later start unless it did before. */
-        switchOff: () => {
-          off = true;
-          list([], [at(3)], [both ? buoy : later]);
-        },
-        said: () => [...new Set(out)].sort()
-      };
-    }
-
-    test("is sent, but not one of a source switched off since", () => {
-      const o = owing();
-      o.refuse(() => false);
-      o.switchOff();
-      o.watch.evaluate();
-      expect(o.said()).toEqual(["1-2026 warn b", "3-2026 alert c"]);
-    });
-
-    test("comes back when a newer notice is refused, without one of a source switched off", () => {
-      const o = owing();
-      o.refuse((values) => values.some((v) => v.value?.state === "warn"));
-      o.switchOff();
-      o.watch.evaluate();
-      expect(o.said()).toEqual(["3-2026 alert c"]);
-    });
-
-    test("comes back when the evaluation fails, without one of a source switched off", () => {
-      const o = owing();
-      o.refuse(() => false);
-      o.switchOff();
-      o.t.h.warnings = () => {
-        throw new Error("no store");
-      };
-      o.watch.evaluate();
-      expect(o.said()).toEqual(["3-2026 alert c"]);
-    });
-
-    test("comes back as its other source gives it when the vessel's state cannot be read", () => {
-      // Before: nothing was judged, and the notice that names source a was rightly not sent again.
-      const o = owing(true);
-      o.refuse(() => false);
-      o.switchOff();
-      o.t.h.read = () => {
-        throw new Error("no state");
-      };
-      o.watch.evaluate();
-      expect(o.said()).toEqual(["1-2026 alert b", "3-2026 alert c"]);
-    });
-
-    test("comes back on its own when it is refused together with the end of another", () => {
-      // Before: a notice refused once was left out of the retry.
-      const o = owing();
-      o.t.self.set("navigation.position", position(destination(BUOY, 0, 5 * NM)));
-      o.watch.evaluate();
-      o.t.self.delete("navigation.position");
-      o.refuse((values) => values.some((v) => v.value?.state === "normal"));
-      o.list([buoy], []);
-      o.watch.evaluate();
-      expect(o.said()).toContain("1-2026 alert a");
-    });
+    expect(tree.size).toBe(0);
   });
 
   test("an error while evaluating or clearing goes to onError, not out of the timer", async () => {

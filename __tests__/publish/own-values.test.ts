@@ -57,25 +57,25 @@ describe("OwnValues", () => {
     expect(s.sent).toEqual([]);
   });
 
-  test("an ended path is sent to clients, then removed, and what is still raised is sent again", () => {
+  test("an ended path stays as it ended while another is raised, which is not sent again", () => {
     const s = server();
     s.own.update([
       { path: path(1), value: alert(1) },
       { path: path(2), value: alert(2) }
     ]);
+    s.own.update([{ path: path(1), value: normal }]);
+    // Before: every value was removed, and the alert of path 2 sent again, with its sound.
+    expect(s.sent.slice(1)).toEqual([[{ path: path(1), value: normal }]]);
     expect(s.removed).toEqual([]);
-    s.own.update([{ path: path(1), value: null }]);
-    expect(s.sent.slice(1)).toEqual([
-      [{ path: path(1), value: null }],
-      [{ path: path(2), value: alert(2) }]
+    expect([...s.tree]).toEqual([
+      [path(1), normal],
+      [path(2), alert(2)]
     ]);
+    // Null ends a path as a normal state does. None is raised then, and all are removed.
+    s.own.update([{ path: path(2), value: null }]);
     expect(s.removed).toEqual([PLUGIN_ID]);
-    expect([...s.tree]).toEqual([[path(2), alert(2)]]);
-
-    // A normal state ends a path as null does.
-    s.own.update([{ path: path(2), value: normal }]);
     expect(s.tree.size).toBe(0);
-    expect(s.sent).toHaveLength(4);
+    expect(s.sent).toHaveLength(3);
   });
 
   test("without a removable cache the end is what is sent", () => {
@@ -89,44 +89,23 @@ describe("OwnValues", () => {
     ]);
   });
 
-  test("a removal that throws is reported and the raised paths are still sent again", () => {
+  test("a removal that throws is reported, and made after the next end", () => {
     const s = server();
-    (s.app as { deltaCache: { removeSource: () => void } }).deltaCache.removeSource = () => {
+    const cache = (s.app as { deltaCache: { removeSource: (ref: string) => void } }).deltaCache;
+    const remove = cache.removeSource;
+    cache.removeSource = () => {
       throw new Error("no cache");
     };
-    s.own.update([
-      { path: path(1), value: alert(1) },
-      { path: path(2), value: alert(2) }
-    ]);
+    s.own.update([{ path: path(1), value: alert(1) }]);
     s.own.update([{ path: path(1), value: null }]);
     expect(s.errors).toEqual([new Error("no cache")]);
-    expect(s.sent.at(-1)).toEqual([{ path: path(2), value: alert(2) }]);
+    cache.removeSource = remove;
+    s.own.update([{ path: path(2), value: alert(2) }]);
+    s.own.update([{ path: path(2), value: null }]);
+    expect(s.tree.size).toBe(0);
   });
 
-  test("raised paths owed after a removal are sent with the next update when their send throws, which is reported", () => {
-    const s = server();
-    s.own.update([
-      { path: path(1), value: alert(1) },
-      { path: path(2), value: alert(2) }
-    ]);
-    let calls = 0;
-    const send = s.sent.push.bind(s.sent);
-    s.sent.push = (...items) => {
-      calls += 1;
-      if (calls === 2) {
-        throw new Error("refused");
-      }
-      return send(...items);
-    };
-    // The end itself was sent, so the caller is not told to send it again.
-    s.own.update([{ path: path(1), value: null }]);
-    expect([s.errors, s.tree.size]).toEqual([[new Error("refused")], 0]);
-    s.sent.push = send;
-    s.own.update([{ path: path(3), value: alert(3) }]);
-    expect([...s.tree.keys()].sort()).toEqual([path(2), path(3)]);
-  });
-
-  test("an end whose send throws leaves its path raised, so a later removal sends it again", () => {
+  test("an end whose send throws leaves its path raised, so nothing is removed until it is sent", () => {
     const s = server();
     s.own.update([
       { path: path(1), value: alert(1) },
@@ -138,117 +117,51 @@ describe("OwnValues", () => {
     };
     expect(() => s.own.update([{ path: path(1), value: normal }])).toThrow("refused");
     s.sent.push = send;
-    // Path 2 ends: the source is removed, and path 1, whose end was never sent, comes back.
     s.own.update([{ path: path(2), value: null }]);
-    expect([...s.tree]).toEqual([[path(1), alert(1)]]);
-  });
-
-  test("raised paths owed after a removal are sent by retry, with no update", () => {
-    const s = server();
-    s.own.update([
-      { path: path(1), value: alert(1) },
-      { path: path(2), value: alert(2) }
-    ]);
-    let calls = 0;
-    const send = s.sent.push.bind(s.sent);
-    s.sent.push = (...items) => {
-      calls += 1;
-      if (calls === 2) {
-        throw new Error("refused");
-      }
-      return send(...items);
-    };
+    expect(s.tree.get(path(1))).toEqual(alert(1));
+    expect(s.removed).toEqual([]);
     s.own.update([{ path: path(1), value: normal }]);
-    s.sent.push = send;
-    s.own.retry();
-    const sentAfter = s.sent.length;
-    // Nothing owed: a retry sends nothing.
-    s.own.retry();
-    expect([[...s.tree], s.sent.length]).toEqual([[[path(2), alert(2)]], sentAfter]);
+    expect(s.tree.size).toBe(0);
   });
 
-  test("an owed one that names a source that is not read any more is not sent by retry, and still owed", () => {
-    // Before: the alert of a source switched off sounded again when the evaluation failed.
-    const s = server();
-    const of = (n: number, sourceId: string): PathValue => ({
-      path: path(n),
-      value: { ...alert(n), data: { sources: [{ sourceId }] } } as unknown as NotificationValue
-    });
-    s.own.update([of(1, "a"), of(2, "b"), of(3, "b")]);
-    const send = s.sent.push.bind(s.sent);
-    let calls = 0;
-    s.sent.push = (...items) => {
-      calls += 1;
-      if (calls === 2) {
-        throw new Error("refused");
-      }
-      return send(...items);
-    };
-    s.own.update([{ path: path(3), value: null }]);
-    s.own.retry((id) => id !== "a");
-    expect([...s.tree.keys()]).toEqual([path(2)]);
-    // Switched on again before anything ended it.
-    s.own.retry(() => true);
-    expect([...s.tree.keys()].sort()).toEqual([path(1), path(2)]);
-  });
-
-  test("property: the server holds only raised paths, never an ended one, and after a retry all of them", () => {
+  test("property: the server holds each raised path as last sent, no other as raised, and nothing once none is raised", () => {
     const step = fc.record({
       changes: fc.array(
         fc.record({ n: fc.integer({ min: 0, max: 5 }), end: fc.boolean(), asNormal: fc.boolean() }),
         { minLength: 1, maxLength: 4 }
       ),
-      // Which send of the update fails: none, its own, or the one after a removal.
-      fails: fc.constantFrom(0, 1, 2)
+      refused: fc.boolean()
     });
     fc.assert(
       fc.property(fc.array(step, { maxLength: 12 }), (steps) => {
         const s = server();
         const send = s.sent.push.bind(s.sent);
-        // The raised paths whose last value was delivered.
-        const model = new Map<string, unknown>();
-        const sorted = (keys: Iterable<string>) => JSON.stringify([...keys].sort());
+        const raised = new Map<string, unknown>();
+        const sorted = (of: Iterable<[string, unknown]>) => JSON.stringify([...of].sort());
+        const isRaised = ([, v]: [string, unknown]) =>
+          v !== null && (v as { state: string }).state !== "normal";
         s.own.removeAll();
-        for (const { changes, fails } of steps) {
+        for (const { changes, refused } of steps) {
           const values: PathValue[] = changes.map(({ n, end, asNormal }) => ({
             path: path(n),
             value: end ? (asNormal ? normal : null) : alert(n)
           }));
-          let calls = 0;
-          s.sent.push = (...items) => {
-            calls += 1;
-            if (calls === fails) {
-              throw new Error("refused");
-            }
-            return send(...items);
-          };
-          let delivered = true;
+          s.sent.push = refused
+            ? () => {
+                throw new Error("refused");
+              }
+            : send;
+          const before = s.sent.length;
           try {
             s.own.update(values);
+            values.forEach((v) => raised.set(v.path, v.value));
+            [...raised].filter((of) => !isRaised(of)).forEach(([k]) => raised.delete(k));
           } catch {
-            delivered = calls > 1;
+            // Not sent: nothing changes.
           }
-          if (delivered) {
-            for (const v of values) {
-              const ended = v.value === null || (v.value as { state: string }).state === "normal";
-              if (ended) {
-                model.delete(v.path);
-              } else {
-                model.set(v.path, v.value);
-              }
-            }
-          }
-          const ends = [...s.tree.values()].filter(
-            (v) => v === null || (v as { state: string }).state === "normal"
-          );
-          const extra = [...s.tree.keys()].filter((k) => !model.has(k));
-          s.sent.push = send;
-          s.own.retry();
-          if (
-            ends.length > 0 ||
-            extra.length > 0 ||
-            sorted(s.tree.keys()) !== sorted(model.keys())
-          ) {
+          const holds = sorted([...s.tree].filter(isRaised)) === sorted(raised);
+          const own = s.sent.length === before + (refused ? 0 : 1);
+          if (!holds || !own || (!refused && raised.size === 0 && s.tree.size > 0)) {
             return false;
           }
         }
