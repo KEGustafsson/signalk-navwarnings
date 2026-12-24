@@ -200,12 +200,14 @@ export class Notifier {
     const byKey = new Map(warnings.map((w) => [w.key, w]));
     const changed = new Map<WarningKey, NotificationValue>();
     for (const [key, notice] of notices) {
-      const value = raise(key, byKey.get(key), notice);
+      const warning = byKey.get(key);
+      const value = raise(key, warning, notice);
       const before = this.sent.get(key);
       if (before === undefined || this.unsure.has(key) || !same(before, value)) {
         changed.set(key, value);
-      } else {
-        // Shown as it is, but what it becomes at the warning's start may have changed.
+      } else if (warning !== undefined && isJudged(warning)) {
+        // Shown as it is, but what it becomes at the warning's start may have changed. One that has
+        // no shape keeps the notice it has.
         this.sentNotices.set(key, notice);
       }
     }

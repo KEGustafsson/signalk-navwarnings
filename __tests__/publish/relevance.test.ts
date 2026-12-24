@@ -10,6 +10,7 @@ import {
   lookAhead,
   MIN_LOOK_AHEAD_SOG,
   relevance,
+  relevanceByLast,
   type Notice,
   type RelevanceSettings,
   type Vessel
@@ -268,6 +269,56 @@ describe("relevance", () => {
       "ahead on the boat's course within 30 min, from 2026-12-13 10:00 UTC"
     );
   });
+});
+
+describe("relevanceByLast", () => {
+  const BESIDE: WarningShape = {
+    type: "Point",
+    coordinates: destination(BUOY, Math.PI / 2, 1.05 * NM)
+  };
+  const west = (m: number) => destination(BUOY, (3 * Math.PI) / 2, m);
+  const AREA_50_M_OFF: WarningShape = {
+    type: "Polygon",
+    coordinates: [[west(50), west(500), destination(west(500), NORTH, 500), west(50)]]
+  };
+
+  test.each<[string, Vessel, Position[] | undefined, Notice, WarningShape, string | undefined]>([
+    [
+      "ahead",
+      south(3, { cogRad: NORTH, sogMs: 5 }),
+      undefined,
+      { state: "warn", reason: "ahead on the boat's course within 30 min" },
+      BESIDE,
+      undefined
+    ],
+    [
+      "on the route",
+      south(3),
+      [south(3).position, destination(BUOY, NORTH, 3 * NM)],
+      { state: "warn", reason: "on the active route" },
+      BESIDE,
+      undefined
+    ],
+    [
+      "inside",
+      { position: BUOY },
+      undefined,
+      { state: "alert", reason: INSIDE },
+      AREA_50_M_OFF,
+      "near the boat"
+    ]
+  ])(
+    "only a shape the notice was given for has its margin: %s",
+    (_, boat, route, notice, shape, without) => {
+      const warnings = inForce(located(1, shape));
+      const reasonWhenGivenFor = (geometry: NavWarning["geometry"]) => {
+        const judged = new Map([[key(1), { notice, geometry, boat }]]);
+        return relevanceByLast(warnings, boat, route, SETTINGS, judged, T0).get(key(1))?.reason;
+      };
+      expect(reasonWhenGivenFor(warnings[0]?.geometry ?? [])).toBe(notice.reason);
+      expect(reasonWhenGivenFor(one[0]?.geometry ?? [])).toBe(without);
+    }
+  );
 });
 
 describe("the cost of an evaluation (plan §10)", () => {

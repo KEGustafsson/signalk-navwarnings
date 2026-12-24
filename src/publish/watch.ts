@@ -168,6 +168,11 @@ export function startWatch(
         : undefined
   };
   let stopped = false;
+  // The boat may have moved while the plugin was stopped. After this every current position is used.
+  const held = vesselPosition(readPath(host, "navigation.position"));
+  if (held !== undefined && String(held) !== String(notifier.last?.position)) {
+    notifier.last = { position: held };
+  }
 
   const evaluate = (): void => {
     try {
@@ -181,17 +186,11 @@ export function startWatch(
       // The status first: it holds even when sending the notifications fails.
       host.problem(problems.length > 0 ? problems.join("; ") : undefined);
       if (typeof vessel === "string") {
-        // No notice of a warning in force ends without a position, also when the warning
+        // No notice of a listed warning in force ends without a position, also when the warning
         // has lost its shape.
         const inForce = new Set(
           warnings.filter((w) => w.state.status === "inForce").map((w) => w.key)
         );
-        // The server may hold a later position than the last one used, though not a current one:
-        // the boat may have moved while the plugin was stopped.
-        const held = vesselPosition(readPath(host, "navigation.position"));
-        if (held !== undefined && String(held) !== String(notifier.last?.position)) {
-          notifier.last = { position: held };
-        }
         const { last, judged } = notifier;
         const { settings } = host;
         const byLast =
