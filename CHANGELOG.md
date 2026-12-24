@@ -12,8 +12,8 @@ All notable changes to signalk-navwarnings are documented here.
   as if it had started (plan §7.2).
 - A notification names the first line of the warning's text that says something of it, not
   `SECURITE` or the time it was sent (AMSA, NGA).
-- Switching a source on or off starts or stops only that source. It no longer ends every
-  notification, nor reads every other source again (plan §7.3).
+- Switching a source on or off in the warnings panel starts or stops only that source. It no longer
+  ends every notification, nor reads every other source again (plan §7.3).
 - An ended notification stays in the server as `normal` until none of the plugin's notifications is
   raised, and is removed then where the server can, as signalk-server 2.38.2 does. It was removed at
   once and the others were sent again, which could sound an `alert` again (plan §7.2).

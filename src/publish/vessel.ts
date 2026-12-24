@@ -1,7 +1,7 @@
 import { isPosition, type Position } from "../foundation/geometry";
 import type { Vessel } from "./relevance";
 
-/** A position, course or speed older than this is not used for notifications. */
+/** A position, course or speed older than this is not current (plan §7.2). */
 export const VESSEL_MAX_AGE_MS = 2 * 60_000;
 
 interface Node {
@@ -102,9 +102,8 @@ function routeIdOf(href: unknown): string | undefined {
 }
 
 /**
- * The active route from the Course API's answer. Signal K 2.38 gives the
- * route's `href` and, not always, its `waypoints`; without them the route
- * resource is read.
+ * The active route from the Course API's answer. signalk-server 2.38 gives only
+ * the route's `href`; without `waypoints` the route resource is read.
  */
 export function activeRoute(course: unknown): ActiveRoute {
   const active =

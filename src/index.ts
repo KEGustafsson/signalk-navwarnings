@@ -41,8 +41,8 @@ interface Held {
   readonly shown: { refresh: (() => void) | undefined };
   /** The notifications the plugin holds in the server's data tree. */
   readonly own: OwnValues;
-  /** What notifications were sent. Kept across stop and start, so that a removal that
-   *  failed at stop is sent at the next start. */
+  /** What notifications were sent. Kept across stop and start, so that the next start ends or
+   *  sends again what a removal that failed at stop may have left. */
   readonly notifier: Notifier;
 }
 
@@ -235,8 +235,8 @@ function startService(
 
 /**
  * Starts one poller per enabled source and keeps the status current. With no
- * source enabled it still answers, with what the store holds and every source
- * listed as off (invariant 2).
+ * source enabled it still answers, with no warnings and every source listed as
+ * off (invariant 2).
  */
 function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
   const { store, problems } = held;

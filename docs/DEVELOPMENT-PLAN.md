@@ -1275,7 +1275,7 @@ of its that states no end time would stay in force for good.
   again its reports count again at once. The source's state follows its last read as for any
   source: `failing` when its last attempt failed, even when its last complete read is recent;
   otherwise `current` when its last complete read is within its stale time, as after a short time
-  off, and `stale` when it is older. It is read at once when the plugin starts.
+  off, and `stale` when it is older. It is read at once when it is switched on.
 - **Never silent.** The coverage names the source as `off` with the number
   of warnings it holds that are not shown as in force (`held`): in force by the reports in the
   store, still listed by this source, and not in force by the reports of the sources that are
@@ -1293,10 +1293,10 @@ downgrade.
 
 ### 7.1 Resources
 
-Warnings in force are published as read-only resources, through providers the plugin registers
-for `notes` and `regions`. The resources are made from the store on each request and kept nowhere
-else: the user's own notes and regions stay with the provider that holds them, and nothing of the
-plugin's is left in the server when it stops.
+Warnings in force are published as read-only resources, through providers the plugin registers for
+`notes` and `regions`. The resources are made from the store on each request and kept nowhere else:
+the user's own notes and regions stay with the provider that holds them, and no note or region of
+the plugin's is left in the server when it stops.
 
 - **One resource per shape.** A polygon is a region and a point is a note. A line is a note at
   each of its positions: no resource type draws a line, since a route can be activated and a
@@ -1337,16 +1337,16 @@ plugin's is left in the server when it stops.
   other id is rejected as not found, so the server sends the user's own resources to the provider
   that holds them. When no other provider for the type is running, the server sends a new note or
   region to this one, which refuses it.
-- **Nothing is sent as a value.** The warnings are only served through the Resources API; no
-  delta at `resources.<type>.<id>` is sent. The server keeps every value it is sent in its data
-  tree, including `null`, and a server that restores its values after a restart
-  (`restoreOwnData` in the server build on this host, 2.38.0) keeps them across restarts: on
-  2026-12-12 the Data Browser held 1 680 `resources.notes` and `resources.regions` paths from
-  this plugin, 1 671 of them `null`, from earlier runs announcing and withdrawing warnings. A
-  client reads the resources when it asks for them: Freeboard-SK reads the notes when the map
-  moves, and the plugin's own map extension reads the regions it shows. At start the plugin
-  removes every value the server holds from it (`deltaCache.removeSource("signalk-navwarnings")`,
-  which also tells the Admin UI to drop them), so what earlier runs left is gone.
+- **Nothing is sent as a value.** The warnings are only served through the Resources API; no delta
+  at `resources.<type>.<id>` is sent. The server keeps every value it is sent in its data tree,
+  including `null`, and a server that restores its values after a restart (`restoreOwnData` in the
+  server build on this host, 2.38.0) keeps them across restarts: on 2026-12-12 the Data Browser held
+  1 680 `resources.notes` and `resources.regions` paths from this plugin, 1 671 of them `null`, from
+  earlier runs announcing and withdrawing warnings. A client reads the resources when it asks for
+  them: Freeboard-SK reads the notes when the map moves, and the plugin's own map extension reads
+  the regions it shows. At its first start in a server process the plugin removes every value the
+  server holds from it (`deltaCache.removeSource("signalk-navwarnings")`, which also tells the Admin
+  UI to drop them), so what earlier runs left is gone.
 - **A server that does not take the providers** is named in the plugin status: the warnings are
   then in the status and the REST API but not on the chart.
 
@@ -1445,32 +1445,31 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
   status says so; a `warn` on the route ends only when a read succeeds and the route is gone or
   clear of the warning.
 
-Relevance is evaluated every second and on every store change. Only a change is sent: a new
-notice, a changed state, message or set of reporting sources, or a notice that ended, sent once
-as `normal` with whether the warning ended or the boat is clear of it. A send that the server
-refuses is sent again at the next evaluation. It refuses none for what one path holds:
-`handleMessage` catches and logs what goes wrong with a delta (signalk-server 2.38.2), so a send
-that throws is the server failing for every path in it. The message names why (`near the boat`, `the boat
-is inside it`, `ahead on the boat's course within 30 min`, `on the active route`), the
+Relevance is evaluated every second and on every store change. Only a change is sent: a new notice,
+a changed state, message or set of reporting sources, or a notice that ended, sent once as `normal`
+with whether the warning ended, the boat is clear of it or no source that is read reports it. A send
+that the server refuses is sent again at the next evaluation. It refuses none for what one path
+holds: `handleMessage` catches and logs what goes wrong with a delta (signalk-server 2.38.2), so a
+send that throws is the server failing for every path in it. The message names why (`near the boat`,
+`the boat is inside it`, `ahead on the boat's course within 30 min`, `on the active route`), the
 identifier and the first line of the text that says something of the warning, not `SECURITE`, the
-sender, the time sent or the identifier again; a raised notice's message ends with `Unofficial
-copy: keep NAVTEX and VHF.`, since a client may show the notification and nothing else of the
-warning. `data` holds the notice of invariant 6, the key, authority, identifier and each
-reporting source with its attribution, in source id order (invariant 6), so a source that stops
-listing a warning another still lists does not send the notice again. The message carries no distance, so it does
-not change, and sound again, at each fix. An `alert` has the methods `visual` and `sound`; a
-`warn` has `visual`. At stop each path the plugin set is set to `null`. The end of a
-notification (`null` or `normal`) is sent so that clients see it. The server keeps the path of an
-ended one too, and can only remove all of a plugin's values at once (`deltaCache.removeSource`,
-signalk-server 2.38.2), so the plugin removes its values (§7.1) when none of its notifications is raised any more. Until then
+sender, the time sent or the identifier again; a raised notice's message ends with `Unofficial copy:
+keep NAVTEX and VHF.`, since a client may show the notification and nothing else of the warning.
+`data` holds the notice of invariant 6, the key, authority, identifier and each reporting source
+with its attribution, in source id order (invariant 6), so a source that stops listing a warning
+another still lists does not send the notice again. The message carries no distance, so it does not
+change, and sound again, at each fix. An `alert` has the methods `visual` and `sound`; a `warn` has
+`visual`. At stop each path the plugin set is set to `null`. The end of a notification (`null` or
+`normal`) is sent so that clients see it. The server keeps the path of an ended one too, and can
+only remove all of a plugin's values at once (`deltaCache.removeSource`, signalk-server 2.38.2), so
+the plugin removes its values (§7.1) when none of its notifications is raised any more. Until then
 an ended one stays as it ended: removing it would take the raised ones too, and sending those again,
-as 0.1.1 did, could sound them again. A path counts as ended only once its end has been sent.
-A server without that removal keeps the ends it was sent. The plugin keeps what it
-sent across a stop and start, so when the server refuses the `null`s of a stop, the next start ends
-what is no longer raised and sends again what is still raised, since the `null`s may have reached
-the server. Without a vessel position it ends only the notice of a warning that is no longer in force,
-or that no source that is read reports, and sends the others again. The next stop removes the paths
-again.
+as 0.1.1 did, could sound them again. A path counts as ended only once its end has been sent. A
+server without that removal keeps the ends it was sent. The plugin keeps what it sent across a stop
+and start, so when the server refuses the `null`s of a stop, the next start ends what is no longer
+raised and sends again what is still raised, since the `null`s may have reached the server. Without
+a vessel position it ends only the notice of a warning that is no longer in force, or that no source
+that is read reports, and sends the others again. The next stop removes the paths again.
 
 ### 7.3 Status and REST
 
@@ -1625,8 +1624,8 @@ interface NavWarningsApiV1 {
    *  source serving water that meets `area` reports; with the coverage of every source and
    *  the notice. */
   query(area: GeoJSON.Polygon, from: Date, to: Date): WarningsAnswer;
-  /** Called after every store change, and once more when the service is removed. Returns the
-   *  function that unsubscribes. */
+  /** Called after every store change and after a source is switched on or off, and once more when
+   *  the service is removed. Returns the function that unsubscribes. */
   onChange(listener: () => void): () => void;
 }
 ```
@@ -1636,15 +1635,14 @@ interface NavWarningsApiV1 {
 `title`; absent for a source this version does not read), its state and its last complete read.
 The answer never says an area is clear (invariant 3).
 
-- **Area.** A shape meets the area when the area's rings touch it or one of its positions lies
-  in the area, holes excluded. Each edge is taken the short way round, across the antimeridian
-  where that is shorter. An area whose longitudes span 180° or more can also be meant straight
-  across in degrees, as a ring from -180° to 180° is; it is read both ways and meets a warning
-  that its box or the short way meets, which lists more warnings than either reading, never
-  fewer. A warning with no
-  shape, or with an `unlocatedReason`, is listed when the service area of a source that reports
-  it meets the box of `area`; a source not in the coverage counts as serving everywhere
-  (invariant 4).
+- **Area.** A shape meets the area when the area's rings touch it or one of its positions lies in
+  the area, holes excluded. Each edge is taken the short way round, across the antimeridian where
+  that is shorter. An area whose longitudes span 180° or more can also be meant straight across in
+  degrees, as a ring from -180° to 180° is; it is read both ways and meets a warning that its box or
+  the short way meets, which lists more warnings than either reading, never fewer. A warning with no
+  shape, or with an `unlocatedReason`, is listed when the service area of a source that reports it
+  meets the box of `area`, as its positions are written or the short way round; a source not in the
+  coverage counts as serving everywhere (invariant 4).
 - **Time.** A start time at or before `to` and an end time after `from` meet the window; a time
   the warning does not state is open. Cancelled and expired warnings are not listed.
 - **Input.** An area that is not a polygon of closed rings of positions in range, or a window

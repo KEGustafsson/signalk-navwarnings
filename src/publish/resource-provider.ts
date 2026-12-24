@@ -12,7 +12,7 @@ import {
 } from "./resources";
 
 export interface ResourceHost {
-  /** Every warning in the store with the coverage, or `undefined` while the plugin is stopped. */
+  /** Every warning shown with the coverage, or `undefined` while the plugin is stopped. */
   answer(): WarningsAnswer | undefined;
   /** The vessel's position, for a `distance` request that names none. */
   vessel(): Position | undefined;

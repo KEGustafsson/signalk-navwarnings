@@ -104,8 +104,9 @@ function raise(
 }
 
 /**
- * The `normal` that ends a notice, saying whether the warning ended or the boat
- * is clear of it. Without the warning, it keeps the data last sent for the key.
+ * The `normal` that ends a notice, saying whether the warning ended, the boat is
+ * clear of it or no source that is read reports it. Without the warning, it
+ * keeps the data last sent for the key.
  */
 function ended(
   key: WarningKey,
@@ -161,8 +162,8 @@ export class Notifier {
   private readonly unsureNotices = new Map<WarningKey, Notice>();
   /** What a current position gave each warning when one last judged it, if that was a notice, else
    *  what the last known position first gave it since, without its shapes: also when it was not
-   *  sent, or has ended since for another reason, as by `clear`. The `previous` of the next
-   *  evaluation. */
+   *  sent, or has ended since for another reason, as by `clear`. The plugin takes out a warning
+   *  that the store drops. The `previous` of the next evaluation. */
   readonly judged = new Map<WarningKey, Judged>();
   /** The boat as last known. The plugin keeps it, with what it gave, while it is stopped. */
   last: Vessel | undefined;
