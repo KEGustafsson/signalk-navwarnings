@@ -96,7 +96,8 @@ with "Unofficial copy: keep NAVTEX and VHF.", and its `data.notice` carries the 
 no notification is raised or cleared, and the plugin status says so, except that:
 
 - one for a warning that is no longer in force, or whose sources are all switched off, ends;
-- one that now says something else, or whose last send was not confirmed, is sent again;
+- one that now says something else, or whose last send was not confirmed, is sent again, and so is
+  an end that the server lost;
 - a warning that has one, had one when a current position last judged it, or was given one by the
   last known position since, is judged by the last known position: a `warn` of one that starts later
   becomes an `alert` at its start when the boat was in or near it, an `alert` becomes a `warn` when

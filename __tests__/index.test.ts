@@ -1000,33 +1000,53 @@ describe("plugin with Traficom enabled", () => {
     ]);
   });
 
-  test("plan §7.2: an end that the server loses without a word is sent again", async () => {
-    // Before: taken as sent, so clients went on showing the alert while another one was raised.
+  test.each([
+    ["keeps the values it was sent", false],
+    ["can remove them", true]
+  ])("plan §7.2: an end is sent again that is lost in a server that %s", async (_, removes) => {
+    // Before: taken as sent, so clients went on showing the alert.
     globalThis.fetch = traficomFetch();
     const f = fakeApp(dir);
-    // RACON RANKIN KIVIKARI, warning 1643 in the recorded Traficom read.
-    let position = { latitude: 60.353543, longitude: 26.953379 };
-    let loses = false;
-    const tree = new Map<string, unknown>();
+    const tree = new Map<string, { $source: string; value: unknown }>();
+    if (removes) {
+      Object.assign(f.app, { deltaCache: { removeSource: () => tree.clear() } });
+    }
+    // RACON RANKIN KIVIKARI, warning 1643 in the recorded Traficom read; and far from every warning.
+    const [NEAR, FAR] = [
+      { latitude: 60.353543, longitude: 26.953379 },
+      { latitude: 45, longitude: -30 }
+    ];
+    let [position, loses] = [NEAR, false];
     f.app.getSelfPath = (p: string): unknown =>
-      p === "navigation.position" ? { value: position } : { value: tree.get(p) };
+      p === "navigation.position" ? { value: position } : tree.get(p);
     const { handleMessage } = f.app;
     f.app.handleMessage = (id, delta, version) => {
       const values = loses ? [] : delta.updates.flatMap((u) => u.values);
-      values.forEach((v) => tree.set(v.path, v.value));
+      values.forEach(({ path: p, value }) => tree.set(p, { $source: id, value }));
       return handleMessage(id, delta, version);
     };
+    const states = () =>
+      f.deltas.flatMap((d) => d.values.map((v) => (v.value as { state: string }).state));
     const plugin = navWarnings(f.app as never);
     plugin.start(config, () => undefined);
     await settle();
-    [position, loses] = [{ latitude: 45, longitude: -30 }, true];
+    [position, loses] = [FAR, true];
     await jest.advanceTimersByTimeAsync(1_000);
     loses = false;
     await jest.advanceTimersByTimeAsync(5_000);
-    const states = f.deltas.flatMap((d) =>
-      d.values.map((v) => (v.value as { state: string }).state)
-    );
-    expect(states).toEqual(["alert", "normal", "normal"]);
+    expect(states()).toEqual(["alert", "normal", "normal"]);
+    // What another source raises there is not the plugin's to end.
+    tree.set(sentPaths(f)[0] ?? "", { $source: "other", value: { state: "alert" } });
+    await jest.advanceTimersByTimeAsync(3_000);
+    // A tree that cannot be read keeps no alert back.
+    f.app.getSelfPath = (p: string): unknown => {
+      if (p !== "navigation.position") {
+        throw new Error("no tree");
+      }
+      return { value: NEAR };
+    };
+    await jest.advanceTimersByTimeAsync(1_000);
+    expect(states()).toEqual(["alert", "normal", "normal", "alert"]);
     plugin.stop();
   });
 

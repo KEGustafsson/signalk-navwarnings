@@ -27,7 +27,8 @@ function server(withCache = true) {
         tree.set(v.path, v.value);
       }
     },
-    (e) => errors.push(e)
+    (e) => errors.push(e),
+    (p) => (tree.get(p) as NotificationValue | null | undefined)?.state === "alert"
   );
   return {
     own,
@@ -107,6 +108,19 @@ describe("OwnValues", () => {
     s.own.update([{ path: path(2), value: alert(2) }]);
     s.own.update([{ path: path(2), value: null }]);
     expect(s.tree.size).toBe(0);
+  });
+
+  test("an end that the server lost is not removed before it has arrived", () => {
+    // Before: removed, so that the server showed nothing and clients were never told.
+    const s = server();
+    s.own.update([{ path: path(1), value: alert(1) }]);
+    const { set } = s.tree;
+    s.tree.set = () => s.tree;
+    s.own.update([{ path: path(1), value: normal }]);
+    expect([s.removed, s.tree.get(path(1))]).toEqual([[], alert(1)]);
+    s.tree.set = set;
+    s.own.update([{ path: path(1), value: normal }]);
+    expect([s.removed, s.tree.size]).toEqual([[PLUGIN_ID], 0]);
   });
 
   test("an end whose send throws leaves its path raised, so nothing is removed until it is sent", () => {

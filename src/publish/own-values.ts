@@ -36,7 +36,9 @@ export class OwnValues {
   constructor(
     private readonly app: unknown,
     private readonly send: (values: readonly PathValue[]) => void,
-    private readonly onError: (error: unknown) => void
+    private readonly onError: (error: unknown) => void,
+    /** Whether the server shows a path of this plugin raised. */
+    private readonly isRaised: (path: string) => boolean = () => false
   ) {}
 
   /**
@@ -70,7 +72,10 @@ export class OwnValues {
         this.raised.add(path);
       }
     }
-    this.removeAll();
+    // An end that the server lost is sent again only while the server shows the notice.
+    if (!values.some(({ path, value }) => isEnd(value) && this.isRaised(path))) {
+      this.removeAll();
+    }
   }
 }
 

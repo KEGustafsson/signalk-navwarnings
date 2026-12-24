@@ -170,7 +170,7 @@ export class Notifier {
 
   constructor(
     private readonly send: (values: PathValue[]) => void,
-    /** Whether the server's data tree still shows a path raised. */
+    /** Whether the server shows a path of this plugin raised. */
     private readonly isRaised: (path: string) => boolean = () => false
   ) {}
 
@@ -208,8 +208,9 @@ export class Notifier {
    * warnings in force. One of those that has a notice, or is in `judged`, and that has a shape, has
    * what the last known position gives it as it now is (`byLast`).
    * Any other that may still be shown stays, since a `normal` would clear it without a position,
-   * and does not begin to sound. An alert whose own send was not confirmed comes first. What changed
-   * is sent, and what a send left uncertain is sent again.
+   * and does not begin to sound. Only an end that the server lost is sent again. An alert whose own
+   * send was not confirmed comes first. What changed is sent, and what a send left uncertain is
+   * sent again.
    */
   endExcept(
     keep: ReadonlySet<WarningKey>,
