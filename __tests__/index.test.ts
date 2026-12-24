@@ -1000,6 +1000,36 @@ describe("plugin with Traficom enabled", () => {
     ]);
   });
 
+  test("plan §7.2: an end that the server loses without a word is sent again", async () => {
+    // Before: taken as sent, so clients went on showing the alert while another one was raised.
+    globalThis.fetch = traficomFetch();
+    const f = fakeApp(dir);
+    // RACON RANKIN KIVIKARI, warning 1643 in the recorded Traficom read.
+    let position = { latitude: 60.353543, longitude: 26.953379 };
+    let loses = false;
+    const tree = new Map<string, unknown>();
+    f.app.getSelfPath = (p: string): unknown =>
+      p === "navigation.position" ? { value: position } : { value: tree.get(p) };
+    const { handleMessage } = f.app;
+    f.app.handleMessage = (id, delta, version) => {
+      const values = loses ? [] : delta.updates.flatMap((u) => u.values);
+      values.forEach((v) => tree.set(v.path, v.value));
+      return handleMessage(id, delta, version);
+    };
+    const plugin = navWarnings(f.app as never);
+    plugin.start(config, () => undefined);
+    await settle();
+    [position, loses] = [{ latitude: 45, longitude: -30 }, true];
+    await jest.advanceTimersByTimeAsync(1_000);
+    loses = false;
+    await jest.advanceTimersByTimeAsync(5_000);
+    const states = f.deltas.flatMap((d) =>
+      d.values.map((v) => (v.value as { state: string }).state)
+    );
+    expect(states).toEqual(["alert", "normal", "normal"]);
+    plugin.stop();
+  });
+
   test("invariant 2: a server that takes no resource provider is named in the status", () => {
     const f = fakeApp(dir);
     f.app.registerResourceProvider = () => {
