@@ -1242,21 +1242,21 @@ cancellation comes before every other state.
 
 ### 6.4 Persistence
 
-The store is written to `warnings.json` in the plugin's data directory by write-then-rename,
-flushed to the disk before the rename, and read at start, so a restart away from the network
-keeps what was known, with each report's last-seen time. A change of what is known (a warning, its
-text, shapes, times, cancellation or withdrawal, or whether and how a source fails) is written at
-once. A read that changes only the times at which warnings were last seen and the source last
-read is written within 30 minutes, with the next change or at stop: the file holds every warning,
-and with all sources on, 6.9 MB on 2026-12-22, a write after each of the 66 reads an hour would
-put 11 GB a day on an SD card. After a write that failed, a read that waits is written at once, or
-else the next one. The
-file carries a version. A file that is damaged or of another version is renamed to
+The store is written to `warnings.json` in the plugin's data directory by write-then-rename, flushed
+to the disk before the rename, and read at start, so a restart away from the network keeps what was
+known, with each report's last-seen time. A change of what is known (a warning, its text, shapes,
+times, cancellation or withdrawal, or whether and how a source fails) is written at once. A read
+that changes only the times at which warnings were last seen and the source last read is written
+within 30 minutes, with the next change or at stop: the file holds every warning, and with all
+sources on, 6.9 MB on 2026-12-22, a write after each of the 66 reads an hour would put 11 GB a day
+on an SD card. A stop ends when that write has: signalk-server 2.38.2 waits for it before it exits,
+for up to 6 s. After a write that failed, a read that waits is written at once, or else the next
+one. The file carries a version. A file that is damaged or of another version is renamed to
 `warnings.json.unreadable`, the store starts empty and the plugin status says so. With one that
-cannot be read the store starts empty too, and the status says so; it stays in its place until
-the next save replaces it. At start each stored report takes the attribution and licence its source's
-descriptor now gives (invariant 6), so a report no read updates, one the source has withdrawn,
-does not keep those of the version that stored it. This holds for a disabled source too, as its
+cannot be read the store starts empty too, and the status says so; it stays in its place until the
+next save replaces it. At start each stored report takes the attribution and licence its source's
+descriptor now gives (invariant 6), so a report no read updates, one the source has withdrawn, does
+not keep those of the version that stored it. This holds for a disabled source too, as its
 descriptor is known; only a report from a source this version does not know keeps its own.
 
 ### 6.5 Sources that are not read
@@ -1435,7 +1435,8 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
     it is the one the server then holds, if any, however old, since the boat may have moved while
     the plugin was stopped; when that is another one, it has no course or speed. It, and which
     warnings had a notice by a position, are held in memory: they are kept while the plugin is
-    stopped and lost when the server restarts.
+    stopped and lost when the server restarts. What is held of a warning goes when the store drops
+    the warning (§6.3).
 - The route is read every 10 s, one read at a time. A read with no answer within 30 s is given
   up and a new one started; the answer of a read given up is dropped. A server without the
   Course API, a route without waypoints, a route that could not be read and a read given up are
