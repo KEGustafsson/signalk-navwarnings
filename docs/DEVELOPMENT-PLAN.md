@@ -1300,19 +1300,16 @@ cancellation comes before every other state.
 
 ### 6.4 Persistence
 
-The store is written to `warnings.json` in the plugin's data directory by write-then-rename, flushed
-to the disk before the rename, and read at start, so a restart away from the network keeps what was
-known, with each report's last-seen time. A change of what is known (a warning, its text, shapes,
-times, cancellation or withdrawal, or whether and how a source fails) is written at once. A read
-that changes only the times at which warnings were last seen and the source last read is written
-within 30 minutes, with the next change or at stop: the file holds every warning, and with all
-sources on, 6.9 MB on 2026-12-22, a write after each of the 66 reads an hour would put 11 GB a day
-on an SD card. At a shutdown the stop ends when that write has, and fails when it failed:
-signalk-server 2.38.2 waits for it before it exits, for up to 6 s, and logs the failure. Any other
-stop ends at once, since the server starts the plugin again only after it, and the next start goes
-on with the same store and writer; the plugin then logs a write that fails, having no status to show
-it in. After a write that failed, a read that waits is written at once, or else the next one. The
-file carries a version. A file that is damaged or of another version is renamed to
+The store is written to `warnings.json` in the plugin's data directory after every read, by
+write-then-rename, flushed to the disk before the rename, and read at start, so a restart away from
+the network keeps what was known, with each report's last-seen time. The file holds every warning.
+On 2026-12-22 that was 59 MB a day with 8 sources of the Baltic on, 0.4 GB with the 6 for the coasts
+of the United States and 11 GB with all 46, which an SSD takes for decades and an SD card may not.
+At a shutdown the stop ends when the last write has, and fails when it failed: signalk-server 2.38.2
+waits for it before it exits, for up to 6 s, and logs the failure. Any other stop ends at once,
+since the server starts the plugin again only after it, and the next start goes on with the same
+store and writer; the plugin then logs a write that fails, having no status to show it in. The file
+carries a version. A file that is damaged or of another version is renamed to
 `warnings.json.unreadable`, the store starts empty and the plugin status says so. With one that
 cannot be read the store starts empty too, and the status says so; it stays in its place until the
 next save replaces it. At start each stored report takes the attribution and licence its source's
@@ -1431,15 +1428,15 @@ The alert distance and look-ahead time are settings (`notifications.alertDistanc
 rules hold for every warning. They were decided on 2026-12-24 and replace rules for single cases,
 which had grown until each new one broke another.
 
-**1. The boat is where it was last known to be** (`src/publish/watch.ts`), with the course and speed
-it had there. A position older than 2 min, or that cannot be read, does not replace the last one; a
-COG or SOG does not count when it is over 2 min older than the position. Without a current position
-the status says `notifications use the boat's last known position: no vessel position` (or that the
-position is old). It counts for a warning listed since as for any other: the boat may still be
-there, and a missed alarm is worse than a false one. The plugin holds it in memory, also while it is
-stopped. At a start the position that the server then holds, however old, replaces it when it is
-another one, without a course or speed, since the boat may have moved. Before any position is known
-nothing is raised, and the status says `no notifications: no vessel position`.
+**1. The boat is where it was last known to be** (`src/publish/watch.ts`): at the position the
+server holds, however old, or else at the last one it held, which the plugin keeps in memory, also
+while it is stopped. COG and SOG count unless they are over 2 min older than the position. When the
+position is over 2 min old, or the server holds none, the status says `notifications use the boat's
+last known position: the vessel position is older than 2 min` (or `no vessel position`). The age
+decides nothing else, so a clock that is ahead of GPS time does not keep the boat where it was. A
+last known position counts for a warning listed since as for any other: the boat may still be there,
+and a missed alarm is worse than a false one. Before any position is known nothing is raised, and
+the status says `no notifications: no vessel position`.
 
 **2. What a warning shows follows from the warning as it is listed, the boat and the time**
 (`src/publish/relevance.ts`), and, for the margins below, from what it shows already.

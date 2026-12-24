@@ -72,23 +72,34 @@ beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
 
 describe("readVessel and routeWaypoints", () => {
-  test("a missing or old position is a reason, old course and speed are dropped", () => {
-    const at = (values: Record<string, unknown>) => (p: string) => values[p];
-    expect(readVessel(at({}), T0)).toBe("no vessel position");
-    expect(
-      readVessel(at({ "navigation.position": position(BUOY, T0 - VESSEL_MAX_AGE_MS - 1) }), T0)
-    ).toBe("the vessel position is older than 2 min");
-    const old = toIso(T0 - VESSEL_MAX_AGE_MS - 1);
-    expect(
+  test("a missing or old position has its reason, and an old one counts", () => {
+    const at = (p: string) =>
+      p === "navigation.position" ? position(BUOY, T0 - VESSEL_MAX_AGE_MS - 1) : undefined;
+    expect([readVessel(() => undefined, T0), readVessel(at, T0)]).toEqual([
+      { problem: "no vessel position" },
+      { vessel: { position: BUOY }, problem: "the vessel position is older than 2 min" }
+    ]);
+  });
+
+  test("course and speed count unless they are over 2 min older than the position", () => {
+    const HOUR = 3_600_000;
+    const course = (positionMs: number, takenMs: number) =>
       readVessel(
-        at({
-          "navigation.position": position(BUOY),
-          "navigation.courseOverGroundTrue": { value: 1, timestamp: old },
-          "navigation.speedOverGround": { value: 3, timestamp: toIso(T0) }
-        }),
+        (p) =>
+          p === "navigation.position"
+            ? position(BUOY, positionMs)
+            : { value: 1, timestamp: toIso(takenMs) },
         T0
-      )
-    ).toEqual({ position: BUOY, sogMs: 3 });
+      ).vessel;
+    const [counts, not] = [{ position: BUOY, cogRad: 1, sogMs: 1 }, { position: BUOY }];
+    // Now, and with an old position: the GPS fell silent, or the clock is ahead of GPS time.
+    for (const ms of [T0, T0 - HOUR]) {
+      expect(course(ms, ms - VESSEL_MAX_AGE_MS)).toEqual(counts);
+      expect(course(ms, ms - VESSEL_MAX_AGE_MS - 1)).toEqual(not);
+    }
+    // The clock is behind GPS time, which the position has and the course of a VTG sentence has not.
+    expect(course(T0 + HOUR, T0)).toEqual(counts);
+    expect(course(T0 + HOUR, T0 - VESSEL_MAX_AGE_MS - 1)).toEqual(not);
   });
 
   test("the active route is its waypoints, its route resource, none, or why it cannot be used", () => {
@@ -313,36 +324,26 @@ describe("startWatch", () => {
     watch.stop();
   });
 
-  test("the last course counts too, also when it came a little before the last position", () => {
-    // Before: it was older than 2 min just before the position was, and the notification ended.
-    let nowMs = T0;
-    const t = host({ now: () => nowMs });
-    t.self.set("navigation.position", position(CLEAR.boat ?? BUOY));
-    for (const [path, value] of [
-      ["navigation.courseOverGroundTrue", Math.PI],
-      ["navigation.speedOverGround", 5]
-    ] as const) {
-      t.self.set(path, { value, timestamp: toIso(T0 - 500) });
-    }
-    const watch = startWatch(t.h);
-    for (; nowMs < T0 + 2 * VESSEL_MAX_AGE_MS; nowMs += 250) {
-      watch.evaluate();
-    }
-    expect(t.states()).toEqual(["alert"]);
-    watch.stop();
-  });
-
-  test("the position that the server holds at a start counts, however old", async () => {
-    // The boat may have moved while the plugin was stopped.
+  test("a position counts however old it is, while the boat sails and at a start", () => {
+    // Before: with the clock ahead of GPS time each position was old, and the boat stayed at the first.
     const t = host();
-    startWatch(t.h).stop();
-    const old = (p: Position) => position(p, T0 - 24 * 3_600_000);
-    t.self.set("navigation.position", old(destination(BUOY, 0, 5 * NM)));
+    const sails = (northNm: number): void => {
+      const at = destination(BUOY, 0, northNm * NM);
+      t.self.set("navigation.position", position(at, T0 - VESSEL_MAX_AGE_MS - 1));
+    };
+    sails(5);
+    const watch = startWatch(t.h);
+    expect(t.states()).toEqual([]);
+    sails(0.5);
+    watch.evaluate();
+    expect(t.states()).toEqual(["warn"]);
+    expect(t.problems.at(-1)).toBe(
+      "notifications use the boat's last known position: the vessel position is older than 2 min"
+    );
+    watch.stop();
+    sails(5);
     startWatch(t.h).stop();
     expect(t.states()).toEqual(["warn", "normal"]);
-    t.self.set("navigation.position", old(BUOY));
-    startWatch(t.h).stop();
-    expect(t.states()).toEqual(["warn", "normal", "warn", "normal"]);
   });
 
   test("before any position is known nothing is raised, and the status says so", async () => {
