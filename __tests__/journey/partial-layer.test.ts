@@ -56,7 +56,7 @@ test("invariant 1: a read in which one Traficom layer fails keeps the shape that
   const settings = { alertDistanceM: 1852, lookAheadS: 0 };
   expect(
     relevance(projectAll(state, T0 + 1), boat, undefined, settings, new Map(), T0).get(KEY as never)
-      ?.state
+      ?.notice.state
   ).toBe("alert");
 
   const second = await traficom.read(context(withArea(true), T0 + 900_000));
@@ -71,6 +71,6 @@ test("invariant 1: a read in which one Traficom layer fails keeps the shape that
   expect(
     relevance(projectAll(state, T0 + 900_001), boat, undefined, settings, new Map(), T0).get(
       KEY as never
-    )?.state
+    )?.notice.state
   ).toBe("alert");
 });

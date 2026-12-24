@@ -26,8 +26,8 @@ All notable changes to signalk-navwarnings are documented here.
 - A warning whose area crosses 180° was left out of requests for the waters between its last
   corner and 180°, in the resources, `/v1/warnings` and the panel's range.
 - `warnings.json` is flushed to the disk before it replaces the last one.
-- A notification that stays while the boat is just outside the alert distance now does so only for
-  the areas it was raised for, not for one that was corrected since.
+- Each area of a warning is now judged on its own: a notification stays while the boat is just
+  outside the alert distance of the area that raised it, not of another or a corrected one.
 - While the boat's position is not known, a notification that stays no longer names a source that
   was switched off when another still reports the warning.
 - A notification that ended because the plugin stopped, its source was switched off, or its warning

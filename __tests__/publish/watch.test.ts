@@ -249,13 +249,10 @@ describe("startWatch", () => {
       geometry: w.geometry.map((g) => ({ ...g, shape: { type: "Point", coordinates: to } }))
     }))
   });
-  const withFarPart = (warnings: readonly NavWarning[]): { warnings: NavWarning[] } => ({
+  const withPart = (warnings: readonly NavWarning[], at: Position): { warnings: NavWarning[] } => ({
     warnings: warnings.map((w) => ({
       ...w,
-      geometry: w.geometry.flatMap((g) => [
-        g,
-        { ...g, shape: { type: "Point", coordinates: [20, 61] } }
-      ])
+      geometry: w.geometry.flatMap((g) => [g, { ...g, shape: { type: "Point", coordinates: at } }])
     }))
   });
   const noShape = (warnings: readonly NavWarning[]): Change => ({
@@ -416,6 +413,17 @@ describe("startWatch", () => {
       [{ ...NEAR, warnings: from(5) }, corrected(from(5), IN_MARGIN), LOST],
       ["warn", "normal"]
     ],
+    // Before: an alert at the start, with the margin that the other area had given both.
+    [
+      "an area just outside the alert distance was added, and then the first removed",
+      [
+        { ...NEAR, warnings: from(5) },
+        withPart(from(5), IN_MARGIN),
+        corrected(from(5), IN_MARGIN),
+        LOST
+      ],
+      ["warn", "normal"]
+    ],
     [
       "the plugin was stopped until the position was old, and the boat had been heading for it",
       [
@@ -513,7 +521,11 @@ describe("startWatch", () => {
     // Before, for these three: silent, since the margin was lost with a part or with the notice.
     [
       "a distant part of its area was removed, with the boat in the margin",
-      [{ ...NEAR, ...withFarPart(from(5)) }, { boat: IN_MARGIN }, { ...LOST, warnings: from(5) }],
+      [
+        { ...NEAR, ...withPart(from(5), [20, 61]) },
+        { boat: IN_MARGIN },
+        { ...LOST, warnings: from(5) }
+      ],
       ["warn", "alert"]
     ],
     [

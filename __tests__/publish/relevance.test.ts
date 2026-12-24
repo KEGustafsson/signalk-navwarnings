@@ -50,16 +50,21 @@ function stateOf(
   previous: ReadonlyMap<WarningKey, Notice> = new Map()
 ) {
   const judged = givenFor(warnings, previous);
-  return relevance(warnings, vessel, route, SETTINGS, judged, T0).get(key(1));
+  return relevance(warnings, vessel, route, SETTINGS, judged, T0).get(key(1))?.notice;
 }
 
-/** `notices` as a position gave them, for the shapes the first of `warnings` has. */
+/** `notices` as a position gave them, for each shape the first of `warnings` has. */
 function givenFor(
   warnings: readonly NavWarning[],
   notices: ReadonlyMap<WarningKey, Notice>
 ): Map<WarningKey, Judged> {
-  const geometry = warnings[0]?.geometry ?? [];
-  return new Map([...notices].map(([k, notice]) => [k, { notice, geometry }]));
+  const texts = (warnings[0]?.geometry ?? []).map((g) => JSON.stringify(g.shape));
+  return new Map(
+    [...notices].map(([k, notice]) => {
+      const shapes = new Map(texts.map((text) => [text, notice.atStart ?? notice]));
+      return [k, { notice, shapes }];
+    })
+  );
 }
 
 describe("relevance", () => {
@@ -261,21 +266,21 @@ describe("relevance", () => {
   test("a warning that starts later is a warn that says when, and an alert from its start on", () => {
     const starts = T0 + 7 * 24 * 3_600_000;
     const [later] = [inForce(located(1, POINT, { validFrom: toIso(starts) }))];
-    const at = (vessel: Vessel, nowMs: number, was: Map<WarningKey, Notice> = new Map()) =>
-      relevance(later, vessel, undefined, SETTINGS, givenFor(later, was), nowMs);
+    const at = (vessel: Vessel, nowMs: number, was: Map<WarningKey, Judged> = new Map()) =>
+      relevance(later, vessel, undefined, SETTINGS, was, nowMs);
     const first = at(south(0.5), T0);
-    expect(first.get(key(1))).toMatchObject({
+    expect(first.get(key(1))?.notice).toMatchObject({
       state: "warn",
       reason: "near the boat, from 2026-12-13 10:00 UTC"
     });
     // The margins of an alert hold for it too, so it does not come and go at the edge.
     expect(at(south(1.05), T0, first).size).toBe(1);
     expect(at(south(1.05), T0).size).toBe(0);
-    expect(at(south(0.5), starts, first).get(key(1))).toEqual({
+    expect(at(south(0.5), starts, first).get(key(1))?.notice).toEqual({
       state: "alert",
       reason: "near the boat"
     });
-    expect(at(south(3, { cogRad: NORTH, sogMs: 5 }), T0).get(key(1))?.reason).toBe(
+    expect(at(south(3, { cogRad: NORTH, sogMs: 5 }), T0).get(key(1))?.notice.reason).toBe(
       "ahead on the boat's course within 30 min, from 2026-12-13 10:00 UTC"
     );
   });
@@ -323,13 +328,52 @@ describe("the margin that keeps a notice", () => {
       const warnings = inForce(located(1, shape));
       const reasonWhenGivenFor = (had: readonly NavWarning[]) => {
         const judged = givenFor(had, new Map([[key(1), notice]]));
-        return relevance(warnings, boat, route, SETTINGS, judged, T0).get(key(1))?.reason;
+        return relevance(warnings, boat, route, SETTINGS, judged, T0).get(key(1))?.notice.reason;
       };
       // Read again, so equal and not the same.
       expect(reasonWhenGivenFor(inForce(located(1, shape)))).toBe(notice.reason);
       expect(reasonWhenGivenFor(one)).toBe(without);
     }
   );
+});
+
+describe("a warning of several shapes", () => {
+  const warningOf = (...shapes: WarningShape[]) =>
+    inForce(
+      observation(key(1), { geometry: shapes.map((shape) => ({ provenance: "source", shape })) })
+    );
+  const point = (bearing: number, nm: number): WarningShape => ({
+    type: "Point",
+    coordinates: destination(BUOY, bearing, nm * NM)
+  });
+
+  test("has the strongest notice of its shapes, in any order", () => {
+    const ahead = point(NORTH, 3);
+    const onRoute = point(Math.PI / 2, 5);
+    const boat: Vessel = { position: BUOY, cogRad: NORTH, sogMs: 5 };
+    const route: Position[] = [BUOY, destination(BUOY, Math.PI / 2, 9 * NM)];
+    const reasons = [
+      [onRoute, ahead],
+      [ahead, onRoute],
+      [onRoute, ahead, POINT],
+      [POINT, ahead, onRoute]
+    ].map((shapes) => stateOf(warningOf(...shapes), boat, route)?.reason);
+    expect(reasons).toEqual([
+      "ahead on the boat's course within 30 min",
+      "ahead on the boat's course within 30 min",
+      "near the boat",
+      "near the boat"
+    ]);
+  });
+
+  test("a shape has no margin from the notice another gave", () => {
+    const beside = point(Math.PI / 2, 1.05);
+    const boat: Vessel = { position: BUOY };
+    const both = relevance(warningOf(POINT, beside), boat, undefined, SETTINGS, new Map(), T0);
+    expect(both.get(key(1))?.notice.state).toBe("alert");
+    const left = relevance(warningOf(beside), boat, undefined, SETTINGS, both, T0);
+    expect(left.size).toBe(0);
+  });
 });
 
 describe("the cost of an evaluation (plan §10)", () => {

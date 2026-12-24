@@ -167,12 +167,11 @@ export class Notifier {
   constructor(private readonly send: (values: PathValue[]) => void) {}
 
   /** Sends what changed in the notices that the boat's position gives. */
-  update(notices: ReadonlyMap<WarningKey, Notice>, warnings: readonly NavWarning[]): void {
+  update(given: ReadonlyMap<WarningKey, Judged>, warnings: readonly NavWarning[]): void {
     for (const w of warnings.filter(isJudged)) {
-      const notice = notices.get(w.key);
-      setOrDelete(this.judged, w.key, notice && { notice, geometry: w.geometry });
+      setOrDelete(this.judged, w.key, given.get(w.key));
     }
-    this.sendChanged(notices, warnings);
+    this.sendChanged(new Map([...given].map(([key, { notice }]) => [key, notice])), warnings);
   }
 
   /**
@@ -207,7 +206,7 @@ export class Notifier {
     keep: ReadonlySet<WarningKey>,
     warnings: readonly NavWarning[],
     nowMs: number,
-    byLast: ReadonlyMap<WarningKey, Notice>
+    byLast: ReadonlyMap<WarningKey, Judged>
   ): void {
     const notices = new Map<WarningKey, Notice>();
     for (const w of warnings) {
@@ -216,7 +215,7 @@ export class Notifier {
       // Not judged, as without a shape: an alert goes on, also one whose send was not confirmed,
       // and nothing else sounds.
       const goesOn = !judged && shown?.state === "alert";
-      const given = judged ? byLast.get(w.key) : undefined;
+      const given = judged ? byLast.get(w.key)?.notice : undefined;
       const notice = given ?? (shown === undefined || goesOn ? shown : silent(shown));
       if (keep.has(w.key) && notice !== undefined) {
         notices.set(w.key, restated(w, notice, nowMs));

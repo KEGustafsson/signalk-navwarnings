@@ -28,7 +28,8 @@ function recording() {
   return { sent, notifier };
 }
 
-const notices = (...entries: [WarningKey, Notice][]) => new Map(entries);
+const notices = (...entries: [WarningKey, Notice][]) =>
+  new Map(entries.map(([k, notice]) => [k, { notice, shapes: new Map<string, Notice>() }]));
 
 describe("Notifier", () => {
   test("an alert sounds and names the warning, its authority and why", () => {

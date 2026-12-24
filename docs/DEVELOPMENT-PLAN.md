@@ -1378,16 +1378,18 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
   below 0.25 m/s, without COG or SOG, or with a look-ahead time of 0. The route is every leg of the
   active route: the Course API's `activeRoute.waypoints` where it gives them, else the line of the
   route resource its `href` names (signalk-server 2.38 gives only the `href`).
-- `alert` wins over `warn`; of the two reasons for `warn`, the look-ahead is named first.
+- Each shape of a warning is judged on its own, and the warning has the strongest of their notices:
+  `alert` wins over `warn`; of the two reasons for `alert`, inside is named first, and of the two for
+  `warn`, the look-ahead.
 - Hysteresis, so a boat on the edge does not raise and clear a notice at each fix: an `alert` is
-  kept while the boat is within 1.1 times the alert distance. Once a warning has a notice of
-  either state, the look-ahead and route checks also use 1.1 times the alert distance, so an
+  kept while the boat is within 1.1 times the alert distance. Once a shape has given a notice of
+  either state, its look-ahead and route checks also use 1.1 times the alert distance, so an
   `alert` the boat has left becomes a `warn` while its look-ahead or route is within that. A
   `warn` becomes an `alert` only within the alert distance itself. An `alert` that said the boat
   is inside an area says so until the boat is 100 m from it, so a boat lying on the edge does
   not change the message, and sound the alert again, at each fix that crosses it. These margins
-  count for the shapes the warning had when a position last gave it a notice, whether or not that
-  is still raised, and for no others: a new or corrected shape has to be within the distance itself.
+  count for a shape that gave a notice when a position last judged its warning, whether or not that
+  is still raised, and for no other: a new or corrected shape has to be within the distance itself.
 - Distances are measured in a flat projection around each short stretch of the path
   (`src/foundation/distance.ts`), which holds near the path and not near the poles. A property
   test checks one case: from a position to a point within 30 km, up to 70° of latitude, it
@@ -1481,9 +1483,9 @@ coverage and the panel's Sources tab (invariant 2). REST, under
   saved settings (`savePluginOptions`) and starts or stops the reading of that source; the store
   is kept, so a source switched off and on again shows what it held at once, and nothing is
   withdrawn by the switch (invariant 1). The other sources go on as they were: they are not read
-  again, which some services bar a client for (§2.18), and none of their notifications ends. A
-  notification of a warning that no source that is read reports any more ends, saying so; the others
-  are then sent again, as after any end (§7.2).
+  again, which some services bar a client for (§2.18), and their notifications stay as those
+  sources give them. A notification of a warning that no source that is read reports any more ends,
+  saying so; the others are then sent again, as after any end (§7.2).
   The listeners of the warnings service are told, since its answer changes. It is on the plugin's router itself, so only an administrator may; the
   read routes above are opened to read-only users where the server can. A body that is not
   exactly one of the two, with no other field, is refused (400), an unknown source is 404, a
