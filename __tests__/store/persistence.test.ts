@@ -15,6 +15,9 @@ import { complete, incompleteRead, key, observation, source, T0, emptied } from 
  */
 const REMOVE_DIR = { recursive: true, force: true, maxRetries: 10, retryDelay: 20 } as const;
 
+/** A save waits for the disk, over 4 s on a busy CI machine; Jest's own limit is 5 s. */
+jest.setTimeout(30_000);
+
 function sampleState(): StoreState {
   const parsed = observation(key(2), {
     hazard: "Wreck",

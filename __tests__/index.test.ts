@@ -7,6 +7,11 @@ import { NO_SOURCES, NOT_A_SUBSTITUTE, PLUGIN_ID } from "../src/foundation/ids";
 import { ADAPTERS } from "../src/sources/registry";
 import { traficomFetch } from "./helpers/make";
 
+/** How long a save may take to land: it waits for the disk, over 4 s on a busy CI machine. */
+const SAVE_WAIT_MS = 20_000;
+const SAVE_WAIT_NS = BigInt(SAVE_WAIT_MS) * 1_000_000n;
+jest.setTimeout(SAVE_WAIT_MS + 10_000);
+
 /**
  * A save started before `stop()` may still create its temporary file while the
  * directory is removed (seen on macOS as ENOTEMPTY), so the removal is retried.
@@ -21,7 +26,7 @@ const REMOVE_DIR = { recursive: true, force: true, maxRetries: 10, retryDelay: 2
  * they run; this waits for it between tries.
  */
 async function removeWhenWritten(dir: string): Promise<void> {
-  const deadline = Date.now() + 5000;
+  const deadline = Date.now() + SAVE_WAIT_MS;
   for (;;) {
     try {
       // REMOVE_DIR keeps Node's own retries of a transient EBUSY, EMFILE, ENFILE or EPERM.
@@ -260,7 +265,7 @@ describe("plugin with Traficom enabled", () => {
    */
   async function settle(written?: (file: StoredFile) => boolean): Promise<void> {
     await jest.advanceTimersByTimeAsync(0);
-    const deadline = process.hrtime.bigint() + 4_000_000_000n;
+    const deadline = process.hrtime.bigint() + SAVE_WAIT_NS;
     const landed = (): boolean => {
       const names = fs.readdirSync(dir);
       if (!names.includes("warnings.json") || names.includes("warnings.json.tmp")) {
@@ -672,7 +677,7 @@ describe("plugin with Traficom enabled", () => {
     const shows = (text: string): boolean => f.statuses.at(-1)?.includes(text) === true;
     /** Lets reads and writes under way finish, on the real clock, until `reached`. */
     const until = async (reached: () => boolean): Promise<void> => {
-      const deadline = process.hrtime.bigint() + 4_000_000_000n;
+      const deadline = process.hrtime.bigint() + SAVE_WAIT_NS;
       while (!reached()) {
         if (process.hrtime.bigint() > deadline) {
           throw new Error(`not reached; the status is ${f.statuses.at(-1)}`);
