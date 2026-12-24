@@ -15,7 +15,8 @@ All notable changes to signalk-navwarnings are documented here.
 - A warning whose start time has not come raises an `alert` that says from when, and a `warn` at its
   start when the boat is in or near it. It used to sound as if it had started (plan §7.2).
 - Without a current position the boat's last known one counts for every warning, and the status says
-  so. Nothing was raised then, and nothing ended but what was no longer in force (plan §7.2).
+  so. Nothing was raised then, and nothing ended but what was no longer in force. That was so all
+  the time with a clock over 2 min ahead of GPS time, to which every position is old (plan §7.2).
 - A notification names the first line of the warning's text that says something of it, not
   `SECURITE` or the time it was sent (AMSA, NGA).
 - Switching a source on or off in the warnings panel starts or stops only that source. It no longer
@@ -33,7 +34,8 @@ All notable changes to signalk-navwarnings are documented here.
   every second, and the server answered late. It now takes a few milliseconds (plan §10).
 - A warning whose area crosses 180° was left out of requests for the waters between its last
   corner and 180°, in the resources, `/v1/warnings` and the panel's range.
-- `warnings.json` is flushed to the disk before it replaces the last one.
+- `warnings.json` is flushed to the disk before it replaces the last one. At a shutdown the plugin
+  waits for its last write, and the server logs one that failed.
 - A notification, or its end, that the server loses without an error or that another plugin's filter
   drops is sent again until the server shows it (plan §7.2). One that such a filter changes could be
   sent again every second, with its sound; it is sent once now.

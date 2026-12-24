@@ -718,23 +718,35 @@ describe("plugin with Traficom enabled", () => {
     expect(fs.readdirSync(dir)).toEqual(["warnings.json"]);
   });
 
-  test("plan §6.4: a stop at a shutdown ends when the last read is on the disk", async () => {
-    // Before: at once, so a server that shut down could exit before the write; then at each stop,
-    // so a disk that hung would have kept the plugin off after a change of its settings.
-    globalThis.fetch = traficomFetch();
-    const f = fakeApp(dir);
-    const plugin = navWarnings(f.app as never);
-    plugin.start(config, () => undefined);
-    await settle();
-    await jest.advanceTimersByTimeAsync(17 * 60_000);
-    await settle();
-    expect(f.statuses.at(-1)).toContain("11 in force, read 2026-12-06 10:2");
-    expect(plugin.stop({ reason: "restart" })).toBeUndefined();
-    await plugin.stop({ reason: "shutdown" });
-    expect(storedFile()?.sources).toMatchObject([
-      { sourceId: "traficom", lastCompleteRead: expect.stringMatching(/^2026-12-06T10:2/) }
-    ]);
-  });
+  test.each([
+    ["", false],
+    [", also when its write had failed", true]
+  ])(
+    "plan §6.4: a stop at a shutdown ends when the last read is on the disk%s",
+    async (_, fails) => {
+      // Before: at once, so a server that shut down could exit before the write; then at each stop,
+      // so a disk that hung would have kept the plugin off after a change of its settings.
+      globalThis.fetch = traficomFetch();
+      const f = fakeApp(dir);
+      const plugin = navWarnings(f.app as never);
+      plugin.start(config, () => undefined);
+      await settle();
+      const write = jest.spyOn(fs.promises, "writeFile");
+      if (fails) {
+        write.mockRejectedValueOnce(new Error("disk full"));
+      }
+      await jest.advanceTimersByTimeAsync(17 * 60_000);
+      await settle();
+      write.mockRestore();
+      expect(f.statuses.at(-1)).toContain("11 in force, read 2026-12-06 10:2");
+      expect(f.statuses.at(-1)?.includes("warnings not stored: disk full")).toBe(fails);
+      expect(plugin.stop({ reason: "restart" })).toBeUndefined();
+      await plugin.stop({ reason: "shutdown" });
+      expect(storedFile()?.sources).toMatchObject([
+        { sourceId: "traficom", lastCompleteRead: expect.stringMatching(/^2026-12-06T10:2/) }
+      ]);
+    }
+  );
 
   test.each([
     // Told to the server, which logs it, or logged by the plugin.
