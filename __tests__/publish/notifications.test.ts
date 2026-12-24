@@ -130,10 +130,13 @@ describe("Notifier", () => {
     notifier.update(notices([key(2), WARN]), warnings);
     notifier.clear();
     notifier.clear();
-    expect(sent.at(-1)).toEqual([
-      { path: `${NOTIFICATION_ROOT}.${key(1)}`, value: null },
-      { path: `${NOTIFICATION_ROOT}.${key(2)}`, value: null }
-    ]);
+    expect(sent.at(-1)).toEqual(
+      sent[0]?.map(({ path, value }) => ({
+        path,
+        value: { state: "normal", method: [], message: "", data: value?.data }
+      }))
+    );
+    expect(sent.at(-1)).toHaveLength(2);
     expect(sent).toHaveLength(3);
   });
 
@@ -183,7 +186,9 @@ describe("Notifier when sending fails", () => {
     expect(() => notifier.update(notices([key(1), ALERT]), warnings)).toThrow("bus down");
     fail = false;
     notifier.clear();
-    expect(sent).toEqual([[{ path: `${NOTIFICATION_ROOT}.${key(1)}`, value: null }]]);
+    expect(sent.map((s) => s.map((v) => [v.path, v.value?.state]))).toEqual([
+      [[`${NOTIFICATION_ROOT}.${key(1)}`, "normal"]]
+    ]);
   });
 });
 
@@ -364,7 +369,7 @@ describe("Notifier: a send that may have reached the server", () => {
       [`${NOTIFICATION_ROOT}.${key(1)}`, "normal"]
     ]);
     notifier.clear();
-    expect(sent.at(-1)?.map((v) => v.value)).toEqual([null, null]);
+    expect(sent.at(-1)?.map((v) => v.value?.state)).toEqual(["normal", "normal"]);
   });
 
   test("a removal delivered before its send threw is followed by the notice when it is raised again", () => {
@@ -381,9 +386,9 @@ describe("Notifier: a send that may have reached the server", () => {
     expect(() => notifier.clear()).toThrow("bus down");
     fail = false;
     notifier.update(notices([key(1), ALERT]), warnings);
-    expect(sent.map((s) => s.map((v) => v.value?.state ?? null))).toEqual([
+    expect(sent.map((s) => s.map((v) => v.value?.state))).toEqual([
       ["alert"],
-      [null],
+      ["normal"],
       ["alert"]
     ]);
   });
@@ -492,9 +497,9 @@ describe("Notifier.endExcept", () => {
     fail = false;
     notifier.endExcept(new Set([key(1)]), warnings, T0, NEAR);
     notifier.endExcept(new Set([key(1)]), warnings, T0, NEAR);
-    expect(sent.map((s) => s.map((v) => v.value?.state ?? null))).toEqual([
+    expect(sent.map((s) => s.map((v) => v.value?.state))).toEqual([
       ["alert"],
-      [null],
+      ["normal"],
       ["alert"]
     ]);
   });

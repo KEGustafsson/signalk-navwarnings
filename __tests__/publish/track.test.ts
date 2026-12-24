@@ -127,5 +127,8 @@ test("a track past NW-473-26 raises and clears warn and alert in order, and a ca
   expect(projectAll(state, nowMs).find((w) => w.key === KEY)?.state.status).toBe("cancelled");
 
   watch.stop();
-  expect(sent.filter((v) => v.path === PATH).at(-1)?.value).toBeNull();
+  expect(sent.filter((v) => v.path === PATH).at(-1)?.value).toMatchObject({
+    state: "normal",
+    message: ""
+  });
 });
