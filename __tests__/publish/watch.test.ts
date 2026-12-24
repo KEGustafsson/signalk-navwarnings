@@ -484,6 +484,17 @@ describe("startWatch", () => {
       ],
       ["warn", "warn", "alert", "warn"]
     ],
+    // No current position gave the corrected area a notice, so it has no margin.
+    [
+      "the boat left, not confirmed, its area was corrected to there, and it is back just outside it",
+      [
+        { ...NEAR, warnings: IN_FORCE },
+        { ...LEAVES, ...NOT_CONFIRMED },
+        { ...LOST, ...corrected(IN_FORCE, LEFT_TO) },
+        { boat: destination(LEFT_TO, 0, 1.05 * NM) }
+      ],
+      ["alert", "alert", "normal"]
+    ],
     // Without a position nothing is raised that a position had not given a notice.
     [
       "its area was corrected away while the position was known, and back after that",
