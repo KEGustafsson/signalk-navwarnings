@@ -1250,15 +1250,17 @@ times, cancellation or withdrawal, or whether and how a source fails) is written
 that changes only the times at which warnings were last seen and the source last read is written
 within 30 minutes, with the next change or at stop: the file holds every warning, and with all
 sources on, 6.9 MB on 2026-12-22, a write after each of the 66 reads an hour would put 11 GB a day
-on an SD card. A stop ends when that write has: signalk-server 2.38.2 waits for it before it exits,
-for up to 6 s. After a write that failed, a read that waits is written at once, or else the next
-one. The file carries a version. A file that is damaged or of another version is renamed to
-`warnings.json.unreadable`, the store starts empty and the plugin status says so. With one that
-cannot be read the store starts empty too, and the status says so; it stays in its place until the
-next save replaces it. At start each stored report takes the attribution and licence its source's
-descriptor now gives (invariant 6), so a report no read updates, one the source has withdrawn, does
-not keep those of the version that stored it. This holds for a disabled source too, as its
-descriptor is known; only a report from a source this version does not know keeps its own.
+on an SD card. At a shutdown the stop ends when that write has: signalk-server 2.38.2 waits for it
+before it exits, for up to 6 s. Any other stop ends at once, since the server starts the plugin
+again only after it, and the next start goes on with the same store and writer. After a write that
+failed, a read that waits is written at once, or else the next one. The file carries a version. A
+file that is damaged or of another version is renamed to `warnings.json.unreadable`, the store
+starts empty and the plugin status says so. With one that cannot be read the store starts empty too,
+and the status says so; it stays in its place until the next save replaces it. At start each stored
+report takes the attribution and licence its source's descriptor now gives (invariant 6), so a
+report no read updates, one the source has withdrawn, does not keep those of the version that stored
+it. This holds for a disabled source too, as its descriptor is known; only a report from a source
+this version does not know keeps its own.
 
 ### 6.5 Sources that are not read
 
@@ -1462,18 +1464,18 @@ keep NAVTEX and VHF.`, since a client may show the notification and nothing else
 with its attribution, in source id order (invariant 6), so a source that stops listing a warning
 another still lists does not send the notice again. The message carries no distance, so it does not
 change, and sound again, at each fix. An `alert` has the methods `visual` and `sound`; a `warn` has
-`visual`. At stop each path the plugin set is set to `null`, save that of a warning the store has
-dropped since its end. The end of a notification (`null` or `normal`) is sent so that clients see
-it. The server keeps the path of an ended one too, and can only remove all of a plugin's values at
-once (`deltaCache.removeSource`, signalk-server 2.38.2), so the plugin removes its values (§7.1)
-when none of its notifications is raised any more. Until then an ended one stays as it ended:
-removing it would take the raised ones too, and sending those again, as 0.1.1 did, could sound them
-again. A path counts as ended only once its end has been sent. A server without that removal keeps
-the ends it was sent. The plugin keeps what it sent across a stop and start, so when the server
-refuses the `null`s of a stop, the next start ends what is no longer raised and sends again what is
-still raised, since the `null`s may have reached the server. Without a vessel position it ends only
-the notice of a warning that is no longer in force, or that no source that is read reports, and
-sends the others again. The next stop removes the paths again.
+`visual`. At stop each path the plugin set is set to `null`, save one it has forgotten with its
+warning (above). The end of a notification (`null` or `normal`) is sent so that clients see it. The
+server keeps the path of an ended one too, and can only remove all of a plugin's values at once
+(`deltaCache.removeSource`, signalk-server 2.38.2), so the plugin removes its values (§7.1) when
+none of its notifications is raised any more. Until then an ended one stays as it ended: removing it
+would take the raised ones too, and sending those again, as 0.1.1 did, could sound them again. A
+path counts as ended only once its end has been sent. A server without that removal keeps the ends
+it was sent. The plugin keeps what it sent across a stop and start, so when the server refuses the
+`null`s of a stop, the next start ends what is no longer raised and sends again what is still
+raised, since the `null`s may have reached the server. Without a vessel position it ends only the
+notice of a warning that is no longer in force, or that no source that is read reports, and sends
+the others again. The next stop removes the paths again.
 
 ### 7.3 Status and REST
 
