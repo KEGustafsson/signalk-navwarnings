@@ -258,10 +258,10 @@ function measuredBox(shape: WarningShape): BBox {
 }
 
 /**
- * The boxes around `shape`, in longitudes from -180° to 180°: one, or two where it crosses the
- * antimeridian, as `boxesAround` gives. Each edge is taken the short way round, as the distances
- * are. A ring from -180° to 180° straight across would collapse to one meridian so, and gets the
- * box of its positions as well.
+ * The boxes around `shape`, in longitudes from -180° to 180°: one, or two where it crosses or
+ * touches the antimeridian, as `boxesAround` gives. Each edge is taken the short way round, as the
+ * distances are. A ring from -180° to 180° straight across would collapse to one meridian so, and
+ * gets the box of its positions as well.
  */
 export function shapeBoxes(shape: WarningShape): BBox[] {
   const [west, south, east, north] = shapeBox(shape);

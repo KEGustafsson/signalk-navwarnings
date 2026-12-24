@@ -96,7 +96,7 @@ The HHI page of 2026-12-12 lists 10 warnings under "Radio Navigational Warnings 
 
 The SHN NAVAREA VI page lists 3 warnings in force, 0391, 0424 and 0425 of 2026, in English and in Spanish, both lists stamped 12/12/2026. The Spanish text of 0424 has a beacon, `1718 ... BALIZA PATAGONIA`, that the English one lacks. The SHN coastal page lists 21 warnings in force in series M (2), N (3), O (2), P (9), Q (2) and R (3), both lists stamped 12/12/2026. `COSTERO Q - 0172-2026` writes its corners `35-20,680´(S) 056-26,320´(W)`.
 
-The DHN page holds bulletins 680-2026 (DEC 06 1700 UTC) to 691-2026 (DEC 12 0500 UTC). 691 names `SERIE:110`: one warning, `NAVAREA XVI 110/26`. Bulletins 680 to 690 also give 103/26 and 108/26, in degrees, minutes and seconds: 103/26 one position, the Punta Thomas lighthouse, and 108/26 the four corners of an area.
+The DHN page holds bulletins 680-2026 (DEC 06 1700 UTC) to 691-2026 (DEC 12 0500 UTC). 691 names `SERIE:110`: one warning, `NAVAREA XVI 110/26`. Bulletins 680 to 687 give 103/26, and 680 to 690 give 108/26, in degrees, minutes and seconds: 103/26 one position, the Punta Thomas lighthouse, and 108/26 the four corners of an area.
 
 The DHN page of 2026-12-22 holds bulletins 701-2026 (DEC 17 0500 UTC) to 712-2026 (DEC 22 1700 UTC). 701 to 704 name `SERIE:110`; 705 to 712 name `SERIE:110-113` and give two warnings, 110/26 and 113/26, the space debris area of 23 December to 22 January.
 

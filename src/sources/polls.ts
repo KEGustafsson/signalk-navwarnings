@@ -22,9 +22,9 @@ export class SourcePolls {
 
   /**
    * Reads exactly these sources: one that is new is read at once, one that is gone is stopped,
-   * and one that stays goes on as it was, its read under way, wait and back-off included. A
-   * service that bars a client for many reads in a short time is then not read again for each
-   * switch of another source (plan §2.18).
+   * and one that stays at the same interval goes on as it was, its read under way, wait and
+   * back-off included. A service that bars a client for many reads in a short time is then not
+   * read again for each switch of another source (plan §2.18).
    */
   set(sources: readonly PolledSource[]): void {
     const wanted = new Map(sources.map((s) => [s.adapter.descriptor.id, s]));

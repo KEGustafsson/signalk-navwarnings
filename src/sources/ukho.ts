@@ -184,8 +184,8 @@ function pairsOf(
     // row starts the next warning, so an odd row never shifts the pairs after it.
     const after = rows[at + 1];
     const details = after !== undefined && isDetails(body, after) ? after : undefined;
-    // Each pair is read by its own number, so a gap in the numbering is one item not read
-    // and the warnings after it are still reported.
+    // Each pair is read by its own number, so a gap in the numbering makes each pair after it an
+    // item not read, and their warnings are still reported.
     const own = /<td id="Id_(\d+)"/.exec(summary.inner)?.[1];
     const index = own === undefined ? i : Number(own);
     if (index !== i) {

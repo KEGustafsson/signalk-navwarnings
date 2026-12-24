@@ -33,16 +33,16 @@ import { WarningStore } from "./store/warning-store";
  *  neither loads a file that a save under way is about to replace nor opens a second writer. */
 interface Held {
   readonly store: WarningStore;
-  /** Writes what is not on disk yet; called at stop. */
-  readonly save: () => void;
+  /** Writes what is not on disk yet, at stop; resolves when that write has ended. */
+  readonly save: () => Promise<void>;
   /** What went wrong loading or saving, by which of the two. */
   readonly problems: Map<string, string>;
   /** `refresh` shows the status again; set while the plugin runs. */
   readonly shown: { refresh: (() => void) | undefined };
   /** The notifications the plugin holds in the server's data tree. */
   readonly own: OwnValues;
-  /** What notifications were sent. Kept across stop and start, so that a removal that
-   *  failed at stop is sent at the next start. */
+  /** What notifications were sent. Kept across stop and start, so that the next start ends or
+   *  sends again what a removal that failed at stop may have left. */
   readonly notifier: Notifier;
 }
 
@@ -50,7 +50,8 @@ interface Runtime {
   answer(): WarningsAnswer;
   /** Reads with these settings' sources from now on; the other sources go on as they are. */
   setSources(config: unknown): void;
-  stop(): void;
+  /** Resolves when the last write of the store has ended. */
+  stop(): Promise<void>;
 }
 
 function describe(error: unknown): string {
@@ -86,7 +87,16 @@ function openStore(app: ServerAPI): Held {
   );
   const store = new WarningStore(restored, (e) => app.error(`listener: ${describe(e)}`));
   const schedule = new SaveSchedule(loaded.state, (state) => file.save(state));
-  store.onChange(() => schedule.changed(store.snapshot()));
+  store.onChange(() => {
+    const now = store.snapshot();
+    schedule.changed(now);
+    // What a position gave a warning goes when the store drops the warning (plan §7.2).
+    for (const key of notifier.judged.keys()) {
+      if (!now.warnings.has(key)) {
+        notifier.judged.delete(key);
+      }
+    }
+  });
   // Warning notes and regions are served by the providers only, never sent as deltas: the
   // server would keep each one in its data tree, and a withdrawn one as `null` (plan §7.1).
   const own = new OwnValues(
@@ -99,7 +109,11 @@ function openStore(app: ServerAPI): Held {
   // notes, regions and notifications that ended since. They are removed, not overwritten.
   own.removeAll();
   const notifier = new Notifier((values) => own.update(values));
-  return { store, save: () => schedule.flush(), problems, shown, own, notifier };
+  const save = (): Promise<void> => {
+    schedule.flush();
+    return file.idle();
+  };
+  return { store, save, problems, shown, own, notifier };
 }
 
 /**
@@ -221,8 +235,8 @@ function startService(
 
 /**
  * Starts one poller per enabled source and keeps the status current. With no
- * source enabled it still answers, with what the store holds and every source
- * listed as off (invariant 2).
+ * source enabled it still answers, with no warnings and every source listed as
+ * off (invariant 2).
  */
 function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
   const { store, problems } = held;
@@ -296,7 +310,7 @@ function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
       unsubscribe();
       held.shown.refresh = undefined;
       watch.stop();
-      held.save();
+      return held.save();
     }
   };
 }
@@ -416,8 +430,10 @@ function navWarnings(app: ServerAPI): Plugin {
     },
     stop: () => {
       lifecycle += 1;
-      runtime?.stop();
+      const stopped = runtime?.stop();
       runtime = undefined;
+      // A server that shuts down exits when this resolves (plan §6.4).
+      return stopped;
     },
     registerWithRouter: (router) => {
       registerRoutes(router as unknown as RouterLike, {

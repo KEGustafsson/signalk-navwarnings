@@ -25,8 +25,8 @@ export const WARNING_RESOURCE_TYPES: readonly WarningResourceType[] = ["notes", 
 
 /**
  * The most notes one line gets. Each note carries the warning's text, so a
- * line of many positions would otherwise make the resources, and every
- * comparison of them, grow with the number of positions (plan §10).
+ * line of many positions would otherwise make the resources grow with the
+ * number of positions (plan §10).
  */
 export const MAX_LINE_NOTES = 25;
 
@@ -126,8 +126,8 @@ export interface WarningResource {
   readonly id: string;
   /** The warning key and the number of the shape: the notes of one line share it. */
   readonly shapeId: string;
-  /** The boxes around the whole shape, two where it crosses the antimeridian, also for a note
-   *  that marks one position of a line. */
+  /** The boxes around the whole shape, two where it crosses or touches the antimeridian, also for
+   *  a note that marks one position of a line. */
   readonly boxes: readonly BBox[];
   readonly value: NoteValue | RegionValue;
 }

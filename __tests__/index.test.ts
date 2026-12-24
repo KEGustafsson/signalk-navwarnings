@@ -5,7 +5,7 @@ import navWarnings = require("../src/index");
 import { WARNINGS_SERVICE, type NavWarningsApiV1 } from "../src/api/service";
 import { NO_SOURCES, NOT_A_SUBSTITUTE, PLUGIN_ID } from "../src/foundation/ids";
 import { ADAPTERS } from "../src/sources/registry";
-import { traficomFetch } from "./helpers/make";
+import { fixture, traficomFetch } from "./helpers/make";
 
 /** How long a save may take to land: it waits for the disk, over 4 s on a busy CI machine. */
 const SAVE_WAIT_MS = 20_000;
@@ -243,7 +243,7 @@ describe("plugin with Traficom enabled", () => {
 
   interface StoredFile {
     warnings: unknown[];
-    sources: { sourceId: string; consecutiveFailures: number }[];
+    sources: { sourceId: string; consecutiveFailures: number; lastCompleteRead?: string }[];
   }
 
   /** The store file as it is now, or `undefined` while there is none or it cannot be read. */
@@ -667,6 +667,59 @@ describe("plugin with Traficom enabled", () => {
     plugin.stop();
     expect(storedFile()?.warnings).toHaveLength(11);
     expect(fs.readdirSync(dir)).toEqual(["warnings.json"]);
+  });
+
+  test("plan §6.4: a stop ends when the last read is on the disk", async () => {
+    // Before: at once, so a server that shut down could exit before the write.
+    globalThis.fetch = traficomFetch();
+    const f = fakeApp(dir);
+    const plugin = navWarnings(f.app as never);
+    plugin.start(config, () => undefined);
+    await settle();
+    // The next read finds the same warnings, so its time waits to be written.
+    await jest.advanceTimersByTimeAsync(17 * 60_000);
+    await settle();
+    expect(f.statuses.at(-1)).toContain("11 in force, read 2026-12-06 10:2");
+    await plugin.stop();
+    expect(storedFile()?.sources).toMatchObject([
+      { sourceId: "traficom", lastCompleteRead: expect.stringMatching(/^2026-12-06T10:2/) }
+    ]);
+  });
+
+  test("a warning that the store has dropped is a new one when it is listed again", async () => {
+    // Before: what a position had given it was held on, so it sounded without a position.
+    let listed = true;
+    globalThis.fetch = traficomFetch((layer) => {
+      const read = JSON.parse(fixture(`traficom/2026-12-06/${layer}.json`)) as {
+        features: object[];
+      };
+      const features = read.features.filter((x) => !JSON.stringify(x).includes("RANKIN"));
+      const counted = { numberMatched: features.length, numberReturned: features.length };
+      return listed ? undefined : new Response(JSON.stringify({ ...read, features, ...counted }));
+    });
+    const f = fakeApp(dir);
+    // RACON RANKIN KIVIKARI, warning 1643 in the recorded Traficom read.
+    f.app.getSelfPath = (p: string): unknown =>
+      p === "navigation.position"
+        ? { value: { latitude: 60.353543, longitude: 26.953379 } }
+        : undefined;
+    const plugin = navWarnings(f.app as never);
+    plugin.start(config, () => undefined);
+    await settle();
+    listed = false;
+    await jest.advanceTimersByTimeAsync(17 * 60_000);
+    f.app.getSelfPath = () => undefined;
+    const states = () =>
+      f.deltas.flatMap((d) => d.values.map((v) => (v.value as { state: string }).state));
+    expect(states()).toEqual(["alert", "normal"]);
+    // A day after it was withdrawn, the store drops it.
+    jest.setSystemTime(Date.UTC(2026, 11, 7, 10, 30, 0));
+    await jest.advanceTimersByTimeAsync(60_000);
+    listed = true;
+    await jest.advanceTimersByTimeAsync(17 * 60_000);
+    expect(f.statuses.at(-1)).toContain("Traficom: 11 in force");
+    expect(states()).toEqual(["alert", "normal"]);
+    await plugin.stop();
   });
 
   test("invariant 2: a save that fails stays in the status until a save succeeds", async () => {

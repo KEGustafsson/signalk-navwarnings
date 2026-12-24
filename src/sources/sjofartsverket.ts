@@ -242,7 +242,8 @@ function kindOf(authority: string): WarningKind {
   return authority === "BALTIC SEA NAV WARN" ? "subarea" : "coastal";
 }
 
-/** How near the page's own time a time group of the year before or after must be to be taken. */
+/** The most a December group of the year before, other than 31 December's, may lie from the
+ *  page's own time, or a group of the year after may lie after it. */
 const NEAR_MS = 31 * 24 * HOUR_MS;
 
 /**
@@ -283,10 +284,9 @@ function issueTime(
  * the number: `POLISH NAV WARN 342/26`, numbered by 19 December 2026, carries `210700 UTC DEC`,
  * the start of its first firing. One numbered in December for a firing in January then carries
  * `040700 UTC JAN` and ends `061500 UTC JAN`, neither with a year, and the identifier's year
- * would end it a year before the page lists it. So when an end without a year has passed at the
- * anchor, and the year after the identifier's puts the group nearer the anchor and no more than
- * `NEAR_MS` after it, both are read in that year. A listed warning is then kept late, never
- * ended early.
+ * would end it a year before the page lists it. So when an end has passed at the anchor, and the
+ * year after the identifier's puts the group nearer the anchor and no more than `NEAR_MS` after
+ * it, both are read in that year. A listed warning is then kept late, never ended early.
  */
 function issuedAndEnd(
   group: DateTimeGroup | undefined,

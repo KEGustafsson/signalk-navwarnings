@@ -42,11 +42,11 @@ export interface NavWarningsApiV1 {
    */
   query(area: ServicePolygon, from: Date, to: Date): WarningsAnswer;
   /**
-   * `listener` is called after every change to the store, and once more when the
-   * service is removed, after which it is not called again; a consumer then looks
-   * the service up anew. Coverage also changes as time passes with no store
-   * change (a source turns stale), so ask again rather than keep an answer.
-   * Returns the function that unsubscribes.
+   * `listener` is called after every change to the store and after a source is
+   * switched on or off, and once more when the service is removed, after which it
+   * is not called again; a consumer then looks the service up anew. Coverage also
+   * changes as time passes with no store change (a source turns stale), so ask
+   * again rather than keep an answer. Returns the function that unsubscribes.
    */
   onChange(listener: () => void): () => void;
 }
@@ -54,7 +54,7 @@ export interface NavWarningsApiV1 {
 export interface ServiceHost {
   /** Every warning shown, those of the sources that are read, with the coverage. */
   answer(): WarningsAnswer;
-  /** Subscribes to store changes; returns the function that unsubscribes. */
+  /** Subscribes to store changes and switched sources; returns the function that unsubscribes. */
   onStoreChange(listener: () => void): () => void;
   /** Where a listener's error is reported. */
   onError(error: unknown): void;
@@ -162,9 +162,9 @@ function ringsMeet(
 /**
  * The warnings `query` answers with (see `NavWarningsApiV1.query`). A warning
  * with no shape, or with an `unlocatedReason`, may lie anywhere its sources
- * serve, so it is listed
- * when the service area of a source that reports it meets the area's box
- * (invariant 4); a source missing from the coverage counts as serving everywhere.
+ * serve, so it is listed when the service area of a source that reports it meets
+ * the area's box, as its positions are written or the short way round (invariant
+ * 4); a source missing from the coverage counts as serving everywhere.
  */
 export function selectForArea(
   answer: WarningsAnswer,

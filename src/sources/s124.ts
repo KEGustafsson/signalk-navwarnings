@@ -8,7 +8,7 @@ import { childrenNamed, find, localName, parseXml, textAt, type XmlElement } fro
 /**
  * A reader for S-124 v2.0.0 datasets (plan §2.9): each `NavwarnPreamble` with its
  * `NavwarnPart`s is one warning; `s124-geometry.ts` reads its shapes. Field names were read from
- * the Canadian Coast Guard trial on 2026-12-12; `fixtures/ccg-s124/` holds that read.
+ * the Canadian Coast Guard trial on 2026-12-12; `fixtures/ccg-s124/` holds part of that read.
  */
 
 /** ISO 639-2 codes S-124 uses, as the two-letter codes the model keys text by. */
