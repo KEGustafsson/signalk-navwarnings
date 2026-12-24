@@ -159,8 +159,9 @@ export class Notifier {
   /** The latest notice raised by a send that threw, kept until a send for its key returns: when
    *  its end is not confirmed either, it is still the one last raised. */
   private readonly unsureNotices = new Map<WarningKey, Notice>();
-  /** What a position gave each warning when one last judged it, if that was a notice: also when it
-   *  was not sent, or has ended since for another reason, as by `clear`. The `previous` of the next
+  /** What a current position gave each warning when one last judged it, if that was a notice, else
+   *  what the last known position first gave it since, without its shapes: also when it was not
+   *  sent, or has ended since for another reason, as by `clear`. The `previous` of the next
    *  evaluation. */
   readonly judged = new Map<WarningKey, Judged>();
   /** The boat as last known. The plugin keeps it, with what it gave, while it is stopped. */
@@ -199,8 +200,8 @@ export class Notifier {
 
   /**
    * For when the boat's position is not known: ends every notice whose key is not in `keep`, the
-   * warnings in force. One of those that has a notice, or had one when a position last judged it,
-   * and that has a shape, has what the last known position gives it as it now is (`byLast`).
+   * warnings in force. One of those that has a notice, or is in `judged`, and that has a shape, has
+   * what the last known position gives it as it now is (`byLast`).
    * Any other that may still be shown stays, since a `normal` would clear it without a position,
    * and does not begin to sound. An alert whose own send was not confirmed comes first. What changed
    * is sent, and what a send left uncertain is sent again.
@@ -217,7 +218,8 @@ export class Notifier {
       const given = has || this.judged.has(w.key) ? byLast.get(w.key) : undefined;
       if (given !== undefined && !this.judged.has(w.key)) {
         // After a `normal` that was not confirmed. When this position takes it back, it is silent.
-        this.judged.set(w.key, given);
+        // Its shapes get no margin: no current position gave them a notice.
+        this.judged.set(w.key, { ...given, shapes: new Map() });
       }
       const notice = this.keptNotice(w, given?.notice, nowMs);
       if (notice !== undefined) {
