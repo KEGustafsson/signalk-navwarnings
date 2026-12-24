@@ -240,7 +240,8 @@ function startService(
  */
 function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
   const { store, problems } = held;
-  // What ended a day ago while the plugin was stopped goes now, with its notices (plan §6.3).
+  // What ended a day ago or more goes now, with its notices: the day may have passed while the
+  // plugin was stopped (plan §6.3).
   store.tick(Date.now());
   let sources = readSettings(config, ADAPTERS);
   // What is shown comes from the sources that are read (plan §6.5); the store keeps the rest.
