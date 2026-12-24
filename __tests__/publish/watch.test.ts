@@ -221,41 +221,59 @@ describe("startWatch", () => {
     watch.stop();
   });
 
-  test.each([
-    ["the boat is clear of it", 2, ["warn"]],
-    ["the boat is clear of it", 5, ["warn"]],
-    ["its source is switched off and on", 5, ["warn", "alert"]]
+  /** The boat's position, and the warnings listed when not the one that starts later, at T0 and
+   *  at each second after it. */
+  interface Course {
+    readonly at: readonly (Position | undefined)[];
+    readonly listed?: readonly (readonly NavWarning[] | undefined)[];
+  }
+  const CLEAR = destination(BUOY, 0, 5 * NM);
+  const NO_SHAPE = IN_FORCE.map((w) => ({ ...w, geometry: [] }));
+
+  test.each<[string, number, string[], Course]>([
+    ["the boat was clear of it", 2, ["warn"], { at: [BUOY, CLEAR] }],
+    ["the boat was clear of it", 5, ["warn"], { at: [BUOY, CLEAR] }],
+    // Before: an alert again, though the boat was clear of it.
+    [
+      "and it had started",
+      5,
+      ["alert", "warn"],
+      { at: [BUOY, CLEAR], listed: [IN_FORCE, IN_FORCE] }
+    ],
+    // Before, for these two: silent, as if the boat had last been clear of it.
+    ["the boat was then back", 5, ["warn", "alert"], { at: [BUOY, CLEAR, undefined, BUOY] }],
+    [
+      "it had lost its shape",
+      5,
+      ["warn", "alert"],
+      { at: [BUOY, BUOY], listed: [undefined, NO_SHAPE] }
+    ],
+    ["its source was off", 5, ["warn", "alert"], { at: [BUOY, BUOY], listed: [undefined, []] }]
   ])(
-    "an end not confirmed, since %s, and then no position: a start %i s later gives %j",
-    async (why, startS, states) => {
-      // Before: the notice kept for its unconfirmed end sounded at the start in each case.
-      let nowMs = T0;
-      let down = false;
-      const sent = new Set<string | undefined>();
-      const send = (values: PathValue[]) => {
-        if (down) {
-          throw new Error("bus down");
-        }
-        values.forEach((v) => sent.add(v.value?.state));
-      };
-      const t = host({ now: () => nowMs, send });
+    "an end not confirmed and then no position, %s: a start %i s later gives %j",
+    (_, startS, states, { at, listed }) => {
       const later = IN_FORCE.map((w) => ({ ...w, validFrom: toIso(T0 + startS * 1000) }));
-      t.setWarnings(later);
+      let second = 0;
+      const sent: (string | undefined)[] = [];
+      const t = host({
+        now: () => T0 + second * 1000,
+        warnings: () => listed?.[second] ?? later,
+        read: (p) => {
+          const boat = p === "navigation.position" ? at[second] : undefined;
+          return boat && position(boat);
+        },
+        send: (values) => {
+          if (second === 1) {
+            throw new Error("bus down");
+          }
+          sent.push(...values.map((v) => v.value?.state));
+        }
+      });
       const watch = startWatch(t.h);
-      down = true;
-      if (why === "the boat is clear of it") {
-        t.self.set("navigation.position", position(destination(BUOY, 0, 5 * NM)));
-      } else {
-        t.setWarnings([]);
+      for (second = 1; second <= 6; second += 1) {
+        watch.evaluate();
       }
-      for (let i = 0; i < 6; i += 1) {
-        nowMs += EVALUATE_EVERY_MS;
-        await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
-        down = false;
-        t.self.delete("navigation.position");
-        t.setWarnings(later);
-      }
-      expect([...sent]).toEqual(states);
+      expect(sent.filter((state, i) => state !== sent[i - 1])).toEqual(states);
       watch.stop();
     }
   );

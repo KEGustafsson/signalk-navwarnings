@@ -1,7 +1,7 @@
 import { NOT_A_SUBSTITUTE } from "../foundation/ids";
 import type { WarningKey } from "../foundation/key";
 import type { NavWarning } from "../foundation/model";
-import { restated, type Notice, type NoticeState } from "./relevance";
+import { isJudged, restated, type Notice, type NoticeState } from "./relevance";
 
 /** Invariant 8: the plugin's own path, never `notifications.grounding` or another plugin's. */
 export const NOTIFICATION_ROOT = "notifications.navigation.navWarnings";
@@ -150,6 +150,8 @@ export class Notifier {
   /** The latest notice tried and not confirmed, kept until a send for its key returns: when its
    *  end is not confirmed either, it is still the one last raised. */
   private readonly unsureNotices = new Map<WarningKey, Notice>();
+  /** The warnings the boat was in or near when last judged by its position, whatever was sent. */
+  private readonly near = new Set<WarningKey>();
 
   constructor(private readonly send: (values: PathValue[]) => void) {}
 
@@ -165,11 +167,25 @@ export class Notifier {
     return out;
   }
 
+  /** Sends what changed in the notices that the boat's position gives. */
+  update(notices: ReadonlyMap<WarningKey, Notice>, warnings: readonly NavWarning[]): void {
+    warnings.filter(isJudged).forEach((w) => this.near.delete(w.key));
+    for (const [key, notice] of notices) {
+      if ((notice.atStart ?? notice).state === "alert") {
+        this.near.add(key);
+      }
+    }
+    this.sendChanged(notices, warnings);
+  }
+
   /**
    * Sends what changed. What it records as sent is kept only when `send`
    * returns, so a send that throws is tried again at the next update.
    */
-  update(notices: ReadonlyMap<WarningKey, Notice>, warnings: readonly NavWarning[]): void {
+  private sendChanged(
+    notices: ReadonlyMap<WarningKey, Notice>,
+    warnings: readonly NavWarning[]
+  ): void {
     const byKey = new Map(warnings.map((w) => [w.key, w]));
     const changed = new Map<WarningKey, NotificationValue>();
     for (const [key, notice] of notices) {
@@ -197,17 +213,13 @@ export class Notifier {
     for (const w of warnings) {
       const was = this.unsureNotices.get(w.key) ?? this.sentNotices.get(w.key);
       if (keep.has(w.key) && was !== undefined) {
-        notices.set(w.key, restated(w, was, nowMs));
+        notices.set(w.key, restated(w, was, nowMs, this.near.has(w.key)));
       }
     }
-    this.update(notices, warnings);
+    this.sendChanged(notices, warnings);
   }
 
-  /**
-   * Adds to `changed` the `normal` of each notice that may be set and is not kept. One of a warning
-   * in force ends because the boat is clear of it: when that end is not confirmed and the position
-   * is lost, the notice kept does not begin to sound at the warning's start.
-   */
+  /** Adds to `changed` the `normal` of each notice that may be set and is not kept. */
   private ends(
     changed: Map<WarningKey, NotificationValue>,
     kept: (key: WarningKey) => boolean,
@@ -217,12 +229,7 @@ export class Notifier {
       const tried = this.unsure.get(key);
       const before = this.sent.get(key);
       if (!kept(key) && (tried !== undefined || before?.state !== "normal")) {
-        const warning = byKey.get(key);
-        changed.set(key, ended(key, warning, tried ?? before));
-        const notice = this.unsureNotices.get(key) ?? this.sentNotices.get(key);
-        if (warning?.state.status === "inForce" && notice?.atStart !== undefined) {
-          this.unsureNotices.set(key, { ...notice, atStart: { ...notice.atStart, state: "warn" } });
-        }
+        changed.set(key, ended(key, byKey.get(key), tried ?? before));
       }
     }
   }
@@ -283,6 +290,7 @@ export class Notifier {
     this.unsure.clear();
     this.sentNotices.clear();
     this.unsureNotices.clear();
+    this.near.clear();
   }
 }
 
