@@ -153,7 +153,7 @@ export class Notifier {
    * or its end, with the data tried when the warning is gone.
    */
   private readonly unsure = new Map<WarningKey, NotificationValue>();
-  /** Every key this instance may have set, for `clear`. */
+  /** Every key this instance may have set and has not forgotten, for `clear`. */
   private readonly touched = new Set<WarningKey>();
   /** The notice of each key's last send that returned, while it is raised. */
   private readonly sentNotices = new Map<WarningKey, Notice>();

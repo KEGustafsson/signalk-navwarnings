@@ -669,8 +669,9 @@ describe("plugin with Traficom enabled", () => {
     expect(fs.readdirSync(dir)).toEqual(["warnings.json"]);
   });
 
-  test("plan §6.4: a stop ends when the last read is on the disk", async () => {
-    // Before: at once, so a server that shut down could exit before the write.
+  test("plan §6.4: a stop at a shutdown ends when the last read is on the disk", async () => {
+    // Before: at once, so a server that shut down could exit before the write; then at each stop,
+    // so a disk that hung would have kept the plugin off after a change of its settings.
     globalThis.fetch = traficomFetch();
     const f = fakeApp(dir);
     const plugin = navWarnings(f.app as never);
@@ -680,7 +681,8 @@ describe("plugin with Traficom enabled", () => {
     await jest.advanceTimersByTimeAsync(17 * 60_000);
     await settle();
     expect(f.statuses.at(-1)).toContain("11 in force, read 2026-12-06 10:2");
-    await plugin.stop();
+    expect(plugin.stop({ reason: "restart" })).toBeUndefined();
+    await plugin.stop({ reason: "shutdown" });
     expect(storedFile()?.sources).toMatchObject([
       { sourceId: "traficom", lastCompleteRead: expect.stringMatching(/^2026-12-06T10:2/) }
     ]);
@@ -689,9 +691,11 @@ describe("plugin with Traficom enabled", () => {
   // Before: what was held of it stayed, so it sounded without a position, and its path was set to
   // `null` at stop, however long ago it had ended.
   test.each([
-    ["", false, ["alert", "normal"]],
-    [", also when its end was refused", true, ["alert", "normal", null]]
-  ])("a warning the store dropped is new when listed again%s", async (_, refused, all) => {
+    ["its end was confirmed", ["alert", "normal"]],
+    ["its end was refused", ["alert", "normal", null]],
+    ["the plugin was stopped that day", ["alert", "normal", null]]
+  ])("a warning the store dropped is new when listed again; %s", async (when, all) => {
+    const [refused, stopped] = [when.includes("refused"), when.includes("stopped")];
     let listed = true;
     globalThis.fetch = traficomFetch((layer) => {
       const read = JSON.parse(fixture(`traficom/2026-12-06/${layer}.json`)) as {
@@ -723,15 +727,21 @@ describe("plugin with Traficom enabled", () => {
       f.deltas.flatMap((d) => d.values.map((v) => (v.value as { state?: string } | null)?.state));
     expect(states()).toEqual(refused ? ["alert"] : ["alert", "normal"]);
     // A day after it was withdrawn, the store drops it.
+    if (stopped) {
+      plugin.stop();
+    }
     jest.setSystemTime(Date.UTC(2026, 11, 7, 10, 30, 0));
     await jest.advanceTimersByTimeAsync(60_000);
     listed = true;
+    if (stopped) {
+      plugin.start(config, () => undefined);
+    }
     await jest.advanceTimersByTimeAsync(17 * 60_000);
     expect(f.statuses.at(-1)).toContain("Traficom: 11 in force");
     f.app.handleMessage = handleMessage;
     await jest.advanceTimersByTimeAsync(2_000);
-    expect(states()).toEqual(["alert", "normal"]);
-    await plugin.stop();
+    expect(states().filter((s) => s !== undefined)).toEqual(["alert", "normal"]);
+    plugin.stop();
     expect(states().map((s) => s ?? null)).toEqual(all);
   });
 

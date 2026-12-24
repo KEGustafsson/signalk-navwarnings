@@ -33,8 +33,10 @@ import { WarningStore } from "./store/warning-store";
  *  neither loads a file that a save under way is about to replace nor opens a second writer. */
 interface Held {
   readonly store: WarningStore;
-  /** Writes what is not on disk yet, at stop; resolves when that write has ended. */
-  readonly save: () => Promise<void>;
+  /** Writes what is not on disk yet; called at stop. */
+  readonly save: () => void;
+  /** Resolves when no write is under way. */
+  readonly written: () => Promise<void>;
   /** What went wrong loading or saving, by which of the two. */
   readonly problems: Map<string, string>;
   /** `refresh` shows the status again; set while the plugin runs. */
@@ -50,8 +52,7 @@ interface Runtime {
   answer(): WarningsAnswer;
   /** Reads with these settings' sources from now on; the other sources go on as they are. */
   setSources(config: unknown): void;
-  /** Resolves when the last write of the store has ended. */
-  stop(): Promise<void>;
+  stop(): void;
 }
 
 function describe(error: unknown): string {
@@ -104,11 +105,15 @@ function openStore(app: ServerAPI): Held {
   // notes, regions and notifications that ended since. They are removed, not overwritten.
   own.removeAll();
   const notifier = new Notifier((values) => own.update(values));
-  const save = (): Promise<void> => {
-    schedule.flush();
-    return file.idle();
+  return {
+    store,
+    save: () => schedule.flush(),
+    written: () => file.idle(),
+    problems,
+    shown,
+    own,
+    notifier
   };
-  return { store, save, problems, shown, own, notifier };
 }
 
 /**
@@ -235,6 +240,8 @@ function startService(
  */
 function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
   const { store, problems } = held;
+  // What ended a day ago while the plugin was stopped goes now, with its notices (plan §6.3).
+  store.tick(Date.now());
   let sources = readSettings(config, ADAPTERS);
   // What is shown comes from the sources that are read (plan §6.5); the store keeps the rest.
   let isRead = readSources(sources);
@@ -305,7 +312,7 @@ function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
       unsubscribe();
       held.shown.refresh = undefined;
       watch.stop();
-      return held.save();
+      held.save();
     }
   };
 }
@@ -423,12 +430,13 @@ function navWarnings(app: ServerAPI): Plugin {
         saveRegrouped(moved, held);
       }
     },
-    stop: () => {
+    stop: (options) => {
       lifecycle += 1;
-      const stopped = runtime?.stop();
+      runtime?.stop();
       runtime = undefined;
-      // A server that shuts down exits when this resolves (plan §6.4).
-      return stopped;
+      // The server waits for what this returns: for the last write before it exits (plan §6.4), and
+      // for nothing before it starts the plugin again, which a disk that hangs would prevent.
+      return options?.reason === "shutdown" ? held?.written() : undefined;
     },
     registerWithRouter: (router) => {
       registerRoutes(router as unknown as RouterLike, {
