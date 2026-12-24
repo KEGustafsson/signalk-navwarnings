@@ -399,11 +399,15 @@ describe("Notifier: a send that may have reached the server", () => {
 });
 
 describe("Notifier.endExcept", () => {
+  /** What the last known position gives. */
+  const NEAR = notices([key(1), ALERT]);
+  const CLEAR = notices();
+
   test("ends only what is not kept, and leaves the rest as sent", () => {
     const { sent, notifier } = recording();
     notifier.update(notices([key(1), ALERT], [key(2), WARN]), warnings);
-    notifier.endExcept(new Set([key(1)]), warnings, T0);
-    notifier.endExcept(new Set([key(1)]), warnings, T0);
+    notifier.endExcept(new Set([key(1)]), warnings, T0, NEAR);
+    notifier.endExcept(new Set([key(1)]), warnings, T0, NEAR);
     expect(
       sent
         .slice(1)
@@ -424,8 +428,8 @@ describe("Notifier.endExcept", () => {
     });
     expect(() => notifier.update(notices([key(1), ALERT]), warnings)).toThrow("bus down");
     fail = false;
-    notifier.endExcept(new Set([key(1)]), warnings, T0);
-    notifier.endExcept(new Set([key(1)]), warnings, T0);
+    notifier.endExcept(new Set([key(1)]), warnings, T0, NEAR);
+    notifier.endExcept(new Set([key(1)]), warnings, T0, NEAR);
     expect(sent).toHaveLength(2);
     expect(sent[1]).toEqual(sent[0]);
     expect(notifier.raised()).toEqual(new Map([[key(1), ALERT]]));
@@ -446,8 +450,8 @@ describe("Notifier.endExcept", () => {
     // The end may not have been delivered: the alert is held with its reason.
     expect(notifier.raised()).toEqual(new Map([[key(1), ALERT]]));
     fail = false;
-    notifier.endExcept(new Set([key(1)]), warnings, T0);
-    notifier.endExcept(new Set([key(1)]), warnings, T0);
+    notifier.endExcept(new Set([key(1)]), warnings, T0, CLEAR);
+    notifier.endExcept(new Set([key(1)]), warnings, T0, CLEAR);
     expect(sent.map((s) => s.map((v) => v.value?.state))).toEqual([
       ["alert"],
       ["normal"],
@@ -480,8 +484,8 @@ describe("Notifier.endExcept", () => {
       expect(() => notifier.update(new Map(), warnings)).toThrow("bus down");
       fail = false;
       sent.length = 0;
-      notifier.endExcept(new Set([key(1)]), warnings, T0);
-      notifier.endExcept(new Set([key(1)]), warnings, T0);
+      notifier.endExcept(new Set([key(1)]), warnings, T0, CLEAR);
+      notifier.endExcept(new Set([key(1)]), warnings, T0, CLEAR);
       // Before: nothing was sent for the first, and the older alert, with its sound, for the second.
       expect(sent.map((s) => s.map((v) => v.value?.state))).toEqual([[last.state]]);
       expect(notifier.raised()).toEqual(new Map([[key(1), last]]));
@@ -501,8 +505,8 @@ describe("Notifier.endExcept", () => {
     fail = true;
     expect(() => notifier.clear()).toThrow("bus down");
     fail = false;
-    notifier.endExcept(new Set([key(1)]), warnings, T0);
-    notifier.endExcept(new Set([key(1)]), warnings, T0);
+    notifier.endExcept(new Set([key(1)]), warnings, T0, NEAR);
+    notifier.endExcept(new Set([key(1)]), warnings, T0, NEAR);
     expect(sent.map((s) => s.map((v) => v.value?.state ?? null))).toEqual([
       ["alert"],
       [null],
@@ -526,8 +530,8 @@ describe("Notifier.endExcept", () => {
       return [v?.state, v?.method, v?.message, v?.data?.sources.map((s) => s.sourceId)];
     };
     notifier.update(notices([key(1), ALERT]), shown(now));
-    notifier.endExcept(kept, shown(later), T0);
-    notifier.endExcept(kept, shown(later), T0);
+    notifier.endExcept(kept, shown(later), T0, NEAR);
+    notifier.endExcept(kept, shown(later), T0, NEAR);
     expect(sent).toHaveLength(2);
     const text = `TEST NAV WARN ${key(1)}`;
     expect(last()).toEqual([
@@ -538,7 +542,7 @@ describe("Notifier.endExcept", () => {
     ]);
     expect(notifier.raised().get(key(1))?.atStart).toEqual(ALERT);
     // In force by the source switched on again: an alert, as it was judged.
-    notifier.endExcept(kept, shown(now), T0);
+    notifier.endExcept(kept, shown(now), T0, NEAR);
     expect(last()).toEqual([
       "alert",
       ["visual", "sound"],
@@ -561,8 +565,8 @@ describe("Notifier.endExcept", () => {
     expect(() => notifier.update(new Map(), warnings)).toThrow("bus down");
     fail = false;
     const other = answerAt(T0, [complete("b", T0, [observation(key(1))])]).warnings;
-    notifier.endExcept(new Set([key(1)]), other, T0);
-    notifier.endExcept(new Set([key(1)]), other, T0);
+    notifier.endExcept(new Set([key(1)]), other, T0, CLEAR);
+    notifier.endExcept(new Set([key(1)]), other, T0, CLEAR);
     const said = sent.map((s) => [s[0]?.value?.state, s[0]?.value?.data?.sources[0]?.sourceId]);
     expect(said).toEqual([
       ["alert", "a"],
@@ -582,7 +586,7 @@ describe("Notifier.endExcept", () => {
     expect(() => notifier.update(notices([key(1), ALERT]), warnings)).toThrow("bus down");
     fail = false;
     const other = answerAt(T0, [complete("b", T0, [observation(key(1))])]).warnings;
-    notifier.endExcept(new Set([key(1)]), other, T0);
+    notifier.endExcept(new Set([key(1)]), other, T0, NEAR);
     expect(sent[1]?.[0]?.value?.data?.sources.map((s) => s.sourceId)).toEqual(["b"]);
   });
 });

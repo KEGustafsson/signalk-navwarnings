@@ -167,7 +167,8 @@ export function restated(warning: NavWarning, notice: Notice, nowMs: number): No
   return startsLater(warning, nowMs) ? before(warning.validFrom, fromStart) : fromStart;
 }
 
-/** A notice that may still be shown and that the boat's last known position does not give. */
+/** A notice that may still be shown and that the boat's last known position does not give: without
+ *  sound, also at a start to come. */
 export function silent(notice: Notice): Notice {
   return { ...(notice.atStart ?? notice), state: "warn" };
 }

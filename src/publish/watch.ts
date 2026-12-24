@@ -183,17 +183,14 @@ export function startWatch(
       if (typeof vessel !== "string") {
         notifier.last = vessel;
       }
+      // The margin that keeps a notice is for the shapes the boat was near: without a position they
+      // may have been corrected since.
+      const previous =
+        typeof vessel === "string" ? notifier.raisedAsJudged(warnings) : notifier.raised();
       const notices =
         notifier.last === undefined
           ? new Map<WarningKey, Notice>()
-          : relevance(
-              warnings,
-              notifier.last,
-              route.waypoints,
-              host.settings,
-              notifier.raised(),
-              nowMs
-            );
+          : relevance(warnings, notifier.last, route.waypoints, host.settings, previous, nowMs);
       if (typeof vessel === "string") {
         // What was raised, also before a restart, stays until the boat's position is
         // known again, except for a warning that is no longer in force. One that has

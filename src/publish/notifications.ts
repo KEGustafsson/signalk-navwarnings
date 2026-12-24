@@ -157,9 +157,9 @@ export class Notifier {
   /** The latest notice tried and not confirmed, kept until a send for its key returns: when its
    *  end is not confirmed either, it is still the one last raised. */
   private readonly unsureNotices = new Map<WarningKey, Notice>();
-  /** The notice the boat's position last gave each warning in force, whatever was sent or has
-   *  ended since, also by `clear`. */
-  private readonly judged = new Map<WarningKey, Notice>();
+  /** The warnings in force that had a notice when a position last judged them, whatever was sent
+   *  or has ended since, also by `clear`; with the shapes they then had. */
+  private readonly judged = new Map<WarningKey, string>();
   /** The boat as last known. The plugin keeps it, with the notices it gave, while it is stopped. */
   last: Vessel | undefined;
 
@@ -179,9 +179,21 @@ export class Notifier {
 
   /** Sends what changed in the notices that the boat's position gives. */
   update(notices: ReadonlyMap<WarningKey, Notice>, warnings: readonly NavWarning[]): void {
-    warnings.filter(isJudged).forEach((w) => this.judged.delete(w.key));
-    notices.forEach((notice, key) => this.judged.set(key, notice));
+    for (const w of warnings.filter(isJudged)) {
+      setOrDelete(this.judged, w.key, notices.has(w.key) ? shapesOf(w) : undefined);
+    }
     this.sendChanged(notices, warnings);
+  }
+
+  /** What `raised` gives, of the warnings with the shapes a position last judged them by. */
+  raisedAsJudged(warnings: readonly NavWarning[]): Map<WarningKey, Notice> {
+    const out = this.raised();
+    for (const w of warnings) {
+      if (out.has(w.key) && this.judged.get(w.key) !== shapesOf(w)) {
+        out.delete(w.key);
+      }
+    }
+    return out;
   }
 
   /**
@@ -209,28 +221,27 @@ export class Notifier {
 
   /**
    * For when the boat's position is not known: ends every notice whose key is not in `keep`, the
-   * warnings in force. One of those that a position had given a notice has what the last known
-   * position gives it as it now is (`byLast`; without a shape, what it was last given), also when
-   * it had ended with its shape, its source or the plugin and that is back. Any other that may
-   * still be shown stays, since a `normal` would clear it without a position, and does not begin
-   * to sound. What changed is sent, and what a send left uncertain is sent again.
+   * warnings in force. One of those that a position had given a notice, and that has a shape, has
+   * what the last known position gives it as it now is (`byLast`), also when it had ended with its
+   * shape, its source or the plugin and that is back. Any other that may still be shown stays,
+   * since a `normal` would clear it without a position, and does not begin to sound. What changed
+   * is sent, and what a send left uncertain is sent again.
    */
   endExcept(
     keep: ReadonlySet<WarningKey>,
     warnings: readonly NavWarning[],
     nowMs: number,
-    byLast: ReadonlyMap<WarningKey, Notice> = this.judged
+    byLast: ReadonlyMap<WarningKey, Notice>
   ): void {
     const notices = new Map<WarningKey, Notice>();
     for (const w of warnings) {
-      const judged = this.judged.get(w.key);
-      const given = judged !== undefined && isJudged(w) ? byLast.get(w.key) : judged;
+      const judged = this.judged.has(w.key) && isJudged(w);
+      const given = judged ? byLast.get(w.key) : undefined;
       const shown = this.unsureNotices.get(w.key) ?? this.sentNotices.get(w.key);
-      // Not given: an alert whose end is not confirmed goes on, any other does not sound.
-      const goesOn = judged === undefined && shown?.state === "alert";
+      // Not judged, as without a shape: an alert goes on, and nothing begins to sound.
+      const goesOn = !judged && shown?.state === "alert";
       const notice = given ?? (shown === undefined || goesOn ? shown : silent(shown));
-      // One without a shape raises none, and keeps the one it has.
-      if (keep.has(w.key) && notice !== undefined && (shown !== undefined || isJudged(w))) {
+      if (keep.has(w.key) && notice !== undefined) {
         notices.set(w.key, restated(w, notice, nowMs));
       }
     }
@@ -310,6 +321,10 @@ export class Notifier {
     this.sentNotices.clear();
     this.unsureNotices.clear();
   }
+}
+
+function shapesOf(warning: NavWarning): string {
+  return JSON.stringify(warning.geometry.map((g) => g.shape));
 }
 
 function setOrDelete<V>(map: Map<WarningKey, V>, key: WarningKey, value: V | undefined): void {
