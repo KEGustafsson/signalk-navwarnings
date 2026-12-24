@@ -76,6 +76,12 @@ const BOAT = {
   clear: { latitude: 45, longitude: -30 }
 };
 
+/** A notification as sent, but for the id that each send of a new one gets. */
+function withoutId({ path: p, value }: SentDelta["values"][number]): SentDelta["values"][number] {
+  const { data, ...rest } = value as { data: Record<string, unknown> };
+  return { path: p, value: { ...rest, data: { ...data, sendId: undefined } } };
+}
+
 function fakeApp(dataDir = "") {
   const statuses: string[] = [];
   const errors: string[] = [];
@@ -118,7 +124,7 @@ function fakeApp(dataDir = "") {
       version: unknown
     ) => {
       const values = delta.updates.flatMap((u) => u.values);
-      deltas.push({ id, version, values });
+      deltas.push({ id, version, values: values.map(withoutId) });
       const timestamp = new Date().toISOString();
       for (const { path: p, value } of server.loses ? [] : values) {
         server.tree.set(p, { $source: id, value, timestamp });
@@ -1081,7 +1087,7 @@ describe("plugin with Traficom enabled", () => {
     Object.assign(f.server, { position: BOAT.at1647, readable: false });
     await jest.advanceTimersByTimeAsync(2_000);
     // One evaluation raises the second and ends the first, and the next sends each again.
-    const states = [["warn"], ["warn", "normal"], ["warn"], ["normal"]];
+    const states = [["warn"], ["warn", "normal"], ["normal"], ["warn"]];
     expect(f.deltas.map((d) => d.values.map(stateOf))).toEqual(states);
     expect(f.logged[0]).toBe("notifications: no tree");
     f.server.readable = true;
