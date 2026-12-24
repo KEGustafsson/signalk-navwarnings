@@ -1110,10 +1110,10 @@ describe("plugin with Traficom enabled", () => {
     await settle();
     Object.assign(server, { position: BOAT.at1647, readable: false });
     await jest.advanceTimersByTimeAsync(3_000);
-    // One evaluation raises the second and ends the first, whose path it cannot look up.
+    // One evaluation raises the second and ends the first, and looks both up.
     expect(f.deltas.map((d) => d.values.map(stateOf))).toEqual([["alert"], ["alert", "normal"]]);
-    expect(server.looked).toEqual([f.deltas[0]?.values[0]?.path]);
-    expect(f.logged).toEqual(["notifications: no tree"]);
+    expect(server.looked).toEqual(f.deltas[1]?.values.map((v) => v.path));
+    expect(f.logged).toEqual(Array(2).fill("notifications: no tree"));
     plugin.stop();
   });
 

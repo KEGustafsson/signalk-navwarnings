@@ -29,7 +29,8 @@ function deltaCacheOf(app: unknown): DeltaCache | undefined {
  */
 export class OwnValues {
   private readonly raised = new Set<string>();
-  /** The ends that the server lost, by path. Each is sent again until the server shows it. */
+  /** What was last sent for each path where the server lost an end and does not show what was sent
+   *  since. An end is sent again until the server shows it. */
   private readonly lost = new Map<string, PathValue["value"]>();
   /** Whether there may be values to remove: at first, and from each send until a removal that does
    *  not throw. */
@@ -70,17 +71,17 @@ export class OwnValues {
     this.send(values);
     let arrived = false;
     for (const { path, value } of values) {
-      if (!isEnd(value)) {
+      const end = isEnd(value);
+      if (end) {
+        this.raised.delete(path);
+      } else {
         this.raised.add(path);
-        this.lost.delete(path);
-        continue;
       }
-      this.raised.delete(path);
       // The server logs what goes wrong with a value and returns, so an end can be lost without a
       // word: the server still shows the notice then, or nothing once that was removed.
       const shown = this.isRaised(path);
       const missing = shown === undefined && this.lost.has(path);
-      if (shown === true || missing) {
+      if (missing || (end && shown === true)) {
         this.lost.set(path, value);
       } else {
         this.lost.delete(path);
@@ -98,7 +99,7 @@ export class OwnValues {
    * sent again here, since that could sound it again.
    */
   sendAgain(): void {
-    for (const [path, value] of [...this.lost]) {
+    for (const [path, value] of [...this.lost].filter(([, last]) => isEnd(last))) {
       this.update([{ path, value }]);
     }
   }
