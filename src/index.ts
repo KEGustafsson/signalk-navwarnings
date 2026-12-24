@@ -323,6 +323,24 @@ function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
   };
 }
 
+/**
+ * What the server waits for after a stop: before it exits the last write (plan §6.4), and before it
+ * starts the plugin again nothing, since a disk that hangs would keep the plugin off. A write that
+ * fails then is logged: a plugin that is stopped shows no status of its own.
+ */
+function lastWrite(
+  app: ServerAPI,
+  held: Held | undefined,
+  reason: string | undefined
+): Promise<void> | undefined {
+  const written = held?.written();
+  if (reason === "shutdown") {
+    return written;
+  }
+  written?.catch((e: unknown) => app.error(describe(e)));
+  return undefined;
+}
+
 /** Saves the plugin's settings; rejects when the server cannot. */
 function saveOptions(app: ServerAPI, config: object): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -440,9 +458,7 @@ function navWarnings(app: ServerAPI): Plugin {
       lifecycle += 1;
       runtime?.stop();
       runtime = undefined;
-      // The server waits for what this returns: for the last write before it exits (plan §6.4), and
-      // for nothing before it starts the plugin again, which a disk that hangs would prevent.
-      return options?.reason === "shutdown" ? held?.written() : undefined;
+      return lastWrite(app, held, options?.reason);
     },
     registerWithRouter: (router) => {
       registerRoutes(router as unknown as RouterLike, {
