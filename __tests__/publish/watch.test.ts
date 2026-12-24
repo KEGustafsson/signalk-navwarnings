@@ -235,13 +235,21 @@ describe("startWatch", () => {
   const NEAR: Change = { boat: BUOY };
   const LEAVES: Change = { boat: destination(BUOY, 0, 5 * NM) };
   const LOST: Change = { boat: null, fails: false };
-  const NO_SHAPE = { warnings: from(5).map((w) => ({ ...w, geometry: [] })) };
-  const CORRECTED = (warnings: NavWarning[]): Change => ({
+  /** `warnings` with their area corrected to a point elsewhere. */
+  const corrected = (
+    warnings: readonly NavWarning[],
+    to: Position = [20, 61]
+  ): { warnings: NavWarning[] } => ({
     warnings: warnings.map((w) => ({
       ...w,
-      geometry: w.geometry.map((g) => ({ ...g, shape: { type: "Point", coordinates: [20, 61] } }))
+      geometry: w.geometry.map((g) => ({ ...g, shape: { type: "Point", coordinates: to } }))
     }))
   });
+  const noShape = (warnings: readonly NavWarning[]): Change => ({
+    warnings: warnings.map((w) => ({ ...w, geometry: [] }))
+  });
+  /** Just outside the alert distance, and inside the margin that keeps a notice. */
+  const IN_MARGIN = destination(BUOY, 0, 1.05 * NM);
   const ENDED: Change = {
     warnings: from(5).map((w) => ({
       ...w,
@@ -292,7 +300,7 @@ describe("startWatch", () => {
       "its shape was gone, not confirmed",
       [
         { ...NEAR, warnings: from(5) },
-        { ...NO_SHAPE, ...NOT_CONFIRMED },
+        { ...noShape(from(5)), ...NOT_CONFIRMED },
         { ...LOST, warnings: from(5) }
       ],
       ["warn", "warn", "alert"]
@@ -300,7 +308,7 @@ describe("startWatch", () => {
     // Before, for these two: silent, since the notice had ended.
     [
       "its shape was gone",
-      [{ ...NEAR, warnings: from(5) }, NO_SHAPE, { ...LOST, warnings: from(5) }],
+      [{ ...NEAR, warnings: from(5) }, noShape(from(5)), { ...LOST, warnings: from(5) }],
       ["warn", "normal", "warn", "alert"]
     ],
     [
@@ -310,7 +318,7 @@ describe("startWatch", () => {
     ],
     [
       "its shape was gone and is not back",
-      [{ ...NEAR, warnings: from(5) }, NO_SHAPE, LOST],
+      [{ ...NEAR, warnings: from(5) }, noShape(from(5)), LOST],
       ["warn", "normal"]
     ],
     // Before: silent, since the stop forgot what the position had given.
@@ -336,12 +344,12 @@ describe("startWatch", () => {
     // Before, for these three: an alert, though the last known position was not near.
     [
       "its area was corrected",
-      [{ ...NEAR, warnings: from(5) }, LOST, CORRECTED(from(5))],
+      [{ ...NEAR, warnings: from(5) }, LOST, corrected(from(5))],
       ["warn", "warn"]
     ],
     [
       "its area was corrected when it had started",
-      [{ ...NEAR, warnings: IN_FORCE }, LOST, CORRECTED([...IN_FORCE])],
+      [{ ...NEAR, warnings: IN_FORCE }, LOST, corrected(IN_FORCE)],
       ["alert", "warn"]
     ],
     [
@@ -353,9 +361,35 @@ describe("startWatch", () => {
       ],
       ["warn", "normal"]
     ],
+    // Before, for these three: an alert again, or at the start, with no shape near the boat.
+    [
+      "its area was corrected and then it had no shape",
+      [{ ...NEAR, warnings: IN_FORCE }, LOST, corrected(IN_FORCE), noShape(IN_FORCE)],
+      ["alert", "warn"]
+    ],
+    [
+      "only a source that gives it no shape was left",
+      [{ ...NEAR, warnings: from(5) }, LOST, noShape(from(5))],
+      ["warn", "warn"]
+    ],
+    [
+      "its area was corrected to just outside the alert distance",
+      [{ ...NEAR, warnings: from(5) }, LOST, corrected(from(5), IN_MARGIN)],
+      ["warn", "warn"]
+    ],
+    [
+      "the boat was last in the margin that keeps a notice",
+      [{ ...NEAR, warnings: from(5) }, { boat: IN_MARGIN }, LOST],
+      ["warn", "alert"]
+    ],
+    [
+      "it had started and then had no shape",
+      [{ ...NEAR, warnings: IN_FORCE }, LOST, noShape(IN_FORCE)],
+      ["alert"]
+    ],
     [
       "its area was corrected and corrected back",
-      [{ ...NEAR, warnings: from(5) }, LOST, CORRECTED(from(5)), { warnings: from(5) }],
+      [{ ...NEAR, warnings: from(5) }, LOST, corrected(from(5)), { warnings: from(5) }],
       ["warn", "alert"]
     ]
   ])("a start that comes without a position, after %s", (_, changes, states) => {
