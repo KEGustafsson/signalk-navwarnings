@@ -1455,7 +1455,8 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
   raised, and is sent again when what it says changes: the line of the warning's text it names, its
   sources or its start, as when one of its sources is switched off (§6.5): it names no source that is not read, and is a `warn` when the
   start its other sources give has not come. At its start it becomes what the last known position
-  gave, an `alert` that sounds when the boat was in or near it. An `alert` or `warn` of a
+  gave: an `alert` that sounds when the boat was in or near it, and no `alert` when the boat was
+  clear of it and only the `normal` was not confirmed. An `alert` or `warn` of a
   warning in force whose last send was not confirmed is sent again. That notice
   was judged with a position and may already be shown, so sending it again keeps it from going
   missing. A `normal` whose send was not confirmed is not sent again without a position, since

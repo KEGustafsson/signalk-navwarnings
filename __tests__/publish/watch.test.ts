@@ -221,6 +221,45 @@ describe("startWatch", () => {
     watch.stop();
   });
 
+  test.each([
+    ["the boat is clear of it", 2, ["warn"]],
+    ["the boat is clear of it", 5, ["warn"]],
+    ["its source is switched off and on", 5, ["warn", "alert"]]
+  ])(
+    "an end not confirmed, since %s, and then no position: a start %i s later gives %j",
+    async (why, startS, states) => {
+      // Before: the notice kept for its unconfirmed end sounded at the start in each case.
+      let nowMs = T0;
+      let down = false;
+      const sent = new Set<string | undefined>();
+      const send = (values: PathValue[]) => {
+        if (down) {
+          throw new Error("bus down");
+        }
+        values.forEach((v) => sent.add(v.value?.state));
+      };
+      const t = host({ now: () => nowMs, send });
+      const later = IN_FORCE.map((w) => ({ ...w, validFrom: toIso(T0 + startS * 1000) }));
+      t.setWarnings(later);
+      const watch = startWatch(t.h);
+      down = true;
+      if (why === "the boat is clear of it") {
+        t.self.set("navigation.position", position(destination(BUOY, 0, 5 * NM)));
+      } else {
+        t.setWarnings([]);
+      }
+      for (let i = 0; i < 6; i += 1) {
+        nowMs += EVALUATE_EVERY_MS;
+        await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
+        down = false;
+        t.self.delete("navigation.position");
+        t.setWarnings(later);
+      }
+      expect([...sent]).toEqual(states);
+      watch.stop();
+    }
+  );
+
   test("a course that cannot be read leaves the position to judge by", async () => {
     // Before: the position was dropped too, and the alert of a warning the boat had left sounded.
     let nowMs = T0;

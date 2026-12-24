@@ -203,7 +203,11 @@ export class Notifier {
     this.update(notices, warnings);
   }
 
-  /** Adds to `changed` the `normal` of each notice that may be set and is not kept. */
+  /**
+   * Adds to `changed` the `normal` of each notice that may be set and is not kept. One of a warning
+   * in force ends because the boat is clear of it: when that end is not confirmed and the position
+   * is lost, the notice kept does not begin to sound at the warning's start.
+   */
   private ends(
     changed: Map<WarningKey, NotificationValue>,
     kept: (key: WarningKey) => boolean,
@@ -213,7 +217,12 @@ export class Notifier {
       const tried = this.unsure.get(key);
       const before = this.sent.get(key);
       if (!kept(key) && (tried !== undefined || before?.state !== "normal")) {
-        changed.set(key, ended(key, byKey.get(key), tried ?? before));
+        const warning = byKey.get(key);
+        changed.set(key, ended(key, warning, tried ?? before));
+        const notice = this.unsureNotices.get(key) ?? this.sentNotices.get(key);
+        if (warning?.state.status === "inForce" && notice?.atStart !== undefined) {
+          this.unsureNotices.set(key, { ...notice, atStart: { ...notice.atStart, state: "warn" } });
+        }
       }
     }
   }
