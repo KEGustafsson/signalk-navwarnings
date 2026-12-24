@@ -264,15 +264,15 @@ describe("startWatch", () => {
   const FURTHER = destination(BUOY, 0, 2.1 * NM);
   const RING = [0, 1, 2, 0].map((n) => destination(BUOY, (n * 2 * Math.PI) / 3, NM / 4));
   /** The warning gives an area around the buoy too. */
-  const AREA_ADDED: Change = {
-    warnings: IN_FORCE.map((w) => ({
+  const areaAdded = (warnings: readonly NavWarning[]): Change => ({
+    warnings: warnings.map((w) => ({
       ...w,
       geometry: [
         ...w.geometry,
         { provenance: "source", sourceId: "a", shape: { type: "Polygon", coordinates: [RING] } }
       ]
     }))
-  };
+  });
   const WITHDRAWN_NOW: Change = {
     warnings: from(5).map((w) => ({
       ...w,
@@ -433,6 +433,39 @@ describe("startWatch", () => {
       ["warn", "removed", "warn"]
     ],
     ["a warning near the last known position is listed", [NEAR, LOST, { warnings: IN_FORCE }], []],
+    // Before, for these two: a warn at once, so an alert that had not reached the server never did.
+    [
+      "its alert was not confirmed, and its area was corrected",
+      [
+        { ...NEAR, warnings: IN_FORCE, ...NOT_CONFIRMED },
+        { ...LOST, ...corrected(IN_FORCE) }
+      ],
+      ["alert", "warn"]
+    ],
+    [
+      "its alert was not confirmed, and its area was corrected to one ahead",
+      [
+        { ...NEAR, course: 0, warnings: IN_FORCE, ...NOT_CONFIRMED },
+        { ...LOST, ...corrected(IN_FORCE, destination(BUOY, 0, 3 * NM)) }
+      ],
+      ["alert", "warn"]
+    ],
+    [
+      "its alert was not confirmed, and it gives an area around the boat too and starts later",
+      [
+        { ...NEAR, warnings: IN_FORCE, ...NOT_CONFIRMED },
+        { ...LOST, ...areaAdded(from(5)) }
+      ],
+      ["warn", "alert"]
+    ],
+    [
+      "its alert was not confirmed, and its area was corrected and starts later",
+      [
+        { ...NEAR, warnings: IN_FORCE, ...NOT_CONFIRMED },
+        { ...LOST, ...corrected(from(60)) }
+      ],
+      ["warn"]
+    ],
     [
       "old and current positions take turns, in the margin",
       [
@@ -474,7 +507,7 @@ describe("startWatch", () => {
     // Before: one alert, that went on saying the boat is near it.
     [
       "an area around the boat was added to it",
-      [{ ...NEAR, warnings: IN_FORCE }, LOST, AREA_ADDED],
+      [{ ...NEAR, warnings: IN_FORCE }, LOST, areaAdded(IN_FORCE)],
       ["alert", "alert"]
     ],
     // Before, for these three: an alert, though the last known position was not near.

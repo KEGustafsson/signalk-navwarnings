@@ -36,9 +36,13 @@ export class SaveSchedule {
     }
   }
 
-  /** Told after each write whether it was stored. */
+  /** Told after each write whether it was stored. After one that was not, a state that waits is
+   *  written at once: the file may lack more than its read times. */
   result(stored: boolean): void {
     this.failed = !stored;
+    if (this.failed && this.timer !== undefined) {
+      this.flush();
+    }
   }
 
   /** Writes what is not written yet, now: at stop, no timer is left. */

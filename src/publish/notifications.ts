@@ -200,7 +200,8 @@ export class Notifier {
    * warnings in force. One of those that a position had given a notice, and that has a shape, has
    * what the last known position gives it as it now is (`byLast`), also when it had ended since.
    * Any other that may still be shown stays, since a `normal` would clear it without a position,
-   * and does not begin to sound. What changed is sent, and what a send left uncertain is sent again.
+   * and does not begin to sound. An alert that no send has confirmed comes before both. What changed
+   * is sent, and what a send left uncertain is sent again.
    */
   endExcept(
     keep: ReadonlySet<WarningKey>,
@@ -209,19 +210,29 @@ export class Notifier {
     byLast: ReadonlyMap<WarningKey, Judged>
   ): void {
     const notices = new Map<WarningKey, Notice>();
-    for (const w of warnings) {
-      const judged = this.judged.has(w.key) && isJudged(w);
-      const shown = this.unsureNotices.get(w.key) ?? this.sentNotices.get(w.key);
-      // Not judged, as without a shape: an alert goes on, also one whose send was not confirmed,
-      // and nothing else sounds.
-      const goesOn = !judged && shown?.state === "alert";
-      const given = judged ? byLast.get(w.key)?.notice : undefined;
-      const notice = given ?? (shown === undefined || goesOn ? shown : silent(shown));
-      if (keep.has(w.key) && notice !== undefined) {
+    for (const w of warnings.filter(({ key }) => keep.has(key))) {
+      const notice = this.keptNotice(w, byLast.get(w.key)?.notice, nowMs);
+      if (notice !== undefined) {
         notices.set(w.key, restated(w, notice, nowMs));
       }
     }
     this.sendChanged(notices, warnings);
+  }
+
+  /** The notice of a warning in force while the boat's position is not known, if it has one, with
+   *  what the last known position gives the warning. */
+  private keptNotice(w: NavWarning, byLast: Notice | undefined, nowMs: number): Notice | undefined {
+    const judged = this.judged.has(w.key) && isJudged(w);
+    const given = judged ? byLast : undefined;
+    const shown = this.unsureNotices.get(w.key) ?? this.sentNotices.get(w.key);
+    // An alert goes on when it is not judged, as without a shape, and until a send of one has
+    // returned: nobody may have heard it. Nothing else sounds that is not given.
+    const sounds = shown?.state === "alert" && restated(w, shown, nowMs).state === "alert";
+    const unheard = this.sent.get(w.key)?.state !== "alert";
+    if (sounds && (!judged || unheard) && given?.state !== "alert") {
+      return shown;
+    }
+    return given ?? (shown && silent(shown));
   }
 
   /** Adds to `changed` the `normal` of each notice that may be set and is not kept. */
