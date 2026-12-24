@@ -216,9 +216,28 @@ describe("startWatch", () => {
     t.setWarnings([]);
     await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
     expect(t.states()).toEqual(["alert", "normal"]);
-    expect(t.problems.at(-1)).toBe(
-      "notifications not updated: the vessel's state could not be read: no state"
-    );
+    expect(t.problems.at(-1)).toBe("notifications not updated: no vessel position");
+    expect(t.errors[0]).toEqual(new Error("no state"));
+    watch.stop();
+  });
+
+  test("a course that cannot be read leaves the position to judge by", async () => {
+    // Before: the position was dropped too, and the alert of a warning the boat had left sounded.
+    let nowMs = T0;
+    const t = host({ now: () => nowMs });
+    t.setWarnings(IN_FORCE.map((w) => ({ ...w, validFrom: toIso(T0 + EVALUATE_EVERY_MS) })));
+    const watch = startWatch(t.h);
+    const { read } = t.h;
+    t.h.read = (p) => {
+      if (p !== "navigation.position") {
+        throw new Error("no course");
+      }
+      return read(p);
+    };
+    nowMs += EVALUATE_EVERY_MS;
+    t.self.set("navigation.position", position(destination(BUOY, 0, 5 * NM), nowMs));
+    await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
+    expect(t.states()).toEqual(["warn", "normal"]);
     watch.stop();
   });
 
