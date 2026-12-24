@@ -1,5 +1,5 @@
 import { PLUGIN_ID } from "../foundation/ids";
-import { same, type NotificationValue, type PathValue } from "./notifications";
+import type { NotificationValue, PathValue } from "./notifications";
 
 /**
  * The server's cache of the last value of every path and source, as a server that keeps one
@@ -20,43 +20,51 @@ function deltaCacheOf(app: unknown): DeltaCache | undefined {
     : undefined;
 }
 
-/** What signalk-server 2.38.2 holds at a path: the value last written there, when it took it and,
- *  when several sources have written there, each one's own. */
+/** What signalk-server 2.38.2 holds at a path: the value last written there, when it was given it
+ *  and, when several sources have written there, each one's own. */
 interface SourcedValue {
   readonly $source?: string;
-  readonly value?: NotificationValue | null;
+  readonly value?: { readonly state?: string } | null;
   readonly timestamp?: string;
   readonly values?: Readonly<Record<string, SourcedValue>>;
 }
 
-/** What the server does not show is sent again after this, then after twice as long each time. */
+const read = (app: unknown, path: string): SourcedValue | undefined =>
+  (app as { getSelfPath?: (path: string) => SourcedValue | undefined }).getSelfPath?.(path);
+
+/** This plugin's own value at `path`, also when another source has written there since. */
+function ownAt(app: unknown, path: string): SourcedValue | undefined {
+  const at = read(app, path);
+  const own = at?.$source === PLUGIN_ID ? at : at?.values?.[PLUGIN_ID];
+  return own?.value === undefined ? undefined : own;
+}
+
+const isEnd = (value: SourcedValue["value"]): boolean => (value?.state ?? "normal") === "normal";
+
+/** What has not arrived is sent again after this, then after twice as long each time. */
 export const SEND_AGAIN_MS = 1000;
 /** The longest such wait. */
 export const SEND_AGAIN_AT_MOST_MS = 60_000;
 
-/** What the server shows of this plugin at a path. */
-type Own = Pick<SourcedValue, "value" | "timestamp">;
-
-/** What was last sent for a path, while the server does not show that it arrived. */
-interface Unshown {
-  readonly value: PathValue["value"];
-  /** What the server showed there before it was sent; `undefined` when it could not say. */
-  readonly before: Own | undefined;
+/** What was last sent for a path, until it has arrived. */
+interface Sent {
+  readonly value: NotificationValue;
+  /** The send threw. */
+  readonly refused: boolean;
   readonly sentMs: number;
   /** How long after `sentMs` it is sent again. */
   readonly waitMs: number;
 }
 
 /**
- * The values this plugin keeps in the server's data tree: only its notifications (plan §7.2). The
- * server keeps the path of an ended one too, and can only remove all of a plugin's values at once.
- * So they are removed when none of the notifications is raised any more: until then an ended one
- * stays as it ended, since removing it would take the raised ones too, and sending those again
- * could sound them again. On a server without a removable cache the ends stay.
+ * Delivers this plugin's notifications to the server (plan §7.2). The server logs what goes wrong
+ * with a value and returns, and another plugin's filter can drop one, so each is sent again until
+ * the server shows it. The server keeps the path of an ended one too, and can only remove all of a
+ * plugin's values at once: they are removed when none is raised any more.
  */
 export class OwnValues {
   private readonly raised = new Set<string>();
-  private readonly unshown = new Map<string, Unshown>();
+  private readonly waiting = new Map<string, Sent>();
   /** Whether there may be values to remove: at first, and from each send until a removal that does
    *  not throw. */
   private holds = true;
@@ -85,101 +93,72 @@ export class OwnValues {
   }
 
   /**
-   * Sends `values`; a value that is `null` or a `normal` state ends its path. A send that throws
-   * throws to the caller, which sends again, and leaves the raised paths here as they were: one
-   * whose end was not sent is still raised.
+   * Called at each evaluation: sends `values`, if any, and again what has not arrived. That goes in
+   * a send each, so that what a filter drops takes nothing else with it.
    */
   update(values: readonly PathValue[]): void {
-    this.sendNow(values, SEND_AGAIN_MS);
-  }
-
-  /**
-   * Called after the sends of each evaluation. The server logs what goes wrong with a value and
-   * returns, and a filter of another plugin can drop one, so a value can be lost without a word.
-   * One that did not arrive is sent again when its wait is over, each in a send of its own, so that
-   * what a filter drops takes no other with it.
-   */
-  sendAgain(): void {
-    this.look();
-    for (const [path, { value, sentMs, waitMs }] of [...this.unshown]) {
+    if (values.length > 0) {
+      this.sendNow(values, SEND_AGAIN_MS);
+    }
+    for (const [path, sent] of [...this.waiting]) {
+      const arrived = this.hasArrived(path, sent);
       // Also when the clock was set back.
-      const waited = Math.abs(this.now() - sentMs) >= waitMs;
-      if (waited && this.ownAt(path) !== undefined) {
-        this.sendNow([{ path, value }], Math.min(2 * waitMs, SEND_AGAIN_AT_MOST_MS));
+      const waited = Math.abs(this.now() - sent.sentMs) >= sent.waitMs;
+      if (arrived === true) {
+        this.waiting.delete(path);
+      } else if (waited && (arrived === false || sent.refused)) {
+        const waitMs = Math.min(2 * sent.waitMs, SEND_AGAIN_AT_MOST_MS);
+        this.sendNow([{ path, value: sent.value }], waitMs);
       }
     }
   }
 
   private sendNow(values: readonly PathValue[], waitMs: number): void {
-    const before = new Map(values.map(({ path }) => [path, this.ownAt(path)]));
+    const sentMs = this.now();
+    let refused = false;
     this.holds = true;
-    this.send(values);
+    try {
+      // A copy: the server and its filters change what they are given.
+      this.send(structuredClone(values));
+    } catch (e) {
+      refused = true;
+      this.onError(e);
+    }
     for (const { path, value } of values) {
       if (isEnd(value)) {
         this.raised.delete(path);
       } else {
         this.raised.add(path);
       }
-      this.unshown.set(path, { value, before: before.get(path), sentMs: this.now(), waitMs });
+      const sent = { value, refused, sentMs, waitMs };
+      if (this.hasArrived(path, sent) === true) {
+        this.waiting.delete(path);
+      } else {
+        this.waiting.set(path, sent);
+      }
     }
-    this.look();
     this.removeAll();
   }
 
-  /** Forgets what has arrived. */
-  private look(): void {
-    for (const [path, { value, before }] of [...this.unshown]) {
-      const own = this.ownAt(path);
-      if (own?.value !== undefined && hasArrived(value, own.value, own.timestamp, before)) {
-        this.unshown.delete(path);
-      }
-    }
-  }
-
-  /** What the server shows of this plugin at `path`, empty when nothing; `undefined` when it cannot
-   *  say. */
-  private ownAt(path: string): Own | undefined {
-    const server = this.app as { getSelfPath?: (path: string) => SourcedValue | undefined };
+  /**
+   * Whether the server shows at `path` a value of this plugin that it was given since `sent` was,
+   * raised or ended as that is: a filter may have changed it, and the user may have acknowledged one
+   * whose end was lost. `undefined` when it cannot say.
+   */
+  private hasArrived(path: string, sent: Sent): boolean | undefined {
     try {
-      const at = server.getSelfPath?.(path);
-      const own = at?.$source === PLUGIN_ID ? at : at?.values?.[PLUGIN_ID];
-      // A data tree that names no source, not even the position's, cannot say that it lacks one.
-      const names = (): boolean =>
-        typeof server.getSelfPath?.("navigation.position")?.$source === "string";
-      return own?.value !== undefined || names()
-        ? { value: own?.value, timestamp: own?.timestamp }
-        : undefined;
+      const own = ownAt(this.app, path);
+      if (own === undefined) {
+        // A data tree that names no source, not even the position's, cannot say that it lacks one.
+        return read(this.app, "navigation.position")?.$source === undefined ? undefined : false;
+      }
+      const givenMs = Date.parse(own.timestamp ?? "");
+      return Number.isNaN(givenMs)
+        ? undefined
+        : givenMs >= sent.sentMs && isEnd(own.value) === isEnd(sent.value);
     } catch (e) {
       this.onError(e);
       return undefined;
     }
   }
-}
-
-function isEnd(value: PathValue["value"]): boolean {
-  return value === null || value.state === "normal";
-}
-
-/**
- * Whether `value` has reached the server, which now holds `held`, taken at `timestamp`, and held
- * `before` when it was sent. It has when it is there as it was sent and was not before, or when what
- * is there is newer and raised or ended as it is, as when a filter has changed it. An older one that
- * comes late behind a filter, or that the user acknowledges, is newer too, but not the end.
- */
-function hasArrived(
-  value: PathValue["value"],
-  held: PathValue["value"],
-  timestamp: string | undefined,
-  before: Own | undefined
-): boolean {
-  const newer = before !== undefined && timestamp !== before.timestamp;
-  if (newer && isEnd(held) === isEnd(value)) {
-    return true;
-  }
-  return isAsSent(held, value) && !(before?.value !== undefined && isAsSent(before.value, value));
-}
-
-/** Whether the server holds `value` as it was sent. What the server adds to it does not count. */
-function isAsSent(held: PathValue["value"], value: PathValue["value"]): boolean {
-  return held === null || value === null ? isEnd(held) && isEnd(value) : same(held, value);
 }

@@ -87,24 +87,16 @@ check it against the text. A warning whose position cannot be read is listed as 
 the reason, never placed at a guessed point.
 
 A warning in force near the boat raises a Signal K notification at
-`notifications.navigation.navWarnings.<key>`: `alert`, with sound, when the boat is inside it or
-within the alert distance (1 NM by default); `warn` when the boat's course over the look-ahead
-time (30 min by default) or its active route passes within that distance. A warning whose start time
-has not come raises a `warn` at most, without sound, that says from when. A notification ends
-as `normal` when the boat is clear of it or the warning ends. A raised notification's message ends
-with "Unofficial copy: keep NAVTEX and VHF.", and its `data.notice` carries the full notice. Without a current vessel position
-no notification is raised or cleared, and the plugin status says so, except that:
+`notifications.navigation.navWarnings.<key>`: `warn`, with sound, when the boat is inside it or
+within the alert distance (1 NM by default); `alert`, without sound, when the boat's course over the
+look-ahead time (30 min by default) or its active route passes within that distance. One for a
+warning whose start time has not come is an `alert` that says from when. A notification ends as
+`normal` when the boat is clear of the warning or the warning ends. While it is raised its message
+ends with "Unofficial copy: keep NAVTEX and VHF.", and its `data.notice` carries the full notice.
 
-- one for a warning that is no longer in force, or whose sources are all switched off, ends;
-- one that now says something else, or whose last send was not confirmed, is sent again, and so is
-  one, or its end, that the server lost;
-- a warning that has one, had one when a current position last judged it, or was given one by the
-  last known position since, is judged by the last known position: a `warn` of one that starts later
-  becomes an `alert` at its start when the boat was in or near it, an `alert` becomes a `warn` when
-  the warning's area is corrected and the boat was not (it may go on when its end was not
-  confirmed), and one that ended because the plugin stopped, its source was switched off, or its
-  warning was withdrawn or lost its position is raised again when that is back, while the store
-  still holds the warning and until the server restarts.
+Without a current vessel position the last known one counts, with the course and speed the boat had
+there, and the plugin status says so. A boat that has moved since can then get a notification it
+should not, or miss one. Before any position is known there are none.
 
 An unlocated warning raises no notification. No notification does not mean clear water.
 

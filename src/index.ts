@@ -41,10 +41,10 @@ interface Held {
   readonly problems: Map<string, string>;
   /** `refresh` shows the status again; set while the plugin runs. */
   readonly shown: { refresh: (() => void) | undefined };
-  /** The notifications the plugin holds in the server's data tree. */
+  /** Delivers the notifications. Kept across stop and start with what has not arrived, such as an
+   *  end that the server lost at the stop. */
   readonly own: OwnValues;
-  /** What notifications were sent. Kept across stop and start, so that the next start ends or
-   *  sends again what a removal that failed at stop may have left. */
+  /** Kept across stop and start for the boat's last known position. */
   readonly notifier: Notifier;
 }
 
@@ -95,15 +95,12 @@ function openStore(app: ServerAPI): Held {
     app,
     (values) =>
       app.handleMessage(PLUGIN_ID, { updates: [{ values }] } as unknown as Partial<Delta>),
-    (e) => app.error(`own values: ${describe(e)}`)
+    (e) => app.error(`notifications: ${describe(e)}`)
   );
   // A server that keeps its values across a restart still holds what an earlier run sent:
   // notes, regions and notifications that ended since. They are removed, not overwritten.
   own.removeAll();
-  const notifier = new Notifier(
-    (values) => own.update(values),
-    () => own.sendAgain()
-  );
+  const notifier = new Notifier((values) => own.update(values));
   const written = async (): Promise<void> => {
     await file.idle();
     const problem = problems.get("save");
@@ -273,7 +270,6 @@ function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
 
   const watch = startNotifications(app, config, held, () => isRead);
   const changed = (): void => {
-    held.notifier.forgetAllBut(store.snapshot().warnings);
     showStatus();
     watch.evaluate();
   };

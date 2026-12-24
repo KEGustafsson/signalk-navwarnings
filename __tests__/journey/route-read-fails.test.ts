@@ -18,7 +18,7 @@ const IN_FORCE = answerAt(T0, [complete("a", T0, [observation(key(1))])]).warnin
 beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
 
-test("a route read that fails once does not clear the warn of a warning on the active route", async () => {
+test("a route read that fails once does not clear the alert of a warning on the active route", async () => {
   const far = destination(BUOY, Math.PI, 20 * NM);
   const route = { activeRoute: { waypoints: [far, destination(BUOY, 0, 5 * NM)] } };
   let courseDown = false;
@@ -50,7 +50,7 @@ test("a route read that fails once does not clear the warn of a warning on the a
   const watch = startWatch(h);
   await jest.advanceTimersByTimeAsync(0);
   const notices = () => sent.filter((v) => v.path === PATH).map((v) => v.value);
-  expect(notices().map((v) => v?.state)).toEqual(["warn"]);
+  expect(notices().map((v) => v?.state)).toEqual(["alert"]);
 
   // One read of the Course API fails; the route itself has not changed.
   courseDown = true;
@@ -58,14 +58,14 @@ test("a route read that fails once does not clear the warn of a warning on the a
   expect(problems.at(-1)).toBe(
     "the active route could not be read: course down; the route last read is checked"
   );
-  expect(notices().map((v) => v?.state)).toEqual(["warn"]);
+  expect(notices().map((v) => v?.state)).toEqual(["alert"]);
   courseDown = false;
   await jest.advanceTimersByTimeAsync(ROUTE_EVERY_MS);
   expect(problems.at(-1)).toBeUndefined();
 
-  // Before the fix: warn, normal ("no longer near the boat or its route"), warn.
+  // Before the fix: alert, normal ("no longer near the boat or its route"), alert.
   expect(notices().map((v) => `${v?.state}: ${v?.message}`)).toEqual([
-    "warn: Navigational warning on the active route. TEST NAV WARN TESTNAVWARN-1-2026: TEXT OF TESTNAVWARN-1-2026. Unofficial copy: keep NAVTEX and VHF."
+    "alert: Navigational warning on the active route. TEST NAV WARN TESTNAVWARN-1-2026: TEXT OF TESTNAVWARN-1-2026. Unofficial copy: keep NAVTEX and VHF."
   ]);
 
   // A read that gives a waypoint that is not a position: the route last read is still checked.
@@ -75,7 +75,7 @@ test("a route read that fails once does not clear the warn of a warning on the a
     "the active route read cannot be used: the active route has a waypoint that is not a position; " +
       "the route last read is checked"
   );
-  expect(notices().map((v) => v?.state)).toEqual(["warn"]);
+  expect(notices().map((v) => v?.state)).toEqual(["alert"]);
   active = route;
   await jest.advanceTimersByTimeAsync(ROUTE_EVERY_MS);
   expect(problems.at(-1)).toBeUndefined();
@@ -86,13 +86,13 @@ test("a route read that fails once does not clear the warn of a warning on the a
   expect(problems.at(-1)).toBe(
     "the active route could not be read: no answer within 30 s; the route last read is checked"
   );
-  expect(notices().map((v) => v?.state)).toEqual(["warn"]);
+  expect(notices().map((v) => v?.state)).toEqual(["alert"]);
 
-  // A read that succeeds and gives no active route ends the warn.
+  // A read that succeeds and gives no active route ends the alert.
   silent = false;
   active = { activeRoute: null };
   await jest.advanceTimersByTimeAsync(ROUTE_TIMEOUT_MS);
   expect(problems.at(-1)).toBeUndefined();
-  expect(notices().map((v) => v?.state)).toEqual(["warn", "normal"]);
+  expect(notices().map((v) => v?.state)).toEqual(["alert", "normal"]);
   watch.stop();
 });
