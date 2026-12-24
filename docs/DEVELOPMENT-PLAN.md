@@ -1371,15 +1371,15 @@ The alert distance and look-ahead time are settings (`notifications.alertDistanc
 rules hold for every warning. They were decided on 2026-12-24 and replace rules for single cases,
 which had grown until each new one broke another.
 
-**1. The boat is where it was last known to be** (`src/publish/watch.ts`), with the course and speed
-it had there. A position older than 2 min, or that cannot be read, does not replace the last one; a
-COG or SOG does not count when it is over 2 min older than the position. Without a current position
-the status says `notifications use the boat's last known position: no vessel position` (or that the
-position is old). It counts for a warning listed since as for any other: the boat may still be
-there, and a missed alarm is worse than a false one. The plugin holds it in memory, also while it is
-stopped. At a start the position that the server then holds, however old, replaces it when it is
-another one, without a course or speed, since the boat may have moved. Before any position is known
-nothing is raised, and the status says `no notifications: no vessel position`.
+**1. The boat is where it was last known to be** (`src/publish/watch.ts`): at the position the
+server holds, however old, or else at the last one it held, which the plugin keeps in memory, also
+while it is stopped. COG and SOG count unless they are over 2 min older than the position. When the
+position is over 2 min old, or the server holds none, the status says `notifications use the boat's
+last known position: the vessel position is older than 2 min` (or `no vessel position`). The age
+decides nothing else, so a clock that is ahead of GPS time does not keep the boat where it was. A
+last known position counts for a warning listed since as for any other: the boat may still be there,
+and a missed alarm is worse than a false one. Before any position is known nothing is raised, and
+the status says `no notifications: no vessel position`.
 
 **2. What a warning shows follows from the warning as it is listed, the boat and the time**
 (`src/publish/relevance.ts`), and, for the margins below, from what it shows already.

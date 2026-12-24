@@ -3,7 +3,7 @@ import type { WarningKey } from "../foundation/key";
 import type { NavWarning } from "../foundation/model";
 import { Notifier, type PathValue } from "./notifications";
 import { relevance, type Notice, type RelevanceSettings, type Vessel } from "./relevance";
-import { activeRoute, readVessel, routeResourceWaypoints, vesselPosition } from "./vessel";
+import { activeRoute, readVessel, routeResourceWaypoints } from "./vessel";
 
 export const EVALUATE_EVERY_MS = 1000;
 export const ROUTE_EVERY_MS = 10_000;
@@ -166,28 +166,20 @@ export function startWatch(host: WatchHost): Watch {
         : undefined
   };
   let stopped = false;
-  // The boat may have moved while the plugin was stopped: then the server holds another position than
-  // the last one used, without a course. After this every current position is used.
-  const held = vesselPosition(readPath(host, "navigation.position"));
-  if (held !== undefined && String(held) !== String(boat.last?.position)) {
-    boat.last = { position: held };
-  }
 
   const evaluate = (): void => {
     try {
       const nowMs = host.now();
       const warnings = host.warnings(nowMs);
-      const vessel = readVessel((p) => readPath(host, p), nowMs);
-      if (typeof vessel !== "string") {
-        boat.last = vessel;
-      }
-      const { last } = boat;
+      const { vessel, problem } = readVessel((p) => readPath(host, p), nowMs);
+      const last = vessel ?? boat.last;
+      boat.last = last;
       const by =
         last === undefined
           ? "no notifications"
           : "notifications use the boat's last known position";
       const problems = [
-        ...(typeof vessel === "string" ? [`${by}: ${vessel}`] : []),
+        ...(problem === undefined ? [] : [`${by}: ${problem}`]),
         ...(route.problem === undefined ? [] : [route.problem])
       ];
       // The status first: it holds even when sending the notifications fails.

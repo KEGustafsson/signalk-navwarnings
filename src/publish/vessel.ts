@@ -47,26 +47,32 @@ function number(held: unknown, atMs: number): number | undefined {
 }
 
 /**
- * The vessel as notifications use it, or why there is none. `read` gives what
- * the server holds at a path. Course and speed are left out when missing or
- * old when the position was taken; then there is no look-ahead, but the position still counts.
+ * The vessel as the server holds it, however old its position, and why that is not current. `read`
+ * gives what the server holds at a path. Course and speed are left out when missing or old when the
+ * position was taken; then there is no look-ahead, but the position still counts.
  */
-export function readVessel(read: (path: string) => unknown, nowMs: number): Vessel | string {
+export function readVessel(
+  read: (path: string) => unknown,
+  nowMs: number
+): { readonly vessel?: Vessel; readonly problem?: string } {
   const held = read("navigation.position");
   const position = vesselPosition(held);
   if (position === undefined) {
-    return "no vessel position";
+    return { problem: "no vessel position" };
   }
-  if (stale(held, nowMs)) {
-    return `the vessel position is older than ${VESSEL_MAX_AGE_MS / 60_000} min`;
-  }
-  const atMs = takenMs(held, nowMs);
+  // The position has GPS time. When the clock is behind it, a course with the clock's time is not old.
+  const atMs = Math.min(takenMs(held, nowMs), nowMs);
   const cogRad = number(read("navigation.courseOverGroundTrue"), atMs);
   const sogMs = number(read("navigation.speedOverGround"), atMs);
   return {
-    position,
-    ...(cogRad === undefined ? {} : { cogRad }),
-    ...(sogMs === undefined ? {} : { sogMs })
+    vessel: {
+      position,
+      ...(cogRad === undefined ? {} : { cogRad }),
+      ...(sogMs === undefined ? {} : { sogMs })
+    },
+    ...(stale(held, nowMs) && {
+      problem: `the vessel position is older than ${VESSEL_MAX_AGE_MS / 60_000} min`
+    })
   };
 }
 
