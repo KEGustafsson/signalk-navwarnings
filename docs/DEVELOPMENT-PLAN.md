@@ -1450,14 +1450,16 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
   agrees with the great-circle distance to 0.5 %.
 - A position, COG or SOG older than 2 min, or that cannot be read, is not used. Without a current position nothing is
   raised or cleared, and the status says `notifications not updated: no vessel position` (or
-  that the position is old). Three exceptions. The notices of warnings no longer in force end (a
+  that the position is old), with these exceptions. The notices of warnings no longer in force end (a
   warning in force that has lost its shape keeps its notice). A notice that stays keeps why it was
   raised, and is sent again when what it says changes: the line of the warning's text it names, its
   sources or its start, as when one of its sources is switched off (§6.5): it names no source that is not read, and is a `warn` when the
   start its other sources give has not come. At its start it becomes what the last known position
   gave, also when that was not sent or not confirmed: an `alert` that sounds when the boat was in or
   near it, and no `alert` when it was not. A position at which the warning had no shape, or no source
-  that is read reported it, says nothing of it, and the one before counts. An `alert` or `warn` of a
+  that is read reported it, says nothing of it, and the one before counts, though the boat may have
+  moved since: a notice that ended at such a position is raised again when the warning has a shape
+  and a source that is read. An `alert` or `warn` of a
   warning in force whose last send was not confirmed is sent again. That notice
   was judged with a position and may already be shown, so sending it again keeps it from going
   missing. A `normal` whose send was not confirmed is not sent again without a position, since

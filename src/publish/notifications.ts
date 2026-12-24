@@ -150,8 +150,8 @@ export class Notifier {
   /** The latest notice tried and not confirmed, kept until a send for its key returns: when its
    *  end is not confirmed either, it is still the one last raised. */
   private readonly unsureNotices = new Map<WarningKey, Notice>();
-  /** The warnings the boat was in or near when last judged by its position, whatever was sent. */
-  private readonly near = new Set<WarningKey>();
+  /** The notice the boat's position last gave each warning, whatever was sent or has ended since. */
+  private readonly judged = new Map<WarningKey, Notice>();
 
   constructor(private readonly send: (values: PathValue[]) => void) {}
 
@@ -169,12 +169,8 @@ export class Notifier {
 
   /** Sends what changed in the notices that the boat's position gives. */
   update(notices: ReadonlyMap<WarningKey, Notice>, warnings: readonly NavWarning[]): void {
-    warnings.filter(isJudged).forEach((w) => this.near.delete(w.key));
-    for (const [key, notice] of notices) {
-      if ((notice.atStart ?? notice).state === "alert") {
-        this.near.add(key);
-      }
-    }
+    warnings.filter(isJudged).forEach((w) => this.judged.delete(w.key));
+    notices.forEach((notice, key) => this.judged.set(key, notice));
     this.sendChanged(notices, warnings);
   }
 
@@ -202,18 +198,22 @@ export class Notifier {
   /**
    * Ends every notice whose key is not in `keep` and keeps the others: for when
    * the boat's position is not known, so nothing can be judged but whether a
-   * warning is still in force. A kept notice keeps why it was last raised, and
-   * is sent when its message, sources or state change, as when a source that
-   * reported it is switched off or its start has come. One whose last send is
-   * uncertain is sent again, also when that was its end: the `normal` is not,
-   * since that would clear a notice without a position.
+   * warning is still in force. One that is keeps the notice the position last
+   * gave it, which is sent when its message, sources or state change, as when a
+   * source that reported it is switched off or its start has come, and when it
+   * had ended because its shape or its source was gone and that is back. One
+   * whose last send is uncertain is sent again, also when that was its end: the
+   * `normal` is not, since that would clear a notice without a position.
    */
   endExcept(keep: ReadonlySet<WarningKey>, warnings: readonly NavWarning[], nowMs: number): void {
     const notices = new Map<WarningKey, Notice>();
     for (const w of warnings) {
-      const was = this.unsureNotices.get(w.key) ?? this.sentNotices.get(w.key);
-      if (keep.has(w.key) && was !== undefined) {
-        notices.set(w.key, restated(w, was, nowMs, this.near.has(w.key)));
+      const judged = this.judged.get(w.key);
+      const shown = this.unsureNotices.get(w.key) ?? this.sentNotices.get(w.key);
+      const notice = judged ?? shown;
+      // One without a shape raises none, and keeps the one it has.
+      if (keep.has(w.key) && notice !== undefined && (shown !== undefined || isJudged(w))) {
+        notices.set(w.key, restated(w, notice, nowMs, judged !== undefined));
       }
     }
     this.sendChanged(notices, warnings);
@@ -290,7 +290,7 @@ export class Notifier {
     this.unsure.clear();
     this.sentNotices.clear();
     this.unsureNotices.clear();
-    this.near.clear();
+    this.judged.clear();
   }
 }
 
