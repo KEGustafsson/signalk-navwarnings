@@ -236,6 +236,12 @@ describe("startWatch", () => {
   const LEAVES: Change = { boat: destination(BUOY, 0, 5 * NM) };
   const LOST: Change = { boat: null, fails: false };
   const NO_SHAPE = { warnings: from(5).map((w) => ({ ...w, geometry: [] })) };
+  const CORRECTED = (warnings: NavWarning[]): Change => ({
+    warnings: warnings.map((w) => ({
+      ...w,
+      geometry: w.geometry.map((g) => ({ ...g, shape: { type: "Point", coordinates: [20, 61] } }))
+    }))
+  });
   const ENDED: Change = {
     warnings: from(5).map((w) => ({
       ...w,
@@ -326,6 +332,31 @@ describe("startWatch", () => {
       "one with its key had ended without a position too",
       [{ ...NEAR, warnings: from(5) }, LOST, ENDED, { warnings: from(5) }],
       ["warn", "normal"]
+    ],
+    // Before, for these three: an alert, though the last known position was not near.
+    [
+      "its area was corrected",
+      [{ ...NEAR, warnings: from(5) }, LOST, CORRECTED(from(5))],
+      ["warn", "warn"]
+    ],
+    [
+      "its area was corrected when it had started",
+      [{ ...NEAR, warnings: IN_FORCE }, LOST, CORRECTED([...IN_FORCE])],
+      ["alert", "warn"]
+    ],
+    [
+      "the boat left while its source was off",
+      [
+        { ...NEAR, warnings: from(5) },
+        { ...LEAVES, warnings: [] },
+        { ...LOST, warnings: from(5) }
+      ],
+      ["warn", "normal"]
+    ],
+    [
+      "its area was corrected and corrected back",
+      [{ ...NEAR, warnings: from(5) }, LOST, CORRECTED(from(5)), { warnings: from(5) }],
+      ["warn", "alert"]
     ]
   ])("a start that comes without a position, after %s", (_, changes, states) => {
     let second = 0;

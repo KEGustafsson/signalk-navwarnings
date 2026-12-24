@@ -1390,26 +1390,25 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
   (`src/foundation/distance.ts`), which holds near the path and not near the poles. A property
   test checks one case: from a position to a point within 30 km, up to 70° of latitude, it
   agrees with the great-circle distance to 0.5 %.
-- A position, COG or SOG older than 2 min, or that cannot be read, is not used. Without a current position nothing is
-  raised or cleared, and the status says `notifications not updated: no vessel position` (or
-  that the position is old), with these exceptions. The notices of warnings no longer in force end (a
-  warning in force that has lost its shape keeps its notice). A notice that stays keeps why it was
-  raised, and is sent again when what it says changes: the line of the warning's text it names, its
-  sources or its start, as when one of its sources is switched off (§6.5): it names no source that is not read, and is a `warn` when the
-  start its other sources give has not come. At its start it becomes what the last known position
-  gave, also when that was not sent or not confirmed: an `alert` that sounds when the boat was in or
-  near it, and no `alert` when it was not. A position at which the warning had no shape, or no source
-  that is read reported it, says nothing of it, and the one before counts, though the boat may have
-  moved since: a notice that ended at such a position is raised again when the warning has a shape
-  and a source that is read. What a position gave is held in memory until the warning ends, so a
-  notice also comes back when the plugin stops and starts, by the distances set when it was given;
-  after a restart of the server nothing is raised until a position is known. An `alert` or `warn` of a
-  warning in force whose last send was not confirmed is sent again. That notice
-  was judged with a position and may already be shown, so sending it again keeps it from going
-  missing. A `normal` whose send was not confirmed is not sent again without a position, since
-  that would clear a notice: the notice last raised before it, whether or not its own send was
-  confirmed, is sent again in its place. The `normal` is sent when the position is known again and
-  the boat is still clear of the warning.
+- A position, COG or SOG older than 2 min, or that cannot be read, is not used, save as below.
+  Without a current position the status says `notifications not updated: no vessel position` (or
+  that the position is old), and nothing is raised or cleared, with these exceptions:
+  - The notice of a warning that is no longer in force ends.
+  - A warning in force that had a notice when a position last judged it is judged by the last known
+    position, as the warning now is: by its text, shape, start and sources, of which it names none
+    that is not read (§6.5). So at its start it becomes an `alert`, which sounds, when the last
+    known position was in or near it. That holds also when its notice had ended because its shape
+    or its source was gone or the plugin was stopped, and that is back.
+  - One that has no shape cannot be judged and keeps the notice it has, as a position last gave it.
+  - When the last known position does not give it one, as when its shape was corrected, the notice
+    it has stays as a `warn`, which does not sound.
+  - An `alert` or `warn` whose last send was not confirmed is sent again: it may already be shown,
+    so this keeps it from going missing. A `normal` whose send was not confirmed is not, since that
+    would clear a notice: the notice last raised before it, whether or not its own send was
+    confirmed, is sent again in its place and does not begin to sound. The `normal` is sent when the
+    position is known again and the boat is still clear of the warning.
+  - The last known position, and which warnings had a notice by a position, are held in memory: they
+    are kept while the plugin is stopped and lost when the server restarts.
 - The route is read every 10 s, one read at a time. A read with no answer within 30 s is given
   up and a new one started; the answer of a read given up is dropped. A server without the
   Course API, a route without waypoints, a route that could not be read and a read given up are
