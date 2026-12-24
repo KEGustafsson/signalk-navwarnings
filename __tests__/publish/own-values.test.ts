@@ -89,7 +89,7 @@ describe("OwnValues", () => {
     ]);
   });
 
-  test("a removal that throws is reported, and made after the next end", () => {
+  test("a removal that throws is reported, and made at the stop or after the next end", () => {
     const s = server();
     const cache = (s.app as { deltaCache: { removeSource: (ref: string) => void } }).deltaCache;
     const remove = cache.removeSource;
@@ -100,6 +100,10 @@ describe("OwnValues", () => {
     s.own.update([{ path: path(1), value: null }]);
     expect(s.errors).toEqual([new Error("no cache")]);
     cache.removeSource = remove;
+    // At a stop, with no end left to send. Once removed, there is nothing to remove.
+    s.own.removeAll();
+    s.own.removeAll();
+    expect([s.tree.size, s.removed]).toEqual([0, [PLUGIN_ID]]);
     s.own.update([{ path: path(2), value: alert(2) }]);
     s.own.update([{ path: path(2), value: null }]);
     expect(s.tree.size).toBe(0);

@@ -128,10 +128,14 @@ function sentPaths(f: ReturnType<typeof fakeApp>): string[] {
 }
 
 /** Gives the server a cache that removes a source, recorded in `deltas` as an `evict` entry. */
-function withDeltaCache(f: ReturnType<typeof fakeApp>): void {
-  (f.app as { deltaCache?: unknown }).deltaCache = {
-    removeSource: (ref: string) => f.deltas.push({ id: "evict", version: ref, values: [] })
+function withDeltaCache(f: ReturnType<typeof fakeApp>): { removeSource: (ref: string) => void } {
+  const deltaCache = {
+    removeSource: (ref: string): void => {
+      f.deltas.push({ id: "evict", version: ref, values: [] });
+    }
   };
+  Object.assign(f.app, { deltaCache });
+  return deltaCache;
 }
 
 function routesOf(plugin: ReturnType<typeof navWarnings>) {
@@ -688,8 +692,25 @@ describe("plugin with Traficom enabled", () => {
     ]);
   });
 
+  test("plan §6.4: the stop at a shutdown fails when the last write does", async () => {
+    // Before: it ended as if the last read were on the disk, and nobody was told.
+    globalThis.fetch = traficomFetch();
+    const plugin = navWarnings(fakeApp(dir).app as never);
+    plugin.start(config, () => undefined);
+    await settle();
+    await jest.advanceTimersByTimeAsync(17 * 60_000);
+    const write = jest.spyOn(fs.promises, "writeFile").mockRejectedValue(new Error("disk full"));
+    try {
+      const stopped = plugin.stop({ reason: "shutdown" });
+      await expect(stopped).rejects.toThrow("warnings not stored: disk full");
+    } finally {
+      write.mockRestore();
+    }
+  });
+
   // Before: what was held of it stayed, so it sounded without a position, and its path was set to
-  // `null` at stop, however long ago it had ended.
+  // `null` at stop, however long ago it had ended. Then its `normal` stayed in the server after the
+  // stop when the removal at its end had failed.
   test.each([
     ["its end was confirmed", ["alert", "normal"]],
     ["its end was refused", ["alert", "normal", null]],
@@ -706,6 +727,8 @@ describe("plugin with Traficom enabled", () => {
       return listed ? undefined : new Response(JSON.stringify({ ...read, features, ...counted }));
     });
     const f = fakeApp(dir);
+    const deltaCache = withDeltaCache(f);
+    const { removeSource } = deltaCache;
     // RACON RANKIN KIVIKARI, warning 1643 in the recorded Traficom read.
     f.app.getSelfPath = (p: string): unknown =>
       p === "navigation.position"
@@ -714,6 +737,9 @@ describe("plugin with Traficom enabled", () => {
     const plugin = navWarnings(f.app as never);
     plugin.start(config, () => undefined);
     await settle();
+    deltaCache.removeSource = () => {
+      throw new Error("no cache");
+    };
     listed = false;
     const { handleMessage } = f.app;
     if (refused) {
@@ -741,8 +767,10 @@ describe("plugin with Traficom enabled", () => {
     f.app.handleMessage = handleMessage;
     await jest.advanceTimersByTimeAsync(2_000);
     expect(states().filter((s) => s !== undefined)).toEqual(["alert", "normal"]);
+    deltaCache.removeSource = removeSource;
     plugin.stop();
     expect(states().map((s) => s ?? null)).toEqual(all);
+    expect(f.deltas.at(-1)?.id).toBe("evict");
   });
 
   test("invariant 2: a save that fails stays in the status until a save succeeds", async () => {

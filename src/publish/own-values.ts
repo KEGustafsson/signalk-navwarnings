@@ -29,6 +29,8 @@ function deltaCacheOf(app: unknown): DeltaCache | undefined {
  */
 export class OwnValues {
   private readonly raised = new Set<string>();
+  /** Whether the server may hold a value of this plugin: until a removal succeeds. */
+  private holds = true;
 
   constructor(
     private readonly app: unknown,
@@ -36,39 +38,38 @@ export class OwnValues {
     private readonly onError: (error: unknown) => void
   ) {}
 
-  /** Removes whatever the server holds from this plugin, such as values restored after a restart. */
+  /**
+   * Removes whatever the server may hold from this plugin, unless a notification is raised: at the
+   * first start values restored after a restart, and at a stop what a removal that failed has left.
+   */
   removeAll(): void {
-    this.raised.clear();
-    this.removeSource();
+    if (this.raised.size > 0 || !this.holds) {
+      return;
+    }
+    try {
+      deltaCacheOf(this.app)?.removeSource(PLUGIN_ID);
+      this.holds = false;
+    } catch (e) {
+      this.onError(e);
+    }
   }
 
   /**
    * Sends `values`; a value that is `null` or a `normal` state ends its path. A send that throws
-   * throws to the caller, which sends again, and changes nothing here: a path whose end was not
-   * sent is still raised.
+   * throws to the caller, which sends again, and leaves the raised paths here as they were: one
+   * whose end was not sent is still raised.
    */
   update(values: readonly PathValue[]): void {
+    this.holds = true;
     this.send(values);
-    let ended = false;
     for (const { path, value } of values) {
       if (isEnd(value)) {
         this.raised.delete(path);
-        ended = true;
       } else {
         this.raised.add(path);
       }
     }
-    if (ended && this.raised.size === 0) {
-      this.removeSource();
-    }
-  }
-
-  private removeSource(): void {
-    try {
-      deltaCacheOf(this.app)?.removeSource(PLUGIN_ID);
-    } catch (e) {
-      this.onError(e);
-    }
+    this.removeAll();
   }
 }
 

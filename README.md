@@ -102,8 +102,8 @@ no notification is raised or cleared, and the plugin status says so, except that
   becomes an `alert` at its start when the boat was in or near it, an `alert` becomes a `warn` when
   the warning's area is corrected and the boat was not (it may go on when its end was not
   confirmed), and one that ended because the plugin stopped, its source was switched off, or its
-  warning was withdrawn or lost its position is raised again when that is back, a withdrawn one
-  within a day.
+  warning was withdrawn or lost its position is raised again when that is back, while the store
+  still holds the warning and until the server restarts.
 
 An unlocated warning raises no notification. No notification does not mean clear water.
 
