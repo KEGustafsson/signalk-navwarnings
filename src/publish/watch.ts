@@ -2,7 +2,7 @@ import type { Position } from "../foundation/geometry";
 import type { WarningKey } from "../foundation/key";
 import type { NavWarning } from "../foundation/model";
 import { Notifier, type PathValue } from "./notifications";
-import { relevance, type Notice, type RelevanceSettings } from "./relevance";
+import { relevance, type Judged, type RelevanceSettings } from "./relevance";
 import { activeRoute, readVessel, routeResourceWaypoints, vesselPosition } from "./vessel";
 
 export const EVALUATE_EVERY_MS = 1000;
@@ -191,19 +191,19 @@ export function startWatch(
         notifier.last = vessel;
       }
       const { last, judged } = notifier;
-      const notices =
+      const given =
         last === undefined
-          ? new Map<WarningKey, Notice>()
+          ? new Map<WarningKey, Judged>()
           : relevance(warnings, last, route.waypoints, host.settings, judged, nowMs);
       if (known) {
-        notifier.update(notices, warnings);
+        notifier.update(given, warnings);
       } else {
         // No notice of a listed warning in force ends without a position, also when the warning
         // has lost its shape.
         const inForce = new Set(
           warnings.filter((w) => w.state.status === "inForce").map((w) => w.key)
         );
-        notifier.endExcept(inForce, warnings, nowMs, notices);
+        notifier.endExcept(inForce, warnings, nowMs, given);
       }
     } catch (e) {
       host.onError(e);

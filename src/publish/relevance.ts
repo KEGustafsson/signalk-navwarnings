@@ -68,16 +68,6 @@ export function lookAhead(vessel: Vessel, lookAheadS: number): Position[] | unde
   return [vessel.position, destination(vessel.position, cogRad, sogMs * lookAheadS)];
 }
 
-function nearest(path: PreparedPath, warning: NavWarning, areasOnly = false): number {
-  let best = Infinity;
-  for (const g of warning.geometry) {
-    if (!areasOnly || g.shape.type === "Polygon") {
-      best = Math.min(best, preparedDistanceM(path, g.shape));
-    }
-  }
-  return best;
-}
-
 /**
  * The distances from one route to the shapes measured so far. Neither changes, so each is
  * measured once: a route of 4 000 NM against every warning of every source took over a second,
@@ -102,60 +92,17 @@ function routeDistances(route: readonly Position[], within: number): RouteDistan
   return made;
 }
 
-function nearestOnRoute(route: RouteDistances, warning: NavWarning): number {
-  let best = Infinity;
-  for (const { shape } of warning.geometry) {
-    let metres = route.distances.get(shape);
-    if (metres === undefined) {
-      metres = preparedDistanceM(route.path, shape);
-      route.distances.set(shape, metres);
-    }
-    best = Math.min(best, metres);
+function distanceOnRoute(route: RouteDistances, shape: WarningShape): number {
+  let metres = route.distances.get(shape);
+  if (metres === undefined) {
+    metres = preparedDistanceM(route.path, shape);
+    route.distances.set(shape, metres);
   }
-  return best;
+  return metres;
 }
 
-/** What a position gave a warning, with the shapes it was given for. */
-export interface Judged {
-  readonly notice: Notice;
-  readonly geometry: NavWarning["geometry"];
-}
-
-/** The notice a warning had, as from its start on, and the warning with the shapes it still has of
- *  those that notice was for. */
-interface Held {
-  readonly notice: Notice;
-  readonly warning: NavWarning;
-}
-
-function heldOf(warning: NavWarning, was: Judged): Held {
-  const notice = was.notice.atStart ?? was.notice;
-  if (was.geometry === warning.geometry) {
-    return { notice, warning };
-  }
-  const shapes = new Set(was.geometry.map((g) => textOf(g.shape)));
-  const geometry = warning.geometry.filter((g) => shapes.has(textOf(g.shape)));
-  return { notice, warning: { ...warning, geometry } };
-}
-
-/**
- * The alert for a boat at `position`, given the notice raised before. Only the
- * warning's areas make the boat inside: a point or line of the same warning
- * near the boat does not, nor does it keep an earlier "inside".
- */
-function alert(position: Position, warning: NavWarning, held: Held | undefined): Notice {
-  const wasInside = held?.notice.state === "alert" && held.notice.reason === INSIDE;
-  const at = preparePath([position], INSIDE_KEEP_M);
-  const inside =
-    nearest(at, warning, true) === 0 ||
-    (wasInside && nearest(at, held.warning, true) <= INSIDE_KEEP_M);
-  // No distance in it: a message that changed with every fix would be sent again each time.
-  return { state: "alert", reason: inside ? INSIDE : "near the boat" };
-}
-
-/** What each warning is judged by: the boat, its look-ahead and its route, ready to measure. */
+/** What each shape is judged by: the boat, its look-ahead and its route, ready to measure. */
 interface Tracks {
-  readonly position: Position;
   readonly at: PreparedPath;
   readonly ahead: PreparedPath | undefined;
   readonly route: RouteDistances | undefined;
@@ -203,37 +150,60 @@ export function isJudged(warning: NavWarning): boolean {
   return warning.state.status === "inForce" && warning.geometry.length > 0;
 }
 
-/** The notice for one warning in force with a shape, given the one raised before. */
-function judge(warning: NavWarning, held: Held | undefined, t: Tracks): Notice | undefined {
-  const { at, ahead, route } = t;
-  const near = (w: NavWarning): number => nearest(at, w);
-  const keepsAlert = (): boolean => held?.notice.state === "alert" && near(held.warning) <= t.keep;
-  if (near(warning) <= t.raise || keepsAlert()) {
-    return alert(t.position, warning, held);
+const ON_ROUTE = "on the active route";
+
+/** Whether the boat, `metres` from the shape, is inside it. Only an area has the boat inside: a
+ *  point or line near the boat does not. */
+function isInside(shape: WarningShape, metres: number, was: Notice | undefined): boolean {
+  const wasInside = was?.state === "alert" && was.reason === INSIDE;
+  return shape.type === "Polygon" && (metres === 0 || (wasInside && metres <= INSIDE_KEEP_M));
+}
+
+/** The notice for one shape of a warning, given the one a position last gave for that shape. */
+function judge(shape: WarningShape, was: Notice | undefined, t: Tracks): Notice | undefined {
+  const here = preparedDistanceM(t.at, shape);
+  if (here <= t.raise || (was?.state === "alert" && here <= t.keep)) {
+    // No distance in it: a message that changed with every fix would be sent again each time.
+    return { state: "alert", reason: isInside(shape, here, was) ? INSIDE : "near the boat" };
   }
-  /** Within the distance, or for the shapes that a notice was given for, within the margin. */
-  const within = (metres: (w: NavWarning) => number): boolean =>
-    metres(warning) <= t.raise || (held !== undefined && metres(held.warning) <= t.keep);
-  if (ahead !== undefined && within((w) => nearest(ahead, w))) {
+  const limit = was === undefined ? t.raise : t.keep;
+  if (t.ahead !== undefined && preparedDistanceM(t.ahead, shape) <= limit) {
     return {
       state: "warn",
       reason: `ahead on the boat's course within ${Math.round(t.lookAheadS / 60)} min`
     };
   }
-  if (route !== undefined && within((w) => nearestOnRoute(route, w))) {
-    return { state: "warn", reason: "on the active route" };
+  if (t.route !== undefined && distanceOnRoute(t.route, shape) <= limit) {
+    return { state: "warn", reason: ON_ROUTE };
   }
   return undefined;
 }
 
+/** Of the notices its shapes give, a warning has the one that ranks highest. */
+function rank(notice: Notice | undefined): number {
+  if (notice === undefined) {
+    return 0;
+  }
+  if (notice.state === "alert") {
+    return notice.reason === INSIDE ? 4 : 3;
+  }
+  return notice.reason === ON_ROUTE ? 1 : 2;
+}
+
+/** What a position gives a warning: its notice, and what each shape gives, by its text. */
+export interface Judged {
+  readonly notice: Notice;
+  readonly shapes: ReadonlyMap<string, Notice>;
+}
+
 /**
  * The notice each warning in force raises for the boat (plan §7.2). Warnings
- * that are cancelled, expired, withdrawn or unlocated raise none. `previous`
- * holds what a position last gave: that is kept with the wider `KEEP_FACTOR`
- * margin, by the shapes it was given for only. `route` is the active route's
- * waypoints, if any; give the same array for the same route, and it is measured
- * against each shape once. A warning that starts after `nowMs` raises a `warn`
- * at most, which says when.
+ * that are cancelled, expired, withdrawn or unlocated raise none. Each shape is
+ * judged on its own. `previous` holds what a position last gave: a shape that
+ * had a notice keeps it with the wider `KEEP_FACTOR` margin. `route` is the
+ * active route's waypoints, if any; give the same array for the same route, and
+ * it is measured against each shape once. A warning that starts after `nowMs`
+ * raises a `warn` at most, which says when.
  */
 export function relevance(
   warnings: readonly NavWarning[],
@@ -242,12 +212,11 @@ export function relevance(
   settings: RelevanceSettings,
   previous: ReadonlyMap<WarningKey, Judged>,
   nowMs: number
-): Map<WarningKey, Notice> {
+): Map<WarningKey, Judged> {
   const { alertDistanceM: raise, lookAheadS } = settings;
   const keep = raise * KEEP_FACTOR;
   const course = lookAhead(vessel, lookAheadS);
   const tracks: Tracks = {
-    position: vessel.position,
     at: preparePath([vessel.position], keep),
     ahead: course === undefined ? undefined : preparePath(course, keep),
     route: route === undefined || route.length === 0 ? undefined : routeDistances(route, keep),
@@ -255,16 +224,22 @@ export function relevance(
     keep,
     lookAheadS
   };
-  const out = new Map<WarningKey, Notice>();
-  for (const w of warnings) {
-    if (!isJudged(w)) {
-      continue;
+  const out = new Map<WarningKey, Judged>();
+  for (const w of warnings.filter(isJudged)) {
+    const was = previous.get(w.key)?.shapes;
+    const shapes = new Map<string, Notice>();
+    let strongest: Notice | undefined;
+    for (const { shape } of w.geometry) {
+      const notice = judge(shape, was?.get(textOf(shape)), tracks);
+      if (notice !== undefined) {
+        shapes.set(textOf(shape), notice);
+        strongest = rank(notice) > rank(strongest) ? notice : strongest;
+      }
     }
-    const was = previous.get(w.key);
-    // Judged by where the boat is as after its start, with the same margins.
-    const notice = judge(w, was && heldOf(w, was), tracks);
-    if (notice !== undefined) {
-      out.set(w.key, startsLater(w, nowMs) ? before(w.validFrom, notice) : notice);
+    if (strongest !== undefined) {
+      // Judged by where the boat is as after its start, with the same margins.
+      const notice = startsLater(w, nowMs) ? before(w.validFrom, strongest) : strongest;
+      out.set(w.key, { notice, shapes });
     }
   }
   return out;
