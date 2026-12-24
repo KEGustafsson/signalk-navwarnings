@@ -1410,8 +1410,8 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
   - Any other gets none until a position is known: one listed since, and one that had none when a
     current position last judged it, as after the boat had left it or its shape was corrected away,
     and that the last known position has not given one since. That holds also when its shape is then
-    corrected to where the boat was: the last known position may be old, so it only keeps judging
-    what has or had a notice (decided on 2026-12-24).
+    corrected to where the boat was: the last known position may be old, so it judges only the
+    warnings that the bullet above names (decided on 2026-12-24).
   - A warning that a current position last gave a notice, or that the last known one has given one
     since, and that the last known position now gives none, as when its shape was corrected, keeps
     the one it has as a `warn`, which does not sound.
@@ -1425,7 +1425,7 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
     give it: it may already be shown, so this keeps it from going missing. A `normal` of a listed
     warning in force whose send was not confirmed is not, since that would clear a notice: the
     notice last raised before it, whether or not its own send was confirmed, is sent again in its
-    place. It is sent as it was when a current position had given the warning none and the last
+    place. It is sent as it was when a current position last gave the warning none and the last
     known one has not given it one since, or while the warning has no shape; and as a `warn` when
     the warning now starts later. It is sent again each time the warning's text or sources change.
     An `alert` is sent with its sound, so it can sound again when the `normal` did reach the server.
