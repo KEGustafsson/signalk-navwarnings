@@ -1307,7 +1307,8 @@ text, shapes, times, cancellation or withdrawal, or whether and how a source fai
 once. A read that changes only the times at which warnings were last seen and the source last
 read is written within 30 minutes, with the next change or at stop: the file holds every warning,
 and with all sources on, 6.9 MB on 2026-12-22, a write after each of the 66 reads an hour would
-put 11 GB a day on an SD card. After a write that failed, the next read is written at once. The
+put 11 GB a day on an SD card. After a write that failed, a read that waits is written at once, or
+else the next one. The
 file carries a version. A file that is damaged or of another version is renamed to
 `warnings.json.unreadable`, the store starts empty and the plugin status says so. With one that
 cannot be read the store starts empty too, and the status says so; it stays in its place until
@@ -1464,7 +1465,9 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
     or its source was gone, the warning was withdrawn or had expired, or the plugin was stopped, and
     that is back.
   - When the last known position no longer gives such a warning one, as when its shape was
-    corrected, the notice it has stays as a `warn`, which does not sound.
+    corrected, the notice it has stays as a `warn`, which does not sound. An `alert` that no send
+    has confirmed yet is sent first, as it was, whatever that position now gives, unless the warning
+    now starts later: nobody may have heard it.
   - One that has no shape cannot be judged: it keeps the notice it has, and does not begin to sound
     until it has a shape again, except that an `alert` is sent again as below when its own last
     send, or that of its `normal`, was not confirmed.

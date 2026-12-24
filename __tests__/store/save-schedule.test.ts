@@ -77,6 +77,20 @@ describe("SaveSchedule", () => {
     expect(t.written).toHaveLength(2);
   });
 
+  test("a read that waits is written at once when the write under way fails", () => {
+    const t = recording();
+    t.read(complete("a", T0, [one]));
+    const waits = t.read(complete("a", T0 + 1, [one]));
+    expect(t.written).toHaveLength(1);
+    // Before: it waited on, up to 30 min, with the warning not on the disk.
+    t.schedule.result(false);
+    expect(t.written.slice(1)).toEqual([waits]);
+    // Nothing waits when that fails too: the next read is written at once, as above.
+    t.schedule.result(false);
+    jest.advanceTimersByTime(2 * SAVE_READ_TIMES_MS);
+    expect(t.written).toHaveLength(2);
+  });
+
   test("property: the file never lacks a warning, a text, an end or a cancellation of the store", () => {
     const seen = fc.record({
       n: fc.integer({ min: 1, max: 4 }),
