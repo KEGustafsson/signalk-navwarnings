@@ -1,7 +1,14 @@
 import { NOT_A_SUBSTITUTE } from "../foundation/ids";
 import type { WarningKey } from "../foundation/key";
 import type { NavWarning } from "../foundation/model";
-import { isJudged, restated, type Notice, type NoticeState } from "./relevance";
+import {
+  isJudged,
+  restated,
+  silent,
+  type Notice,
+  type NoticeState,
+  type Vessel
+} from "./relevance";
 
 /** Invariant 8: the plugin's own path, never `notifications.grounding` or another plugin's. */
 export const NOTIFICATION_ROOT = "notifications.navigation.navWarnings";
@@ -153,6 +160,8 @@ export class Notifier {
   /** The notice the boat's position last gave each warning in force, whatever was sent or has
    *  ended since, also by `clear`. */
   private readonly judged = new Map<WarningKey, Notice>();
+  /** The boat as last known. The plugin keeps it, with the notices it gave, while it is stopped. */
+  last: Vessel | undefined;
 
   constructor(private readonly send: (values: PathValue[]) => void) {}
 
@@ -199,24 +208,30 @@ export class Notifier {
   }
 
   /**
-   * Ends every notice whose key is not in `keep` and keeps the others: for when
-   * the boat's position is not known, so nothing can be judged but whether a
-   * warning is still in force. One that is keeps the notice the position last
-   * gave it, which is sent when its message, sources or state change, as when a
-   * source that reported it is switched off or its start has come, and when it
-   * had ended with its shape, its source or the plugin and that is back. One
-   * whose last send is uncertain is sent again, also when that was its end: the
-   * `normal` is not, since that would clear a notice without a position.
+   * For when the boat's position is not known: ends every notice whose key is not in `keep`, the
+   * warnings in force. One of those that a position had given a notice has what the last known
+   * position gives it as it now is (`byLast`; without a shape, what it was last given), also when
+   * it had ended with its shape, its source or the plugin and that is back. Any other that may
+   * still be shown stays, since a `normal` would clear it without a position, and does not begin
+   * to sound. What changed is sent, and what a send left uncertain is sent again.
    */
-  endExcept(keep: ReadonlySet<WarningKey>, warnings: readonly NavWarning[], nowMs: number): void {
+  endExcept(
+    keep: ReadonlySet<WarningKey>,
+    warnings: readonly NavWarning[],
+    nowMs: number,
+    byLast: ReadonlyMap<WarningKey, Notice> = this.judged
+  ): void {
     const notices = new Map<WarningKey, Notice>();
     for (const w of warnings) {
       const judged = this.judged.get(w.key);
+      const given = judged !== undefined && isJudged(w) ? byLast.get(w.key) : judged;
       const shown = this.unsureNotices.get(w.key) ?? this.sentNotices.get(w.key);
-      const notice = judged ?? shown;
+      // Not given: an alert whose end is not confirmed goes on, any other does not sound.
+      const goesOn = judged === undefined && shown?.state === "alert";
+      const notice = given ?? (shown === undefined || goesOn ? shown : silent(shown));
       // One without a shape raises none, and keeps the one it has.
       if (keep.has(w.key) && notice !== undefined && (shown !== undefined || isJudged(w))) {
-        notices.set(w.key, restated(w, notice, nowMs, judged !== undefined));
+        notices.set(w.key, restated(w, notice, nowMs));
       }
     }
     this.sendChanged(notices, warnings);

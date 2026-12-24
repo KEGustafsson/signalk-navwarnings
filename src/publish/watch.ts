@@ -1,7 +1,8 @@
 import type { Position } from "../foundation/geometry";
+import type { WarningKey } from "../foundation/key";
 import type { NavWarning } from "../foundation/model";
 import { Notifier, type PathValue } from "./notifications";
-import { relevance, type RelevanceSettings } from "./relevance";
+import { relevance, type Notice, type RelevanceSettings } from "./relevance";
 import { activeRoute, readVessel, routeResourceWaypoints } from "./vessel";
 
 export const EVALUATE_EVERY_MS = 1000;
@@ -150,12 +151,10 @@ function routeReader(host: WatchHost, install: (route: RouteState) => void): () 
 
 /**
  * Raises and clears the warning notifications (plan §7.2). Without a current
- * vessel position nothing is raised or cleared except the notices of warnings
- * that are no longer in force, which end, and an `alert` or `warn` whose message
- * or sources change, whose start has come, whose last send was not confirmed or
- * that ended with its shape, its source or the plugin and that is back, which is
- * sent again; the status says why. A route that cannot be read is named in the
- * status, and the other checks go on.
+ * vessel position the notices of warnings that are no longer in force end, those
+ * that had one are judged by the last known position and not cleared, nothing
+ * else is raised, and the status says why. A route that cannot be read is named
+ * in the status, and the other checks go on.
  */
 export function startWatch(
   host: WatchHost,
@@ -181,19 +180,30 @@ export function startWatch(
       ];
       // The status first: it holds even when sending the notifications fails.
       host.problem(problems.length > 0 ? problems.join("; ") : undefined);
+      if (typeof vessel !== "string") {
+        notifier.last = vessel;
+      }
+      const notices =
+        notifier.last === undefined
+          ? new Map<WarningKey, Notice>()
+          : relevance(
+              warnings,
+              notifier.last,
+              route.waypoints,
+              host.settings,
+              notifier.raised(),
+              nowMs
+            );
       if (typeof vessel === "string") {
-        // Only whether a warning is still in force can be judged; what was raised,
-        // also before a restart, stays until the boat's position is known again. A
-        // warning that has lost its shape is still in force and keeps its notice too.
+        // What was raised, also before a restart, stays until the boat's position is
+        // known again, except for a warning that is no longer in force. One that has
+        // lost its shape is still in force and keeps its notice too.
         const inForce = new Set(
           warnings.filter((w) => w.state.status === "inForce").map((w) => w.key)
         );
-        notifier.endExcept(inForce, warnings, nowMs);
+        notifier.endExcept(inForce, warnings, nowMs, notices);
       } else {
-        notifier.update(
-          relevance(warnings, vessel, route.waypoints, host.settings, notifier.raised(), nowMs),
-          warnings
-        );
+        notifier.update(notices, warnings);
       }
     } catch (e) {
       host.onError(e);
