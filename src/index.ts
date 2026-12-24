@@ -100,7 +100,12 @@ function openStore(app: ServerAPI): Held {
   // A server that keeps its values across a restart still holds what an earlier run sent:
   // notes, regions and notifications that ended since. They are removed, not overwritten.
   own.removeAll();
-  const notifier = new Notifier((values) => own.update(values));
+  const stateAt = (path: string): string | undefined =>
+    (app.getSelfPath(path) as { value?: { state?: string } | null } | undefined)?.value?.state;
+  const notifier = new Notifier(
+    (values) => own.update(values),
+    (path) => (stateAt(path) ?? "normal") !== "normal"
+  );
   const written = async (): Promise<void> => {
     await file.idle();
     const problem = problems.get("save");

@@ -168,7 +168,11 @@ export class Notifier {
   /** The boat as last known. The plugin keeps it, with what it gave, while it is stopped. */
   last: Vessel | undefined;
 
-  constructor(private readonly send: (values: PathValue[]) => void) {}
+  constructor(
+    private readonly send: (values: PathValue[]) => void,
+    /** Whether the server's data tree still shows a path raised. */
+    private readonly isRaised: (path: string) => boolean = () => false
+  ) {}
 
   /** Sends what changed in the notices that the boat's position gives. */
   update(given: ReadonlyMap<WarningKey, Judged>, warnings: readonly NavWarning[]): void {
@@ -254,12 +258,20 @@ export class Notifier {
     byKey: ReadonlyMap<WarningKey, NavWarning>
   ): void {
     for (const key of new Set([...this.sent.keys(), ...this.unsure.keys()])) {
-      const tried = this.unsure.get(key);
-      const before = this.sent.get(key);
-      if (!kept(key) && (tried !== undefined || before?.state !== "normal")) {
-        changed.set(key, ended(key, byKey.get(key), tried ?? before));
+      if (!kept(key) && !this.isOver(key)) {
+        changed.set(key, ended(key, byKey.get(key), this.unsure.get(key) ?? this.sent.get(key)));
       }
     }
+  }
+
+  /** Whether the notice of `key` has ended in the server too. The server logs what goes wrong with
+   *  a value and returns, so an end can be lost without a word: it still shows the notice then. */
+  private isOver(key: WarningKey): boolean {
+    return (
+      !this.unsure.has(key) &&
+      this.sent.get(key)?.state === "normal" &&
+      !this.isRaised(`${NOTIFICATION_ROOT}.${key}`)
+    );
   }
 
   /**
@@ -301,7 +313,7 @@ export class Notifier {
       this.judged.delete(key);
       this.sentNotices.delete(key);
       this.unsureNotices.delete(key);
-      if (!this.unsure.has(key) && this.sent.get(key)?.state === "normal") {
+      if (this.isOver(key)) {
         this.sent.delete(key);
         this.touched.delete(key);
       }
