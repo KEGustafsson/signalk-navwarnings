@@ -29,7 +29,8 @@ function deltaCacheOf(app: unknown): DeltaCache | undefined {
  */
 export class OwnValues {
   private readonly raised = new Set<string>();
-  /** Whether the server may hold a value of this plugin: until a removal succeeds. */
+  /** Whether there may be values to remove: at first, and from each send until a removal that does
+   *  not throw. */
   private holds = true;
 
   constructor(

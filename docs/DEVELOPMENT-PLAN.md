@@ -1310,14 +1310,15 @@ sources on, 6.9 MB on 2026-12-22, a write after each of the 66 reads an hour wou
 on an SD card. At a shutdown the stop ends when that write has, and fails when it failed:
 signalk-server 2.38.2 waits for it before it exits, for up to 6 s, and logs the failure. Any other
 stop ends at once, since the server starts the plugin again only after it, and the next start goes
-on with the same store and writer. After a write that failed, a read that waits is written at once,
-or else the next one. The file carries a version. A file that is damaged or of another version is
-renamed to `warnings.json.unreadable`, the store starts empty and the plugin status says so. With
-one that cannot be read the store starts empty too, and the status says so; it stays in its place
-until the next save replaces it. At start each stored report takes the attribution and licence its
-source's descriptor now gives (invariant 6), so a report no read updates, one the source has
-withdrawn, does not keep those of the version that stored it. This holds for a disabled source too,
-as its descriptor is known; only a report from a source this version does not know keeps its own.
+on with the same store and writer; the plugin then logs a write that fails, having no status to show
+it in. After a write that failed, a read that waits is written at once, or else the next one. The
+file carries a version. A file that is damaged or of another version is renamed to
+`warnings.json.unreadable`, the store starts empty and the plugin status says so. With one that
+cannot be read the store starts empty too, and the status says so; it stays in its place until the
+next save replaces it. At start each stored report takes the attribution and licence its source's
+descriptor now gives (invariant 6), so a report no read updates, one the source has withdrawn, does
+not keep those of the version that stored it. This holds for a disabled source too, as its
+descriptor is known; only a report from a source this version does not know keeps its own.
 
 ### 6.5 Sources that are not read
 

@@ -692,20 +692,27 @@ describe("plugin with Traficom enabled", () => {
     ]);
   });
 
-  test("plan §6.4: the stop at a shutdown fails when the last write does", async () => {
-    // Before: it ended as if the last read were on the disk, and nobody was told.
+  test.each([
+    // Told to the server, which logs it, or logged by the plugin.
+    ["shutdown", ["warnings not stored: disk full"], []],
+    ["disable", [], ["warnings not stored: disk full"]]
+  ] as const)("plan §6.4: a last write that fails is told: %s", async (reason, told, logged) => {
+    // Before: nobody was, since a plugin that is stopped shows no status of its own.
     globalThis.fetch = traficomFetch();
-    const plugin = navWarnings(fakeApp(dir).app as never);
+    const f = fakeApp(dir);
+    const plugin = navWarnings(f.app as never);
     plugin.start(config, () => undefined);
     await settle();
     await jest.advanceTimersByTimeAsync(17 * 60_000);
     const write = jest.spyOn(fs.promises, "writeFile").mockRejectedValue(new Error("disk full"));
+    const failures: string[] = [];
     try {
-      const stopped = plugin.stop({ reason: "shutdown" });
-      await expect(stopped).rejects.toThrow("warnings not stored: disk full");
+      await Promise.resolve(plugin.stop({ reason })).catch((e: Error) => failures.push(e.message));
+      await jest.advanceTimersByTimeAsync(0);
     } finally {
       write.mockRestore();
     }
+    expect([failures, f.logged]).toEqual([told, logged]);
   });
 
   // Before: what was held of it stayed, so it sounded when it was listed again without a position,
