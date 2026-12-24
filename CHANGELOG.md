@@ -25,8 +25,7 @@ All notable changes to signalk-navwarnings are documented here.
   every second, and the server answered late. It now takes a few milliseconds (plan §10).
 - A warning whose area crosses 180° was left out of requests for the waters between its last
   corner and 180°, in the resources, `/v1/warnings` and the panel's range.
-- `warnings.json` is flushed to the disk before it replaces the last one, and a file that cannot
-  be read is set aside at the first save, not overwritten.
+- `warnings.json` is flushed to the disk before it replaces the last one.
 - While the boat's position is not known, a notification that stays no longer names a source that
   was switched off when another still reports the warning.
 
