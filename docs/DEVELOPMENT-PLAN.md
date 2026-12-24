@@ -1464,7 +1464,8 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
     now is: by its text, shape, start and sources, of which it names none that is not read (§6.5).
     So at its start it becomes an `alert`, which sounds, when the last known position was in or near
     it. That holds also when its notice had ended because its shape or its source was gone, the
-    warning was withdrawn or had expired, or the plugin was stopped, and that is back.
+    warning was withdrawn or had expired and the store still held it (§6.3), or the plugin was
+    stopped, and that is back.
   - Any other gets none until a position is known: one listed since, and one that had none when a
     current position last judged it, as after the boat had left it or its shape was corrected away,
     and that the last known position has not given one since. That holds also when its shape is then
@@ -1494,7 +1495,8 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
     the plugin was stopped; when that is another one, it has no course or speed. It, and which
     warnings had a notice by a position, are held in memory: they are kept while the plugin is
     stopped and lost when the server restarts. What is held of a warning goes when the store drops
-    the warning (§6.3).
+    the warning (§6.3): listed again it is a new one, and only a `normal` of it that was not
+    confirmed is still sent again.
 - The route is read every 10 s, one read at a time. A read with no answer within 30 s is given
   up and a new one started; the answer of a read given up is dropped. A server without the
   Course API, a route without waypoints, a route that could not be read and a read given up are
@@ -1517,17 +1519,18 @@ keep NAVTEX and VHF.`, since a client may show the notification and nothing else
 with its attribution, in source id order (invariant 6), so a source that stops listing a warning
 another still lists does not send the notice again. The message carries no distance, so it does not
 change, and sound again, at each fix. An `alert` has the methods `visual` and `sound`; a `warn` has
-`visual`. At stop each path the plugin set is set to `null`. The end of a notification (`null` or
-`normal`) is sent so that clients see it. The server keeps the path of an ended one too, and can
-only remove all of a plugin's values at once (`deltaCache.removeSource`, signalk-server 2.38.2), so
-the plugin removes its values (§7.1) when none of its notifications is raised any more. Until then
-an ended one stays as it ended: removing it would take the raised ones too, and sending those again,
-as 0.1.1 did, could sound them again. A path counts as ended only once its end has been sent. A
-server without that removal keeps the ends it was sent. The plugin keeps what it sent across a stop
-and start, so when the server refuses the `null`s of a stop, the next start ends what is no longer
-raised and sends again what is still raised, since the `null`s may have reached the server. Without
-a vessel position it ends only the notice of a warning that is no longer in force, or that no source
-that is read reports, and sends the others again. The next stop removes the paths again.
+`visual`. At stop each path the plugin set is set to `null`, save that of a warning the store has
+dropped since its end. The end of a notification (`null` or `normal`) is sent so that clients see
+it. The server keeps the path of an ended one too, and can only remove all of a plugin's values at
+once (`deltaCache.removeSource`, signalk-server 2.38.2), so the plugin removes its values (§7.1)
+when none of its notifications is raised any more. Until then an ended one stays as it ended:
+removing it would take the raised ones too, and sending those again, as 0.1.1 did, could sound them
+again. A path counts as ended only once its end has been sent. A server without that removal keeps
+the ends it was sent. The plugin keeps what it sent across a stop and start, so when the server
+refuses the `null`s of a stop, the next start ends what is no longer raised and sends again what is
+still raised, since the `null`s may have reached the server. Without a vessel position it ends only
+the notice of a warning that is no longer in force, or that no source that is read reports, and
+sends the others again. The next stop removes the paths again.
 
 ### 7.3 Status and REST
 

@@ -686,8 +686,12 @@ describe("plugin with Traficom enabled", () => {
     ]);
   });
 
-  test("a warning that the store has dropped is a new one when it is listed again", async () => {
-    // Before: what a position had given it was held on, so it sounded without a position.
+  // Before: what was held of it stayed, so it sounded without a position, and its path was set to
+  // `null` at stop, however long ago it had ended.
+  test.each([
+    ["", false, ["alert", "normal"]],
+    [", also when its end was refused", true, ["alert", "normal", null]]
+  ])("a warning the store dropped is new when listed again%s", async (_, refused, all) => {
     let listed = true;
     globalThis.fetch = traficomFetch((layer) => {
       const read = JSON.parse(fixture(`traficom/2026-12-06/${layer}.json`)) as {
@@ -707,19 +711,28 @@ describe("plugin with Traficom enabled", () => {
     plugin.start(config, () => undefined);
     await settle();
     listed = false;
+    const { handleMessage } = f.app;
+    if (refused) {
+      f.app.handleMessage = () => {
+        throw new Error("bus down");
+      };
+    }
     await jest.advanceTimersByTimeAsync(17 * 60_000);
     f.app.getSelfPath = () => undefined;
     const states = () =>
-      f.deltas.flatMap((d) => d.values.map((v) => (v.value as { state: string }).state));
-    expect(states()).toEqual(["alert", "normal"]);
+      f.deltas.flatMap((d) => d.values.map((v) => (v.value as { state?: string } | null)?.state));
+    expect(states()).toEqual(refused ? ["alert"] : ["alert", "normal"]);
     // A day after it was withdrawn, the store drops it.
     jest.setSystemTime(Date.UTC(2026, 11, 7, 10, 30, 0));
     await jest.advanceTimersByTimeAsync(60_000);
     listed = true;
     await jest.advanceTimersByTimeAsync(17 * 60_000);
     expect(f.statuses.at(-1)).toContain("Traficom: 11 in force");
+    f.app.handleMessage = handleMessage;
+    await jest.advanceTimersByTimeAsync(2_000);
     expect(states()).toEqual(["alert", "normal"]);
     await plugin.stop();
+    expect(states().map((s) => s ?? null)).toEqual(all);
   });
 
   test("invariant 2: a save that fails stays in the status until a save succeeds", async () => {
