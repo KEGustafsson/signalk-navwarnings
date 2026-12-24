@@ -89,28 +89,13 @@ function openStore(app: ServerAPI): Held {
   const store = new WarningStore(restored, (e) => app.error(`listener: ${describe(e)}`));
   const schedule = new SaveSchedule(loaded.state, (state) => file.save(state));
   store.onChange(() => schedule.changed(store.snapshot()));
-  /** Whether the server shows this plugin's notification at `path` raised; `undefined` when it shows
-   *  none there, or cannot say. */
-  const isRaised = (path: string): boolean | undefined => {
-    try {
-      const at = app.getSelfPath(path) as
-        { $source?: string; value?: { state?: string } | null } | undefined;
-      return at?.value === undefined || at.$source !== PLUGIN_ID
-        ? undefined
-        : (at.value?.state ?? "normal") !== "normal";
-    } catch (e) {
-      app.error(`notifications: ${describe(e)}`);
-      return undefined;
-    }
-  };
   // Warning notes and regions are served by the providers only, never sent as deltas: the
   // server would keep each one in its data tree, and a withdrawn one as `null` (plan §7.1).
   const own = new OwnValues(
     app,
     (values) =>
       app.handleMessage(PLUGIN_ID, { updates: [{ values }] } as unknown as Partial<Delta>),
-    (e) => app.error(`own values: ${describe(e)}`),
-    isRaised
+    (e) => app.error(`own values: ${describe(e)}`)
   );
   // A server that keeps its values across a restart still holds what an earlier run sent:
   // notes, regions and notifications that ended since. They are removed, not overwritten.

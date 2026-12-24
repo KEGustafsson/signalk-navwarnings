@@ -134,29 +134,31 @@ const BOAT = {
   clear: { latitude: 45, longitude: -30 }
 };
 
-/** Gives the server a data tree with the last value of each path, and a boat at warning 1643. When it
- *  is not `readable`, a look at a notification throws. */
+/** Gives the server a data tree with the last value of each path, as signalk-server has it, and a
+ *  boat at warning 1643. It can lose what it is sent without a word, and be one that throws when a
+ *  notification is read. */
 function withTree(f: ReturnType<typeof fakeApp>, removes: boolean) {
-  const tree = new Map<string, { $source: string; value: unknown }>();
-  const looked: string[] = [];
-  const server = { tree, looked, position: BOAT.at1643, loses: false, readable: true };
+  const tree = new Map<string, { $source: string; value: unknown; timestamp: string }>();
+  const server = { tree, position: BOAT.at1643, loses: false, readable: true };
+  let taken = 0;
   if (removes) {
     Object.assign(f.app, { deltaCache: { removeSource: () => tree.clear() } });
   }
   f.app.getSelfPath = (p: string): unknown => {
     if (p === "navigation.position") {
-      return { value: server.position };
+      return { $source: "gps", value: server.position };
     }
-    if (server.readable || !p.startsWith("notifications.")) {
-      return tree.get(p);
+    if (!server.readable && p.startsWith("notifications.")) {
+      throw new Error("no tree");
     }
-    looked.push(p);
-    throw new Error("no tree");
+    return tree.get(p);
   };
   const { handleMessage } = f.app;
   f.app.handleMessage = (id, delta, version) => {
     const values = server.loses ? [] : delta.updates.flatMap((u) => u.values);
-    values.forEach(({ path: p, value }) => tree.set(p, { $source: id, value }));
+    values.forEach(({ path: p, value }) =>
+      tree.set(p, { $source: id, value, timestamp: `${++taken}` })
+    );
     return handleMessage(id, delta, version);
   };
   return server;
@@ -1046,6 +1048,22 @@ describe("plugin with Traficom enabled", () => {
     ]);
   });
 
+  test("plan §7.2: an alert that the server loses is sent again until it arrives, and then no more", async () => {
+    // Before: taken as sent, so nobody was told of the warning.
+    globalThis.fetch = traficomFetch();
+    const f = fakeApp(dir);
+    const server = withTree(f, true);
+    server.loses = true;
+    const plugin = navWarnings(f.app as never);
+    plugin.start(config, () => undefined);
+    await settle();
+    server.loses = false;
+    await jest.advanceTimersByTimeAsync(130_000);
+    expect(sentStates(f)).toEqual(["alert", "alert"]);
+    expect([...server.tree.values()].map(stateOf)).toEqual(["alert"]);
+    plugin.stop();
+  });
+
   test.each([
     ["keeps the values it was sent", false],
     ["can remove them", true]
@@ -1062,21 +1080,11 @@ describe("plugin with Traficom enabled", () => {
     await jest.advanceTimersByTimeAsync(1_000);
     // A server that can remove the alert shows it no more, also before the end arrives.
     expect(shown()).toEqual(removes ? [] : ["alert"]);
-    // What another source sets there is not the end that was lost, which is lost again.
-    const at = sentPaths(f)[0] ?? "";
-    server.tree.set(at, { $source: "other", value: { state: "normal" } });
     await jest.advanceTimersByTimeAsync(1_000);
     server.loses = false;
-    await jest.advanceTimersByTimeAsync(5_000);
-    expect(sentStates(f)).toEqual(["alert", ...Array(4).fill("normal")]);
+    await jest.advanceTimersByTimeAsync(130_000);
+    expect(sentStates(f)).toEqual(["alert", "normal", "normal", "normal"]);
     expect(shown()).toEqual(removes ? [] : ["normal"]);
-    // What another source raises there is not the plugin's to end.
-    server.position = BOAT.at1643;
-    await jest.advanceTimersByTimeAsync(1_000);
-    server.tree.set(at, { $source: "other", value: { state: "alert" } });
-    Object.assign(server, { position: BOAT.clear, loses: true });
-    await jest.advanceTimersByTimeAsync(3_000);
-    expect(sentStates(f).slice(5)).toEqual(["alert", "normal"]);
     plugin.stop();
   });
 
@@ -1095,27 +1103,36 @@ describe("plugin with Traficom enabled", () => {
     plugin.stop();
     Object.assign(server, { position, loses: false });
     plugin.start(config, () => undefined);
-    await jest.advanceTimersByTimeAsync(5_000);
+    await jest.advanceTimersByTimeAsync(130_000);
     expect(sentStates(f)).toEqual(["alert", "normal", last]);
     expect([...server.tree.values()].map(stateOf)).toEqual([last]);
     plugin.stop();
   });
 
-  test("plan §7.2: a data tree that cannot be read keeps no notification back, and sends none twice", async () => {
-    globalThis.fetch = traficomFetch();
-    const f = fakeApp(dir);
-    const server = withTree(f, false);
-    const plugin = navWarnings(f.app as never);
-    plugin.start(config, () => undefined);
-    await settle();
-    Object.assign(server, { position: BOAT.at1647, readable: false });
-    await jest.advanceTimersByTimeAsync(3_000);
-    // One evaluation raises the second and ends the first, and looks both up.
-    expect(f.deltas.map((d) => d.values.map(stateOf))).toEqual([["alert"], ["alert", "normal"]]);
-    expect(server.looked).toEqual(f.deltas[1]?.values.map((v) => v.path));
-    expect(f.logged).toEqual(Array(2).fill("notifications: no tree"));
-    plugin.stop();
-  });
+  test.each([
+    ["sends nothing twice when all arrived", false, []],
+    ["sends again what was lost", true, ["alert", "normal"]]
+  ])(
+    "plan §7.2: a data tree that cannot be read keeps no notification back, and once it can the plugin %s",
+    async (_, loses, again) => {
+      globalThis.fetch = traficomFetch();
+      const f = fakeApp(dir);
+      const server = withTree(f, false);
+      const plugin = navWarnings(f.app as never);
+      plugin.start(config, () => undefined);
+      await settle();
+      Object.assign(server, { position: BOAT.at1647, readable: false, loses });
+      await jest.advanceTimersByTimeAsync(3_000);
+      // One evaluation raises the second and ends the first, and looks for both.
+      expect(f.deltas.map((d) => d.values.map(stateOf))).toEqual([["alert"], ["alert", "normal"]]);
+      expect(f.logged.slice(0, 2)).toEqual(Array(2).fill("own values: no tree"));
+      Object.assign(server, { readable: true, loses: false });
+      await jest.advanceTimersByTimeAsync(130_000);
+      expect(f.deltas.slice(2).map((d) => d.values.map(stateOf))).toEqual(again.map((of) => [of]));
+      expect([...server.tree.values()].map(stateOf)).toEqual(["normal", "alert"]);
+      plugin.stop();
+    }
+  );
 
   test("invariant 2: a server that takes no resource provider is named in the status", () => {
     const f = fakeApp(dir);
