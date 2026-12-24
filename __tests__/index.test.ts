@@ -708,15 +708,17 @@ describe("plugin with Traficom enabled", () => {
     }
   });
 
-  // Before: what was held of it stayed, so it sounded without a position, and its path was set to
-  // `null` at stop, however long ago it had ended. Then its `normal` stayed in the server after the
-  // stop when the removal at its end had failed.
+  // Before: what was held of it stayed, so it sounded when it was listed again without a position,
+  // and its path was set to `null` at stop, however long ago it had ended. Then its `normal` stayed
+  // in the server after the stop when the removal at its end had failed.
   test.each([
-    ["its end was confirmed", ["alert", "normal"]],
-    ["its end was refused", ["alert", "normal", null]],
-    ["the plugin was stopped that day", ["alert", "normal", null]]
-  ])("a warning the store dropped is new when listed again; %s", async (when, all) => {
-    const [refused, stopped] = [when.includes("refused"), when.includes("stopped")];
+    ["listed again", ["alert", "normal"]],
+    ["listed again, its end refused till then", ["alert", "normal", null]],
+    ["listed again, the plugin stopped that day", ["alert", "normal", null]],
+    ["not listed again, its end refused for a day", ["alert", "normal"]]
+  ])("what is held of a warning goes when the store drops it: %s", async (then, all) => {
+    const [refused, stopped] = [then.includes("refused"), then.includes("stopped")];
+    const again = !then.startsWith("not");
     let listed = true;
     globalThis.fetch = traficomFetch((layer) => {
       const read = JSON.parse(fixture(`traficom/2026-12-06/${layer}.json`)) as {
@@ -758,14 +760,15 @@ describe("plugin with Traficom enabled", () => {
     }
     jest.setSystemTime(Date.UTC(2026, 11, 7, 10, 30, 0));
     await jest.advanceTimersByTimeAsync(60_000);
-    listed = true;
+    listed = again;
     if (stopped) {
       plugin.start(config, () => undefined);
     }
     await jest.advanceTimersByTimeAsync(17 * 60_000);
-    expect(f.statuses.at(-1)).toContain("Traficom: 11 in force");
+    expect(f.statuses.at(-1)).toContain(`Traficom: ${again ? 11 : 10} in force`);
     f.app.handleMessage = handleMessage;
-    await jest.advanceTimersByTimeAsync(2_000);
+    // Within a minute, with no read in it.
+    await jest.advanceTimersByTimeAsync(62_000);
     expect(states().filter((s) => s !== undefined)).toEqual(["alert", "normal"]);
     deltaCache.removeSource = removeSource;
     plugin.stop();

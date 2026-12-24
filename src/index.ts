@@ -88,11 +88,7 @@ function openStore(app: ServerAPI): Held {
   );
   const store = new WarningStore(restored, (e) => app.error(`listener: ${describe(e)}`));
   const schedule = new SaveSchedule(loaded.state, (state) => file.save(state));
-  store.onChange(() => {
-    const now = store.snapshot();
-    schedule.changed(now);
-    notifier.forgetAllBut(now.warnings);
-  });
+  store.onChange(() => schedule.changed(store.snapshot()));
   // Warning notes and regions are served by the providers only, never sent as deltas: the
   // server would keep each one in its data tree, and a withdrawn one as `null` (plan §7.1).
   const own = new OwnValues(
@@ -274,6 +270,7 @@ function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
 
   const watch = startNotifications(app, config, held, () => isRead);
   const changed = (): void => {
+    held.notifier.forgetAllBut(store.snapshot().warnings);
     showStatus();
     watch.evaluate();
   };
