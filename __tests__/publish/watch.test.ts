@@ -64,7 +64,7 @@ function host(overrides: Partial<WatchHost> = {}) {
     setWarnings: (ws: readonly NavWarning[]) => {
       warnings = ws;
     },
-    states: () => sent.filter((v) => v.path === PATH).map((v) => v.value?.state ?? null)
+    states: () => sent.filter((v) => v.path === PATH).map((v) => v.value.state)
   };
 }
 
@@ -161,13 +161,13 @@ describe("startWatch", () => {
     const t = host();
     const watch = startWatch(t.h);
     await jest.advanceTimersByTimeAsync(0);
-    expect(t.states()).toEqual(["alert"]);
+    expect(t.states()).toEqual(["warn"]);
     expect(t.problems.at(-1)).toBeUndefined();
     watch.stop();
-    expect(t.states()).toEqual(["alert", "normal"]);
+    expect(t.states()).toEqual(["warn", "normal"]);
     expect(t.problems.at(-1)).toBeUndefined();
     await jest.advanceTimersByTimeAsync(ROUTE_EVERY_MS * 2);
-    expect(t.states()).toEqual(["alert", "normal"]);
+    expect(t.states()).toEqual(["warn", "normal"]);
   });
 
   test("evaluates every second and on demand", async () => {
@@ -175,10 +175,10 @@ describe("startWatch", () => {
     const watch = startWatch(t.h);
     t.self.set("navigation.position", position(destination(BUOY, Math.PI, 5 * NM)));
     await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
-    expect(t.states()).toEqual(["alert", "normal"]);
+    expect(t.states()).toEqual(["warn", "normal"]);
     t.self.set("navigation.position", position(BUOY));
     watch.evaluate();
-    expect(t.states()).toEqual(["alert", "normal", "alert"]);
+    expect(t.states()).toEqual(["warn", "normal", "warn"]);
     watch.stop();
   });
 
@@ -187,8 +187,10 @@ describe("startWatch", () => {
     const watch = startWatch(t.h);
     t.self.delete("navigation.position");
     await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
-    expect(t.problems.at(-1)).toBe("notifications not updated: no vessel position");
-    expect(t.states()).toEqual(["alert"]);
+    expect(t.problems.at(-1)).toBe(
+      "notifications use the boat's last known position: no vessel position"
+    );
+    expect(t.states()).toEqual(["warn"]);
     watch.stop();
   });
 
@@ -198,9 +200,9 @@ describe("startWatch", () => {
     t.self.set("navigation.position", position(BUOY, T0 - VESSEL_MAX_AGE_MS - 1));
     await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
     expect(t.problems.at(-1)).toBe(
-      "notifications not updated: the vessel position is older than 2 min"
+      "notifications use the boat's last known position: the vessel position is older than 2 min"
     );
-    expect(t.states()).toEqual(["alert"]);
+    expect(t.states()).toEqual(["warn"]);
     watch.stop();
   });
 
@@ -212,506 +214,97 @@ describe("startWatch", () => {
       throw new Error("no state");
     };
     await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
-    expect(t.states()).toEqual(["alert"]);
+    expect(t.states()).toEqual(["warn"]);
     t.setWarnings([]);
     await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
-    expect(t.states()).toEqual(["alert", "normal"]);
-    expect(t.problems.at(-1)).toBe("notifications not updated: no vessel position");
+    expect(t.states()).toEqual(["warn", "normal"]);
+    expect(t.problems.at(-1)).toBe(
+      "notifications use the boat's last known position: no vessel position"
+    );
     expect(t.errors[0]).toEqual(new Error("no state"));
     watch.stop();
   });
 
-  /** What there is from one second on: the boat (`null`: no position), the warnings listed and
-   *  whether a send throws. What is not given stays as it was. */
+  /** What there is from one second on: the boat (`null`: no position) and the warnings listed. What
+   *  is not given stays as it was. */
   interface Change {
     readonly boat?: Position | null;
-    /** The position's time is 3 min back: it comes from a receiver whose clock is. */
-    readonly behind?: boolean;
     /** The boat makes way on this course, radians, so there is a look-ahead. */
     readonly course?: number;
     readonly warnings?: readonly NavWarning[];
-    readonly fails?: boolean;
-    /** The plugin stops and starts again in this second, or this many minutes later. */
-    readonly restarts?: true | number;
+    /** The plugin stops and starts again in this second. */
+    readonly restarts?: true;
   }
   const from = (second: number) =>
     IN_FORCE.map((w) => ({ ...w, validFrom: toIso(T0 + second * 1000) }));
-  const NEAR: Change = { boat: BUOY };
-  const LEFT_TO = destination(BUOY, 0, 5 * NM);
-  const LEAVES: Change = { boat: LEFT_TO };
-  const LOST: Change = { boat: null, fails: false };
-  /** `warnings` with their area corrected to a point elsewhere. */
-  const corrected = (
-    warnings: readonly NavWarning[],
-    to: Position = [20, 61]
-  ): { warnings: NavWarning[] } => ({
-    warnings: warnings.map((w) => ({
+  const at = (to: Position): Change => ({
+    warnings: IN_FORCE.map((w) => ({
       ...w,
       geometry: w.geometry.map((g) => ({ ...g, shape: { type: "Point", coordinates: to } }))
     }))
   });
-  const withPart = (warnings: readonly NavWarning[], at: Position): { warnings: NavWarning[] } => ({
-    warnings: warnings.map((w) => ({
-      ...w,
-      geometry: w.geometry.flatMap((g) => [g, { ...g, shape: { type: "Point", coordinates: at } }])
-    }))
-  });
-  const noShape = (warnings: readonly NavWarning[]): Change => ({
-    warnings: warnings.map((w) => ({ ...w, geometry: [] }))
-  });
-  /** Just outside the alert distance, and inside the margin that keeps a notice. */
-  const IN_MARGIN = destination(BUOY, 0, 1.05 * NM);
-  /** As far beyond `IN_MARGIN`: outside every distance of a boat on the buoy. */
-  const FURTHER = destination(BUOY, 0, 2.1 * NM);
-  const RING = [0, 1, 2, 0].map((n) => destination(BUOY, (n * 2 * Math.PI) / 3, NM / 4));
-  /** The warning gives an area around the buoy too. */
-  const areaAdded = (warnings: readonly NavWarning[]): Change => ({
-    warnings: warnings.map((w) => ({
-      ...w,
-      geometry: [
-        ...w.geometry,
-        { provenance: "source", sourceId: "a", shape: { type: "Polygon", coordinates: [RING] } }
-      ]
-    }))
-  });
-  const WITHDRAWN_NOW: Change = {
-    warnings: from(5).map((w) => ({
-      ...w,
-      state: { status: "cancelled", reason: "withdrawn", at: toIso(T0) }
-    }))
-  };
-  const NOT_CONFIRMED = { fails: true };
+  const ELSEWHERE: Position = [20, 61];
+  const NEAR: Change = { boat: BUOY, warnings: IN_FORCE };
+  const CLEAR: Change = { boat: destination(BUOY, 0, 5 * NM), warnings: IN_FORCE };
+  const LOST: Change = { boat: null };
+  const GONE: Change = { warnings: [] };
 
+  // Decided on 2026-12-24: the boat is where it was last known to be, for every warning.
   test.each<[string, Change[], string[]]>([
+    ["it is near a warning", [NEAR, LOST], ["warn"]],
+    ["it is clear of all", [CLEAR, LOST], []],
+    ["it is heading for one", [{ ...CLEAR, course: Math.PI }, LOST], ["alert"]],
+    ["one that it is near starts", [{ boat: BUOY, warnings: from(3) }, LOST], ["alert", "warn"]],
     [
-      "the boat left, not confirmed",
-      [{ ...NEAR, warnings: from(2) }, { ...LEAVES, ...NOT_CONFIRMED }, LOST],
-      ["warn", "warn"]
-    ],
-    [
-      "the boat left, not confirmed, three seconds before",
-      [{ ...NEAR, warnings: from(5) }, { ...LEAVES, ...NOT_CONFIRMED }, LOST],
-      ["warn", "warn", "warn"]
-    ],
-    [
-      "the boat left, not confirmed, when it had started by another source",
-      [
-        { ...NEAR, warnings: IN_FORCE },
-        { ...LEAVES, ...NOT_CONFIRMED },
-        { ...LOST, warnings: from(5) }
-      ],
-      ["alert", "warn", "warn"]
-    ],
-    [
-      "the boat left, not confirmed, and came back",
-      [{ ...NEAR, warnings: from(5) }, { ...LEAVES, ...NOT_CONFIRMED }, LOST, NEAR, LOST],
-      ["warn", "warn", "alert"]
-    ],
-    // Before: silent, since the start passed once while the boat was clear of it.
-    [
-      "the boat left, not confirmed, and came back for a start moved later",
-      [
-        { ...NEAR, warnings: from(2) },
-        { ...LEAVES, ...NOT_CONFIRMED },
-        LOST,
-        { warnings: from(6) },
-        NEAR,
-        LOST
-      ],
-      ["warn", "warn", "warn", "alert"]
-    ],
-    [
-      "its shape was gone, not confirmed",
-      [
-        { ...NEAR, warnings: from(5) },
-        { ...noShape(from(5)), ...NOT_CONFIRMED },
-        { ...LOST, warnings: from(5) }
-      ],
-      ["warn", "warn", "alert"]
-    ],
-    // Before, for these two: silent, since the notice had ended.
-    [
-      "its shape was gone",
-      [{ ...NEAR, warnings: from(5) }, noShape(from(5)), { ...LOST, warnings: from(5) }],
-      ["warn", "normal", "warn", "alert"]
-    ],
-    [
-      "its source was off",
-      [{ ...NEAR, warnings: from(5) }, { warnings: [] }, { ...LOST, warnings: from(5) }],
-      ["warn", "normal", "warn", "alert"]
-    ],
-    [
-      "its shape was gone and is not back",
-      [{ ...NEAR, warnings: from(5) }, noShape(from(5)), LOST],
-      ["warn", "normal"]
-    ],
-    // Before: silent, since the stop forgot what the position had given.
-    [
-      "the plugin had stopped",
-      [
-        { ...NEAR, warnings: from(5) },
-        { ...LOST, restarts: true }
-      ],
-      ["warn", "removed", "warn", "alert"]
-    ],
-    // Before, for these two: silent, since its end had made the position's notice forgotten.
-    [
-      "it was withdrawn and listed again",
-      [{ ...NEAR, warnings: from(5) }, WITHDRAWN_NOW, { ...LOST, warnings: from(5) }],
-      ["warn", "normal", "warn", "alert"]
-    ],
-    [
-      "it was withdrawn and listed again, all without a position",
-      [{ ...NEAR, warnings: from(5) }, LOST, WITHDRAWN_NOW, { warnings: from(5) }],
-      ["warn", "normal", "warn", "alert"]
-    ],
-    [
-      "it was withdrawn, and one with its key is elsewhere",
-      [{ ...NEAR, warnings: from(5) }, WITHDRAWN_NOW, { ...LOST, ...corrected(from(5)) }],
-      ["warn", "normal"]
-    ],
-    // Before: an alert, by where the boat was before the stop.
-    [
-      "the boat sailed while the plugin was stopped, to an old position",
-      [
-        { ...NEAR, warnings: from(5) },
-        { ...LEAVES, restarts: 3 }
-      ],
-      ["warn", "removed"]
-    ],
-    [
-      "the plugin was stopped until the position was old, and the boat had stayed in the margin",
-      [{ ...NEAR, warnings: IN_FORCE }, { boat: IN_MARGIN }, { restarts: 3 }],
-      ["alert", "removed", "alert"]
-    ],
-    [
-      "its shape was gone and its text changed, and both were back with the position, in the margin",
-      [
-        { ...NEAR, warnings: from(5) },
-        {
-          ...LOST,
-          warnings: from(5).map((w) => ({ ...w, geometry: [], text: { en: "CORRECTED" } }))
-        },
-        { boat: IN_MARGIN, warnings: from(5) }
-      ],
-      ["warn", "warn", "warn", "alert"]
-    ],
-    // Before: silent, since the position read again had made the margin count no more.
-    [
-      "its source was off while the position was read again, in the margin",
-      [
-        { ...NEAR, warnings: from(6) },
-        { boat: IN_MARGIN },
-        { warnings: [] },
-        LOST,
-        { warnings: from(6) }
-      ],
-      ["warn", "normal", "warn", "alert"]
-    ],
-    // Before: an alert at the start, with the margin of the area it had before.
-    [
-      "its area was corrected to just outside the alert distance while the position was known",
-      [{ ...NEAR, warnings: from(5) }, corrected(from(5), IN_MARGIN), LOST],
-      ["warn", "normal"]
-    ],
-    // Before: an alert at the start, with the margin that the other area had given both.
-    [
-      "an area just outside the alert distance was added, and then the first removed",
-      [
-        { ...NEAR, warnings: from(5) },
-        withPart(from(5), IN_MARGIN),
-        corrected(from(5), IN_MARGIN),
-        LOST
-      ],
-      ["warn", "normal"]
-    ],
-    [
-      "the plugin was stopped until the position was old, and the boat had been heading for it",
-      [
-        { boat: destination(BUOY, Math.PI, 3 * NM), course: 0, warnings: IN_FORCE },
-        { restarts: 3 }
-      ],
-      ["warn", "removed", "warn"]
-    ],
-    ["a warning near the last known position is listed", [NEAR, LOST, { warnings: IN_FORCE }], []],
-    // Before, for these two: a warn at once, so an alert that had not reached the server never did.
-    [
-      "its alert was not confirmed, and its area was corrected",
-      [
-        { ...NEAR, warnings: IN_FORCE, ...NOT_CONFIRMED },
-        { ...LOST, ...corrected(IN_FORCE) }
-      ],
-      ["alert", "warn"]
-    ],
-    [
-      "its alert was not confirmed, and its area was corrected to one ahead",
-      [
-        { ...NEAR, course: 0, warnings: IN_FORCE, ...NOT_CONFIRMED },
-        { ...LOST, ...corrected(IN_FORCE, destination(BUOY, 0, 3 * NM)) }
-      ],
-      ["alert", "warn"]
-    ],
-    // Before, for these three: not judged any more, so the first two never sounded.
-    [
-      "its area was corrected away, not confirmed, and back",
-      [
-        { ...NEAR, warnings: from(5) },
-        { ...corrected(from(5)), ...NOT_CONFIRMED },
-        LOST,
-        { warnings: from(5) }
-      ],
-      ["warn", "warn", "alert"]
-    ],
-    [
-      "the boat left, not confirmed, and its area was corrected to where the boat then was",
-      [
-        { ...NEAR, warnings: from(5) },
-        { ...LEAVES, ...NOT_CONFIRMED },
-        LOST,
-        corrected(from(5), LEFT_TO)
-      ],
-      ["warn", "warn", "alert"]
-    ],
-    // Before: the alert went on, with the area elsewhere.
-    [
-      "the boat left, not confirmed, and its area was corrected to where the boat then was, and away",
-      [
-        { ...NEAR, warnings: from(3) },
-        { ...LEAVES, ...NOT_CONFIRMED },
-        { ...LOST, ...corrected(from(3), LEFT_TO) },
-        {},
-        corrected(from(3))
-      ],
-      ["warn", "warn", "alert", "warn"]
-    ],
-    // No current position gave the corrected area a notice, so it has no margin.
-    [
-      "the boat left, not confirmed, its area was corrected to there, and it is back just outside it",
-      [
-        { ...NEAR, warnings: IN_FORCE },
-        { ...LEAVES, ...NOT_CONFIRMED },
-        { ...LOST, ...corrected(IN_FORCE, LEFT_TO) },
-        { boat: destination(LEFT_TO, 0, 1.05 * NM) }
-      ],
-      ["alert", "alert", "normal"]
-    ],
-    // Without a position nothing is raised that a position had not given a notice.
-    [
-      "its area was corrected away while the position was known, and back after that",
-      [{ ...NEAR, warnings: from(5) }, corrected(from(5)), LOST, { warnings: from(5) }],
-      ["warn", "normal"]
-    ],
-    [
-      "the boat left, not confirmed, and its area was corrected to one ahead of it",
-      [
-        { ...NEAR, warnings: IN_FORCE },
-        { ...LEAVES, course: 0, ...NOT_CONFIRMED },
-        LOST,
-        corrected(IN_FORCE, destination(LEFT_TO, 0, 3 * NM))
-      ],
-      ["alert", "alert", "warn"]
-    ],
-    [
-      "a newer alert was not confirmed after one that was, and its area was corrected",
-      [
-        { boat: destination(BUOY, 0, NM / 2), ...areaAdded(IN_FORCE) },
-        { boat: BUOY, ...NOT_CONFIRMED },
-        { ...LOST, ...corrected(IN_FORCE) }
-      ],
-      ["alert", "alert", "warn"]
-    ],
-    [
-      "its alert was confirmed, the stop was not, and the boat had sailed to an old position",
-      [
-        { ...NEAR, warnings: IN_FORCE },
-        { ...LEAVES, ...NOT_CONFIRMED, restarts: 3 },
-        { fails: false }
-      ],
-      ["alert", "warn"]
-    ],
-    [
-      "its alert was not confirmed, and it gives an area around the boat too and starts later",
-      [
-        { ...NEAR, warnings: IN_FORCE, ...NOT_CONFIRMED },
-        { ...LOST, ...areaAdded(from(5)) }
-      ],
-      ["warn", "alert"]
-    ],
-    [
-      "its alert was not confirmed, and its area was corrected and starts later",
-      [
-        { ...NEAR, warnings: IN_FORCE, ...NOT_CONFIRMED },
-        { ...LOST, ...corrected(from(60)) }
-      ],
+      "one near it is listed",
+      [{ boat: BUOY, warnings: [] }, LOST, { warnings: IN_FORCE }],
       ["warn"]
     ],
+    ["one is withdrawn", [NEAR, LOST, { warnings: WITHDRAWN }], ["warn", "normal"]],
     [
-      "old and current positions take turns, in the margin",
-      [
-        { ...NEAR, warnings: IN_FORCE },
-        { boat: IN_MARGIN, behind: true },
-        { behind: false },
-        { behind: true }
-      ],
-      ["alert"]
+      "its source is switched off and on",
+      [NEAR, LOST, GONE, { warnings: IN_FORCE }],
+      ["warn", "normal", "warn"]
     ],
     [
-      "its shape was gone, and was back with the position, in the margin",
-      [
-        { ...NEAR, warnings: from(5) },
-        { ...LOST, ...noShape(from(5)) },
-        { boat: IN_MARGIN, warnings: from(5) }
-      ],
-      ["warn", "alert"]
-    ],
-    // Before: an alert at the start, with the margin of the area it had before.
-    [
-      "its area was corrected, and the boat was then just outside it",
-      [{ ...NEAR, warnings: from(5) }, LOST, corrected(from(5), FURTHER), { boat: IN_MARGIN }],
-      ["warn", "normal"]
-    ],
-    // Before: silent at the start, since the notice corrected back had the text of the one sent.
-    [
-      "its area was corrected and back, and the boat was then in the margin",
-      [
-        { ...NEAR, warnings: IN_FORCE },
-        LOST,
-        corrected(IN_FORCE, FURTHER),
-        corrected(from(7), FURTHER),
-        { warnings: from(7) },
-        { boat: IN_MARGIN }
-      ],
-      ["alert", "warn", "warn", "alert"]
-    ],
-    // Before: one alert, that went on saying the boat is near it.
-    [
-      "an area around the boat was added to it",
-      [{ ...NEAR, warnings: IN_FORCE }, LOST, areaAdded(IN_FORCE)],
-      ["alert", "alert"]
-    ],
-    // Before, for these three: an alert, though the last known position was not near.
-    [
-      "its area was corrected",
-      [{ ...NEAR, warnings: from(5) }, LOST, corrected(from(5))],
-      ["warn", "warn"]
+      "one is corrected to elsewhere and back",
+      [NEAR, LOST, at(ELSEWHERE), at(BUOY)],
+      ["warn", "normal", "warn"]
     ],
     [
-      "its area was corrected when it had started",
-      [{ ...NEAR, warnings: IN_FORCE }, LOST, corrected(IN_FORCE)],
-      ["alert", "warn"]
+      "one loses its position and has it again",
+      [NEAR, LOST, { warnings: IN_FORCE.map((w) => ({ ...w, geometry: [] })) }, at(BUOY)],
+      ["warn", "normal", "warn"]
     ],
-    [
-      "the boat left while its source was off",
-      [
-        { ...NEAR, warnings: from(5) },
-        { ...LEAVES, warnings: [] },
-        { ...LOST, warnings: from(5) }
-      ],
-      ["warn", "normal"]
-    ],
-    // Before, for these three: an alert again, or at the start, with no shape near the boat.
-    [
-      "its area was corrected and then it had no shape",
-      [{ ...NEAR, warnings: IN_FORCE }, LOST, corrected(IN_FORCE), noShape(IN_FORCE)],
-      ["alert", "warn"]
-    ],
-    [
-      "it lost its shape before its start, so it does not begin to sound at it",
-      [{ ...NEAR, warnings: from(5) }, LOST, noShape(from(5))],
-      ["warn", "warn"]
-    ],
-    [
-      "its area was corrected to just outside the alert distance",
-      [{ ...NEAR, warnings: from(5) }, LOST, corrected(from(5), IN_MARGIN)],
-      ["warn", "warn"]
-    ],
-    [
-      "the boat was last in the margin that keeps a notice",
-      [{ ...NEAR, warnings: from(5) }, { boat: IN_MARGIN }, LOST],
-      ["warn", "alert"]
-    ],
-    // Before, for these three: silent, since the margin was lost with a part or with the notice.
-    [
-      "a distant part of its area was removed, with the boat in the margin",
-      [
-        { ...NEAR, ...withPart(from(5), [20, 61]) },
-        { boat: IN_MARGIN },
-        { ...LOST, warnings: from(5) }
-      ],
-      ["warn", "alert"]
-    ],
-    [
-      "its source was off, with the boat last in the margin",
-      [
-        { ...NEAR, warnings: from(5) },
-        { boat: IN_MARGIN },
-        { ...LOST, warnings: [] },
-        { warnings: from(5) }
-      ],
-      ["warn", "normal", "warn", "alert"]
-    ],
-    [
-      "the plugin had stopped, with the boat last in the margin",
-      [{ ...NEAR, warnings: from(5) }, { boat: IN_MARGIN }, { ...LOST, restarts: true }],
-      ["warn", "removed", "warn", "alert"]
-    ],
-    // Before: an alert, by the margin of the area it had in between.
-    [
-      "it was only ahead of the boat, and its area was near the boat in between",
-      [
-        { boat: IN_MARGIN, course: Math.PI, warnings: from(5) },
-        LOST,
-        corrected(from(5), IN_MARGIN),
-        { warnings: from(5) }
-      ],
-      ["warn", "warn", "warn", "warn"]
-    ],
-    [
-      "it had started and then had no shape",
-      [{ ...NEAR, warnings: IN_FORCE }, LOST, noShape(IN_FORCE)],
-      ["alert"]
-    ],
-    [
-      "its area was corrected and corrected back",
-      [{ ...NEAR, warnings: from(5) }, LOST, corrected(from(5)), { warnings: from(5) }],
-      ["warn", "alert"]
-    ]
-  ])("what is sent when the position is lost: %s", (_, changes, states) => {
+    ["the plugin stops and starts", [NEAR, LOST, { restarts: true }], ["warn", "normal", "warn"]],
+    ["it is known again, elsewhere", [NEAR, LOST, { boat: CLEAR.boat ?? null }], ["warn", "normal"]]
+  ])("the boat's last known position counts while there is none: %s", (_, changes, states) => {
     let second = 0;
-    let stoppedMs = 0;
     let is: Change = {};
     const sent: string[] = [];
     const t = host({
-      now: () => T0 + second * 1000 + stoppedMs,
+      now: () => T0 + second * 1000,
       warnings: () => is.warnings ?? [],
       read: (p) => {
-        if (is.boat && p === "navigation.position") {
-          return position(is.boat, is.behind === true ? T0 - 3 * 60_000 : T0);
-        }
-        const course: Record<string, number | undefined> = {
-          "navigation.courseOverGroundTrue": is.course,
-          "navigation.speedOverGround": is.course === undefined ? undefined : 5
+        const values: Record<string, unknown> = {
+          ...(is.boat && {
+            "navigation.position": position(is.boat),
+            "navigation.courseOverGroundTrue": { value: is.course },
+            "navigation.speedOverGround": { value: is.course === undefined ? undefined : 5 }
+          })
         };
-        return course[p] === undefined ? undefined : { value: course[p], timestamp: toIso(T0) };
+        return values[p];
       },
-      send: (values) => {
-        if (is.fails === true) {
-          throw new Error("bus down");
-        }
-        // The end at a stop is the one with no message.
-        sent.push(...values.map((v) => (v.value?.message ? v.value.state : "removed")));
-      }
+      send: (values) => sent.push(...values.map((v) => v.value.state))
     });
     is = { ...changes[0] };
     // The plugin keeps the notifier when it stops.
     const notifier = new Notifier((values) => t.h.send(values));
     let watch = startWatch(t.h, notifier);
-    for (second = 1; second <= 7; second += 1) {
+    for (second = 1; second <= 5; second += 1) {
       is = { ...is, ...changes[second] };
-      const restarts = changes[second]?.restarts;
-      if (restarts !== undefined) {
+      if (changes[second]?.restarts === true) {
         watch.stop();
-        stoppedMs = restarts === true ? 0 : restarts * 60_000;
         watch = startWatch(t.h, notifier);
       } else {
         watch.evaluate();
@@ -719,6 +312,29 @@ describe("startWatch", () => {
     }
     // Every send, so that one repeated at each evaluation shows.
     expect(sent).toEqual(states);
+    watch.stop();
+  });
+
+  test("the position that the server holds at a start counts, however old", async () => {
+    // The boat may have moved while the plugin was stopped.
+    const t = host();
+    const notifier = new Notifier((values) => t.h.send(values));
+    startWatch(t.h, notifier).stop();
+    const old = (p: Position) => position(p, T0 - 24 * 3_600_000);
+    t.self.set("navigation.position", old(destination(BUOY, 0, 5 * NM)));
+    startWatch(t.h, notifier).stop();
+    expect(t.states()).toEqual(["warn", "normal"]);
+    t.self.set("navigation.position", old(BUOY));
+    startWatch(t.h, notifier).stop();
+    expect(t.states()).toEqual(["warn", "normal", "warn", "normal"]);
+  });
+
+  test("before any position is known nothing is raised, and the status says so", async () => {
+    const t = host();
+    t.self.delete("navigation.position");
+    const watch = startWatch(t.h);
+    await jest.advanceTimersByTimeAsync(0);
+    expect([t.states(), t.problems.at(-1)]).toEqual([[], "no notifications: no vessel position"]);
     watch.stop();
   });
 
@@ -738,45 +354,6 @@ describe("startWatch", () => {
     nowMs += EVALUATE_EVERY_MS;
     t.self.set("navigation.position", position(destination(BUOY, 0, 5 * NM), nowMs));
     await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
-    expect(t.states()).toEqual(["warn", "normal"]);
-    watch.stop();
-  });
-
-  test("a warning that starts after the position is lost sounds at its start, once", async () => {
-    // Decided on 2026-12-23: the boat may still be where it was last known to be.
-    let nowMs = T0;
-    const t = host({ now: () => nowMs });
-    const starts = toIso(T0 + 3 * EVALUATE_EVERY_MS);
-    t.setWarnings(IN_FORCE.map((w) => ({ ...w, validFrom: starts })));
-    const step = async () => {
-      nowMs += EVALUATE_EVERY_MS;
-      await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
-    };
-    const watch = startWatch(t.h);
-    t.self.delete("navigation.position");
-    await step();
-    await step();
-    expect(t.states()).toEqual(["warn"]);
-    await step();
-    await step();
-    expect(t.states()).toEqual(["warn", "alert"]);
-    expect(t.sent.at(-1)?.value?.method).toEqual(["visual", "sound"]);
-    expect(t.problems.at(-1)).toBe("notifications not updated: no vessel position");
-    t.self.set("navigation.position", position(BUOY, nowMs));
-    await step();
-    expect(t.states()).toEqual(["warn", "alert"]);
-    t.self.set("navigation.position", position(destination(BUOY, 0, 5 * NM), nowMs));
-    await step();
-    expect(t.states()).toEqual(["warn", "alert", "normal"]);
-    watch.stop();
-  });
-
-  test("without a position, a warning no longer in force is still cleared", async () => {
-    const t = host();
-    const watch = startWatch(t.h);
-    t.self.delete("navigation.position");
-    t.setWarnings(WITHDRAWN);
-    await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
     expect(t.states()).toEqual(["alert", "normal"]);
     watch.stop();
   });
@@ -793,7 +370,7 @@ describe("startWatch", () => {
     expect(t.states()).toEqual([]);
     active.waypoints = [far, destination(BUOY, 0, 5 * NM)];
     await jest.advanceTimersByTimeAsync(ROUTE_EVERY_MS);
-    expect(t.states()).toEqual(["warn"]);
+    expect(t.states()).toEqual(["alert"]);
     watch.stop();
   });
 
@@ -842,7 +419,7 @@ describe("startWatch", () => {
     const watch = startWatch(t.h);
     await jest.advanceTimersByTimeAsync(0);
     expect(asked).toEqual(["r1"]);
-    expect(t.states()).toEqual(["warn"]);
+    expect(t.states()).toEqual(["alert"]);
     expect(t.problems.at(-1)).toBeUndefined();
     watch.stop();
   });
@@ -860,7 +437,7 @@ describe("startWatch", () => {
     const b = startWatch(failing.h);
     await jest.advanceTimersByTimeAsync(0);
     expect(failing.problems.at(-1)).toBe("the active route could not be read: no such route");
-    expect(failing.states()).toEqual(["alert"]);
+    expect(failing.states()).toEqual(["warn"]);
     b.stop();
   });
 
@@ -871,46 +448,17 @@ describe("startWatch", () => {
     // The first watch is dropped without a stop; the boat moves away.
     t.self.set("navigation.position", position(destination(BUOY, Math.PI, 5 * NM)));
     const second = startWatch(t.h, notifier);
-    expect(t.states()).toEqual(["alert", "normal"]);
+    expect(t.states()).toEqual(["warn", "normal"]);
     second.stop();
-    expect(t.states()).toEqual(["alert", "normal", "normal"]);
+    expect(t.states()).toEqual(["warn", "normal"]);
     jest.clearAllTimers();
-  });
-
-  test("a later watch without a position keeps what an earlier one raised while it is in force", async () => {
-    const t = host();
-    const notifier = new Notifier((values) => t.h.send(values));
-    startWatch(t.h, notifier).evaluate();
-    jest.clearAllTimers();
-    t.self.delete("navigation.position");
-    const second = startWatch(t.h, notifier);
-    await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS * 3);
-    expect(t.states()).toEqual(["alert"]);
-    expect(t.problems.at(-1)).toBe("notifications not updated: no vessel position");
-    t.setWarnings(WITHDRAWN);
-    await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
-    expect(t.states()).toEqual(["alert", "normal"]);
-    second.stop();
-  });
-
-  test("without a position, a notice stays when its warning in force loses its shape", async () => {
-    const t = host();
-    const watch = startWatch(t.h);
-    t.self.delete("navigation.position");
-    t.setWarnings(IN_FORCE.map((w) => ({ ...w, geometry: [] })));
-    await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS * 3);
-    expect(t.states()).toEqual(["alert"]);
-    t.setWarnings(WITHDRAWN);
-    await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
-    expect(t.states()).toEqual(["alert", "normal"]);
-    watch.stop();
   });
 
   test("a server without the Course API is named in the status; the boat is still checked", async () => {
     const t = host({ course: undefined });
     const watch = startWatch(t.h);
     expect(t.problems.at(-1)).toBe("the active route is not checked: the server has no Course API");
-    expect(t.states()).toEqual(["alert"]);
+    expect(t.states()).toEqual(["warn"]);
     watch.stop();
   });
 
@@ -928,7 +476,7 @@ describe("startWatch", () => {
     answer = async () => ({ activeRoute: null });
     await jest.advanceTimersByTimeAsync(ROUTE_EVERY_MS);
     expect(t.problems.at(-1)).toBeUndefined();
-    expect(t.states()).toEqual(["alert"]);
+    expect(t.states()).toEqual(["warn"]);
     watch.stop();
   });
 
@@ -967,18 +515,14 @@ describe("startWatch", () => {
 
   test("a notice that ends takes no other from the server, and sends none again", () => {
     // Before: every one was removed, and those still raised were sent again, with their sound.
-    const tree = new Map<string, string | undefined>();
+    const tree = new Map<string, string>();
     const sent: string[] = [];
-    let down = false;
     const own = new OwnValues(
       { deltaCache: { removeSource: () => tree.clear() } },
       (values) => {
-        if (down) {
-          throw new Error("bus down");
-        }
         for (const { path, value } of values) {
-          tree.set(path, value?.state);
-          sent.push(`${path.slice(-6)} ${value?.state}`);
+          tree.set(path, value.state);
+          sent.push(`${path.slice(-6)} ${value.state}`);
         }
       },
       () => undefined
@@ -987,22 +531,12 @@ describe("startWatch", () => {
     const second = observation(key(2), { geometry: buoy.geometry });
     t.setWarnings(answerAt(T0, [complete("a", T0, [buoy, second])]).warnings);
     const watch = startWatch(t.h);
-    expect(sent.splice(0)).toEqual(["1-2026 alert", "2-2026 alert"]);
+    expect(sent.splice(0)).toEqual(["1-2026 warn", "2-2026 warn"]);
     t.setWarnings(IN_FORCE);
     watch.evaluate();
     watch.evaluate();
     expect(sent.splice(0)).toEqual(["2-2026 normal"]);
-    // Also when the end of the other was refused before the position was lost.
-    t.setWarnings(answerAt(T0, [complete("a", T0, [buoy, second])]).warnings);
-    watch.evaluate();
-    down = true;
-    t.self.set("navigation.position", position(destination(BUOY, 0, 5 * NM)));
-    watch.evaluate();
-    down = false;
-    t.self.delete("navigation.position");
-    t.setWarnings(IN_FORCE);
-    watch.evaluate();
-    expect(tree.get(PATH)).toBe("alert");
+    expect(tree.get(PATH)).toBe("warn");
     watch.stop();
     expect(tree.size).toBe(0);
   });
@@ -1021,7 +555,7 @@ describe("startWatch", () => {
     t.self.set("navigation.position", position(destination(BUOY, Math.PI, 5 * NM)));
     await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
     const before = t.errors.length;
-    // The unsent normal is tried again each second.
+    // It is called at each evaluation, for what has not arrived.
     await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
     expect(t.errors.length).toBe(before + 1);
     // Stop's clear throws too, and is reported.

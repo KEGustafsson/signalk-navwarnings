@@ -51,13 +51,13 @@ test("invariant 1: a read in which one Traficom layer fails keeps the shape that
       ?.geometry.map((g) => g.shape.type);
   expect(shapes()).toEqual(["Point", "Polygon"]);
 
-  // The boat is inside the area, about 12 NM from the point: an alert.
+  // The boat is inside the area, about 12 NM from the point: a warn.
   const boat = { position: [27.3, 60.25] as [number, number] };
   const settings = { alertDistanceM: 1852, lookAheadS: 0 };
   expect(
-    relevance(projectAll(state, T0 + 1), boat, undefined, settings, new Map(), T0).get(KEY as never)
-      ?.notice.state
-  ).toBe("alert");
+    relevance(projectAll(state, T0 + 1), boat, undefined, settings, new Map()).get(KEY as never)
+      ?.state
+  ).toBe("warn");
 
   const second = await traficom.read(context(withArea(true), T0 + 900_000));
   expect(second).toMatchObject({
@@ -69,8 +69,8 @@ test("invariant 1: a read in which one Traficom layer fails keeps the shape that
   // Before the fix: ["Point"], and no notice for the boat inside the area.
   expect(shapes()).toEqual(["Point", "Polygon"]);
   expect(
-    relevance(projectAll(state, T0 + 900_001), boat, undefined, settings, new Map(), T0).get(
+    relevance(projectAll(state, T0 + 900_001), boat, undefined, settings, new Map()).get(
       KEY as never
-    )?.notice.state
-  ).toBe("alert");
+    )?.state
+  ).toBe("warn");
 });

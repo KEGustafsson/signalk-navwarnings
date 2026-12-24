@@ -6,17 +6,23 @@ All notable changes to signalk-navwarnings are documented here.
 
 ### Changed
 
-- A warning whose start time has not come raises a `warn` at most, shown without sound, that says
-  from when; it becomes an `alert` at its start when the boat is in or near it, or was when its
-  position was last known. It used to sound
-  as if it had started (plan §7.2).
+- **The two states of a notification have changed places.** `warn`, with sound, is now for a boat
+  inside a warning or within the alert distance of it, and `alert`, without sound, for a warning
+  ahead on its course or on its active route. Signal K ranks `warn` above `alert`: when the user had
+  acknowledged the notification for a warning ahead, signalk-server 2.38.2 kept the one for being in
+  or near it without sound. A client or automation that acts on either state has to be changed (plan
+  §7.2).
+- A warning whose start time has not come raises an `alert` that says from when, and a `warn` at its
+  start when the boat is in or near it. It used to sound as if it had started (plan §7.2).
+- Without a current position the boat's last known one counts for every warning, and the status says
+  so. Nothing was raised then, and nothing ended but what was no longer in force (plan §7.2).
 - A notification names the first line of the warning's text that says something of it, not
   `SECURITE` or the time it was sent (AMSA, NGA).
 - Switching a source on or off in the warnings panel starts or stops only that source. It no longer
   ends every notification, nor reads every other source again (plan §7.3).
 - An ended notification stays in the server as `normal` until none of the plugin's notifications is
   raised, and is removed then where the server can, as signalk-server 2.38.2 does. It was removed at
-  once and the others were sent again, which could sound an `alert` again (plan §7.2). At a stop it
+  once and the others were sent again, which could sound them again (plan §7.2). At a stop it
   ends as `normal` too, no longer as `null`.
 - The store is written when what it knows changes, and otherwise within 30 minutes or at stop,
   where every read wrote the whole file (plan §6.4).
@@ -30,16 +36,8 @@ All notable changes to signalk-navwarnings are documented here.
 - A warning whose area crosses 180° was left out of requests for the waters between its last
   corner and 180°, in the resources, `/v1/warnings` and the panel's range.
 - `warnings.json` is flushed to the disk before it replaces the last one.
-- Each area of a warning is now judged on its own: a notification stays while the boat is just
-  outside the alert distance of the area that raised it, not of another or a corrected one.
 - A notification, or its end, that the server loses without an error or that another plugin's filter
   drops is sent again until the server shows it (plan §7.2).
-- While the boat's position is not known, a notification that stays no longer names a source that
-  was switched off when another still reports the warning.
-- A notification that ended because the plugin stopped, its source was switched off, or its warning
-  was withdrawn or lost its position comes back when that is back, also while the boat's position is
-  not known: then by its last known position, while the store still holds the warning and until the
-  server restarts.
 
 #### Sources
 

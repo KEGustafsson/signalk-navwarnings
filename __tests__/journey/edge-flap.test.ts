@@ -54,10 +54,10 @@ test("a boat lying on the edge of a warning area is alerted once, not at every f
     at = fix % 2 === 0 ? outside : inside;
     await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
   }
-  // Before the fix: 11 alerts, each with method ["visual", "sound"], the message going back and forth
+  // Before the fix: 11 notifications, each with method ["visual", "sound"], the message going back and forth
   // between "the boat is inside it" and "near the boat".
-  expect(sent.map((v) => `${v.value?.state} ${v.value?.method.join("+")}`)).toEqual([
-    "alert visual+sound"
+  expect(sent.map((v) => `${v.value.state} ${v.value.method.join("+")}`)).toEqual([
+    "warn visual+sound"
   ]);
   watch.stop();
 });
