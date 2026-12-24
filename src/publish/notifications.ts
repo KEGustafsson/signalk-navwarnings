@@ -5,7 +5,6 @@ import {
   isJudged,
   restated,
   silent,
-  startsLater,
   type Judged,
   type Notice,
   type NoticeState,
@@ -154,38 +153,24 @@ export class Notifier {
   private readonly unsure = new Map<WarningKey, NotificationValue>();
   /** Every key this instance may have set, for `clear`. */
   private readonly touched = new Set<WarningKey>();
-  /** The notice each key is shown with, by the last send that returned, while it is raised. */
+  /** The notice of each key's last send that returned, while it is raised. */
   private readonly sentNotices = new Map<WarningKey, Notice>();
   /** The latest notice tried and not confirmed, kept until a send for its key returns: when its
    *  end is not confirmed either, it is still the one last raised. */
   private readonly unsureNotices = new Map<WarningKey, Notice>();
   /** What a position gave the warnings that had a notice when one last judged them, whatever was
-   *  sent or has ended since, also by `clear`. */
+   *  sent or has ended since, also by `clear`: the `previous` of the next evaluation. */
   readonly judged = new Map<WarningKey, Judged>();
-  /** The boat as last known, set before `update`. The plugin keeps it, with the notices it gave,
-   *  while it is stopped. */
+  /** The boat as last known. The plugin keeps it, with what it gave, while it is stopped. */
   last: Vessel | undefined;
 
   constructor(private readonly send: (values: PathValue[]) => void) {}
-
-  /** The notice each warning is shown with: the `previous` of the next evaluation. */
-  raised(): Map<WarningKey, Notice> {
-    const out = new Map<WarningKey, Notice>();
-    for (const [key, value] of this.sent) {
-      if (value.state !== "normal") {
-        const notice = this.sentNotices.get(key);
-        out.set(key, notice?.state === value.state ? notice : { state: value.state, reason: "" });
-      }
-    }
-    return out;
-  }
 
   /** Sends what changed in the notices that the boat's position gives. */
   update(notices: ReadonlyMap<WarningKey, Notice>, warnings: readonly NavWarning[]): void {
     for (const w of warnings.filter(isJudged)) {
       const notice = notices.get(w.key);
-      const judged = notice && { notice, geometry: w.geometry, boat: this.last };
-      setOrDelete(this.judged, w.key, judged);
+      setOrDelete(this.judged, w.key, notice && { notice, geometry: w.geometry });
     }
     this.sendChanged(notices, warnings);
   }
@@ -205,9 +190,6 @@ export class Notifier {
       const before = this.sent.get(key);
       if (before === undefined || this.unsure.has(key) || !same(before, value)) {
         changed.set(key, value);
-      } else {
-        // Shown as it is, but what it becomes at the warning's start may have changed.
-        this.sentNotices.set(key, notice);
       }
     }
     this.ends(changed, (key) => notices.has(key), byKey);
@@ -230,12 +212,11 @@ export class Notifier {
     const notices = new Map<WarningKey, Notice>();
     for (const w of warnings) {
       const judged = this.judged.has(w.key) && isJudged(w);
-      const given = judged ? byLast.get(w.key) : undefined;
       const shown = this.unsureNotices.get(w.key) ?? this.sentNotices.get(w.key);
-      // Not judged: an alert goes on, also one whose send was not confirmed, and so does the notice
-      // of a warning without a shape that starts later. Nothing else sounds.
-      const later = w.geometry.length === 0 && startsLater(w, nowMs);
-      const goesOn = !judged && (shown?.state === "alert" || later);
+      // Not judged, as without a shape: an alert goes on, also one whose send was not confirmed,
+      // and nothing else sounds.
+      const goesOn = !judged && shown?.state === "alert";
+      const given = judged ? byLast.get(w.key) : undefined;
       const notice = given ?? (shown === undefined || goesOn ? shown : silent(shown));
       if (keep.has(w.key) && notice !== undefined) {
         notices.set(w.key, restated(w, notice, nowMs));
@@ -261,8 +242,7 @@ export class Notifier {
 
   /**
    * Sends `changed`. `noticeOf` gives the notice each raised value was made
-   * for; it becomes the key's reported notice only when the send returns, so a
-   * send that throws leaves `raised()` with the reason last delivered.
+   * for; it is kept as the key's sent notice only when the send returns.
    */
   private commit(
     changed: ReadonlyMap<WarningKey, NotificationValue>,
