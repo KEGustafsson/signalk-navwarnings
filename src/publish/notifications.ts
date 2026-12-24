@@ -5,6 +5,7 @@ import {
   isJudged,
   restated,
   silent,
+  startsLater,
   type Judged,
   type Notice,
   type NoticeState,
@@ -200,14 +201,12 @@ export class Notifier {
     const byKey = new Map(warnings.map((w) => [w.key, w]));
     const changed = new Map<WarningKey, NotificationValue>();
     for (const [key, notice] of notices) {
-      const warning = byKey.get(key);
-      const value = raise(key, warning, notice);
+      const value = raise(key, byKey.get(key), notice);
       const before = this.sent.get(key);
       if (before === undefined || this.unsure.has(key) || !same(before, value)) {
         changed.set(key, value);
-      } else if (warning !== undefined && isJudged(warning)) {
-        // Shown as it is, but what it becomes at the warning's start may have changed. One that has
-        // no shape keeps the notice it has.
+      } else {
+        // Shown as it is, but what it becomes at the warning's start may have changed.
         this.sentNotices.set(key, notice);
       }
     }
@@ -233,9 +232,10 @@ export class Notifier {
       const judged = this.judged.has(w.key) && isJudged(w);
       const given = judged ? byLast.get(w.key) : undefined;
       const shown = this.unsureNotices.get(w.key) ?? this.sentNotices.get(w.key);
-      // Not judged, as without a shape: an alert goes on, also one whose send was not confirmed,
-      // and nothing else sounds.
-      const goesOn = !judged && shown?.state === "alert";
+      // Not judged: an alert goes on, also one whose send was not confirmed, and so does the notice
+      // of a warning without a shape that starts later. Nothing else sounds.
+      const later = w.geometry.length === 0 && startsLater(w, nowMs);
+      const goesOn = !judged && (shown?.state === "alert" || later);
       const notice = given ?? (shown === undefined || goesOn ? shown : silent(shown));
       if (keep.has(w.key) && notice !== undefined) {
         notices.set(w.key, restated(w, notice, nowMs));

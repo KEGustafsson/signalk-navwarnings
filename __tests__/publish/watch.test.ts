@@ -387,6 +387,18 @@ describe("startWatch", () => {
       ["alert", "removed", "alert"]
     ],
     [
+      "its shape was gone and its text changed, and both were back with the position, in the margin",
+      [
+        { ...NEAR, warnings: from(5) },
+        {
+          ...LOST,
+          warnings: from(5).map((w) => ({ ...w, geometry: [], text: { en: "CORRECTED" } }))
+        },
+        { boat: IN_MARGIN, warnings: from(5) }
+      ],
+      ["warn", "warn", "warn", "alert"]
+    ],
+    [
       "old and current positions take turns, in the margin",
       [
         { ...NEAR, warnings: IN_FORCE },
