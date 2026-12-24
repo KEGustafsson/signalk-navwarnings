@@ -153,20 +153,21 @@ export class Notifier {
   private readonly unsure = new Map<WarningKey, NotificationValue>();
   /** Every key this instance may have set, for `clear`. */
   private readonly touched = new Set<WarningKey>();
-  /** The notice of each key's last send that returned, while it is raised. */
+  /** The notice each key is shown with, by the last send that returned, while it is raised. */
   private readonly sentNotices = new Map<WarningKey, Notice>();
   /** The latest notice tried and not confirmed, kept until a send for its key returns: when its
    *  end is not confirmed either, it is still the one last raised. */
   private readonly unsureNotices = new Map<WarningKey, Notice>();
-  /** What a position gave the warnings in force that had a notice when one last judged them,
-   *  whatever was sent or has ended since, also by `clear`. */
+  /** What a position gave the warnings that had a notice when one last judged them, whatever was
+   *  sent or has ended since, also by `clear`. */
   readonly judged = new Map<WarningKey, Judged>();
-  /** The boat as last known. The plugin keeps it, with the notices it gave, while it is stopped. */
+  /** The boat as last known, set before `update`. The plugin keeps it, with the notices it gave,
+   *  while it is stopped. */
   last: Vessel | undefined;
 
   constructor(private readonly send: (values: PathValue[]) => void) {}
 
-  /** The notice each warning was last raised with: the `previous` of the next evaluation. */
+  /** The notice each warning is shown with: the `previous` of the next evaluation. */
   raised(): Map<WarningKey, Notice> {
     const out = new Map<WarningKey, Notice>();
     for (const [key, value] of this.sent) {
@@ -179,15 +180,10 @@ export class Notifier {
   }
 
   /** Sends what changed in the notices that the boat's position gives. */
-  update(
-    notices: ReadonlyMap<WarningKey, Notice>,
-    warnings: readonly NavWarning[],
-    boat?: Vessel
-  ): void {
-    this.last = boat;
+  update(notices: ReadonlyMap<WarningKey, Notice>, warnings: readonly NavWarning[]): void {
     for (const w of warnings.filter(isJudged)) {
       const notice = notices.get(w.key);
-      const judged = notice && { notice, geometry: w.geometry, boat };
+      const judged = notice && { notice, geometry: w.geometry, boat: this.last };
       setOrDelete(this.judged, w.key, judged);
     }
     this.sendChanged(notices, warnings);
@@ -201,8 +197,6 @@ export class Notifier {
     notices: ReadonlyMap<WarningKey, Notice>,
     warnings: readonly NavWarning[]
   ): void {
-    // One that has ended is another warning when its key is listed again.
-    warnings.filter((w) => w.state.status !== "inForce").forEach((w) => this.judged.delete(w.key));
     const byKey = new Map(warnings.map((w) => [w.key, w]));
     const changed = new Map<WarningKey, NotificationValue>();
     for (const [key, notice] of notices) {
@@ -210,6 +204,9 @@ export class Notifier {
       const before = this.sent.get(key);
       if (before === undefined || this.unsure.has(key) || !same(before, value)) {
         changed.set(key, value);
+      } else {
+        // Shown as it is, but what it becomes at the warning's start may have changed.
+        this.sentNotices.set(key, notice);
       }
     }
     this.ends(changed, (key) => notices.has(key), byKey);
@@ -219,10 +216,9 @@ export class Notifier {
   /**
    * For when the boat's position is not known: ends every notice whose key is not in `keep`, the
    * warnings in force. One of those that a position had given a notice, and that has a shape, has
-   * what the last known position gives it as it now is (`byLast`), also when it had ended with its
-   * shape, its source or the plugin and that is back. Any other that may still be shown stays,
-   * since a `normal` would clear it without a position, and does not begin to sound. What changed
-   * is sent, and what a send left uncertain is sent again.
+   * what the last known position gives it as it now is (`byLast`), also when it had ended since.
+   * Any other that may still be shown stays, since a `normal` would clear it without a position,
+   * and does not begin to sound. What changed is sent, and what a send left uncertain is sent again.
    */
   endExcept(
     keep: ReadonlySet<WarningKey>,

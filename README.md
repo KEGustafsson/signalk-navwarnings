@@ -100,8 +100,8 @@ no notification is raised or cleared, and the plugin status says so, except that
 - a warning that had one is judged by the boat's last known position: a `warn` of one that starts
   later becomes an `alert` at its start when the boat was in or near it, an `alert` becomes a `warn`
   when the warning's area is corrected and the boat was not, and one that ended because the plugin
-  stopped, its source was switched off or its warning lost its position is raised again when that is
-  back.
+  stopped, its source was switched off, or its warning was withdrawn or lost its position is raised
+  again when that is back.
 
 An unlocated warning raises no notification. No notification does not mean clear water.
 

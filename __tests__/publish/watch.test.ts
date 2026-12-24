@@ -225,6 +225,8 @@ describe("startWatch", () => {
    *  whether a send throws. What is not given stays as it was. */
   interface Change {
     readonly boat?: Position | null;
+    /** The position is older than 2 min. */
+    readonly old?: boolean;
     /** The boat makes way on this course, radians, so there is a look-ahead. */
     readonly course?: number;
     readonly warnings?: readonly NavWarning[];
@@ -261,7 +263,20 @@ describe("startWatch", () => {
   });
   /** Just outside the alert distance, and inside the margin that keeps a notice. */
   const IN_MARGIN = destination(BUOY, 0, 1.05 * NM);
-  const ENDED: Change = {
+  /** As far beyond `IN_MARGIN`: outside every distance of a boat on the buoy. */
+  const FURTHER = destination(BUOY, 0, 2.1 * NM);
+  const RING = [0, 1, 2, 0].map((n) => destination(BUOY, (n * 2 * Math.PI) / 3, NM / 4));
+  /** The warning gives an area around the buoy too. */
+  const AREA_ADDED: Change = {
+    warnings: IN_FORCE.map((w) => ({
+      ...w,
+      geometry: [
+        ...w.geometry,
+        { provenance: "source", sourceId: "a", shape: { type: "Polygon", coordinates: [RING] } }
+      ]
+    }))
+  };
+  const WITHDRAWN_NOW: Change = {
     warnings: from(5).map((w) => ({
       ...w,
       state: { status: "cancelled", reason: "withdrawn", at: toIso(T0) }
@@ -341,16 +356,55 @@ describe("startWatch", () => {
       ],
       ["warn", "removed", "warn", "alert"]
     ],
-    // Before, for these two: an alert, by where the boat was for the warning that had ended.
+    // Before, for these two: silent, since its end had made the position's notice forgotten.
     [
-      "one with its key had ended",
-      [{ ...NEAR, warnings: from(5) }, ENDED, { ...LOST, warnings: from(5) }],
-      ["warn", "normal"]
+      "it was withdrawn and listed again",
+      [{ ...NEAR, warnings: from(5) }, WITHDRAWN_NOW, { ...LOST, warnings: from(5) }],
+      ["warn", "normal", "warn", "alert"]
     ],
     [
-      "one with its key had ended without a position too",
-      [{ ...NEAR, warnings: from(5) }, LOST, ENDED, { warnings: from(5) }],
+      "it was withdrawn and listed again, all without a position",
+      [{ ...NEAR, warnings: from(5) }, LOST, WITHDRAWN_NOW, { warnings: from(5) }],
+      ["warn", "normal", "warn", "alert"]
+    ],
+    [
+      "it was withdrawn, and one with its key is elsewhere",
+      [{ ...NEAR, warnings: from(5) }, WITHDRAWN_NOW, { ...LOST, ...corrected(from(5)) }],
       ["warn", "normal"]
+    ],
+    // Before: an alert, by where the boat was before the stop.
+    [
+      "the boat sailed while the plugin was stopped, to an old position",
+      [
+        { ...NEAR, warnings: from(5) },
+        { ...LEAVES, old: true, restarts: true }
+      ],
+      ["warn", "removed"]
+    ],
+    // Before: an alert at the start, with the margin of the area it had before.
+    [
+      "its area was corrected, and the boat was then just outside it",
+      [{ ...NEAR, warnings: from(5) }, LOST, corrected(from(5), FURTHER), { boat: IN_MARGIN }],
+      ["warn", "normal"]
+    ],
+    // Before: silent at the start, since the notice corrected back had the text of the one sent.
+    [
+      "its area was corrected and back, and the boat was then in the margin",
+      [
+        { ...NEAR, warnings: IN_FORCE },
+        LOST,
+        corrected(IN_FORCE, FURTHER),
+        corrected(from(7), FURTHER),
+        { warnings: from(7) },
+        { boat: IN_MARGIN }
+      ],
+      ["alert", "warn", "warn", "alert"]
+    ],
+    // Before: one alert, that went on saying the boat is near it.
+    [
+      "an area around the boat was added to it",
+      [{ ...NEAR, warnings: IN_FORCE }, LOST, AREA_ADDED],
+      ["alert", "alert"]
     ],
     // Before, for these three: an alert, though the last known position was not near.
     [
@@ -435,7 +489,7 @@ describe("startWatch", () => {
       [{ ...NEAR, warnings: from(5) }, LOST, corrected(from(5)), { warnings: from(5) }],
       ["warn", "alert"]
     ]
-  ])("a start that comes without a position, after %s", (_, changes, states) => {
+  ])("what is sent when the position is lost: %s", (_, changes, states) => {
     let second = 0;
     let is: Change = {};
     const sent: string[] = [];
@@ -444,7 +498,7 @@ describe("startWatch", () => {
       warnings: () => is.warnings ?? [],
       read: (p) => {
         if (is.boat && p === "navigation.position") {
-          return position(is.boat);
+          return position(is.boat, is.old === true ? T0 - 3 * 60_000 : T0);
         }
         const course: Record<string, number | undefined> = {
           "navigation.courseOverGroundTrue": is.course,

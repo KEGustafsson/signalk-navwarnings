@@ -163,6 +163,24 @@ describe("Notifier", () => {
 });
 
 describe("Notifier when sending fails", () => {
+  test("a notice with nothing to send is reported as it is, also when the send for another throws", () => {
+    let fails = false;
+    const notifier = new Notifier(() => {
+      if (fails) {
+        throw new Error("down");
+      }
+    });
+    // Until the start both say the same: only the first sounds from then on.
+    const sounds: Notice = { state: "warn", reason: "near the boat, from noon", atStart: ALERT };
+    const isSilent: Notice = { ...sounds, atStart: { ...ALERT, state: "warn" } };
+    notifier.update(notices([key(1), sounds]), warnings);
+    fails = true;
+    expect(() => notifier.update(notices([key(1), isSilent], [key(2), ALERT]), warnings)).toThrow(
+      "down"
+    );
+    expect(notifier.raised()).toEqual(notices([key(1), isSilent]));
+  });
+
   test("a change that could not be sent is sent again at the next update", () => {
     const sent: PathValue[][] = [];
     let fail = true;
