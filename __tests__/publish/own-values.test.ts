@@ -153,15 +153,20 @@ describe("OwnValues", () => {
     expect([s.removed, s.tree.get(path(3))]).toEqual([[], alert(3)]);
   });
 
-  test("an end that was lost is not sent again once its path is raised again", () => {
+  test("an end that was lost is not sent again while its path is raised again, though that is lost too", () => {
     const s = server();
     s.own.update([{ path: path(1), value: alert(1) }]);
     s.loses.value = () => true;
     s.own.update([{ path: path(1), value: normal }]);
-    // As behind a filter that passes a delta on later: the server does not show it yet.
     s.own.update([{ path: path(1), value: alert(1) }]);
     s.own.sendAgain();
     expect(s.sent).toHaveLength(3);
+    // Before: the end after it was taken as arrived, so a client went on showing the first alert.
+    s.own.update([{ path: path(1), value: normal }]);
+    s.loses.value = () => false;
+    s.own.sendAgain();
+    s.own.sendAgain();
+    expect(s.sent.slice(3)).toEqual([1, 2].map(() => [{ path: path(1), value: normal }]));
   });
 
   test("an end whose send throws leaves its path raised, so nothing is removed until it is sent", () => {
@@ -189,8 +194,9 @@ describe("OwnValues", () => {
         fc.record({ n: fc.integer({ min: 0, max: 3 }), end: fc.boolean(), asNormal: fc.boolean() }),
         { minLength: 1, maxLength: 4 }
       ),
-      /** For how many evaluations the server loses each end. */
-      loses: fc.integer({ min: 0, max: 3 })
+      /** For how many evaluations the server loses each end, or everything. */
+      loses: fc.integer({ min: 0, max: 3 }),
+      all: fc.boolean()
     });
     const raisedOf = (of: Iterable<[string, unknown]>) =>
       JSON.stringify([...of].filter(([, value]) => !isEnd(value)).sort());
@@ -198,6 +204,12 @@ describe("OwnValues", () => {
       fc.property(fc.array(step, { maxLength: 8 }), fc.boolean(), (steps, withCache) => {
         const s = server(withCache);
         const wanted = new Map<string, unknown>();
+        // The raised ones that were lost themselves, which nothing tells the plugin.
+        const unheard = new Set<string>();
+        const heard = (of: Iterable<[string, unknown]>) =>
+          raisedOf(
+            [...of].filter(([p, value]) => isEnd(wanted.get(p) ?? value) || !unheard.has(p))
+          );
         // What a client that listens all the time shows: a removal tells it nothing.
         const client = new Map<string, unknown>();
         const { set } = s.tree;
@@ -205,21 +217,27 @@ describe("OwnValues", () => {
           client.set(p, value);
           return set.call(s.tree, p, value);
         };
-        return steps.every(({ changes, loses }) => {
+        return steps.every(({ changes, loses, all }) => {
           const values: PathValue[] = changes.map(({ n, end, asNormal }) => ({
             path: path(n),
             value: end ? (asNormal ? normal : null) : alert(n)
           }));
-          values.forEach((v) => wanted.set(v.path, v.value));
+          for (const v of values) {
+            wanted.set(v.path, v.value);
+            unheard.delete(v.path);
+            if (all && loses > 0 && !isEnd(v.value)) {
+              unheard.add(v.path);
+            }
+          }
           const before = s.sent.length;
-          s.loses.value = loses > 0 ? isEnd : () => false;
+          s.loses.value = loses > 0 ? (value) => all || isEnd(value) : () => false;
           s.own.update(values);
           for (let n = 0; n < loses; n += 1) {
             s.own.sendAgain();
           }
           const none = raisedOf(wanted) === "[]";
           const during =
-            raisedOf([...s.tree].filter(([p]) => !isEnd(wanted.get(p)))) === raisedOf(wanted) &&
+            heard([...s.tree].filter(([p]) => !isEnd(wanted.get(p)))) === heard(wanted) &&
             (!withCache || !none || raisedOf(s.tree) === "[]");
           s.loses.value = () => false;
           s.own.sendAgain();
@@ -227,8 +245,8 @@ describe("OwnValues", () => {
           s.own.sendAgain();
           return (
             during &&
-            raisedOf(s.tree) === raisedOf(wanted) &&
-            raisedOf(client) === raisedOf(wanted) &&
+            heard(s.tree) === heard(wanted) &&
+            heard(client) === heard(wanted) &&
             (!withCache || !none || s.tree.size === 0) &&
             again.every(({ value }) => isEnd(value)) &&
             s.sent.length === before + 1 + again.length
