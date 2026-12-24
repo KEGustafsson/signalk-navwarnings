@@ -1474,15 +1474,15 @@ ends the notification it holds itself, also when the delta is lost then, so the 
 The end of a notification is sent so that clients see it. The server keeps the path of an ended one
 too, and can only remove all of a plugin's values at once (`deltaCache.removeSource`, signalk-server
 2.38.2), so the plugin removes its values (§7.1) when none of its notifications is raised any more,
-and again at stop when that failed. Until then an ended one stays as it ended: removing it would
-take the raised ones too, and sending those again, as 0.1.1 did, could sound them again. It does
-that only when the server loses an end a second time, since it would go on showing that notice. A
-path counts as ended only once its end has been sent. A server without that removal keeps the ends
-it was sent. The plugin keeps what it sent across a stop and start, so when the server refuses the
-ends of a stop, the next start ends what is no longer raised and sends again what is still raised,
-since the ends may have reached the server. Without a vessel position it ends only the notice of a
-warning that is no longer in force, or that no source that is read reports, and sends the others
-again. The next stop removes the paths again.
+and again at stop when that failed. Until then an ended one stays as it ended, and one whose end was
+lost stays raised until that arrives: removing it would take the raised ones too. Sending those
+again, as 0.1.1 did, could sound them again, and what lost the end could lose them as well: a missed
+alarm is worse than a false one. A path counts as ended only once its end has been sent. A server
+without that removal keeps the ends it was sent. The plugin keeps what it sent across a stop and
+start, so when the server refuses the ends of a stop, the next start ends what is no longer raised
+and sends again what is still raised, since the ends may have reached the server. Without a vessel
+position it ends only the notice of a warning that is no longer in force, or that no source that is
+read reports, and sends the others again. The next stop removes the paths again.
 
 ### 7.3 Status and REST
 

@@ -164,10 +164,10 @@ describe("startWatch", () => {
     expect(t.states()).toEqual(["alert"]);
     expect(t.problems.at(-1)).toBeUndefined();
     watch.stop();
-    expect(t.states()).toEqual(["alert", null]);
+    expect(t.states()).toEqual(["alert", "normal"]);
     expect(t.problems.at(-1)).toBeUndefined();
     await jest.advanceTimersByTimeAsync(ROUTE_EVERY_MS * 2);
-    expect(t.states()).toEqual(["alert", null]);
+    expect(t.states()).toEqual(["alert", "normal"]);
   });
 
   test("evaluates every second and on demand", async () => {
@@ -698,7 +698,8 @@ describe("startWatch", () => {
         if (is.fails === true) {
           throw new Error("bus down");
         }
-        sent.push(...values.map((v) => v.value?.state ?? "removed"));
+        // The end at a stop is the one with no message.
+        sent.push(...values.map((v) => (v.value?.message ? v.value.state : "removed")));
       }
     });
     is = { ...changes[0] };
@@ -872,7 +873,7 @@ describe("startWatch", () => {
     const second = startWatch(t.h, notifier);
     expect(t.states()).toEqual(["alert", "normal"]);
     second.stop();
-    expect(t.states()).toEqual(["alert", "normal", null]);
+    expect(t.states()).toEqual(["alert", "normal", "normal"]);
     jest.clearAllTimers();
   });
 

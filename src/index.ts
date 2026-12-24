@@ -17,7 +17,7 @@ import type { WarningsAnswer } from "./foundation/model";
 import { MINUTE_MS } from "./foundation/time";
 import { warningResourceProviders } from "./publish/resource-provider";
 import { vesselPosition } from "./publish/vessel";
-import { Notifier, type NotificationValue } from "./publish/notifications";
+import { Notifier } from "./publish/notifications";
 import { OwnValues } from "./publish/own-values";
 import { startWatch, type Watch } from "./publish/watch";
 import { SourcePolls } from "./sources/polls";
@@ -59,10 +59,6 @@ function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** What ends a notification at a stop: what signalk-server 2.38.2 makes of a `null`. A new one each
- *  time, since the server changes it. */
-const over = (): NotificationValue => ({ state: "normal", method: [], message: "" });
-
 /** Loads the stored warnings and saves the store as it changes (plan §6.4). */
 function openStore(app: ServerAPI): Held {
   const problems = new Map<string, string>();
@@ -94,14 +90,14 @@ function openStore(app: ServerAPI): Held {
   const schedule = new SaveSchedule(loaded.state, (state) => file.save(state));
   store.onChange(() => schedule.changed(store.snapshot()));
   /** Whether the server shows this plugin's notification at `path` raised; `undefined` when it shows
-   *  nothing there, or cannot say. */
+   *  none there, or cannot say. */
   const isRaised = (path: string): boolean | undefined => {
     try {
       const at = app.getSelfPath(path) as
         { $source?: string; value?: { state?: string } | null } | undefined;
-      return at?.value === undefined
+      return at?.value === undefined || at.$source !== PLUGIN_ID
         ? undefined
-        : at.$source === PLUGIN_ID && (at.value?.state ?? "normal") !== "normal";
+        : (at.value?.state ?? "normal") !== "normal";
     } catch (e) {
       app.error(`notifications: ${describe(e)}`);
       return undefined;
@@ -111,12 +107,8 @@ function openStore(app: ServerAPI): Held {
   // server would keep each one in its data tree, and a withdrawn one as `null` (plan §7.1).
   const own = new OwnValues(
     app,
-    (values) => {
-      // For a `null` the server ends the notification it holds, also when the delta is then lost, so
-      // the loss would not show.
-      const sent = values.map(({ path: to, value }) => ({ path: to, value: value ?? over() }));
-      app.handleMessage(PLUGIN_ID, { updates: [{ values: sent }] } as unknown as Partial<Delta>);
-    },
+    (values) =>
+      app.handleMessage(PLUGIN_ID, { updates: [{ values }] } as unknown as Partial<Delta>),
     (e) => app.error(`own values: ${describe(e)}`),
     isRaised
   );

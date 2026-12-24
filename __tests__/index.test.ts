@@ -164,8 +164,11 @@ function withTree(f: ReturnType<typeof fakeApp>, removes: boolean) {
 
 const stateOf = ({ value }: { value: unknown }): string => (value as { state: string }).state;
 
-/** What a notification is set to at a stop. */
-const ENDED = { state: "normal", method: [], message: "" };
+/** What `raised` is set to at a stop. */
+const endOf = (raised: { path: string; value: unknown } | undefined) => ({
+  path: raised?.path,
+  value: { ...(raised?.value as object), state: "normal", method: [], message: "" }
+});
 
 /** The state of every value sent to the server, in order. */
 function sentStates(f: ReturnType<typeof fakeApp>): string[] {
@@ -1056,20 +1059,24 @@ describe("plugin with Traficom enabled", () => {
     plugin.start(config, () => undefined);
     await settle();
     Object.assign(server, { position: BOAT.clear, loses: true });
-    await jest.advanceTimersByTimeAsync(2_000);
-    // Lost twice. A server that can remove the alert shows it no more, also before the end arrives.
+    await jest.advanceTimersByTimeAsync(1_000);
+    // A server that can remove the alert shows it no more, also before the end arrives.
     expect(shown()).toEqual(removes ? [] : ["alert"]);
+    // What another source sets there is not the end that was lost, which is lost again.
+    const at = sentPaths(f)[0] ?? "";
+    server.tree.set(at, { $source: "other", value: { state: "normal" } });
+    await jest.advanceTimersByTimeAsync(1_000);
     server.loses = false;
     await jest.advanceTimersByTimeAsync(5_000);
-    expect(sentStates(f)).toEqual(["alert", "normal", "normal", "normal"]);
+    expect(sentStates(f)).toEqual(["alert", ...Array(4).fill("normal")]);
     expect(shown()).toEqual(removes ? [] : ["normal"]);
     // What another source raises there is not the plugin's to end.
     server.position = BOAT.at1643;
     await jest.advanceTimersByTimeAsync(1_000);
-    server.tree.set(sentPaths(f)[0] ?? "", { $source: "other", value: { state: "alert" } });
+    server.tree.set(at, { $source: "other", value: { state: "alert" } });
     Object.assign(server, { position: BOAT.clear, loses: true });
     await jest.advanceTimersByTimeAsync(3_000);
-    expect(sentStates(f).slice(4)).toEqual(["alert", "normal"]);
+    expect(sentStates(f).slice(5)).toEqual(["alert", "normal"]);
     plugin.stop();
   });
 
@@ -1103,10 +1110,10 @@ describe("plugin with Traficom enabled", () => {
     await settle();
     Object.assign(server, { position: BOAT.at1647, readable: false });
     await jest.advanceTimersByTimeAsync(3_000);
-    // One evaluation raises the second and ends the first, and looks both up.
+    // One evaluation raises the second and ends the first, whose path it cannot look up.
     expect(f.deltas.map((d) => d.values.map(stateOf))).toEqual([["alert"], ["alert", "normal"]]);
-    expect(server.looked).toEqual(f.deltas[1]?.values.map((v) => v.path));
-    expect(f.logged).toEqual(Array(2).fill("notifications: no tree"));
+    expect(server.looked).toEqual([f.deltas[0]?.values[0]?.path]);
+    expect(f.logged).toEqual(["notifications: no tree"]);
     plugin.stop();
   });
 
@@ -1144,7 +1151,7 @@ describe("plugin with Traficom enabled", () => {
     expect(raised[0]?.value).toMatchObject({ state: "alert", method: ["visual", "sound"] });
     expect(f.statuses.at(-1)).toBe(`Traficom: 11 in force, read 2026-12-06 10:05Z${OTHERS_OFF}`);
     plugin.stop();
-    expect(notifications().slice(1)).toEqual([{ path: raised[0]?.path, value: ENDED }]);
+    expect(notifications().slice(1)).toEqual([endOf(raised[0])]);
   });
 
   test("plan §6.5: a source switched off is held and not shown, and shows again when switched on", async () => {
@@ -1312,7 +1319,7 @@ describe("plugin with Traficom enabled", () => {
       { path, value: expect.objectContaining({ state: "normal" }) }
     ]);
     plugin.stop();
-    expect(notifications().slice(2)).toEqual([{ path, value: ENDED }]);
+    expect(notifications().slice(2)).toEqual([endOf(notifications()[1])]);
   });
 
   test("a restart without a vessel position keeps an alert whose removal failed at stop", async () => {
@@ -1345,7 +1352,7 @@ describe("plugin with Traficom enabled", () => {
     expect(notifications()[1]).toEqual(notifications()[0]);
     expect(f.statuses.at(-1)).toContain("notifications not updated: no vessel position");
     plugin.stop();
-    expect(notifications().slice(2)).toEqual([{ path: notifications()[0]?.path, value: ENDED }]);
+    expect(notifications().slice(2)).toEqual([endOf(notifications()[1])]);
   });
 
   test("a delta the server refuses is logged, sent again, and does not stop the plugin", async () => {

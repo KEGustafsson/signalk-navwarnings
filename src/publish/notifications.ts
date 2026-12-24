@@ -130,6 +130,16 @@ function ended(
   };
 }
 
+/**
+ * The `normal` that ends a notice when the plugin stops: what signalk-server 2.38.2 makes of a
+ * `null`. For a `null` it ends the notice it holds also when the delta is then lost, so the loss
+ * would not show.
+ */
+function stopped(before: NotificationValue | undefined): NotificationValue {
+  const data = before?.data;
+  return { state: "normal", method: [], message: "", ...(data === undefined ? {} : { data }) };
+}
+
 function same(a: NotificationValue, b: NotificationValue): boolean {
   return (
     a.state === b.state &&
@@ -170,7 +180,7 @@ export class Notifier {
 
   constructor(
     private readonly send: (values: PathValue[]) => void,
-    /** Sends again what the server lost of what it was sent: at each evaluation, after its sends. */
+    /** Sends again the ends that the server lost: at each evaluation, after its own sends. */
     private readonly sendAgain: () => void = () => undefined
   ) {}
 
@@ -333,7 +343,7 @@ export class Notifier {
     }
     const values = [...this.touched].map((key) => ({
       path: `${NOTIFICATION_ROOT}.${key}`,
-      value: null
+      value: stopped(this.unsure.get(key) ?? this.sent.get(key))
     }));
     this.send(values);
     this.touched.clear();
