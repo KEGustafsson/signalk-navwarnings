@@ -37,8 +37,8 @@ All notable changes to signalk-navwarnings are documented here.
 - `warnings.json` is flushed to the disk before it replaces the last one. At a shutdown the plugin
   waits for its last write, and the server logs one that failed.
 - A notification, or its end, that the server loses without an error or that another plugin's filter
-  drops is sent again until the server shows it (plan §7.2). One that such a filter changes could be
-  sent again every second, with its sound; it is sent once now.
+  drops is sent again until the server shows it. Each value has an id for that, `data.sendId` (plan
+  §7.2). One that a filter changes is no longer sent again every second.
 
 #### Sources
 

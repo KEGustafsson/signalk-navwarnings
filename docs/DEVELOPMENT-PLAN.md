@@ -1420,20 +1420,19 @@ vessel position`.
   status says so; an `alert` on the route ends only when a read succeeds and the route is gone or
   clear of the warning.
 
-**3. What is to be shown is sent until the server shows it** (`src/publish/own-values.ts`). The
-plugin evaluates all warnings every second and on every store change, and sends what is new, what
-says something else (its state, text or reporting sources) and what has ended, as `normal` with the
-reason.
+**3. What is to be shown is sent until the server shows it, and again when it no longer does**
+(`src/publish/own-values.ts`). The plugin evaluates all warnings every second and on every store
+change, and sends what is new, what says something else (its state, text or reporting sources) and
+what has ended, as `normal` with the reason.
 
 - The server can refuse a send, log what goes wrong with a value and return, or pass it to the delta
-  filter of another plugin that drops it (signalk-server 2.38.2). So the plugin looks at what the
-  data tree shows of it at that path. A value has arrived when the tree shows one that the server
-  was given since, raised or ended as it is: a filter may have changed it, and the user may have
-  acknowledged one whose end was lost.
-- One that has not arrived is sent again after 1 s, then after twice as long each time and at most
-  every 60 s, each in a send of its own, also after a stop and start. A `warn` sounds each time,
-  also when a filter moves it to another path or holds it back for over a second, or when the tree
-  cannot be read: nothing shows that anybody heard it.
+  filter of another plugin, which can drop it, change it or hold it back (signalk-server 2.38.2). So
+  each value has an id of its own, `data.sendId`, and at each evaluation the plugin looks whether
+  the data tree shows the last one it sent for each path. A filter may change the rest of it.
+- One that the tree does not show is sent again after 1 s, then after twice as long each time and at
+  most every 60 s, each in a send of its own, also after a stop and start. A `warn` asks for its
+  sound each time, also when a filter takes out the id, moves it to another path or holds it back
+  for over a second, or when the tree cannot be read: nothing shows that anybody heard it.
 - The server keeps the path of an ended one too, and can only remove all of a plugin's values at
   once (`deltaCache.removeSource`), so the plugin removes its values (§7.1) when none of its
   notifications is raised any more, and again at stop when that failed. Until then an ended one
@@ -1441,18 +1440,19 @@ reason.
   whose end was lost stays raised until that arrives: removing it would take the raised ones too.
   Sending those again, as 0.1.1 did, could sound them again, and what lost the end could lose them
   as well.
-- At a stop each one that is raised ends, with a `normal`. For a `null` signalk-server 2.38.2 ends
-  the one it holds itself, also when the delta is lost then, so the loss would not show.
+- At a stop each one that is raised ends with a `normal`, not a `null` as up to 0.1.1, which has no
+  id to look for. When the server loses that and cannot remove the values either, it shows the
+  notification until the plugin starts again or the server does.
 
 The message names why (`near the boat`, `the boat is inside it`, `ahead on the boat's course within
 30 min`, `on the active route`), the identifier and the first line of the text that says something
 of the warning, not `SECURITE`, the sender, the time sent or the identifier again; while it is
 raised it ends with `Unofficial copy: keep NAVTEX and VHF.`, since a client may show the
-notification and nothing else of the warning. `data` holds the notice of invariant 6, the key,
-authority, identifier and each reporting source with its attribution, in source id order (invariant
-6), so a source that stops listing a warning another still lists does not send it again. An end
-gives its reason and the identifier. The message carries no distance, so it does not change, and
-sound again, at each fix.
+notification and nothing else of the warning. `data` holds the id of rule 3, the notice of invariant
+6, the key, authority, identifier and each reporting source with its attribution, in source id order
+(invariant 6), so a source that stops listing a warning another still lists does not send it again.
+An end gives its reason and the identifier. The message carries no distance, so it does not change,
+and sound again, at each fix.
 
 ### 7.3 Status and REST
 

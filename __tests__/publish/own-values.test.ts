@@ -7,11 +7,17 @@ import { OwnValues } from "../../src/publish/own-values";
 
 const T0 = Date.UTC(2026, 11, 24, 12);
 
+/** A value as it was before it got an id of its own. */
+function plain({ path, value }: PathValue): PathValue {
+  const { sendId: _, ...data } = value.data as NotificationValue["data"] & { sendId?: string };
+  return { path, value: { ...value, data } };
+}
+
 /** A server that keeps the last value of each path, as signalk-server does, and can remove them. */
 function server(withCache = true) {
   const tree = new Map<string, NotificationValue>();
-  const givenAt = new Map<string, string>();
-  const sent: (readonly PathValue[])[] = [];
+  const sent: PathValue[][] = [];
+  const lost: PathValue[] = [];
   const removed: string[] = [];
   const errors: unknown[] = [];
   const is = {
@@ -26,21 +32,13 @@ function server(withCache = true) {
     reads: true,
     shows: (own: object | undefined): unknown => own
   };
-  /** The server is given a value at a path of this plugin. */
-  const give = (p: string, value: NotificationValue): void => {
-    tree.set(p, value);
-    givenAt.set(p, new Date(is.nowMs).toISOString());
-  };
+  const give = ({ path, value }: PathValue): void => void tree.set(path, is.makes(value));
   const app = {
     getSelfPath: (p: string): unknown => {
       if (!is.reads) {
         throw new Error("no tree");
       }
-      if (p === "navigation.position") {
-        return { $source: "gps", value: {} };
-      }
-      const own = { $source: PLUGIN_ID, value: tree.get(p), timestamp: givenAt.get(p) };
-      return is.shows(tree.has(p) ? own : undefined);
+      return is.shows(tree.has(p) ? { $source: PLUGIN_ID, value: tree.get(p) } : undefined);
     },
     ...(withCache && {
       deltaCache: {
@@ -54,11 +52,11 @@ function server(withCache = true) {
   const own = new OwnValues(
     app,
     (values) => {
-      sent.push(values);
+      sent.push(values.map(plain));
       if (is.refuses === "before") {
         throw new Error("refused");
       }
-      values.filter((v) => !is.loses(v)).forEach((v) => give(v.path, is.makes(v.value)));
+      values.forEach((v) => (is.loses(v) ? lost.push(v) : give(v)));
       if (is.refuses === "after") {
         throw new Error("refused");
       }
@@ -74,7 +72,9 @@ function server(withCache = true) {
       own.update([]);
       return sent.length > before;
     });
-  return { own, is, tree, give, sent, removed, errors, app, evaluate };
+  /** What it holds. */
+  const shown = () => [...tree].map(([path, value]) => plain({ path, value }));
+  return { own, is, tree, give, shown, sent, lost, removed, errors, app, evaluate };
 }
 
 const data = { notice: "", key: "", authority: "", identifier: "", sources: [] };
@@ -92,7 +92,7 @@ const isEnd = ({ value }: { value: NotificationValue }) => value.state === "norm
 describe("what the server holds from this plugin", () => {
   test("removeAll removes it, and once", () => {
     const s = server();
-    s.tree.set("resources.notes.X", normal);
+    s.give({ path: "resources.notes.X", value: normal });
     s.own.removeAll();
     s.own.removeAll();
     expect([s.removed, s.tree.size, s.sent]).toEqual([[PLUGIN_ID], 0, []]);
@@ -104,7 +104,13 @@ describe("what the server holds from this plugin", () => {
     s.own.update([{ path: path(1), value: normal }]);
     // Before: every value was removed, and the one of path 2 sent again, with its sound.
     expect(s.sent.slice(1)).toEqual([[{ path: path(1), value: normal }]]);
-    expect([s.removed, s.tree.get(path(1)), s.tree.get(path(2))]).toEqual([[], normal, warn(2)]);
+    expect([s.removed, s.shown()]).toEqual([
+      [],
+      [
+        { path: path(1), value: normal },
+        { path: path(2), value: warn(2) }
+      ]
+    ]);
     s.own.update([{ path: path(2), value: normal }]);
     expect([s.removed, s.tree.size, s.sent.length]).toEqual([[PLUGIN_ID], 0, 3]);
   });
@@ -163,7 +169,7 @@ describe("what has not arrived", () => {
       });
       expect(at).toEqual([1, 3, 7, 15, 31, 63, 123, 183]);
       expect(s.sent.slice(before.length)).toEqual(Array(9).fill(values));
-      expect([...s.tree]).toEqual(isEnd({ value }) ? [] : [[path(1), value]]);
+      expect(s.shown()).toEqual(isEnd({ value }) ? [] : values);
     }
   );
 
@@ -192,41 +198,108 @@ describe("what has not arrived", () => {
     s.is.loses = isEnd;
     expect(s.evaluate(1)).toEqual([1]);
     expect(s.sent.slice(2)).toEqual(values.map((v) => [v]));
-    expect([s.removed, s.tree.get(path(2)), s.tree.get(path(3))]).toEqual([[], warn(2), warn(3)]);
+    expect([s.removed, s.shown().slice(1)]).toEqual([
+      [],
+      [
+        { path: path(2), value: warn(2) },
+        { path: path(3), value: warn(3) }
+      ]
+    ]);
   });
 
   test("a later value takes its place, and one that was only late is not sent again", () => {
     const s = server();
-    s.own.update([{ path: path(1), value: warn(1) }]);
-    s.is.nowMs += 1000;
     s.is.loses = () => true;
-    s.own.update([{ path: path(1), value: normal }]);
+    s.own.update([{ path: path(1), value: alert }]);
     s.own.update([{ path: path(1), value: warn(1) }]);
     s.own.update([]);
-    s.give(path(1), warn(1));
+    s.lost.slice(-1).forEach(s.give);
     expect(s.evaluate(100)).toEqual([]);
-    expect(s.sent).toHaveLength(3);
+    expect(s.sent).toHaveLength(2);
+  });
+
+  test("one that a filter held back and lets go after a later one gives way to that again", () => {
+    // Before: the later one had arrived, so nobody saw that a client no longer showed it.
+    for (const [held, later] of [
+      [normal, warn(2)],
+      [alert, warn(2)],
+      [warn(2), normal]
+    ] as const) {
+      const s = server();
+      s.own.update([1, 9].map((n) => ({ path: path(n), value: warn(n) })));
+      s.is.loses = () => true;
+      s.own.update([{ path: path(1), value: held }]);
+      s.is.loses = () => false;
+      s.own.update([{ path: path(1), value: later }]);
+      expect(s.evaluate(100)).toEqual([]);
+      s.lost.forEach(s.give);
+      expect(s.evaluate(100)).toEqual([1]);
+      expect(s.shown()[0]).toEqual({ path: path(1), value: later });
+    }
+  });
+
+  test("one that a filter lets go after its end was removed is ended again", () => {
+    for (const another of [false, true]) {
+      const s = server();
+      s.is.loses = (v) => !isEnd(v);
+      s.own.update([{ path: path(1), value: warn(1) }]);
+      s.own.update([{ path: path(1), value: normal }]);
+      expect([s.evaluate(100), s.shown()]).toEqual([[], []]);
+      s.is.loses = () => false;
+      if (another) {
+        s.own.update([{ path: path(2), value: warn(2) }]);
+      }
+      s.lost.forEach(s.give);
+      if (another) {
+        // The end of the other one removes this one too, which a client goes on showing.
+        s.own.update([{ path: path(2), value: normal }]);
+      }
+      s.evaluate(100);
+      const ends = s.sent.flat().filter((v) => v.path === path(1) && isEnd(v));
+      expect([ends.length, s.shown()]).toEqual([2, []]);
+    }
+  });
+
+  test("an earlier one is not taken for the one that was lost, whatever the clock says", () => {
+    // Before: told by the time the server gave, so not within a millisecond or after a clock was set back.
+    for (const ms of [1000, 0, -3_600_000]) {
+      const s = server();
+      s.own.update([{ path: path(1), value: alert }]);
+      s.is.nowMs += ms;
+      s.is.refuses = "before";
+      s.own.update([{ path: path(1), value: warn(1) }]);
+      s.is.refuses = undefined;
+      expect(s.evaluate(100)).toEqual([1]);
+      expect(s.shown()).toEqual([{ path: path(1), value: warn(1) }]);
+    }
   });
 
   test("an end has not arrived when the user acknowledges the notification", () => {
-    // The server gives the notification again then, with a new time.
     const s = server();
     s.own.update([{ path: path(1), value: warn(1) }]);
     s.is.loses = () => true;
     s.own.update([{ path: path(1), value: normal }]);
     s.is.loses = () => false;
-    s.give(path(1), { ...warn(1), method: [] });
+    // The server changes the notification it holds, and gives it again.
+    Object.assign(s.tree.get(path(1)) ?? {}, { method: [] });
     expect(s.evaluate(100)).toEqual([1]);
     expect(s.sent.at(-1)).toEqual([{ path: path(1), value: normal }]);
   });
 
-  test("a value that a filter changes has arrived, and what is sent stays as it was", () => {
-    const s = server();
-    s.is.makes = (value) => Object.assign(value, { state: "alert", message: "changed" });
-    const values = [{ path: path(1), value: warn(1) }];
-    s.own.update(values);
-    expect(s.evaluate(100)).toEqual([]);
-    expect(values).toEqual([{ path: path(1), value: warn(1) }]);
+  test("a value that a filter changes has arrived, and one that it drops then is sent again as it was", () => {
+    for (const state of ["alert", "normal"] as const) {
+      const s = server();
+      const changes = (value: NotificationValue) => Object.assign(value, { state, message: "" });
+      s.is.makes = changes;
+      s.own.update([{ path: path(1), value: warn(1) }]);
+      expect(s.evaluate(100)).toEqual([]);
+      s.is.makes = (value) => value;
+      s.is.loses = ({ value }) => changes(value) === value;
+      s.own.update([{ path: path(1), value: warn(2) }]);
+      s.is.loses = () => false;
+      expect(s.evaluate(100)).toEqual([1]);
+      expect(s.shown()).toEqual([{ path: path(1), value: warn(2) }]);
+    }
   });
 
   test("while the data tree cannot be read all is sent again, and what arrived no more once it can", () => {
@@ -234,27 +307,21 @@ describe("what has not arrived", () => {
     s.is.reads = false;
     s.own.update([{ path: path(1), value: warn(1) }]);
     expect(s.evaluate(10)).toEqual([1, 3, 7]);
-    expect(s.errors).toEqual(Array(7).fill(new Error("no tree")));
+    expect(s.errors[0]).toEqual(new Error("no tree"));
     s.is.reads = true;
     expect(s.evaluate(100)).toEqual([]);
   });
 
   test("another source's value at the path is not this plugin's, whose own is looked for beside it", () => {
-    const other = { $source: "other", value: normal, timestamp: new Date(T0 + 9e6).toISOString() };
+    const other = { $source: "other", value: normal };
     const beside = (own?: object) => ({ ...other, values: { other, [PLUGIN_ID]: own } });
-    const again = [
-      { shows: () => other, loses: false },
-      { shows: beside, loses: true },
-      { shows: beside, loses: false }
-    ].map(({ shows, loses }) => {
+    const again = [() => other, beside].map((shows) => {
       const s = server(false);
+      s.is.shows = shows;
       s.own.update([{ path: path(1), value: warn(1) }]);
-      s.is.nowMs += 1000;
-      Object.assign(s.is, { shows, loses: () => loses });
-      s.own.update([{ path: path(1), value: normal }]);
       return s.evaluate(1).length;
     });
-    expect(again).toEqual([1, 1, 0]);
+    expect(again).toEqual([1, 0]);
   });
 
   test("a clock that is set back holds nothing up", () => {
@@ -282,7 +349,12 @@ describe("what has not arrived", () => {
       seconds: fc.integer({ min: 1, max: 9 })
     });
     const raisedOf = (of: Iterable<[string, NotificationValue]>) =>
-      JSON.stringify([...of].filter(([, value]) => !isEnd({ value })).sort());
+      JSON.stringify(
+        [...of]
+          .filter(([, value]) => !isEnd({ value }))
+          .map(([p, value]) => plain({ path: p, value }))
+          .sort((a, b) => (a.path < b.path ? -1 : 1))
+      );
     fc.assert(
       fc.property(fc.array(step, { maxLength: 8 }), fc.boolean(), (steps, withCache) => {
         const s = server(withCache);
@@ -302,8 +374,6 @@ describe("what has not arrived", () => {
           [...wanted].every(([p, value]) => isEnd({ value }) || !arrived.has(p) || s.tree.has(p));
         const during = steps.every(({ changes, loses, refuses, reads, seconds }) => {
           const values = changes.map(({ n, value }) => ({ path: path(n), value }));
-          // The server gives the time in milliseconds: two values within one cannot be told apart.
-          s.is.nowMs += 1;
           for (const v of values) {
             wanted.set(v.path, v.value);
             arrived.delete(v.path);
