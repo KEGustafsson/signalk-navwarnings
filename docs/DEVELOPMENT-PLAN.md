@@ -1393,7 +1393,8 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
 - A position, COG or SOG older than 2 min, or that cannot be read, is not used, save as below.
   Without a current position the status says `notifications not updated: no vessel position` (or
   that the position is old), and nothing is raised or cleared, with these exceptions:
-  - The notice of a warning that is no longer in force ends.
+  - The notice of a warning that is no longer in force, or that no source that is read reports
+    (§6.5), ends.
   - A warning in force that had a notice when a position last judged it is judged by the last known
     position, as the warning now is: by its text, shape, start and sources, of which it names none
     that is not read (§6.5). So at its start it becomes an `alert`, which sounds, when the last
@@ -1401,24 +1402,25 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
     or its source was gone, the warning was withdrawn or had expired, or the plugin was stopped, and
     that is back. The margin that keeps a notice counts for the shapes the warning had when the last
     known position gave it, whether or not it is raised, and for no others.
+  - When the last known position no longer gives such a warning one, as when its shape was
+    corrected, the notice it has stays as a `warn`, which does not sound.
   - One that has no shape cannot be judged: it keeps the notice it has, and does not begin to sound
     until it has a shape again, except that an `alert` whose last send was not confirmed is sent
     again as below.
-  - When the last known position no longer gives such a warning one, as when its shape was
-    corrected, the notice it has stays as a `warn`, which does not sound.
   - An `alert` or `warn` whose last send was not confirmed is sent again: it may already be shown,
-    so this keeps it from going missing. A `normal` whose send was not confirmed is not, since that
-    would clear a notice: the notice last raised before it, whether or not its own send was
-    confirmed, is sent again in its place. When the last known position does not judge the warning,
-    since the boat was clear of it or it has no shape, that is as it was, and again each time the
-    warning's text or sources change. An `alert` is sent with its sound, so it can sound again when
-    the `normal` did reach the server. A `warn` is sent as a `warn`: only the last known position,
-    as above, makes it an `alert` at its start. The `normal` is sent when the position is known
-    again and the boat is still clear of the warning.
-  - The last known position is the last one used. When the plugin starts, it is the one the server
-    then holds, if any, however old, since the boat may have moved while the plugin was stopped. It,
-    and which warnings had a notice by a position, are held in memory: they are kept while the
-    plugin is stopped and lost when the server restarts.
+    so this keeps it from going missing. A `normal` of a listed warning in force whose send was not
+    confirmed is not, since that would clear a notice: the notice last raised before it, whether or
+    not its own send was confirmed, is sent again in its place. When the last known position does
+    not judge the warning, since the boat was clear of it or it has no shape, that is as it was, and
+    again each time the warning's text or sources change. An `alert` is sent with its sound, so it
+    can sound again when the `normal` did reach the server. A `warn` is sent as a `warn`: only the
+    last known position, as above, makes it an `alert` at its start. The `normal` is sent when the
+    position is known again and the boat is still clear of the warning.
+  - The last known position is the last one used, with its course and speed. When the plugin starts,
+    it is the one the server then holds, if any, however old, since the boat may have moved while
+    the plugin was stopped; when that is another one, it has no course or speed. It, and which
+    warnings had a notice by a position, are held in memory: they are kept while the plugin is
+    stopped and lost when the server restarts.
 - The route is read every 10 s, one read at a time. A read with no answer within 30 s is given
   up and a new one started; the answer of a read given up is dropped. A server without the
   Course API, a route without waypoints, a route that could not be read and a read given up are
@@ -1451,8 +1453,9 @@ an end. One that names a source that is not read any more is not, also when the 
 so none sounds for a source that has since been switched off. A server without that removal keeps the end it was sent. The plugin keeps what it
 sent across a stop and start, so when the server refuses that removal, the next start ends what
 is no longer raised and sends again what is still raised, since the removal may have reached the
-server. Without a vessel position it ends only what is no longer in force and sends again each
-notice still in force. The next stop removes the paths again.
+server. Without a vessel position it ends only the notice of a warning that is no longer in force,
+or that no source that is read reports, and sends the others again. The next stop removes the paths
+again.
 
 ### 7.3 Status and REST
 
