@@ -25,10 +25,17 @@ function deltaCacheOf(app: unknown): DeltaCache | undefined {
  * server keeps the path of an ended one too, and can only remove all of a plugin's values at once.
  * So they are removed when none of the notifications is raised any more: until then an ended one
  * stays as it ended, since removing it would take the raised ones too, and sending those again
- * could sound them again. On a server without a removable cache the ends stay.
+ * could sound them again. Only an end that the server loses twice takes them with it (`sendAgain`).
+ * On a server without a removable cache the ends stay.
  */
 export class OwnValues {
-  private readonly raised = new Set<string>();
+  /** What is raised, as last sent. */
+  private readonly raised = new Map<string, PathValue["value"]>();
+  /** What the server lost, as last sent: an end after which it still showed the notice, or a raised
+   *  one that was removed. It is sent again until the server shows something at its path. */
+  private readonly lost = new Map<string, PathValue["value"]>();
+  /** The lost ones that may only be late: `sendAgain` leaves each to its next call. */
+  private readonly late = new Set<string>();
   /** Whether there may be values to remove: at first, and from each send until a removal that does
    *  not throw. */
   private holds = true;
@@ -37,8 +44,9 @@ export class OwnValues {
     private readonly app: unknown,
     private readonly send: (values: readonly PathValue[]) => void,
     private readonly onError: (error: unknown) => void,
-    /** Whether the server shows a path of this plugin raised. */
-    private readonly isRaised: (path: string) => boolean = () => false
+    /** Whether the server shows this plugin's notification at a path raised; `undefined` when it
+     *  shows nothing there, or cannot say. */
+    private readonly isRaised: (path: string) => boolean | undefined = () => undefined
   ) {}
 
   /**
@@ -46,9 +54,12 @@ export class OwnValues {
    * first start values restored after a restart, and at a stop what a removal that failed has left.
    */
   removeAll(): void {
-    if (this.raised.size > 0 || !this.holds) {
-      return;
+    if (this.raised.size === 0 && this.holds) {
+      this.evict();
     }
+  }
+
+  private evict(): void {
     try {
       deltaCacheOf(this.app)?.removeSource(PLUGIN_ID);
       this.holds = false;
@@ -65,16 +76,55 @@ export class OwnValues {
   update(values: readonly PathValue[]): void {
     this.holds = true;
     this.send(values);
+    let arrived = false;
     for (const { path, value } of values) {
-      if (isEnd(value)) {
+      const end = isEnd(value);
+      if (end) {
         this.raised.delete(path);
       } else {
-        this.raised.add(path);
+        this.raised.set(path, value);
       }
+      // The server logs what goes wrong with a value and returns, so one can be lost without a word.
+      const shown = this.isRaised(path);
+      const missing = shown === undefined && this.lost.has(path);
+      if (missing || (end && shown === true)) {
+        if (!this.lost.has(path)) {
+          this.late.add(path);
+        }
+        this.lost.set(path, value);
+      } else {
+        this.lost.delete(path);
+      }
+      arrived ||= !missing;
     }
-    // An end that the server lost is sent again only while the server shows the notice.
-    if (!values.some(({ path, value }) => isEnd(value) && this.isRaised(path))) {
+    if (arrived) {
       this.removeAll();
+    }
+  }
+
+  /**
+   * Called after the sends of each evaluation. Sends again what the server lost before them, each in
+   * a send of its own, so that what a filter drops takes no other with it. When an end is lost again
+   * while others are raised, the server would go on showing its notice: all are removed then, and the
+   * raised ones sent again.
+   */
+  sendAgain(): void {
+    const due = [...this.lost].filter(([path]) => !this.late.has(path));
+    this.late.clear();
+    this.sendEach(due);
+    const stays = () => due.some(([path]) => !this.raised.has(path) && this.isRaised(path));
+    if (stays()) {
+      this.evict();
+      // A server without a removable cache still shows it, and the raised ones too.
+      const removed = stays() ? [] : [...this.raised].filter(([path]) => !this.isRaised(path));
+      removed.forEach(([path, value]) => this.lost.set(path, value));
+      this.sendEach(removed);
+    }
+  }
+
+  private sendEach(values: readonly [string, PathValue["value"]][]): void {
+    for (const [path, value] of values) {
+      this.update([{ path, value }]);
     }
   }
 }

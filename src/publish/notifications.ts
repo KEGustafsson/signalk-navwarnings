@@ -170,8 +170,8 @@ export class Notifier {
 
   constructor(
     private readonly send: (values: PathValue[]) => void,
-    /** Whether the server shows a path of this plugin raised. */
-    private readonly isRaised: (path: string) => boolean = () => false
+    /** Sends again what the server lost of what it was sent: at each evaluation, after its sends. */
+    private readonly sendAgain: () => void = () => undefined
   ) {}
 
   /** Sends what changed in the notices that the boat's position gives. */
@@ -201,6 +201,7 @@ export class Notifier {
     }
     this.ends(changed, (key) => notices.has(key), byKey);
     this.commit(changed, (key) => notices.get(key));
+    this.sendAgain();
   }
 
   /**
@@ -208,9 +209,8 @@ export class Notifier {
    * warnings in force. One of those that has a notice, or is in `judged`, and that has a shape, has
    * what the last known position gives it as it now is (`byLast`).
    * Any other that may still be shown stays, since a `normal` would clear it without a position,
-   * and does not begin to sound. Only an end that the server lost is sent again. An alert whose own
-   * send was not confirmed comes first. What changed is sent, and what a send left uncertain is
-   * sent again.
+   * and does not begin to sound. An alert whose own send was not confirmed comes first. What changed
+   * is sent, and what a send left uncertain is sent again.
    */
   endExcept(
     keep: ReadonlySet<WarningKey>,
@@ -259,20 +259,12 @@ export class Notifier {
     byKey: ReadonlyMap<WarningKey, NavWarning>
   ): void {
     for (const key of new Set([...this.sent.keys(), ...this.unsure.keys()])) {
-      if (!kept(key) && !this.isOver(key)) {
-        changed.set(key, ended(key, byKey.get(key), this.unsure.get(key) ?? this.sent.get(key)));
+      const tried = this.unsure.get(key);
+      const before = this.sent.get(key);
+      if (!kept(key) && (tried !== undefined || before?.state !== "normal")) {
+        changed.set(key, ended(key, byKey.get(key), tried ?? before));
       }
     }
-  }
-
-  /** Whether the notice of `key` has ended in the server too. The server logs what goes wrong with
-   *  a value and returns, so an end can be lost without a word: it still shows the notice then. */
-  private isOver(key: WarningKey): boolean {
-    return (
-      !this.unsure.has(key) &&
-      this.sent.get(key)?.state === "normal" &&
-      !this.isRaised(`${NOTIFICATION_ROOT}.${key}`)
-    );
   }
 
   /**
@@ -314,7 +306,7 @@ export class Notifier {
       this.judged.delete(key);
       this.sentNotices.delete(key);
       this.unsureNotices.delete(key);
-      if (this.isOver(key)) {
+      if (!this.unsure.has(key) && this.sent.get(key)?.state === "normal") {
         this.sent.delete(key);
         this.touched.delete(key);
       }
