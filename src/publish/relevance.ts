@@ -115,15 +115,23 @@ function nearestOnRoute(route: RouteDistances, warning: NavWarning): number {
   return best;
 }
 
+/** The notice a warning had, and the warning with the shapes it still has of those it was for. */
+interface Held {
+  readonly notice: Notice;
+  readonly warning: NavWarning;
+}
+
 /**
  * The alert for a boat at `position`, given the notice raised before. Only the
  * warning's areas make the boat inside: a point or line of the same warning
  * near the boat does not, nor does it keep an earlier "inside".
  */
-function alert(position: Position, warning: NavWarning, was: Notice | undefined): Notice {
-  const wasInside = was?.state === "alert" && was.reason === INSIDE;
-  const area = nearest(preparePath([position], INSIDE_KEEP_M), warning, true);
-  const inside = area === 0 || (wasInside && area <= INSIDE_KEEP_M);
+function alert(position: Position, warning: NavWarning, held: Held | undefined): Notice {
+  const wasInside = held?.notice.state === "alert" && held.notice.reason === INSIDE;
+  const at = preparePath([position], INSIDE_KEEP_M);
+  const inside =
+    nearest(at, warning, true) === 0 ||
+    (wasInside && nearest(at, held.warning, true) <= INSIDE_KEEP_M);
   // No distance in it: a message that changed with every fix would be sent again each time.
   return { state: "alert", reason: inside ? INSIDE : "near the boat" };
 }
@@ -179,19 +187,23 @@ export function isJudged(warning: NavWarning): boolean {
 }
 
 /** The notice for one warning in force with a shape, given the one raised before. */
-function judge(warning: NavWarning, was: Notice | undefined, t: Tracks): Notice | undefined {
-  const here = nearest(t.at, warning);
-  if (here <= t.raise || (was?.state === "alert" && here <= t.keep)) {
-    return alert(t.position, warning, was);
+function judge(warning: NavWarning, held: Held | undefined, t: Tracks): Notice | undefined {
+  const { at, ahead, route } = t;
+  const near = (w: NavWarning): number => nearest(at, w);
+  const keepsAlert = (): boolean => held?.notice.state === "alert" && near(held.warning) <= t.keep;
+  if (near(warning) <= t.raise || keepsAlert()) {
+    return alert(t.position, warning, held);
   }
-  const limit = was === undefined ? t.raise : t.keep;
-  if (t.ahead !== undefined && nearest(t.ahead, warning) <= limit) {
+  /** Within the distance, or for the shapes that had a notice, within the wider margin. */
+  const within = (metres: (w: NavWarning) => number): boolean =>
+    metres(warning) <= t.raise || (held !== undefined && metres(held.warning) <= t.keep);
+  if (ahead !== undefined && within((w) => nearest(ahead, w))) {
     return {
       state: "warn",
       reason: `ahead on the boat's course within ${Math.round(t.lookAheadS / 60)} min`
     };
   }
-  if (t.route !== undefined && nearestOnRoute(t.route, warning) <= limit) {
+  if (route !== undefined && within((w) => nearestOnRoute(route, w))) {
     return { state: "warn", reason: "on the active route" };
   }
   return undefined;
@@ -204,6 +216,8 @@ function judge(warning: NavWarning, was: Notice | undefined, t: Tracks): Notice 
  * `KEEP_FACTOR` margin. `route` is the active route's waypoints, if any; give
  * the same array for the same route, and it is measured against each shape once.
  * A warning that starts after `nowMs` raises a `warn` at most, which says when.
+ * `shapesHeld` gives a warning with those of its shapes that the notice in
+ * `previous` was for: only they have the margin.
  */
 export function relevance(
   warnings: readonly NavWarning[],
@@ -211,7 +225,8 @@ export function relevance(
   route: readonly Position[] | undefined,
   settings: RelevanceSettings,
   previous: ReadonlyMap<WarningKey, Notice>,
-  nowMs: number
+  nowMs: number,
+  shapesHeld: (warning: NavWarning) => NavWarning = (w) => w
 ): Map<WarningKey, Notice> {
   const { alertDistanceM: raise, lookAheadS } = settings;
   const keep = raise * KEEP_FACTOR;
@@ -232,7 +247,8 @@ export function relevance(
     }
     const was = previous.get(w.key);
     // Judged by where the boat is as after its start, with the same margins.
-    const notice = judge(w, was?.atStart ?? was, tracks);
+    const held = was && { notice: was.atStart ?? was, warning: shapesHeld(w) };
+    const notice = judge(w, held, tracks);
     if (notice !== undefined) {
       out.set(w.key, startsLater(w, nowMs) ? before(w.validFrom, notice) : notice);
     }
@@ -249,9 +265,8 @@ export interface Judged {
 
 /**
  * What the boat's last known position gives the warnings that had a notice when a position last
- * judged them, as they now are. When that was this position, the notice it gave is kept with the
- * wider margin, as at a further fix, by the shapes the warning still has. Any other shape has to be
- * within the distance.
+ * judged them, as they now are. When that was this position, the margin that keeps a notice counts
+ * as at a further fix, for the shapes the warning then had. Any other has to be within the distance.
  */
 export function relevanceByLast(
   warnings: readonly NavWarning[],
@@ -261,28 +276,17 @@ export function relevanceByLast(
   judged: ReadonlyMap<WarningKey, Judged>,
   nowMs: number
 ): Map<WarningKey, Notice> {
-  const had = warnings.filter((w) => judged.has(w.key));
-  const out = relevance(had, boat, route, settings, new Map(), nowMs);
   const gave = new Map<WarningKey, Notice>();
-  const unchanged: NavWarning[] = [];
-  for (const w of had) {
-    const was = judged.get(w.key);
-    if (was?.boat === boat) {
-      const shapes = new Set(was.geometry.map((g) => textOf(g.shape)));
-      gave.set(w.key, was.notice);
-      unchanged.push({ ...w, geometry: w.geometry.filter((g) => shapes.has(textOf(g.shape))) });
+  for (const [key, was] of judged) {
+    if (was.boat === boat) {
+      gave.set(key, was.notice);
     }
   }
-  for (const [key, notice] of relevance(unchanged, boat, route, settings, gave, nowMs)) {
-    if (isAlert(notice) || !isAlert(out.get(key))) {
-      out.set(key, notice);
-    }
-  }
-  return out;
-}
-
-function isAlert(notice: Notice | undefined): boolean {
-  return (notice?.atStart ?? notice)?.state === "alert";
+  const had = warnings.filter((w) => judged.has(w.key));
+  return relevance(had, boat, route, settings, gave, nowMs, (w) => {
+    const shapes = new Set(judged.get(w.key)?.geometry.map((g) => textOf(g.shape)));
+    return { ...w, geometry: w.geometry.filter((g) => shapes.has(textOf(g.shape))) };
+  });
 }
 
 /** A shape as text, to compare it with one that was read again. Shapes do not change. */

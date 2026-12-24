@@ -28,9 +28,9 @@ All notable changes to signalk-navwarnings are documented here.
 - `warnings.json` is flushed to the disk before it replaces the last one.
 - While the boat's position is not known, a notification that stays no longer names a source that
   was switched off when another still reports the warning.
-- A notification that ended because the plugin stopped, its source was switched off or its warning
-  lost its position comes back when that is back, also while the boat's position is not known: then
-  by its last known position.
+- A notification that ended because the plugin stopped, its source was switched off, or its warning
+  was withdrawn or lost its position comes back when that is back, also while the boat's position is
+  not known: then by its last known position.
 
 #### Sources
 
