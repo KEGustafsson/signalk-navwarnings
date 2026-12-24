@@ -178,8 +178,8 @@ export function settingsSchema(adapters: readonly SourceAdapter[]): object {
         type: "object",
         title: "Notifications",
         description:
-          "An alert when the boat is inside a warning that has started or within the alert distance " +
-          "of it; a warning when the boat's course or its active route comes within that distance.",
+          "With sound when the boat is inside a warning that has started or within the alert distance " +
+          "of it; without sound when its course or active route comes within that distance.",
         properties: {
           alertDistanceNm: {
             type: "number",

@@ -70,6 +70,7 @@ test("a track past NW-473-26 raises and clears alert and warn in order, and a ca
     course: undefined,
     route: undefined,
     send: (values) => sent.push(...values),
+    boat: { last: undefined },
     problem: () => undefined,
     onError: (e) => {
       throw e;

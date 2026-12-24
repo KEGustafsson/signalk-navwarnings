@@ -3,7 +3,6 @@ import type { Position } from "../../src/foundation/geometry";
 import type { NavWarning } from "../../src/foundation/model";
 import { toIso } from "../../src/foundation/time";
 import { NOTIFICATION_ROOT, type PathValue } from "../../src/publish/notifications";
-import { Notifier } from "../../src/publish/notifications";
 import { OwnValues } from "../../src/publish/own-values";
 import {
   activeRoute,
@@ -49,6 +48,7 @@ function host(overrides: Partial<WatchHost> = {}) {
     course: async () => ({ activeRoute: null }),
     route: undefined,
     send: (values) => sent.push(...values),
+    boat: { last: undefined },
     problem: (text) => problems.push(text),
     onError: (e) => errors.push(e),
     now: () => T0,
@@ -298,14 +298,12 @@ describe("startWatch", () => {
       send: (values) => sent.push(...values.map((v) => v.value.state))
     });
     is = { ...changes[0] };
-    // The plugin keeps the notifier when it stops.
-    const notifier = new Notifier((values) => t.h.send(values));
-    let watch = startWatch(t.h, notifier);
+    let watch = startWatch(t.h);
     for (second = 1; second <= 5; second += 1) {
       is = { ...is, ...changes[second] };
       if (changes[second]?.restarts === true) {
         watch.stop();
-        watch = startWatch(t.h, notifier);
+        watch = startWatch(t.h);
       } else {
         watch.evaluate();
       }
@@ -315,17 +313,35 @@ describe("startWatch", () => {
     watch.stop();
   });
 
+  test("the last course counts too, also when it came a little before the last position", () => {
+    // Before: it was older than 2 min just before the position was, and the notification ended.
+    let nowMs = T0;
+    const t = host({ now: () => nowMs });
+    t.self.set("navigation.position", position(CLEAR.boat ?? BUOY));
+    for (const [path, value] of [
+      ["navigation.courseOverGroundTrue", Math.PI],
+      ["navigation.speedOverGround", 5]
+    ] as const) {
+      t.self.set(path, { value, timestamp: toIso(T0 - 500) });
+    }
+    const watch = startWatch(t.h);
+    for (; nowMs < T0 + 2 * VESSEL_MAX_AGE_MS; nowMs += 250) {
+      watch.evaluate();
+    }
+    expect(t.states()).toEqual(["alert"]);
+    watch.stop();
+  });
+
   test("the position that the server holds at a start counts, however old", async () => {
     // The boat may have moved while the plugin was stopped.
     const t = host();
-    const notifier = new Notifier((values) => t.h.send(values));
-    startWatch(t.h, notifier).stop();
+    startWatch(t.h).stop();
     const old = (p: Position) => position(p, T0 - 24 * 3_600_000);
     t.self.set("navigation.position", old(destination(BUOY, 0, 5 * NM)));
-    startWatch(t.h, notifier).stop();
+    startWatch(t.h).stop();
     expect(t.states()).toEqual(["warn", "normal"]);
     t.self.set("navigation.position", old(BUOY));
-    startWatch(t.h, notifier).stop();
+    startWatch(t.h).stop();
     expect(t.states()).toEqual(["warn", "normal", "warn", "normal"]);
   });
 
@@ -439,19 +455,6 @@ describe("startWatch", () => {
     expect(failing.problems.at(-1)).toBe("the active route could not be read: no such route");
     expect(failing.states()).toEqual(["warn"]);
     b.stop();
-  });
-
-  test("a notifier passed in outlives the watch: a later watch ends what an earlier one raised", async () => {
-    const t = host();
-    const notifier = new Notifier((values) => t.h.send(values));
-    startWatch(t.h, notifier).evaluate();
-    // The first watch is dropped without a stop; the boat moves away.
-    t.self.set("navigation.position", position(destination(BUOY, Math.PI, 5 * NM)));
-    const second = startWatch(t.h, notifier);
-    expect(t.states()).toEqual(["warn", "normal"]);
-    second.stop();
-    expect(t.states()).toEqual(["warn", "normal"]);
-    jest.clearAllTimers();
   });
 
   test("a server without the Course API is named in the status; the boat is still checked", async () => {

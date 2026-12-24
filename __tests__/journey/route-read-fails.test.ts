@@ -40,6 +40,7 @@ test("a route read that fails once does not clear the alert of a warning on the 
     },
     route: undefined,
     send: (values) => sent.push(...values),
+    boat: { last: undefined },
     problem: (text) => problems.push(text),
     onError: (e) => {
       throw e;

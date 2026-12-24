@@ -125,28 +125,29 @@ describe("Notifier", () => {
         value: {
           state: "normal",
           method: [],
-          message: `Navigational warning no longer near the boat or its route. TEST NAV WARN ${key(1)}: BUOY UNLIT.`,
+          message: `Navigational warning no longer near the boat or its route. TEST NAV WARN ${key(1)}.`,
           data: expect.objectContaining({ key: key(1), authority: "TEST NAV WARN" })
         }
       }
     ]);
   });
 
-  test("a warning that ended says so; one gone from the store still ends with its key", () => {
-    const { sent, update } = recording();
-    update(notices([key(1), NEAR], [key(2), ON_ROUTE]), warnings);
+  test("an end says why: the warning ended, has no position any more, or is not listed", () => {
     const withdrawn = answerAt(T0 + 60_000, [
-      complete("a", T0, [
-        observation(key(1), { text: { en: "BUOY UNLIT." } }),
-        observation(key(2))
-      ]),
+      complete("a", T0, [observation(key(1)), observation(key(2))]),
       complete("a", T0 + 60_000, [observation(key(2))])
     ]).warnings;
-    update(notices([key(2), ON_ROUTE]), withdrawn);
-    update(notices(), []);
-    expect(sent.slice(1).map((s) => s[0]?.value.message)).toEqual([
-      `Navigational warning no longer in force. TEST NAV WARN ${key(1)}: BUOY UNLIT.`,
-      `Navigational warning no longer shown: no source that is read reports it. ${key(2)}`
+    const unlocated = warnings.map((w) => ({ ...w, geometry: [] }));
+    const ends = [withdrawn, unlocated, []].map((then) => {
+      const { sent, update } = recording();
+      update(notices([key(1), NEAR]), warnings);
+      update(notices(), then);
+      return sent[1]?.[0]?.value.message;
+    });
+    expect(ends).toEqual([
+      `Navigational warning no longer in force. TEST NAV WARN ${key(1)}.`,
+      `Navigational warning no longer shown: its position is not known. TEST NAV WARN ${key(1)}.`,
+      `Navigational warning no longer shown: no source that is read reports it. TEST NAV WARN ${key(1)}.`
     ]);
   });
 
@@ -163,7 +164,7 @@ describe("Notifier", () => {
           value: {
             state: "normal",
             method: [],
-            message: `Navigational warning no longer shown: the plugin has stopped. ${key(2)}`,
+            message: `Navigational warning no longer shown: the plugin has stopped. TEST NAV WARN ${key(2)}.`,
             data: sent[0]?.[1]?.value.data
           }
         }

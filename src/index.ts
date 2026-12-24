@@ -17,8 +17,8 @@ import type { WarningsAnswer } from "./foundation/model";
 import { MINUTE_MS } from "./foundation/time";
 import { warningResourceProviders } from "./publish/resource-provider";
 import { vesselPosition } from "./publish/vessel";
-import { Notifier } from "./publish/notifications";
 import { OwnValues } from "./publish/own-values";
+import type { Vessel } from "./publish/relevance";
 import { startWatch, type Watch } from "./publish/watch";
 import { SourcePolls } from "./sources/polls";
 import { ADAPTERS } from "./sources/registry";
@@ -44,8 +44,8 @@ interface Held {
   /** Delivers the notifications. Kept across stop and start with what has not arrived, such as an
    *  end that the server lost at the stop. */
   readonly own: OwnValues;
-  /** Kept across stop and start for the boat's last known position. */
-  readonly notifier: Notifier;
+  /** The boat as last known, kept across stop and start. */
+  readonly boat: { last: Vessel | undefined };
 }
 
 interface Runtime {
@@ -100,7 +100,6 @@ function openStore(app: ServerAPI): Held {
   // A server that keeps its values across a restart still holds what an earlier run sent:
   // notes, regions and notifications that ended since. They are removed, not overwritten.
   own.removeAll();
-  const notifier = new Notifier((values) => own.update(values));
   const written = async (): Promise<void> => {
     await file.idle();
     const problem = problems.get("save");
@@ -115,7 +114,7 @@ function openStore(app: ServerAPI): Held {
     problems,
     shown,
     own,
-    notifier
+    boat: { last: undefined }
   };
 }
 
@@ -184,34 +183,32 @@ function startNotifications(
 ): Watch {
   const { store, problems } = held;
   const resources = (app as Partial<ServerAPI>).resourcesApi;
-  return startWatch(
-    {
-      warnings: (nowMs) => store.warnings(nowMs, isRead()),
-      read: (p) => app.getSelfPath(p),
-      course: typeof app.getCourse === "function" ? () => app.getCourse() : undefined,
-      route:
-        typeof resources?.getResource === "function"
-          ? (id) => resources.getResource("routes", id)
-          : undefined,
-      send: (values) => held.own.update(values),
-      problem: (text) => {
-        const before = problems.get("notifications");
-        if (text === before) {
-          return;
-        }
-        if (text === undefined) {
-          problems.delete("notifications");
-        } else {
-          problems.set("notifications", text);
-        }
-        held.shown.refresh?.();
-      },
-      onError: (e) => app.error(`notifications: ${describe(e)}`),
-      now: Date.now,
-      settings: readNotificationSettings(config)
+  return startWatch({
+    warnings: (nowMs) => store.warnings(nowMs, isRead()),
+    read: (p) => app.getSelfPath(p),
+    course: typeof app.getCourse === "function" ? () => app.getCourse() : undefined,
+    route:
+      typeof resources?.getResource === "function"
+        ? (id) => resources.getResource("routes", id)
+        : undefined,
+    send: (values) => held.own.update(values),
+    boat: held.boat,
+    problem: (text) => {
+      const before = problems.get("notifications");
+      if (text === before) {
+        return;
+      }
+      if (text === undefined) {
+        problems.delete("notifications");
+      } else {
+        problems.set("notifications", text);
+      }
+      held.shown.refresh?.();
     },
-    held.notifier
-  );
+    onError: (e) => app.error(`notifications: ${describe(e)}`),
+    now: Date.now,
+    settings: readNotificationSettings(config)
+  });
 }
 
 /**

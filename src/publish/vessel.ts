@@ -27,19 +27,21 @@ export function vesselPosition(held: unknown): Position | undefined {
   return isPosition(position) ? [position[0], position[1]] : undefined;
 }
 
-/** Whether the value's timestamp, if it has one, is older than `VESSEL_MAX_AGE_MS`. */
-function stale(held: unknown, nowMs: number): boolean {
+/** When the value was taken, `atMs` when it does not say. */
+function takenMs(held: unknown, atMs: number): number {
   const stamp = node(held)?.timestamp;
-  if (typeof stamp !== "string") {
-    return false;
-  }
-  const ms = Date.parse(stamp);
-  return Number.isFinite(ms) && nowMs - ms > VESSEL_MAX_AGE_MS;
+  const ms = typeof stamp === "string" ? Date.parse(stamp) : NaN;
+  return Number.isNaN(ms) ? atMs : ms;
 }
 
-function number(held: unknown, nowMs: number): number | undefined {
+/** Whether the value was taken more than `VESSEL_MAX_AGE_MS` before `atMs`. */
+function stale(held: unknown, atMs: number): boolean {
+  return atMs - takenMs(held, atMs) > VESSEL_MAX_AGE_MS;
+}
+
+function number(held: unknown, atMs: number): number | undefined {
   const value = node(held)?.value;
-  return typeof value === "number" && Number.isFinite(value) && !stale(held, nowMs)
+  return typeof value === "number" && Number.isFinite(value) && !stale(held, atMs)
     ? value
     : undefined;
 }
@@ -47,7 +49,7 @@ function number(held: unknown, nowMs: number): number | undefined {
 /**
  * The vessel as notifications use it, or why there is none. `read` gives what
  * the server holds at a path. Course and speed are left out when missing or
- * old; then there is no look-ahead, but the position still counts.
+ * old when the position was taken; then there is no look-ahead, but the position still counts.
  */
 export function readVessel(read: (path: string) => unknown, nowMs: number): Vessel | string {
   const held = read("navigation.position");
@@ -58,8 +60,9 @@ export function readVessel(read: (path: string) => unknown, nowMs: number): Vess
   if (stale(held, nowMs)) {
     return `the vessel position is older than ${VESSEL_MAX_AGE_MS / 60_000} min`;
   }
-  const cogRad = number(read("navigation.courseOverGroundTrue"), nowMs);
-  const sogMs = number(read("navigation.speedOverGround"), nowMs);
+  const atMs = takenMs(held, nowMs);
+  const cogRad = number(read("navigation.courseOverGroundTrue"), atMs);
+  const sogMs = number(read("navigation.speedOverGround"), atMs);
   return {
     position,
     ...(cogRad === undefined ? {} : { cogRad }),

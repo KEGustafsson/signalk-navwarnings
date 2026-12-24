@@ -42,6 +42,7 @@ test("a boat lying on the edge of a warning area is alerted once, not at every f
     course: undefined,
     route: undefined,
     send: (values) => sent.push(...values),
+    boat: { last: undefined },
     problem: () => undefined,
     onError: (e) => {
       throw e;

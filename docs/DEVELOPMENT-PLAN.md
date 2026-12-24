@@ -1433,13 +1433,13 @@ which had grown until each new one broke another.
 
 **1. The boat is where it was last known to be** (`src/publish/watch.ts`), with the course and speed
 it had there. A position older than 2 min, or that cannot be read, does not replace the last one; a
-COG or SOG that old does not count beside a newer position. Without a current position the status
-says `notifications use the boat's last known position: no vessel position` (or that the position is
-old). It counts for a warning listed since as for any other: the boat may still be there, and a
-missed alarm is worse than a false one. The plugin holds it in memory, also while it is stopped. At
-a start the position that the server then holds, however old, replaces it when it is another one,
-without a course or speed, since the boat may have moved. Before any position is known nothing is
-raised, and the status says `no notifications: no vessel position`.
+COG or SOG does not count when it is over 2 min older than the position. Without a current position
+the status says `notifications use the boat's last known position: no vessel position` (or that the
+position is old). It counts for a warning listed since as for any other: the boat may still be
+there, and a missed alarm is worse than a false one. The plugin holds it in memory, also while it is
+stopped. At a start the position that the server then holds, however old, replaces it when it is
+another one, without a course or speed, since the boat may have moved. Before any position is known
+nothing is raised, and the status says `no notifications: no vessel position`.
 
 **2. What a warning shows follows from the warning as it is listed, the boat and the time**
 (`src/publish/relevance.ts`), and, for the margins below, from what it shows already.
@@ -1462,10 +1462,10 @@ raised, and the status says `no notifications: no vessel position`.
 - Margins, so a boat on the edge does not raise and clear a notification at each fix: a `warn` is
   kept while the boat is within 1.1 times the alert distance. Once a warning has a notification of
   either state, its look-ahead and route checks also use 1.1 times the alert distance, so a `warn`
-  the boat has left becomes an `alert` while its look-ahead or route is within that. An `alert`
-  becomes a `warn` only within the alert distance itself. A `warn` that said the boat is inside an
-  area says so until the boat is 100 m from it, so a boat lying on the edge does not change the
-  message, and sound it again, at each fix that crosses it.
+  the boat has left becomes an `alert` while its look-ahead or route is within that. An `alert` for
+  a warning ahead becomes a `warn` only within the alert distance itself. A `warn` that said the
+  boat is inside an area says so until the boat is 100 m from every area of the warning, so a boat
+  lying on the edge does not change the message, and sound it again, at each fix that crosses it.
 - Distances are measured in a flat projection around each short stretch of the path
   (`src/foundation/distance.ts`), which holds near the path and not near the poles. A property test
   checks one case: from a position to a point within 30 km, up to 70° of latitude, it agrees with
@@ -1490,15 +1490,15 @@ reason.
   acknowledged one whose end was lost.
 - One that has not arrived is sent again after 1 s, then after twice as long each time and at most
   every 60 s, each in a send of its own, also after a stop and start. A `warn` sounds each time,
-  also when a filter moves it to another path or holds it back for over a second: nothing shows that
-  anybody heard it. Unless it was refused, it is not sent again while the tree cannot be read, or
-  names no time or source: then it cannot say what it lacks.
+  also when a filter moves it to another path or holds it back for over a second, or when the tree
+  cannot be read: nothing shows that anybody heard it.
 - The server keeps the path of an ended one too, and can only remove all of a plugin's values at
   once (`deltaCache.removeSource`), so the plugin removes its values (§7.1) when none of its
   notifications is raised any more, and again at stop when that failed. Until then an ended one
-  stays as it ended, and one whose end was lost stays raised until that arrives: removing it would
-  take the raised ones too. Sending those again, as 0.1.1 did, could sound them again, and what lost
-  the end could lose them as well.
+  stays as it ended, as does one whose end a filter holds back until after the removal, and one
+  whose end was lost stays raised until that arrives: removing it would take the raised ones too.
+  Sending those again, as 0.1.1 did, could sound them again, and what lost the end could lose them
+  as well.
 - At a stop each one that is raised ends, with a `normal`. For a `null` signalk-server 2.38.2 ends
   the one it holds itself, also when the delta is lost then, so the loss would not show.
 
@@ -1508,8 +1508,9 @@ of the warning, not `SECURITE`, the sender, the time sent or the identifier agai
 raised it ends with `Unofficial copy: keep NAVTEX and VHF.`, since a client may show the
 notification and nothing else of the warning. `data` holds the notice of invariant 6, the key,
 authority, identifier and each reporting source with its attribution, in source id order (invariant
-6), so a source that stops listing a warning another still lists does not send it again. The message
-carries no distance, so it does not change, and sound again, at each fix.
+6), so a source that stops listing a warning another still lists does not send it again. An end
+gives its reason and the identifier. The message carries no distance, so it does not change, and
+sound again, at each fix.
 
 ### 7.3 Status and REST
 
