@@ -1446,19 +1446,16 @@ warning. `data` holds the notice of invariant 6, the key, authority, identifier 
 reporting source with its attribution, in source id order (invariant 6), so a source that stops
 listing a warning another still lists does not send the notice again. The message carries no distance, so it does
 not change, and sound again, at each fix. An `alert` has the methods `visual` and `sound`; a
-`warn` has `visual`. At stop each path the plugin set is set to `null`. A notification that
-ends leaves no path behind: its end (`null` or `normal`) is sent so that clients see it, then the
-plugin removes its values from the server (§7.1) and sends again the notifications still raised.
-They are sent as they were raised, so an `alert` among them can sound again: without its sound, a
-client that reads it from the server later would show it and not sound.
-A path counts as ended only once its end has been sent, so a raised notice whose end the server
-refused comes back after a removal. Raised notices that a removal left unsent are sent again after
-every evaluation until a send succeeds, whether or not any notification changes, and never with
-an end. One that names a source that is not read any more is not, also when the evaluation failed,
-so none sounds for a source that has since been switched off. A server without that removal keeps the end it was sent. The plugin keeps what it
-sent across a stop and start, so when the server refuses that removal, the next start ends what
-is no longer raised and sends again what is still raised, since the removal may have reached the
-server. Without a vessel position it ends only the notice of a warning that is no longer in force,
+`warn` has `visual`. At stop each path the plugin set is set to `null`. The end of a
+notification (`null` or `normal`) is sent so that clients see it. The server keeps the path of an
+ended one too, and can only remove all of a plugin's values at once (`deltaCache.removeSource`,
+signalk-server 2.38.2), so the plugin removes its values (§7.1) when none of its notifications is raised any more. Until then
+an ended one stays as it ended: removing it would take the raised ones too, and sending those again,
+as 0.1.1 did, could sound them again. A path counts as ended only once its end has been sent.
+A server without that removal keeps the ends it was sent. The plugin keeps what it
+sent across a stop and start, so when the server refuses the `null`s of a stop, the next start ends
+what is no longer raised and sends again what is still raised, since the `null`s may have reached
+the server. Without a vessel position it ends only the notice of a warning that is no longer in force,
 or that no source that is read reports, and sends the others again. The next stop removes the paths
 again.
 
@@ -1485,7 +1482,7 @@ coverage and the panel's Sources tab (invariant 2). REST, under
   withdrawn by the switch (invariant 1). The other sources go on as they were: they are not read
   again, which some services bar a client for (§2.18), and their notifications stay as those
   sources give them. A notification of a warning that no source that is read reports any more ends,
-  saying so; the others are then sent again, as after any end (§7.2).
+  saying so.
   The listeners of the warnings service are told, since its answer changes. It is on the plugin's router itself, so only an administrator may; the
   read routes above are opened to read-only users where the server can. A body that is not
   exactly one of the two, with no other field, is refused (400), an unknown source is 404, a

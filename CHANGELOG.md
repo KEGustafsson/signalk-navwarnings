@@ -14,6 +14,9 @@ All notable changes to signalk-navwarnings are documented here.
   `SECURITE` or the time it was sent (AMSA, NGA).
 - Switching a source on or off starts or stops only that source. It no longer ends every
   notification, nor reads every other source again (plan §7.3).
+- An ended notification stays in the server as `normal` until none of the plugin's notifications is
+  raised, and is removed then. It was removed at once and the others were sent again, which could
+  sound an `alert` again (plan §7.2).
 - The store is written when what it knows changes, and otherwise within 30 minutes or at stop,
   where every read wrote the whole file (plan §6.4).
 
