@@ -227,6 +227,8 @@ describe("startWatch", () => {
     readonly boat?: Position | null;
     readonly warnings?: readonly NavWarning[];
     readonly fails?: boolean;
+    /** The plugin stops and starts again in this second. */
+    readonly restarts?: true;
   }
   const from = (second: number) =>
     IN_FORCE.map((w) => ({ ...w, validFrom: toIso(T0 + second * 1000) }));
@@ -234,6 +236,12 @@ describe("startWatch", () => {
   const LEAVES: Change = { boat: destination(BUOY, 0, 5 * NM) };
   const LOST: Change = { boat: null, fails: false };
   const NO_SHAPE = { warnings: from(5).map((w) => ({ ...w, geometry: [] })) };
+  const ENDED: Change = {
+    warnings: from(5).map((w) => ({
+      ...w,
+      state: { status: "cancelled", reason: "withdrawn", at: toIso(T0) }
+    }))
+  };
   const NOT_CONFIRMED = { fails: true };
 
   test.each<[string, Change[], string[]]>([
@@ -298,11 +306,31 @@ describe("startWatch", () => {
       "its shape was gone and is not back",
       [{ ...NEAR, warnings: from(5) }, NO_SHAPE, LOST],
       ["warn", "normal"]
+    ],
+    // Before: silent, since the stop forgot what the position had given.
+    [
+      "the plugin had stopped",
+      [
+        { ...NEAR, warnings: from(5) },
+        { ...LOST, restarts: true }
+      ],
+      ["warn", "removed", "warn", "alert"]
+    ],
+    // Before, for these two: an alert, by where the boat was for the warning that had ended.
+    [
+      "one with its key had ended",
+      [{ ...NEAR, warnings: from(5) }, ENDED, { ...LOST, warnings: from(5) }],
+      ["warn", "normal"]
+    ],
+    [
+      "one with its key had ended without a position too",
+      [{ ...NEAR, warnings: from(5) }, LOST, ENDED, { warnings: from(5) }],
+      ["warn", "normal"]
     ]
   ])("a start that comes without a position, after %s", (_, changes, states) => {
     let second = 0;
     let is: Change = {};
-    const sent: (string | undefined)[] = [];
+    const sent: string[] = [];
     const t = host({
       now: () => T0 + second * 1000,
       warnings: () => is.warnings ?? [],
@@ -311,14 +339,21 @@ describe("startWatch", () => {
         if (is.fails === true) {
           throw new Error("bus down");
         }
-        sent.push(...values.map((v) => v.value?.state));
+        sent.push(...values.map((v) => v.value?.state ?? "removed"));
       }
     });
     is = { ...changes[0] };
-    const watch = startWatch(t.h);
+    // The plugin keeps the notifier when it stops.
+    const notifier = new Notifier((values) => t.h.send(values));
+    let watch = startWatch(t.h, notifier);
     for (second = 1; second <= 7; second += 1) {
       is = { ...is, ...changes[second] };
-      watch.evaluate();
+      if (changes[second]?.restarts) {
+        watch.stop();
+        watch = startWatch(t.h, notifier);
+      } else {
+        watch.evaluate();
+      }
     }
     // Every send, so that one repeated at each evaluation shows.
     expect(sent).toEqual(states);
