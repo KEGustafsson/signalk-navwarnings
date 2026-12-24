@@ -160,19 +160,20 @@ function startsLater(
  * A notice raised before, for the warning as it is now, when the boat's position is not known.
  * The start is the warning's own, which another source may give differently. Once it has come the
  * notice is the one the boat's last known position gives from then on, so an `alert` sounds: the
- * boat may still be there. When the boat was last judged not `near` it, it does not begin to sound.
+ * boat may still be there. One that is not what the position last gave, since the boat was clear
+ * of the warning and only its end is not confirmed, does not begin to sound.
  */
 export function restated(
   warning: NavWarning,
   notice: Notice,
   nowMs: number,
-  near: boolean
+  judged: boolean
 ): Notice {
   const fromStart = notice.atStart ?? notice;
   if (startsLater(warning, nowMs)) {
     return before(warning.validFrom, fromStart);
   }
-  return notice.state === "warn" && !near ? { ...fromStart, state: "warn" } : fromStart;
+  return notice.state === "warn" && !judged ? { ...fromStart, state: "warn" } : fromStart;
 }
 
 /** Whether the boat's position says something of a warning: it is in force and has a shape. */

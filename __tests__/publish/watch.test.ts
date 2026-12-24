@@ -221,62 +221,109 @@ describe("startWatch", () => {
     watch.stop();
   });
 
-  /** The boat's position, and the warnings listed when not the one that starts later, at T0 and
-   *  at each second after it. */
-  interface Course {
-    readonly at: readonly (Position | undefined)[];
-    readonly listed?: readonly (readonly NavWarning[] | undefined)[];
+  /** What there is from one second on: the boat (`null`: no position), the warnings listed and
+   *  whether a send throws. What is not given stays as it was. */
+  interface Change {
+    readonly boat?: Position | null;
+    readonly warnings?: readonly NavWarning[];
+    readonly fails?: boolean;
   }
-  const CLEAR = destination(BUOY, 0, 5 * NM);
-  const NO_SHAPE = IN_FORCE.map((w) => ({ ...w, geometry: [] }));
+  const from = (second: number) =>
+    IN_FORCE.map((w) => ({ ...w, validFrom: toIso(T0 + second * 1000) }));
+  const NEAR: Change = { boat: BUOY };
+  const LEAVES: Change = { boat: destination(BUOY, 0, 5 * NM) };
+  const LOST: Change = { boat: null, fails: false };
+  const NO_SHAPE = { warnings: from(5).map((w) => ({ ...w, geometry: [] })) };
+  const NOT_CONFIRMED = { fails: true };
 
-  test.each<[string, number, string[], Course]>([
-    ["the boat was clear of it", 2, ["warn"], { at: [BUOY, CLEAR] }],
-    ["the boat was clear of it", 5, ["warn"], { at: [BUOY, CLEAR] }],
-    // Before: an alert again, though the boat was clear of it.
+  test.each<[string, Change[], string[]]>([
     [
-      "and it had started",
-      5,
-      ["alert", "warn"],
-      { at: [BUOY, CLEAR], listed: [IN_FORCE, IN_FORCE] }
+      "the boat left, not confirmed",
+      [{ ...NEAR, warnings: from(2) }, { ...LEAVES, ...NOT_CONFIRMED }, LOST],
+      ["warn", "warn"]
     ],
-    // Before, for these two: silent, as if the boat had last been clear of it.
-    ["the boat was then back", 5, ["warn", "alert"], { at: [BUOY, CLEAR, undefined, BUOY] }],
     [
-      "it had lost its shape",
-      5,
-      ["warn", "alert"],
-      { at: [BUOY, BUOY], listed: [undefined, NO_SHAPE] }
+      "the boat left, not confirmed, three seconds before",
+      [{ ...NEAR, warnings: from(5) }, { ...LEAVES, ...NOT_CONFIRMED }, LOST],
+      ["warn", "warn", "warn"]
     ],
-    ["its source was off", 5, ["warn", "alert"], { at: [BUOY, BUOY], listed: [undefined, []] }]
-  ])(
-    "an end not confirmed and then no position, %s: a start %i s later gives %j",
-    (_, startS, states, { at, listed }) => {
-      const later = IN_FORCE.map((w) => ({ ...w, validFrom: toIso(T0 + startS * 1000) }));
-      let second = 0;
-      const sent: (string | undefined)[] = [];
-      const t = host({
-        now: () => T0 + second * 1000,
-        warnings: () => listed?.[second] ?? later,
-        read: (p) => {
-          const boat = p === "navigation.position" ? at[second] : undefined;
-          return boat && position(boat);
-        },
-        send: (values) => {
-          if (second === 1) {
-            throw new Error("bus down");
-          }
-          sent.push(...values.map((v) => v.value?.state));
+    [
+      "the boat left, not confirmed, when it had started by another source",
+      [
+        { ...NEAR, warnings: IN_FORCE },
+        { ...LEAVES, ...NOT_CONFIRMED },
+        { ...LOST, warnings: from(5) }
+      ],
+      ["alert", "warn", "warn"]
+    ],
+    [
+      "the boat left, not confirmed, and came back",
+      [{ ...NEAR, warnings: from(5) }, { ...LEAVES, ...NOT_CONFIRMED }, LOST, NEAR, LOST],
+      ["warn", "warn", "alert"]
+    ],
+    // Before: silent, since the start passed once while the boat was clear of it.
+    [
+      "the boat left, not confirmed, and came back for a start moved later",
+      [
+        { ...NEAR, warnings: from(2) },
+        { ...LEAVES, ...NOT_CONFIRMED },
+        LOST,
+        { warnings: from(6) },
+        NEAR,
+        LOST
+      ],
+      ["warn", "warn", "warn", "alert"]
+    ],
+    [
+      "its shape was gone, not confirmed",
+      [
+        { ...NEAR, warnings: from(5) },
+        { ...NO_SHAPE, ...NOT_CONFIRMED },
+        { ...LOST, warnings: from(5) }
+      ],
+      ["warn", "warn", "alert"]
+    ],
+    // Before, for these two: silent, since the notice had ended.
+    [
+      "its shape was gone",
+      [{ ...NEAR, warnings: from(5) }, NO_SHAPE, { ...LOST, warnings: from(5) }],
+      ["warn", "normal", "warn", "alert"]
+    ],
+    [
+      "its source was off",
+      [{ ...NEAR, warnings: from(5) }, { warnings: [] }, { ...LOST, warnings: from(5) }],
+      ["warn", "normal", "warn", "alert"]
+    ],
+    [
+      "its shape was gone and is not back",
+      [{ ...NEAR, warnings: from(5) }, NO_SHAPE, LOST],
+      ["warn", "normal"]
+    ]
+  ])("a start that comes without a position, after %s", (_, changes, states) => {
+    let second = 0;
+    let is: Change = {};
+    const sent: (string | undefined)[] = [];
+    const t = host({
+      now: () => T0 + second * 1000,
+      warnings: () => is.warnings ?? [],
+      read: (p) => (p === "navigation.position" && is.boat ? position(is.boat) : undefined),
+      send: (values) => {
+        if (is.fails === true) {
+          throw new Error("bus down");
         }
-      });
-      const watch = startWatch(t.h);
-      for (second = 1; second <= 6; second += 1) {
-        watch.evaluate();
+        sent.push(...values.map((v) => v.value?.state));
       }
-      expect(sent.filter((state, i) => state !== sent[i - 1])).toEqual(states);
-      watch.stop();
+    });
+    is = { ...changes[0] };
+    const watch = startWatch(t.h);
+    for (second = 1; second <= 7; second += 1) {
+      is = { ...is, ...changes[second] };
+      watch.evaluate();
     }
-  );
+    // Every send, so that one repeated at each evaluation shows.
+    expect(sent).toEqual(states);
+    watch.stop();
+  });
 
   test("a course that cannot be read leaves the position to judge by", async () => {
     // Before: the position was dropped too, and the alert of a warning the boat had left sounded.

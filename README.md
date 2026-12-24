@@ -93,11 +93,16 @@ time (30 min by default) or its active route passes within that distance. A warn
 has not come raises a `warn` at most, without sound, that says from when. A notification ends
 as `normal` when the boat is clear of it or the warning ends. A raised notification's message ends
 with "Unofficial copy: keep NAVTEX and VHF.", and its `data.notice` carries the full notice. Without a current vessel position
-no notification is raised or cleared, and the plugin status says so, with three exceptions: one for
-a warning no longer in force still ends; a `warn` of a warning that starts later becomes an `alert`
-at its start when the boat was in or near it at its last known position; and one that now says
-something else, or whose last send was not confirmed, is sent again. An unlocated warning raises
-no notification. No notification does not mean clear water.
+no notification is raised or cleared, and the plugin status says so, except that:
+
+- one for a warning no longer in force ends;
+- one that now says something else, or whose last send was not confirmed, is sent again;
+- a `warn` of a warning that starts later becomes an `alert` at its start when the boat was in or
+  near it at its last known position;
+- one that ended because its source was switched off, or its warning lost its position, is raised
+  again when that is back.
+
+An unlocated warning raises no notification. No notification does not mean clear water.
 
 The warnings and the sources are served under `/plugins/signalk-navwarnings`:
 
