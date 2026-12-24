@@ -1411,7 +1411,7 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
     current position last judged it, as after the boat had left it or its shape was corrected away,
     and that the last known position has not given one since. That holds also when its shape is then
     corrected to where the boat was: the last known position may be old, so it only keeps judging
-    what has or had a notice.
+    what has or had a notice (decided on 2026-12-24).
   - A warning that a current position last gave a notice, or that the last known one has given one
     since, and that the last known position now gives none, as when its shape was corrected, keeps
     the one it has as a `warn`, which does not sound.
