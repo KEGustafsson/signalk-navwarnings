@@ -70,7 +70,7 @@ The Traficom server is the one `signalk-underkeel` already reads for depths, in 
 | UKHO, NAVAREA I and UK coastal warnings in force                  | NAVAREA I (North-East Atlantic, North Sea, Baltic) and UK coastal waters                                             | `https://msi.admiralty.co.uk/RadioNavigationalWarnings` (§2.14, read 2026-12-12)                                                                                                        | HTML, one table. Each warning: reference `NAVAREA I nnn/yy` or `WZ nnn/yy`, issue time `DDHHMM UTC Mon yy`, text with `&#xA;` line breaks and positions such as `53-31.3N 003-24.4W`; a NAVAREA I in-force bulletin; no end time                                                                                         |
 | HHI, radio navigational warnings in force                         | Croatian waters of the Adriatic                                                                                      | `https://www.hhi.hr/en/e-services/radio-navigational-warnings` (§2.15, read 2026-12-12)                                                                                                 | HTML, one table. Each warning: number and year, category (`LOCAL`, `COASTAL - NAVTEX`, `NAVAREA - NAVTEX`), region and place, date `DD. MM. YYYY.`, text with positions such as `44-28,10N 014-32,45E`; no count; "not ... official information" (§2.15)                                                                 |
 | SHN Argentina, NAVAREA VI and coastal                             | South-West Atlantic off Argentina and Uruguay, the Antarctic; the Argentine and Uruguayan coasts                     | `https://www.hidro.gov.ar/nautica/RadioavisosNauticos.asp?op=8` and `?op=9` (§2.16)                                                                                                     | HTML. An English and a Spanish list, each under an "Updated on: DD/MM/YYYY" / "Actualizado:" stamp, in a `<pre>` of `<H2>NAVAREA - 0425-2026 - 11/12/2026</H2>` or `COSTERO M - 0022-2026 - 10/12/2026` headings and texts; positions such as `60-45.00S 044-41.00W`; no end time                                        |
-| DHN Peru, NAVAREA XVI                                             | South-East Pacific off Peru                                                                                          | `https://www.dhn.mil.pe/portal/navarea/radioavisos-warnings` (§2.17)                                                                                                                    | HTML. The last 12 "MESSAGE IN FORCE" bulletins, `ZCZC` to `NNNN`, each with `IN FORCE:2026`, `SERIE:<numbers>` and the text of each warning under `NAVAREA XVI 110/26`; positions in degrees, minutes and seconds (`12-02-55.0S 077-09-37.5W`)                                                                           |
+| DHN Peru, NAVAREA XVI                                             | South-East Pacific off Peru                                                                                          | `https://www.dhn.mil.pe/portal/navarea/radioavisos-warnings` (§2.17)                                                                                                                    | HTML. The last 12 "MESSAGE IN FORCE" bulletins, `ZCZC` to `NNNN`, each with `IN FORCE:2026`, `SERIE:<numbers>` and the text of each warning under `NAVAREA XVI 110/26`; positions in degrees, minutes and seconds (`12-02-55.0S 077-09-37.5W`) or degrees and minutes (`15-00S 117-46W`)                                 |
 | Canadian Coast Guard NIS, NAVAREA XVII and XVIII                  | Canadian Arctic                                                                                                      | `https://nis.ccg-gcc.gc.ca/public/rest/messages/en/search-navareas` (§2.18)                                                                                                             | HTML, 40 warnings a page, 1.1 MB a page. Each warning: identifier `NAVAREA XVII 137/2026`, issue time `2025-10-25 12:45 UTC`, title, areas, text with positions such as `75-05.83N 167-59.91W`, a `Cancels` line; one in-force bulletin per NAVAREA; no end time                                                         |
 | Japan Coast Guard (JHOD), NAVAREA XI and NAVTEX warnings in force | NAVAREA XI: the north-west Pacific and East and South-East Asia, Java Sea to Japan; Japanese coastal waters (NAVTEX) | `https://www1.kaiho.mlit.go.jp/TUHO/keiho/cgi/warnings.cgi` and `disp_warnings.cgi` (§2.19, read 2026-12-12)                                                                            | one XML list a year, POSTed as the page posts it (`Member`: `tana`, `number`, `categoly`, `title`, `visual`); texts as HTML under `NO.yy-nnnn Date:yyyy/mm/dd hh UTC`, positions `dd-mm.mN ddd-mm.mE` and `dd-mm-ssN ddd-mm-ssE`, times `ddhhmmZ MON`; JHOD terms of use (Government of Japan Standard Terms of Use 2.0) |
 | Onboard NAVTEX receiver                                           | wherever the boat receives                                                                                           | serial or NMEA 0183 connection on Signal K                                                                                                                                              | `ZCZC B1B2B3B4` … `NNNN` messages; the sentence a receiver uses is an open question (§13)                                                                                                                                                                                                                                |
@@ -147,16 +147,16 @@ Navigational Warnings: 2026-12-06 20:18".
   paragraph: the issue time `DDHHMM UTC MON`, the identifier in bold, the text in a span with
   `white-space: pre-line` and `&#xD;&#xA;` line breaks. An area with none says "No current
   warnings in the area".
-- A read is complete when the stamp is there and every listed area has its block, under the
-  same heading, with as many warnings as the list says, and no block is missing from the list.
-  A paragraph, with or without attributes, that is neither a warning nor the "no warnings"
-  line, anything else in a block besides its heading and paragraphs, or an identifier that is
-  not `<AUTHORITY> NAV WARN nnn/yy` makes the read incomplete (§6.1): a message from the page in
-  another form never reads as an empty area. One bold identifier without its year is read: on
-  the NAVTEX page of 2026-12-12 Kattegat lists `DANISH NAV WARN 482` over a text whose first line
-  is `DANISH NAV WARN 482/26`. When the text's first line is an identifier with the bold one's
-  authority, number and series, that line is the identifier. Otherwise the year is not guessed,
-  and the read is incomplete.
+- A read is complete when the stamp is there, at most 7 days before the read (§6.1), and every
+  listed area has its block, under the same heading, with as many warnings as the list says, and no
+  block is missing from the list. A paragraph, with or without attributes, that is neither a warning
+  nor the "no warnings" line, anything else in a block besides its heading and paragraphs, or an
+  identifier that is not `<AUTHORITY> NAV WARN nnn/yy` makes the read incomplete (§6.1): a message
+  from the page in another form never reads as an empty area. One bold identifier without its year
+  is read: on the NAVTEX page of 2026-12-12 Kattegat lists `DANISH NAV WARN 482` over a text whose
+  first line is `DANISH NAV WARN 482/26`. When the text's first line is an identifier with the bold
+  one's authority, number and series, that line is the identifier. Otherwise the year is not
+  guessed, and the read is incomplete.
 - A warning listed under several areas is one warning, filed under all of their headings in page
   order. Identifiers written differently that give one key (`030/26`, `30/26`) are one warning.
   Each different copy is read: a copy that cannot be read makes the read incomplete, and the first
@@ -170,11 +170,11 @@ Navigational Warnings: 2026-12-06 20:18".
   first is wider than §5's 31 December: a group of any day in December under a number of the new
   year is of the year before when the identifier's year puts it more than a day after the page's
   "Latest Update" time and the year before is within 31 days of that time (`002/27` dated `301000
-UTC DEC`). The second is a number of the old year with a time group in January. The group can be
-  later than the number: on 2026-12-22 `POLISH NAV WARN 342/26` was dated `210700 UTC DEC`, the
-  start of its first firing, and `345/26` `190545 UTC DEC`. So when the end in the text has no year
-  and has passed by "Latest Update", and the year after the identifier's puts the group nearer to
-  that time and no more than 31 days after it, the issue time and the end are of that year:
+UTC DEC`). The second is a number of the old year with a time group of the new year, as in
+  January. The group can be later than the number: on 2026-12-22 `POLISH NAV WARN 342/26` was dated
+  `210700 UTC DEC`, the start of its first firing, and `345/26` `190545 UTC DEC`. So when the end in
+  the text has passed by "Latest Update", and the year after the identifier's puts the group nearer
+  to that time and no more than 31 days after it, the issue time and the end are of that year:
   `350/26` dated `040700 UTC JAN` and ending `061500 UTC JAN` ends in January 2027, not a year
   before the page lists it. A warning with no end in its text keeps the identifier's year.
 - The pages state no licence and no terms of use (§13). The agency's rights-of-use page, last
@@ -263,10 +263,10 @@ The service implements SECOM 1.0.0 for `dataProductType=S124` (`/v1/capability`)
   How many count as a few, how many are fetched at a time and the page size are set in
   `src/sources/ccg-s124.ts`.
 
-  A summary item whose dataset was not read makes the read incomplete. A dataset that does not
-  read, or whose signature does not check, does not stop the others: they are read, and it is
-  asked for again on the next read. Only a service that does not answer ends the fetching. The
-  first live read took
+  A summary item whose dataset was not read makes the read incomplete. A dataset that does not read,
+  or whose signature does not check, does not stop the others: they are read, and it is asked for
+  again on the next read. Read one by one, only a service that does not answer ends the fetching;
+  read by pages, a page that does not read or a changed total ends it too. The first live read took
   10 requests and 21 s; the next took the 2 summary pages and 3 s.
 
 - **Datasets.** Each dataset holds one `NavwarnPreamble`, its `NavwarnPart`s and, for 473 of
@@ -442,7 +442,7 @@ Read on 2026-12-12 11:07 UTC and recorded in `fixtures/kystverket-navarea-xix/20
   - every other row is an item row with nothing between rows but white space;
   - the rows read equal the GridView's `_!ItemCount` in the page's `__VIEWSTATE`. This is base64 of ASP.NET's state format: the name token `0x1E 0x0B`, then `0x02` and a 7-bit number, or `0x66` for 0. The count is written before the table, so a cut page or a row passed over shows.
 
-  For NAVAREA XIX, the newest in-force bulletin (`1. NAVAREA XIX WARNINGS INFORCE AT …`, then `YYYY SERIES: n, n.` lines) must also read, and every number it lists must be on the page or cancelled by a warning on the page. On 2026-12-12, 145/26 listed 114, 142, 144 and 145, and the page held all four. A warning that ends at its own time leaves the page before the next bulletin, and until then the read is incomplete. The bulletin is weekly (145/26 of Friday 11 December 2026, 147/26 of Friday 18 December), so a page whose newest `Date:` is more than 14 days before the read is a stale copy and the read is incomplete (§6.1). The coastal page has no bulletin, so its row count is the only marker.
+  For NAVAREA XIX, the newest in-force bulletin (`1. NAVAREA XIX WARNINGS INFORCE AT …`, then `YYYY SERIES: n, n.` lines) must also read, and every number it lists must be on the page or cancelled by a warning on the page. On 2026-12-12, 145/26 listed 114, 142, 144 and 145, and the page held all four. A warning that ends at its own time leaves the page before the next bulletin, and until then the read is incomplete. The bulletin is weekly (145/26 as of Friday 11 December 2026, 147/26 as of Friday 18 December), so a page whose newest `Date:` is more than 14 days before the read is a stale copy and the read is incomplete (§6.1). The coastal page has no bulletin, so its row count is the only marker.
 
   A page cut anywhere before `</html>`, a changed heading, a pager row, an unreadable bulletin or a listed number missing makes the read incomplete. So does a row that does not read, a number listed twice, or a time or date that does not read; the warnings it did read are kept. When the grid closes but the page is not whole as a page (no `</html>`, a changed or missing heading, a row of another kind), the warnings in its item rows are still read and added, wherever those rows stand, and nothing is withdrawn. Only a grid that does not close, holds more than its rows, or is not the only `id="GridView1"` on the page gives no warnings.
 
@@ -469,17 +469,18 @@ Read on 2026-12-12 11:07 UTC and recorded in `fixtures/amsa/2026-12-12/`: 20 mes
   one heading per AUSCOAST area, `AUSCOAST coastal warning - area C:`, or `area A: nil`. Parts 4
   and 5 are tables of drilling rigs and special purpose vessels and are not read. Each part ends at
   a rule (`<hr`). Each message is `<br />` lines from `SECURITE` to `NNNN`. The end may be written longer: NAVAREA X 135/26 of 2026-12-14 ends `NNNNNNNN`, so a run of four or more `N` ends a message, and the text keeps it as written. More after the run (`NNNNX`) is not a message.
-- **Completeness.** The page states no count. A read is complete when the stamp reads as a time,
-  "Select All" is checked, Parts 1, 2 and 3 are there in that order and each ends at its rule,
-  each holds only whole messages, Part 2 holds at least one (the weekly in-force list, NAVAREA X
-  133/26, is always in force), and Part 3 names areas A to H in order, each `nil` with no message
-  or not `nil` with at least one. A message with markup in it, an identifier that does not read,
-  one in another series' part, and a key listed twice with two texts make the read incomplete. A
-  part whose heading is not there makes it incomplete too, and the messages of the other parts
-  are still read. A message listed again word for word is one warning in each area it is under: on 2026-12-17
-  AUSCOAST WARNING 392/26 was under areas G and H, and its area reads
-  `AUSCOAST area G, AUSCOAST area H`. A Part 1 with no message is read as no safety message: on 2026-12-17 the page wrote it
-  as its heading and the rule after it, `<p>Part 1. Safety Messages:</p>` then `<hr/>`.
+- **Completeness.** The page states no count. A read is complete when the stamp reads as a time at
+  most 72 h before the read (§6.1), "Select All" is checked, Parts 1, 2 and 3 are there in that
+  order and each ends at its rule, each holds only whole messages, Part 2 holds at least one (the
+  weekly in-force list, NAVAREA X 133/26, is always in force), and Part 3 names areas A to H in
+  order, each `nil` with no message or not `nil` with at least one. A message with markup in it, an
+  identifier that does not read, one in another series' part, and a key listed twice with two texts
+  make the read incomplete. A part whose heading is not there makes it incomplete too, and the
+  messages of the other parts are still read. A message listed again word for word is one warning in
+  each area it is under: on 2026-12-17 AUSCOAST WARNING 392/26 was under areas G and H, and its area
+  reads `AUSCOAST area G, AUSCOAST area H`. A Part 1 with no message is read as no safety message:
+  on 2026-12-17 the page wrote it as its heading and the rule after it,
+  `<p>Part 1. Safety Messages:</p>` then `<hr/>`.
 - **One source.** The three parts come in one answer under one stamp and cannot fail apart, so
   the source is one, `amsa`.
 - **Identity.** The third line: `NAVAREA X 129/26` has the key `NAVAREAX-129-2026`,
@@ -512,7 +513,7 @@ Read on 2026-12-12 11:08 UTC and recorded in `fixtures/ukho-rnw/2026-12-12/`: 75
   The "NAVAREA 1" and "UK Coastal" tabs filter this table in the browser (`/js/Custom/RadioNavigationalWarnings.js`). The page offers no download and no other view.
 
 - **Completeness.** The page states "The following NAVAREA 1 and UK Coastal Warnings (WZs) were in force at: 111534 UTC Dec 26". A read is complete when:
-  - that time is a date in the calendar;
+  - that time is a date in the calendar, at most 7 days before the read (§6.1);
   - the table body ends, and the page ends with `</html>`;
   - every pair of rows reads, numbered 0, 1, 2 … in order, with summary and details agreeing on reference and type;
   - no key is listed twice;
@@ -577,12 +578,12 @@ Read on 2026-12-12 11:07 UTC and recorded in `fixtures/shn-navarea-vi/2026-12-12
 Read on 2026-12-12 11:07 UTC and recorded in `fixtures/dhn-navarea-xvi/2026-12-12/` (56 298 B, 1 s), and on 2026-12-22 21:29 UTC in `fixtures/dhn-navarea-xvi/2026-12-22/`.
 
 - **Form.** The page holds 12 "MESSAGE IN FORCE" bulletins, 680-2026 to 691-2026 on 2026-12-12 and 701-2026 to 712-2026 on 2026-12-22, one at 0500 and one at 1700 UTC each day. Each is a NAVTEX-style message in an accordion: `ZCZC`, `DATE:DEC 12 2026 TIME 0500 UTC`, `NRO:691`, `IN FORCE:2026`, `SERIE:110`, then each warning in force under `NAVAREA XVI 110/26`, then `NNNN`. After `NNNN` comes the line "The MSI was successfully created with Ref Number = 1324354", which is not read.
-- **Which bulletin.** The newest by date is the list in force. It must also have the highest number, and no two bulletins may share a date. Every bulletin's title and date must read.
-- **Complete when** the newest bulletin is under 36 h old; runs from `ZCZC` to the first `NNNN` after it, with its `DATE:` line between them; has, between them, one `NRO:` equal to its title's number (as numbers: `NRO:001` is bulletin 1), one `IN FORCE:` year and one `SERIE:` list of numbers, parted by spaces or a hyphen; has only blank lines before its first warning; and gives warnings that are of that year and are exactly the SERIE numbers, each once. A second `IN FORCE:` year, an empty SERIE, or any other form is incomplete: neither has been seen yet (§13). A page that does not end with `</html>`, an old bulletin, text before the first warning, an `NRO:`, `IN FORCE:` or `SERIE:` line that is missing, repeated or does not read, or warnings that are not the SERIE numbers make the read incomplete, and the newest bulletin's warnings are still read and added. When the warnings are not known to be the SERIE numbers, a heading may not have read, and its text then stands under the warning before it: no end time or cancellation is taken from such a bulletin, and a text with a blank line in it, which parts two warnings, gives no position, so the store keeps the shapes it holds. A page with a bulletin title or message that does not end before the next `<div` opens, or a newest bulletin that does not run from `ZCZC` to `NNNN` with its date between them, gives no warnings: an entry that does not end may be the newest, and an older bulletin must not read as the list in force. An entry holds no `<div>`, so one that does not end would otherwise take the next entry's `</div>` as its own. A field outside `ZCZC` to `NNNN` is no field of the message. From 680 to 690, 103/26 and 108/26 were in force; 691 dropped 108/26 after its cancel time of 120100 UTC.
+- **Which bulletin.** The newest by date is the list in force. It must also have the highest number of the latest year, and no two bulletins may share a date. Every bulletin's title and date must read.
+- **Complete when** the newest bulletin is under 36 h old; runs from `ZCZC` to the first `NNNN` after it, with its `DATE:` line between them; has, between them, one `NRO:` equal to its title's number (as numbers: `NRO:001` is bulletin 1), one `IN FORCE:` year and one `SERIE:` list of numbers, parted by spaces or a hyphen; has only blank lines before its first warning; and gives warnings that are of that year and are exactly the SERIE numbers, each once. A second `IN FORCE:` year, an empty SERIE, or any other form is incomplete: neither has been seen yet (§13). A page that does not end with `</html>`, an old bulletin, text before the first warning, an `NRO:`, `IN FORCE:` or `SERIE:` line that is missing, repeated or does not read, or warnings that are not the SERIE numbers make the read incomplete, and the newest bulletin's warnings are still read and added. When the warnings are not known to be the SERIE numbers, a heading may not have read, and its text then stands under the warning before it: no end time or cancellation is taken from such a bulletin, and a text with a blank line in it, which parts two warnings, gives no position, so the store keeps the shapes it holds. A page with a bulletin title or message that does not end before the next `<div` opens, or a newest bulletin that does not run from `ZCZC` to `NNNN` with its date between them, gives no warnings: an entry that does not end may be the newest, and an older bulletin must not read as the list in force. An entry holds no `<div>`, so one that does not end would otherwise take the next entry's `</div>` as its own. A field outside `ZCZC` to `NNNN` is no field of the message. 103/26 was in force from 680 to 687 and 108/26 from 680 to 690; 691 dropped 108/26 after its cancel time of 120100 UTC.
 - **SERIE with a hyphen.** On 2026-12-22 the eight bulletins 705 to 712-2026 say `SERIE:110-113` and give 110/26 and 113/26; 704 says `SERIE:110`, and no bulletin on the page gives 111 or 112. So the hyphen parts two numbers and is no range. Were it once a range, the warnings given would not be the two numbers named, and the read would be incomplete with every warning kept.
-- **Identity.** Authority `NAVAREA XVI`, key `NAVAREAXVI-110-2026`, with the year of the heading's `/26`, the latest year ending so that is not after the year after the bulletin's date: a heading of another year than `IN FORCE:` keeps its own key (`110/25` is `NAVAREAXVI-110-2025`), so it never stands in for this year's warning, and the read is incomplete. The identifier is the heading. Kind: `navarea`. Locality: the lines between the heading and the chart numbers (`PERU, CALLAO PORT`).
+- **Identity.** Authority `NAVAREA XVI`, key `NAVAREAXVI-110-2026`, with the year of the heading's `/26`, the latest year ending so that is not after the year after the bulletin's date: a heading of another year than `IN FORCE:` keeps its own key (`110/25` is `NAVAREAXVI-110-2025`), so it never stands in for this year's warning, and the read is incomplete. The identifier is the heading. Kind: `navarea`. Locality: the lines between the heading and the `HIDRONAV-` chart numbers (`PERU, CALLAO PORT`).
 - **Text.** English, from the heading to the next heading or `NNNN`, with `<br />` and the line break after it read as one line break.
-- **Times.** There is no issue time. Cancel times write the month in Spanish (`CANCEL THIS MESSAGE 120100 UTC DIC 26`), read as `validUntil` (§5). Otherwise a warning ends when a bulletin stops naming it.
+- **Times.** There is no issue time. Cancel times write the month in Spanish (`CANCEL THIS MESSAGE 120100 UTC DIC 26`) or English (`221449 UTC JAN 27`, 113/26), read as `validUntil` (§5). Otherwise a warning ends when a bulletin stops naming it.
 - **Geometry.** Positions are in degrees, minutes and seconds (`12-02-55.0S 077-09-37.5W`, `A.11-00-00S 078-08-00W`), all of them on 2026-12-12, or in degrees and minutes (`A.15-00S 117-46W`, 113/26 on 2026-12-22). `locateText` reads both (§5): 110/26 is a point, and 108/26 of bulletin 690-2026 and 113/26 are areas. The service area is `[-125, -25, -65, 5]`.
 - **Licence.** No terms stated. The footer reads "MGP - DIHIDRONAV - 2026". `/portal/normas-legales` states no terms in its HTML.
 
@@ -892,28 +893,28 @@ the span of text it read, so every coordinate can be shown beside its source.
 
 - **Header.** `ZCZC B1B2B3B4` from a receiver: station `B1`, subject `B2`, serial `B3B4`. Subjects
   `A` (navigational warnings), `D` (search and rescue, piracy) and `L` (navigational warnings
-  additional to `A`) are read; others are ignored. Not built yet: it comes with the receiver
-  adapter (W6). Web text has no header: the identifier `<AUTHORITY> NAV WARN nnn/yy` and the
-  issue time `DDHHMM UTC MON` are read instead. The year of a warning comes from `yy`, and so
-  does the year of its issue time: the plugin's clock is not asked, so a page read while the
-  clock is behind does not date a warning to the year before and end it at once. One case needs
-  an anchor, the page's own "Latest Update" time or else the clock: a warning numbered in the
-  new year can be issued late on 31 December UTC, and that group is put in the year before when
-  the identifier's year would put it more than a day after the anchor. The "Latest Update" time
-  is read as written, also a year under 100 and 29 February of year 0000. A group that is no date
-  in the identifier's year takes the year that puts it before the anchor, with a day of slack.
-  An end time without a year takes the year that puts it at or after the issue: an end time
-  written as an hour before the issue is read as that time a year later, never as one that ends
-  the warning at once. A year written after an end time that puts it before the issue is a
-  mistyped year or a number that is not a year (`091500 UTC DEC 09 DEC`), and the end time is
-  read as if it had none. That correction needs a known issue time: when the issue time cannot
-  be read, a written year is kept, also one under 100 (`DEC 0050` is year 50), and only an end
-  time without a year is placed after the source's date anchor: a Sjöfartsverket page's "Latest
-  Update" time, or else, and for other sources, the time of the read. A written end year does not choose the year of a 31 December issue time
-  either: `001/27` issued `312330 UTC DEC` and ending `021200 UTC JAN 27`, still listed on 31
-  December 2027, reads as issued that day and ending in January 2028. Read the other way, a
-  genuine `400/27` issued on 31 December 2027 with its end year mistyped would end at once; a
-  warning the page still lists stays in force instead (invariant 1). A time that would fall
+  additional to `A`) are read; others are ignored. Not built yet: it comes with the receiver adapter
+  (W6). Web text has no header: the identifier `<AUTHORITY> NAV WARN nnn/yy` and the issue time
+  `DDHHMM UTC MON` are read instead. The year of a warning comes from `yy`, and so does the year of
+  its issue time: the plugin's clock is not asked, so a page read while the clock is behind does not
+  date a warning to the year before and end it at once. Two cases need an anchor, the page's own
+  "Latest Update" time or else the clock; §2.7 has the second and the wider form of the first. A
+  warning numbered in the new year can be issued late on 31 December UTC, and that group is put in
+  the year before when the identifier's year would put it more than a day after the anchor. The
+  "Latest Update" time is read as written, also a year under 100 and 29 February of year 0000. A
+  group that is no date in the identifier's year takes the year that puts it before the anchor, with
+  a day of slack. An end time without a year takes the year that puts it at or after the issue: an
+  end time written as an hour before the issue is read as that time a year later, never as one that
+  ends the warning at once. A year written after an end time that puts it before the issue is a
+  mistyped year or a number that is not a year (`091500 UTC DEC 09 DEC`), and the end time is read
+  as if it had none. That correction needs a known issue time: when the issue time cannot be read, a
+  written year is kept, also one under 100 (`DEC 0050` is year 50), and only an end time without a
+  year is placed after the source's date anchor: a Sjöfartsverket, UKHO or AMSA page's own time, or
+  else, and for other sources, the time of the read. A written end year does not choose the year of
+  a 31 December issue time either: `001/27` issued `312330 UTC DEC` and ending `021200 UTC JAN 27`,
+  still listed on 31 December 2027, reads as issued that day and ending in January 2028. Read the
+  other way, a genuine `400/27` issued on 31 December 2027 with its end year mistyped would end at
+  once; a warning the page still lists stays in force instead (invariant 1). A time that would fall
   outside the years 0000 to 9999 is no time, since §4's ISO times cannot write it.
 - **Letters and marks.** The text is read in upper case, with a no-break space as a space, an
   en dash, em dash or minus sign as a hyphen, the ordinal sign as the degree sign and a right
@@ -1176,11 +1177,11 @@ is added or ends, and 72 h for AMSA's, which is written again within hours (NGA'
 36 h, §2.21). Such a page is a copy a cache kept, or one its service no longer updates; the read
 is incomplete and names the page's time.
 
-Canada's NAVAREA XVII and XVIII list and Kystverket's NAVAREA XIX page state no such time, but
-each service issues a bulletin of the warnings in force every Friday. A list there is as new as
-its newest item, bulletin or warning, and is incomplete when that is more than 14 days before the
-read: one bulletin may be missed, as over a holiday, and a current list with a late bulletin and
-a newer warning stays complete.
+Canada's NAVAREA XVII and XVIII list and Kystverket's NAVAREA XIX page state no such time, but each
+service issues a bulletin of the warnings in force every week. A list there is as new as its newest
+item, bulletin or warning, and is incomplete when that is more than 14 days before the read: one
+bulletin may be missed, as over a holiday, and a current list with a late bulletin and a newer
+warning stays complete.
 
 An incomplete read takes no shape away either. It can show a warning in part: a Traficom read in
 which one layer failed has only the shapes of the layers that answered. From an incomplete read,
@@ -1817,9 +1818,6 @@ select the warning areas sees none, and the plugin status cannot tell.
   areas are too coarse for it: the boxes of USCG NAVCEN and NGA NAVAREA XII both hold Finland.
   The regions would need areas of their own.
 - What `INTSERVICE` means on the Traficom features (§2.6).
-- Whether a complete read that lists nothing, from a source that listed warnings on the read
-  before, withdraws them at once or only when a second read agrees. Today it withdraws at once:
-  a `200` answer with `numberMatched: 0` satisfies §6.1.
 - Whether a warning whose source geometry and text position disagree, as `LC` 660/2026 does by
   1.63′ (§2.6), is marked once W2 reads positions from text.
 - Which wins when an in-force list still lists a warning that another warning's text cancels.

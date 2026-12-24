@@ -63,7 +63,8 @@ All notable changes to signalk-navwarnings are documented here.
 - S-124 sources (Canada, PING): what a warning holds and the plugin cannot read is named, and a
   line or area is never drawn in part.
 - Traficom: a warning of several features keeps each of their texts.
-- Web pages: text after a bare `<` is kept, and a `<br>` with attributes breaks the line.
+- Web pages of HHI, Kystverket, CCG NAVAREA, Niord, DHN and SHN: text after a bare `<` is kept, and
+  a `<br>` with attributes breaks the line.
 
 ## [0.1.1] - 2026-12-20
 
