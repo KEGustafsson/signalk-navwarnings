@@ -35,7 +35,8 @@ All notable changes to signalk-navwarnings are documented here.
   was switched off when another still reports the warning.
 - A notification that ended because the plugin stopped, its source was switched off, or its warning
   was withdrawn or lost its position comes back when that is back, also while the boat's position is
-  not known: then by its last known position, and a withdrawn warning's within a day.
+  not known: then by its last known position, while the store still holds the warning and until the
+  server restarts.
 
 #### Sources
 

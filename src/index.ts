@@ -35,7 +35,7 @@ interface Held {
   readonly store: WarningStore;
   /** Writes what is not on disk yet; called at stop. */
   readonly save: () => void;
-  /** Resolves when no write is under way. */
+  /** Resolves when no write is under way; rejects when the last one failed. */
   readonly written: () => Promise<void>;
   /** What went wrong loading or saving, by which of the two. */
   readonly problems: Map<string, string>;
@@ -105,10 +105,17 @@ function openStore(app: ServerAPI): Held {
   // notes, regions and notifications that ended since. They are removed, not overwritten.
   own.removeAll();
   const notifier = new Notifier((values) => own.update(values));
+  const written = async (): Promise<void> => {
+    await file.idle();
+    const problem = problems.get("save");
+    if (problem !== undefined) {
+      throw new Error(problem);
+    }
+  };
   return {
     store,
     save: () => schedule.flush(),
-    written: () => file.idle(),
+    written,
     problems,
     shown,
     own,
@@ -313,6 +320,7 @@ function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
       unsubscribe();
       held.shown.refresh = undefined;
       watch.stop();
+      held.own.removeAll();
       held.save();
     }
   };
