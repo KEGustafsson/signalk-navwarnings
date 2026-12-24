@@ -1401,7 +1401,9 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
   near it, and no `alert` when it was not. A position at which the warning had no shape, or no source
   that is read reported it, says nothing of it, and the one before counts, though the boat may have
   moved since: a notice that ended at such a position is raised again when the warning has a shape
-  and a source that is read. An `alert` or `warn` of a
+  and a source that is read. What a position gave is held in memory until the warning ends, so a
+  notice also comes back when the plugin stops and starts, by the distances set when it was given;
+  after a restart of the server nothing is raised until a position is known. An `alert` or `warn` of a
   warning in force whose last send was not confirmed is sent again. That notice
   was judged with a position and may already be shown, so sending it again keeps it from going
   missing. A `normal` whose send was not confirmed is not sent again without a position, since

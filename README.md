@@ -99,8 +99,8 @@ no notification is raised or cleared, and the plugin status says so, except that
 - one that now says something else, or whose last send was not confirmed, is sent again;
 - a `warn` of a warning that starts later becomes an `alert` at its start when the boat was in or
   near it at its last known position;
-- one that ended because its source was switched off, or its warning lost its position, is raised
-  again when that is back.
+- one that ended because the plugin stopped, its source was switched off or its warning lost its
+  position is raised again when that is back.
 
 An unlocated warning raises no notification. No notification does not mean clear water.
 

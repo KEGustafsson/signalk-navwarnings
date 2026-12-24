@@ -150,7 +150,8 @@ export class Notifier {
   /** The latest notice tried and not confirmed, kept until a send for its key returns: when its
    *  end is not confirmed either, it is still the one last raised. */
   private readonly unsureNotices = new Map<WarningKey, Notice>();
-  /** The notice the boat's position last gave each warning, whatever was sent or has ended since. */
+  /** The notice the boat's position last gave each warning in force, whatever was sent or has
+   *  ended since, also by `clear`. */
   private readonly judged = new Map<WarningKey, Notice>();
 
   constructor(private readonly send: (values: PathValue[]) => void) {}
@@ -182,6 +183,8 @@ export class Notifier {
     notices: ReadonlyMap<WarningKey, Notice>,
     warnings: readonly NavWarning[]
   ): void {
+    // One that has ended is another warning when its key is listed again.
+    warnings.filter((w) => w.state.status !== "inForce").forEach((w) => this.judged.delete(w.key));
     const byKey = new Map(warnings.map((w) => [w.key, w]));
     const changed = new Map<WarningKey, NotificationValue>();
     for (const [key, notice] of notices) {
@@ -201,7 +204,7 @@ export class Notifier {
    * warning is still in force. One that is keeps the notice the position last
    * gave it, which is sent when its message, sources or state change, as when a
    * source that reported it is switched off or its start has come, and when it
-   * had ended because its shape or its source was gone and that is back. One
+   * had ended with its shape, its source or the plugin and that is back. One
    * whose last send is uncertain is sent again, also when that was its end: the
    * `normal` is not, since that would clear a notice without a position.
    */
@@ -267,7 +270,8 @@ export class Notifier {
    * paths are kept and sent again at the next `clear`, or ended by the next
    * `update`; the plugin keeps the notifier across a restart for that. A notice
    * the removal may have reached is uncertain, so the next `update` sends it
-   * again when it is still raised.
+   * again when it is still raised. What the boat's position last gave is kept,
+   * for a start after this without a position.
    */
   clear(): void {
     if (this.touched.size === 0) {
@@ -290,7 +294,6 @@ export class Notifier {
     this.unsure.clear();
     this.sentNotices.clear();
     this.unsureNotices.clear();
-    this.judged.clear();
   }
 }
 

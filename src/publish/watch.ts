@@ -153,9 +153,9 @@ function routeReader(host: WatchHost, install: (route: RouteState) => void): () 
  * vessel position nothing is raised or cleared except the notices of warnings
  * that are no longer in force, which end, and an `alert` or `warn` whose message
  * or sources change, whose start has come, whose last send was not confirmed or
- * whose shape or source was gone and is back, which is sent again; the status
- * says why. A route that cannot be read is named in the status, and the other
- * checks go on.
+ * that ended with its shape, its source or the plugin and that is back, which is
+ * sent again; the status says why. A route that cannot be read is named in the
+ * status, and the other checks go on.
  */
 export function startWatch(
   host: WatchHost,
