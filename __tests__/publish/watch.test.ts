@@ -472,6 +472,24 @@ describe("startWatch", () => {
       ],
       ["warn", "warn", "alert"]
     ],
+    // Before: the alert went on, with the area elsewhere.
+    [
+      "the boat left, not confirmed, and its area was corrected to where the boat then was, and away",
+      [
+        { ...NEAR, warnings: from(3) },
+        { ...LEAVES, ...NOT_CONFIRMED },
+        { ...LOST, ...corrected(from(3), LEFT_TO) },
+        {},
+        corrected(from(3))
+      ],
+      ["warn", "warn", "alert", "warn"]
+    ],
+    // Without a position nothing is raised that a position had not given a notice.
+    [
+      "its area was corrected away while the position was known, and back after that",
+      [{ ...NEAR, warnings: from(5) }, corrected(from(5)), LOST, { warnings: from(5) }],
+      ["warn", "normal"]
+    ],
     [
       "the boat left, not confirmed, and its area was corrected to one ahead of it",
       [

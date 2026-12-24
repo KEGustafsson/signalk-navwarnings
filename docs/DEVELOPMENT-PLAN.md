@@ -1407,8 +1407,12 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
     last known position was in or near it. That holds also when its notice had ended because its
     shape or its source was gone, the warning was withdrawn or had expired, or the plugin was
     stopped, and that is back.
-  - When that position gives none to a warning that had one when a position last judged it, as when
-    its shape was corrected, the notice it has stays as a `warn`, which does not sound.
+  - Any other gets none until a position is known: one listed since, and one that had none when a
+    position last judged it, as after the boat had left it or its shape was corrected away. That
+    holds also when its shape is then corrected to where the boat was: the last known position may be
+    old, so it only keeps judging what a position had given a notice.
+  - A warning that a position last gave a notice, and that the last known position now gives none, as
+    when its shape was corrected, keeps the one it has as a `warn`, which does not sound.
   - When that position gives it no `alert`, and the notice last raised is an `alert` whose own send
     was not confirmed, also after an earlier one that was, that is first sent again as it was: nobody
     may have heard it. Not so when the warning now starts later.
@@ -1418,13 +1422,13 @@ rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
   - An `alert` or `warn` whose last send was not confirmed is sent again: it may already be shown,
     so this keeps it from going missing. A `normal` of a listed warning in force whose send was not
     confirmed is not, since that would clear a notice: the notice last raised before it, whether or
-    not its own send was confirmed, is sent again in its place. When the last known position gives
-    none to a warning that had none when a position last judged it either, or the warning has no
-    shape, that is as it was, or as a `warn` when the warning now starts later, and again each time
-    the warning's text or sources change. An `alert` is sent with its sound, so it can sound again when the `normal` did reach the
-    server. A `warn` is sent as a `warn`: only the last known position, as above, makes it an
-    `alert`. The `normal` is sent when the position is known again and the boat is still clear of
-    the warning.
+    not its own send was confirmed, is sent again in its place. It is sent as it was when a position
+    had given the warning none, and none, the last known one included, has given it one since, or
+    while the warning has no shape; and as a `warn` when the warning now starts later. It is sent
+    again each time the warning's text or sources change. An `alert` is sent with its sound, so it
+    can sound again when the `normal` did reach the server. A `warn` is sent as a `warn`: only the
+    last known position, as above, makes it an `alert`. The `normal` is sent when the position is
+    known again and the boat is still clear of the warning.
   - The last known position is the last one used, with its course and speed. When the plugin starts,
     it is the one the server then holds, if any, however old, since the boat may have moved while
     the plugin was stopped; when that is another one, it has no course or speed. It, and which

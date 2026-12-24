@@ -159,8 +159,9 @@ export class Notifier {
   /** The latest notice raised by a send that threw, kept until a send for its key returns: when
    *  its end is not confirmed either, it is still the one last raised. */
   private readonly unsureNotices = new Map<WarningKey, Notice>();
-  /** What a position gave the warnings that had a notice when one last judged them, whatever was
-   *  sent or has ended since, also by `clear`: the `previous` of the next evaluation. */
+  /** What a position gave each warning when one last judged it, if that was a notice: also when it
+   *  was not sent, or has ended since for another reason, as by `clear`. The `previous` of the next
+   *  evaluation. */
   readonly judged = new Map<WarningKey, Judged>();
   /** The boat as last known. The plugin keeps it, with what it gave, while it is stopped. */
   last: Vessel | undefined;
@@ -212,7 +213,13 @@ export class Notifier {
   ): void {
     const notices = new Map<WarningKey, Notice>();
     for (const w of warnings.filter(({ key }) => keep.has(key))) {
-      const notice = this.keptNotice(w, byLast.get(w.key)?.notice, nowMs);
+      const has = this.unsureNotices.has(w.key) || this.sentNotices.has(w.key);
+      const given = has || this.judged.has(w.key) ? byLast.get(w.key) : undefined;
+      if (given !== undefined && !this.judged.has(w.key)) {
+        // After a `normal` that was not confirmed. When this position takes it back, it is silent.
+        this.judged.set(w.key, given);
+      }
+      const notice = this.keptNotice(w, given?.notice, nowMs);
       if (notice !== undefined) {
         notices.set(w.key, restated(w, notice, nowMs));
       }
@@ -222,17 +229,15 @@ export class Notifier {
 
   /** The notice of a warning in force while the boat's position is not known, if it has one, with
    *  what the last known position gives the warning. */
-  private keptNotice(w: NavWarning, byLast: Notice | undefined, nowMs: number): Notice | undefined {
+  private keptNotice(w: NavWarning, given: Notice | undefined, nowMs: number): Notice | undefined {
     const tried = this.unsureNotices.get(w.key);
     const shown = tried ?? this.sentNotices.get(w.key);
-    const had = this.judged.has(w.key);
-    const given = had || shown !== undefined ? byLast : undefined;
     // A warn never becomes an alert here, nor at its start, unless it is given. What was an alert is
     // sent first when its own last send has not returned: nobody may have heard it. It goes on
     // when no position can say it ended: without a shape, or when its `normal` was not confirmed.
     const wasAlert = shown?.state === "alert" && !startsLater(w, nowMs);
     const unheard = tried !== undefined && given?.state !== "alert";
-    const goesOn = given === undefined && !(had && isJudged(w));
+    const goesOn = given === undefined && !(this.judged.has(w.key) && isJudged(w));
     if (wasAlert && (unheard || goesOn)) {
       return shown;
     }
