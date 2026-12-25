@@ -1000,11 +1000,11 @@ the list.
 - `n` is one number of at most five digits and two decimals (`0.7`, `1,5`, `2 500`) or one word, `ONE`
   to `TWENTY`, and the radius at most 50 NM. Any other amount (`1,000`, `TWENTY FIVE`, `1/5`, `5 TO 10`)
   is read whole and draws nothing. `MN` (IHM) and `MILES` are nautical miles.
-- A radius that names its centre is that centre's: with `OF`, `FROM`, `AROUND`, `CENTRE`, or on the same
-  line `IN POSITION`, and nothing but words up to the position:
+- A radius that names its centre is that centre's: with `OF`, `FROM`, `AROUND`, or on the same line
+  `CENTRE` or `IN POSITION`, and nothing but words up to the position:
   `2 NM RADIUS SAFETY ZONE AROUND PLATFORM X-1 IN a`. After `OF` or `FROM` it is no other's, also when
-  that centre was not read or has no position. A mark may stand before `CENTRE`
-  (`RADIUS 2 NM, CENTRE a`), but not when that one has a radius of its own
+  that centre was not read or has no position. `CENTRE a` names it after a mark, `AND` or a new line too
+  (`RADIUS 2 NM, CENTRE a`), but not when `a` has a radius of its own
   (`CENTRE a, RADIUS 2 NM, CENTRE b, RADIUS 3 NM`). A number or letter parts them, `OF WRECK B. b`, but
   for the first one of a list. `FROM POSITION` (HHI 436/26) and `OF THIS POSITION` are the one before it
   again.
@@ -1027,8 +1027,9 @@ b`, unless that one has its own or a stop parts them too. Then it is still that 
 
 - a distance no circle took, or not each of its items, in any unit and amount: `5NM EITHER SIDE`,
   `WIDTH: 3 NM`, `10 MN BERTH`, `10 MN OF REQUIRED BACKUP` (IHM), `500 METRE SAFETY ZONE`,
-  `500 M FROM THIS POSITION`, `KEEP 5 NM CLEAR`, `EXTENDING SOUTH FOR 5 MILES`, `WITHIN HALF A MILE OF`.
-  The length of a thing is none (`LOG, 7 METRE LONG`);
+  `500 M FROM THIS POSITION`, `KEEP 5 NM CLEAR`, `EXTENDING SOUTH FOR 5 MILES`, `WITHIN HALF A MILE OF`,
+  also between the corners of an area or a line (`CENTRELINE JOINING a (WIDTH 2 NM) b`). The length of a
+  thing is none (`LOG, 7 METRE LONG`);
 - an area or a line of which only the points are drawn, as one given by two corners (SHN R-0214/26), or
   by letters that go on to a circle's and may number corners all the same;
 - the sea on one side of a line (`TO NORTHERN OF LINE`, `ICE LIMIT`), drawn as the line, and a coast

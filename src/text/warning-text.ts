@@ -8,12 +8,12 @@ import {
 import type { WarningKey } from "../foundation/key";
 import { toIso, type IsoTime } from "../foundation/time";
 import { readBoxes } from "./box";
-import { distances } from "./distance";
+import { distances, type Distance } from "./distance";
 import { dateTimeGroupIn, dateTimeGroupMs, UNZONED_LATE_MS } from "./dtg";
 import { readCancelledWarnings, readCancelTimes, type NavWarnIdentifier } from "./identifier";
 import { plainText } from "./plain";
-import { readPositions, without, type Span } from "./position";
-import { readShapes, SIDE_OF_LINE, type ReadShape, type Remark } from "./shape";
+import { readPositions, without } from "./position";
+import { readShapes, SIDE_OF_LINE, type ReadShape, type Remark, type ShapesRead } from "./shape";
 
 export interface TextLocation {
   /** Parsed shapes, each with the span of text it was read from. */
@@ -32,33 +32,22 @@ const EXTENTS: readonly (readonly [pattern: RegExp, what: string])[] = [
   ]
 ];
 
-/** What `text` states and `shapes` do not show, in text order. */
+/** What `text` states and the `shapes` used of those `read` do not show, in text order: of the distances
+ *  `stated` a circle shows its own, and no other shape any. */
 function notShown(
   text: string,
   shapes: readonly ReadShape[],
-  lists: readonly Remark[],
-  stated: readonly Span[]
+  read: ShapesRead,
+  stated: readonly Distance[]
 ): Remark[] {
   const extents = EXTENTS.flatMap(([pattern, what]) =>
     [...text.matchAll(pattern)].map((m) => ({ start: m.index, end: m.index + m[0].length, what }))
   );
-  // Both in text order: the furthest end of the shapes that start before a distance covers it. That of
-  // several items, one of which has no circle, is in `lists`.
-  const named = new Set(lists.map(({ start }) => start));
-  let next = 0;
-  let reach = 0;
-  const rest = stated.filter((d) => {
-    for (let s = shapes[next]; s !== undefined && s.start <= d.start; s = shapes[++next]) {
-      reach = Math.max(reach, s.end);
-    }
-    return d.end > reach && !named.has(d.start);
-  });
-  const far = rest.map((d) => ({
-    start: d.start,
-    end: d.end,
-    what: "is a distance that is not drawn"
-  }));
-  return [...lists, ...extents, ...far].sort((a, b) => a.start - b.start);
+  const drawn = new Set(shapes.map((s) => s.radius));
+  const far = stated
+    .filter((d) => !drawn.has(d) || read.lost.has(d))
+    .map(({ start, end }) => ({ start, end, what: "is a distance that is not drawn" }));
+  return [...read.unshown, ...extents, ...far].sort((a, b) => a.start - b.start);
 }
 
 /**
@@ -106,7 +95,7 @@ export function locateText(text: string, lang: string, serviceArea: BBox): TextL
     ...told(
       text,
       "the shapes do not show all the text states",
-      none ? [] : notShown(plain, shapes, read.unshown, stated)
+      none ? [] : notShown(plain, shapes, read, stated)
     )
   ];
   if (none && parts.length === 0) {

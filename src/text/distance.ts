@@ -31,15 +31,19 @@ const GAP = String.raw`(?:APPROX\.|\s+(?!\s)|(?!\b(?:WITHIN|RADIUS)\b)[^.\d\s]){
 const LEAD_IN = String.raw`(?:WITHIN|CIRC(?:LE|ULAR))(?:[\s:,]+(?:OF|AN?|THE|IN|WITH|AREA|CIRCLE|ABOUT|APPROX(?:\.|IMATE(?:LY)?)?)){0,6}[\s:,]+`;
 const BEFORE = String.raw`\b(?:(?:${LEAD_IN})?RADIUS|WITHIN|DIAMETER\s+OF|CIRC(?:LE|ULAR)|WIDTH|BERTH|ZONE|(?:SAFE(?:TY)?\s+)?DISTANCE|KEEP|REMAIN|STAY|EXTEND(?:ING|S)?\s+(?:TO\s+THE\s+)?(?:NORTH|SOUTH|EAST|WEST))${GAP}`;
 const BERTH = String.raw`(?:OF\s+)?(?:(?:WIDE|AMPLE|REQUIRED|SECURITY|SAFETY)\s+)*(?:BERTH(?:ING)?|CLEARANCE|RECEIPT|BACKUP|ZONE)`;
-const AFTER = String.raw`(?:RADIUS|AROUND|(?:(?:ON|TO|FROM)\s+)?(?:THE\s+)?(?:EITHER|EACH|BOTH)\s+SIDES?|${BERTH}|CLEAR|AWAY|OFF|FROM\s+(?:(?:THE|BOTH|EITHER)\s+)?(?:STERN|BOW|SIDES?)|FROM(?=\s+(?:(?:THE|THIS)\s+)?(?:PSN|POSN?|POSITION)\b))\b|(?=OF\s+(?:\d{1,2}[-°\s]?\d{2}|\.{4}))`;
+const AFTER = String.raw`(?:RADIUS|AROUND|(?:(?:ON|TO|FROM)\s+)?(?:THE\s+)?(?:EITHER|EACH|BOTH)\s+SIDES?|${BERTH}|CLEAR|AWAY|OFF|FROM\s+(?:(?:THE|BOTH|EITHER)\s+)?(?:STERN|BOW|SIDES?))\b|(?=OF\s+(?:\d{1,2}[-°\s]?\d{2}|\.{4}))`;
+/** `500 M FROM THIS POSITION`. */
+const FROM_POSITION = String.raw`FROM\b(?=\s+(?:(?:THE|THIS)\s+)?(?:PSN|POSN?|POSITION)\b)`;
 /** An amount and its unit. */
 export const LENGTH = String.raw`${AMOUNT}(?:\s*-)?\s*${UNIT}`;
+/** Words that stand before a distance of their own: `RADIUS OF ABOUT 2 NM`. */
+const OWN = String.raw`(?:RADIUS|${BERTH})(?:[\s:]|\b(?:OF|ABOUT|APPROX(?:\.|IMATE(?:LY)?)?))+${LENGTH}`;
 /** What parts a distance from its words. A stop may, `10 NM. WIDE BERTH REQUESTED` (IHM NAVAREA III), but
  *  not from words with a distance of their own: `300 METRES. SAFETY ZONE 500 METRES`, `DEPTH 20 M
  *  RADIUS 2 NM`, unless that one has other words: `2 NM RADIUS 3 NM EITHER SIDE`. */
-const GLUE = String.raw`(?:\s+(?!(?:RADIUS|${BERTH})[\s:]+(?:OF\s+)?${LENGTH}(?!\s+(?!AROUND|OF)(?:${AFTER})))|\.\s+(?=${BERTH}\b(?!${GAP}${LENGTH})))`;
+const GLUE = String.raw`(?:\s+(?!${OWN}(?!\s+(?!AROUND|OF|${OWN})(?:${AFTER})))|\.\s+(?=${BERTH}\b(?!${GAP}${LENGTH})))`;
 const DISTANCE = new RegExp(
-  String.raw`(?<before>${BEFORE})?(?<amount>${AMOUNT})(?:\s*-)?\s*(?<unit>${UNIT})(?:${GLUE}(?<after>${AFTER}))?`,
+  String.raw`(?<before>${BEFORE})?(?<amount>${AMOUNT})(?:\s*-)?\s*(?<unit>${UNIT})(?:${GLUE}(?<after>${AFTER}|${FROM_POSITION}))?`,
   "g"
 );
 

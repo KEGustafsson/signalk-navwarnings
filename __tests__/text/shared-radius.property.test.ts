@@ -32,8 +32,10 @@ test("a lettered or numbered list after the radius: a circle around each centre"
       fc.constantFrom("", " EACH OF", " THE FOLLOWING POSITIONS"),
       fc.constantFrom(": ", ":\n   ", " "),
       fc.constantFrom(".\n   ", ", ", "; ", " "),
-      (list, nm, mark, wording, several, colon, joint) => {
-        const items = list.map((c, i) => mark(i) + c);
+      // As HYDROPAC 3734/26, with words after its positions.
+      fc.constantFrom("", "", ", 22 DEC", " UNLIT", ". WIDE BERTH REQUESTED", " (BUOY NO 7)"),
+      (list, nm, mark, wording, several, colon, joint, words) => {
+        const items = list.map((c, i) => mark(i) + c + words);
         const text = `EXERCISES IN AREAS ${wording.replace("#", String(nm))}${several}${colon}${items.join(joint)}.\n   2. CANCEL THIS MSG 231400Z DEC 26.`;
         const [radii, reason] = read(text);
         // A drawn circle has 36 sides on a sphere: its radius to a hundredth of a mile.

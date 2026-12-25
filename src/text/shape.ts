@@ -21,6 +21,8 @@ import type { PositionProblem, ReadPosition, Span } from "./position";
 /** A shape read from text, with the stretch of text it was read from. */
 export interface ReadShape extends Span {
   readonly shape: WarningShape;
+  /** The distance it shows, when it is a circle. */
+  readonly radius?: Distance;
 }
 
 /** A stretch of the text, and what is said of it: `is an area that is not drawn`. */
@@ -31,6 +33,8 @@ export interface Remark extends Span {
 export interface ShapesRead {
   readonly shapes: readonly ReadShape[];
   readonly unshown: readonly Remark[];
+  /** Radii of several items one of which has no circle: those of the others do not show them. */
+  readonly lost: ReadonlySet<Distance | undefined>;
 }
 
 /** A circle as a closed ring of 36 positions on the sphere. */
@@ -85,9 +89,10 @@ const HEADING = new RegExp(
 );
 type Kind = "area" | "line" | undefined;
 
-/** Numbers and letters of items, and `WGS 84`: they part no heading from its positions. */
+/** Numbers and letters of items, but no unit (`DEPTH 20 M.`), and `WGS 84`: they part no heading from its
+ *  positions. */
 const LABELS =
-  /(?<!\w)(?:(?:\d{1,2}|[A-Z])(?:[.):]|-(?![A-Z]))|[A-Z](?=\s*$))(?!\d)|\bWGS[\s-]?84\b/g;
+  /(?<!\w)(?:(?:\d{1,2}|[A-Z](?<!\d\s*[A-Z]))(?:[.):]|-(?![A-Z]))|[A-Z](?=\s*$))(?!\d)|\bWGS[\s-]?84\b/g;
 /** Words of a circle right before its radius, which head no list. */
 const AREA_WITH = /\bAREAS?\s+WITH\s+(?:AN?\s+)?(?:APPROX\.?\s+)?$/;
 /** The number or letter of a list right before it. */
@@ -120,15 +125,17 @@ const LEAD = new RegExp(String.raw`^(?:[^A-Z\d]|\b${TO_POSITION})*`);
 /** A word of a name, `PLATFORM X-1`, `M/V`, `BUOY NO. 5`, and the end of the words before a position. */
 const WORD = String.raw`(?:[ \t]+(?!(?:AND|IT|UNTIL|FOR|BY|PSNS?|POSN?|POSITIONS?|POINTS?|[NSEW])\b)(?:NO\.\d{0,3}|\d{1,3}(?![\w.°-])|['"]?[A-Z][\w'"/-]*))`;
 const END = String.raw`(?:[\s:)]+${TO_POSITION}\.?)*[\s:)]*$`;
-const CENTRED = "CENT(?:RED|ERED|RE|ER)";
+const CENTRED = String.raw`CENT(?:RED|ERED|(?:RE|ER)(?!\s*LINES?\b))`;
 /** Words alone between a radius and the next position, one of which says that it is the centre: `OF a`,
  *  `AROUND PLATFORM X-1 IN a`, `EXCLUSION ZONE CENTRED ON a`, and on its line `IN POSITION a`. */
 const NAMES = new RegExp(
-  String.raw`^${WORD}{0,4}(?:\s+(?:OF|FROM|AROUND(?!\))|${CENTRED})|[ \t]+(?:IN|AT))\b${WORD}{0,6}${END}`
+  String.raw`^${WORD}{0,4}(?:\s+(?:OF|FROM|AROUND(?!\)))|[ \t]+(?:${CENTRED}|IN|AT))\b${WORD}{0,6}${END}`
 );
-/** `RADIUS 2 NM, CENTRE a` or `AND CENTRE a`, which it is when `a` has no radius of its own. */
+/** Those that say so only right before the position, and not before its number or letter. */
+const NEAR = /^\s*(?:AROUND|IN|AT)\s*$/;
+/** `RADIUS 2 NM, CENTRE a`, `AND CENTRE a` or that on a new line, when `a` has no radius of its own. */
 const CENTRE = new RegExp(
-  String.raw`^(?:[\s,:(-]|\b(?:EACH|AND)\b)*(?:WITH\s+)?(?:(?:A|THE|ITS)\s+)?${CENTRED}\b${WORD}{0,6}${END}`
+  String.raw`^${WORD}{0,4}(?:[\s,:(-]|\b(?:EACH|AND)\b)*(?:WITH\s+)?(?:(?:A|THE|ITS)\s+)?${CENTRED}\b${WORD}{0,6}${END}`
 );
 /** Those that name the position before it again: `RADIUS 2 MILES FROM POSITION, PROHIBITED` (HHI
  *  436/26), `WITHIN 2 NM OF THIS POSITION`, but not `OF THE POSITION OF THE WRECK`. */
@@ -177,9 +184,10 @@ function leadsOn(rest: string, free: boolean): { names: boolean; leads: boolean 
   // A number or letter parts them, `a 5 CABLES AROUND WRECK B. b`, but not the first one after a word
   // that names a centre: `WITHIN 2 NM OF: A. b`.
   const parted = code.endsWith("L");
-  const said = CENTRE.test(bare) ? free : NAMES.test(bare);
-  const names = said && (!parted || isFirst(label));
-  return { names, leads: names || (!parted && bare.replace(LEAD, "") === "") };
+  const centre = CENTRE.test(bare);
+  const said = NAMES.test(bare) || (free && centre);
+  const names = said && (!parted || (isFirst(label) && !NEAR.test(bare)));
+  return { names, leads: names || (!parted && (centre || bare.replace(LEAD, "") === "")) };
 }
 
 /** Reads the words after the radius `d`, up to the list that starts at `next`, which may be `free`. */
@@ -424,6 +432,7 @@ const each = ({ members }: Item, own: readonly (Distance | undefined)[]): ReadSh
       ? { shape: { type: "Point", coordinates: position }, start, end }
       : {
           shape: { type: "Polygon", coordinates: [circle(position, d.radius)] },
+          radius: d,
           start: Math.min(start, d.start),
           end: Math.max(end, d.end)
         };
@@ -475,7 +484,7 @@ export function readShapes(
   const all = circlesIn(text, inOrder(parts.flat(), stated));
   let kind: Kind;
   let last = 0;
-  all.forEach(({ list, start, end, own, led, lost }, i) => {
+  all.forEach(({ list, start, end, own, led }, i) => {
     if (heads.has(list)) {
       kind = kindOf(words.slice(last, start), led !== undefined, list, kind);
     }
@@ -491,9 +500,6 @@ export function readShapes(
       const what = kind === "line" ? "a line" : "an area";
       unshown.push({ start, end, what: `is ${what} that is not drawn` });
     }
-    if (lost !== undefined) {
-      unshown.push({ start: lost.start, end: lost.end, what: "is a distance that is not drawn" });
-    }
   });
-  return { shapes, unshown };
+  return { shapes, unshown, lost: new Set(all.map((x) => x.lost)) };
 }

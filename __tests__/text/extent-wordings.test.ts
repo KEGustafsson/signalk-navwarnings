@@ -77,6 +77,23 @@ test.each([
   ]);
 });
 
+test.each([
+  [`CENTRELINE JOINING ${A} (WIDTH 2 NM) 11-00.0N 021-00.0E`, "LineString", "WIDTH 2 NM"],
+  [`LINE JOINING ${A} (5 NM EITHER SIDE), 11-00.0N 021-00.0E`, "LineString", "5 NM EITHER SIDE"],
+  [
+    `AREA BOUNDED BY ${A}, 11-00.0N 020-00.0E (SAFETY ZONE 500 M), 11-00.0N 021-00.0E`,
+    "Polygon",
+    "ZONE 500 M"
+  ]
+])("a distance between the corners of a line or an area is named: %s", (text, type, named) => {
+  // Before the fix: the shape, and no word of the distance, since the shape's text went over it.
+  const { geometry, unlocatedReason } = locateText(text, "en", WORLD);
+  expect([geometry.map((g) => g.shape.type), unlocatedReason]).toEqual([
+    [type],
+    `the shapes do not show all the text states: "${named}" is a distance that is not drawn`
+  ]);
+});
+
 test("a distance is read after any mark, and one with a sign is no radius", () => {
   for (const mark of [",", ".", "-", "/", ":", "(", '"', "\n", " -", " +"]) {
     const [, reason] = answer(`RIG ${A}. CAUTION${mark}3 NM FROM EITHER SIDE`);

@@ -91,7 +91,11 @@ test("each radius is that of the position it is written with, and of no other wh
       "WRECK @ # RADIUS"
     ],
     ...["BUOY @, RADIUS #", "RIG @ (RADIUS #)", "SHOAL @ WITH RADIUS #", "RIG @. RADIUS #"],
-    ...["RIG @ UNLIT, RADIUS #", "LIGHT @ FL (2) 10S # RADIUS", "WRECK @ (MARKED) WITHIN #"]
+    ...["RIG @ UNLIT, RADIUS #", "LIGHT @ FL (2) 10S # RADIUS", "WRECK @ (MARKED) WITHIN #"],
+    // Words between the radius and its centre, a depth beside it, and the position named again.
+    ...["PROHIBITED WITHIN # OF RIG X-1 IN @", "DANGER # AROUND BUOY NO. 5 IN @"],
+    ...["DANGER # RADIUS SAFETY ZONE CENTRED ON @ UNLIT", "RADIUS OF ABOUT # FROM @ IN DEPTH 20 M"],
+    ...["WRECK @ IN DEPTH 20 M RADIUS #", "WRECK @ IN DEPTH 20 M. RADIUS # FROM THE POSITION."]
   ];
   const others = ["WRECK @", "WITHIN # EITHER SIDE OF @", "WITHIN # CLEAR OF @", "KEEP # OFF @"];
   fc.assert(

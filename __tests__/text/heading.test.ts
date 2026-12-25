@@ -136,7 +136,8 @@ test("a length of cable and a distance in cables make no line, unlike a cable's 
     ["Point,Point", ["OBSTRUCTION, 30 M OF CABLE, IN", "500 METRES OF CABLE LOST IN"]],
     ["Point,Point", ["12 KM OF CABLE ADRIFT IN", "30M OF CABLE IN", "2 NM OF CABLE LOST IN"]],
     ["Point,Point", ["5-CABLE BERTH REQUESTED. WRECKS IN", "KEEP 5 CABLES CLEAR. WRECKS IN"]],
-    ["LineString", ["NO. 2 CABLE", "TWO CABLES LAID FROM", "CABLE 5 OUT OF USE"]]
+    ["LineString", ["NO. 2 CABLE", "TWO CABLES LAID FROM", "CABLE 5 OUT OF USE"]],
+    ["LineString", ["DEPTH 20 M.\n2. CABLE WORK", "DEPTH 20 M.\nCABLES IN A."]]
   ] as const) {
     for (const heading of words) {
       expect([heading, types(`${heading} ${two}`).join()]).toEqual([heading, want]);
