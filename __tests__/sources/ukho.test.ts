@@ -136,12 +136,7 @@ describe("UKHO adapter on the recorded page", () => {
       [
         "NAVAREAI-259-2026",
         41,
-        'the shapes do not show all the text states: "500 METRE SAFETY ZONE" is a distance to keep clear, which is not drawn'
-      ],
-      [
-        "WZ-762-2026",
-        2,
-        'part of the text was not read as a position: "N1" is text next to a position that was not read as one, and 1 more'
+        'the shapes do not show all the text states: "500 METRE SAFETY ZONE" is a distance that is not drawn'
       ]
     ]);
     const unspanned = read.warnings.flatMap((w) =>
@@ -187,7 +182,7 @@ describe("UKHO adapter on the page of 2026-12-17", () => {
     ]).toEqual([
       "complete",
       41,
-      'the shapes do not show all the text states: "500 METRE SAFETY ZONE" is a distance to keep clear, which is not drawn',
+      'the shapes do not show all the text states: "500 METRE SAFETY ZONE" is a distance that is not drawn',
       undefined,
       undefined
     ]);
@@ -427,7 +422,7 @@ describe("UKHO text grammars", () => {
         fc.constantFrom("WZ", "NAVAREA I"),
         fc.uniqueArray(fc.integer({ min: 1, max: 9999 }), { minLength: 1, maxLength: 5 }),
         fc.integer({ min: 0, max: 99 }),
-        fc.constantFrom(", ", " AND ", ",", " & "),
+        fc.constantFrom(", ", " AND ", ", AND ", ",", " & "),
         (authority, ns, yy, sep) => {
           const y = String(yy).padStart(2, "0");
           const text = `THAMES.\n2. CANCEL ${authority} ${ns.map((n) => `${n}/${y}`).join(sep)}.`;

@@ -48,26 +48,69 @@ export function readIdentifier(written: string): NavWarnIdentifier | undefined {
 // `CANCEL NAV WARN 516/26 AND 517/26`. Without an authority of its own the
 // cancellation is the warning's own authority's.
 const CANCEL_WARNINGS = new RegExp(
-  String.raw`\bCANCEL\s+((?:[A-Z][A-Z'-]*\s+){0,3}?)NAV\s+WARN(?:INGS?|S)?\s+((?:${NUMBER}(?:\s*(?:,|AND|&)\s*)?)+)`,
+  String.raw`\bCANCEL\s+((?:[A-Z][A-Z'-]*\s+){0,3}?)NAV\s+WARN(?:INGS?|S)?\s+((?:${NUMBER}(?:\s*(?:,\s*AND\b|,|AND|&)\s*)?)+)`,
   "g"
 );
 const NUMBERS = new RegExp(NUMBER, "g");
 
-const NOT_NOW_BEFORE = /\b(?:WILL|SHALL|NOT|NEVER)\s+$/;
-// No full stop before the time: a date in the next sentence is not the cancellation's.
-const TIMED_AFTER =
-  /^[\s,]*(?:(?:AT|ON|FROM|AFTER|WEF|W\.E\.F\.|EFFECTIVE(?:\s+FROM)?|WITH\s+EFFECT\s+FROM)\s+(?:[A-Z]+\s+){0,2}\d|\d{4,6}\s*(?:UTC|Z)\b)/;
+/**
+ * Whether a sentence starts at `at`: at the start of the text, or after the stop of the one before or
+ * of its own number, `REQUESTED. CANCEL`, `2. CANCEL`, `3.- CANCEL`. `line`: or on a new line.
+ */
+function startsAt(text: string, at: number, line = false): boolean {
+  const before = text.slice(0, at).trimEnd();
+  const stop = before === "" || before.endsWith(".") || before.endsWith(".-");
+  return stop || (line && text.slice(before.length, at).includes("\n"));
+}
 
 /**
- * Whether the cancel wording of `text` at `start` to `end` cancels when the message is read. A
- * cancellation said to come (`WILL CANCEL`), refused (`DO NOT CANCEL`), or set for a time is not
- * taken: the warnings it names end as any warning does, never early (plan §5).
+ * The series a cancellation names without `NAV WARN`, each with the authority its keys are made
+ * from: `CANCEL NAVAREA III 0122/22` is `NAVAREAIII-122-2022`, `CANCEL AUSCOAST WARNING 380/26`
+ * `AUSCOASTWARNING-380-2026`, `CANCEL SEA SAFETY MESSAGE 038/26` `SEASAFETYMESSAGE-38-2026`,
+ * `CANCEL WZ 689/26` `WZ-689-2026`, `CANCEL HYDROPAC 1586/26` `HYDROPAC-1586-2026`. The keys are
+ * those the adapters of these series make.
+ */
+const SERIES: readonly (readonly [written: string, authority: (m: RegExpMatchArray) => string])[] =
+  [
+    [String.raw`NAVAREA\s+([IVX]{1,5})`, (m) => `NAVAREA ${m[1] ?? ""}`],
+    [String.raw`AUSCOAST(?:\s+WARNINGS?)?`, () => "AUSCOAST WARNING"],
+    [String.raw`SEA\s+SAFETY\s+MESSAGES?`, () => "SEA SAFETY MESSAGE"],
+    [String.raw`WZ`, () => "WZ"],
+    [String.raw`HYDRO(LANT|PAC|ARC)`, (m) => `HYDRO${m[1] ?? ""}`]
+  ];
+/** What stands before the number of a warning: the name of its series, not the `FROM` of `FROM 24/12`. */
+const NAMES = String.raw`(?:(?:(?!AND\b)[A-Z][A-Z'-]*\s+){0,3}?NAV\s+WARN(?:INGS?|S)?|${SERIES.map(([written]) => written).join("|")})`;
+
+/**
+ * What may follow what a sentence cancels: `BY TEST IN THE SYSTEM` (IHM NAVAREA III), other things it
+ * cancels, `AND THIS PARAGRAPH`, `, NAVAREA XVII 2/26`, and then its end: a stop, the end of the
+ * text, or a new line with the next number, the next field (`AIDS: PITT ISLAND RACON`, but not
+ * `EFFECTIVE: 121200 UTC`), another `CANCEL` or `NNNN`.
+ * No run of white space can be read in two ways, so a long one takes no longer than its length.
+ */
+const SENTENCE_END = new RegExp(
+  [
+    String.raw`(?:\s+BY\s+TEST\s+IN\s+THE\s+SYSTEM)?`,
+    String.raw`(?:(?:\s*,\s*(?:AND\s+)?|\s+AND\s+)(?:THIS\s+[A-Z]+|${NAMES}\s+\d{1,4}(?:\([A-Z]\))?\/\d{2,4})){0,20}`,
+    String.raw`(?:\s*(?:$|\.)|[^\S\n]*\n\s*(?:[A-Z]+:(?!\s*\d)|\d{1,2}[.)]|CANCEL\b|NNNN))`
+  ].join(""),
+  "y"
+);
+function endsAt(text: string, end: number): boolean {
+  SENTENCE_END.lastIndex = end;
+  return SENTENCE_END.test(text);
+}
+
+/**
+ * Whether the cancel wording of `text` at `start` to `end` cancels the whole of each warning it
+ * names when the message is read (plan §5): only as a sentence of its own. `WILL CANCEL` and `DO
+ * NOT CANCEL` are none, nor is one that goes on with a time, a condition or a part (`AT 121200
+ * UTC`, `ON COMPLETION`, `PARA 2`). Those leave the warnings in force (invariant 1).
  */
 export function cancelsNow(text: string, start: number, end: number): boolean {
-  return (
-    !NOT_NOW_BEFORE.test(text.slice(Math.max(0, start - 16), start)) &&
-    !TIMED_AFTER.test(text.slice(end, end + 48))
-  );
+  // The wording may hold the `AND` or comma after its last number.
+  const named = text.slice(start, end).search(/\d\D*$/) + 1;
+  return startsAt(text, start) && endsAt(text, start + named);
 }
 
 /** The keys of the warnings that `text` cancels. */
@@ -98,37 +141,27 @@ const CANCEL_AT = new RegExp(
   "g"
 );
 
-/** The times at which `text` says it ends, in order. */
+/** The times at which `text` says it ends, in order: each a sentence of its own, which may start a
+ *  line without a stop before it (JCG, IHM). None when one of them is not: it may be the latest. */
 export function readCancelTimes(text: string): DateTimeGroup[] {
-  return [...text.matchAll(CANCEL_AT)].map((m) => {
+  const all = [...text.matchAll(CANCEL_AT)];
+  const whole = all.every(
+    (m) => startsAt(text, m.index, true) && endsAt(text, m.index + m[0].length)
+  );
+  return (whole ? all : []).map((m) => {
     const group = endGroupFrom(m, 1, m.index);
     const offset = m[0].search(/\d{6}/);
     return { ...group, start: m.index + offset, end: m.index + m[0].length };
   });
 }
 
-/**
- * The series a cancellation names without `NAV WARN`, each with the authority its keys are made
- * from: `CANCEL NAVAREA III 0122/22` is `NAVAREAIII-122-2022`, `CANCEL AUSCOAST WARNING 380/26`
- * `AUSCOASTWARNING-380-2026`, `CANCEL SEA SAFETY MESSAGE 038/26` `SEASAFETYMESSAGE-38-2026`,
- * `CANCEL WZ 689/26` `WZ-689-2026`, `CANCEL HYDROPAC 1586/26` `HYDROPAC-1586-2026`. The keys are
- * those the adapters of these series make.
- */
-const SERIES: readonly (readonly [written: string, authority: (m: RegExpMatchArray) => string])[] =
-  [
-    [String.raw`NAVAREA\s+([IVX]{1,5})`, (m) => `NAVAREA ${m[1] ?? ""}`],
-    [String.raw`AUSCOAST(?:\s+WARNINGS?)?`, () => "AUSCOAST WARNING"],
-    [String.raw`SEA\s+SAFETY\s+MESSAGES?`, () => "SEA SAFETY MESSAGE"],
-    [String.raw`WZ`, () => "WZ"],
-    [String.raw`HYDRO(LANT|PAC|ARC)`, (m) => `HYDRO${m[1] ?? ""}`]
-  ];
 const SERIES_NUMBER = String.raw`(\d{1,4})\/(\d{4}|\d{2})(?!\d)`;
 const SERIES_NUMBERS = new RegExp(SERIES_NUMBER, "g");
 const CANCEL_SERIES = SERIES.map(
   ([written, authority]) =>
     [
       new RegExp(
-        String.raw`\bCANCEL\s+${written}\s+(?<numbers>(?:${SERIES_NUMBER}(?:\s*(?:,|AND|&)\s*)?)+)`,
+        String.raw`\bCANCEL\s+${written}\s+(?<numbers>(?:${SERIES_NUMBER}(?:\s*(?:,\s*AND\b|,|AND|&)\s*)?)+)`,
         "g"
       ),
       authority

@@ -147,53 +147,53 @@ describe("IHM NAVAREA III on the recorded file", () => {
         "0179/26",
         "Polygon",
         1,
-        'the shapes do not show all the text states: "10 NM. WIDE BERTH" is a distance to keep clear, which is not drawn'
+        'the shapes do not show all the text states: "10 NM. WIDE BERTH" is a distance that is not drawn'
       ],
       [
         "0178/26",
         "Polygon",
         1,
-        'the shapes do not show all the text states: "SAFETY DISTANCE OF 8 NM" is a distance to keep clear, which is not drawn, and 1 more'
+        'the shapes do not show all the text states: "SAFETY DISTANCE OF 8 NM FROM THE STERN" is a distance that is not drawn, and 1 more'
       ],
       ["0175/26", "", 0, "the text gives no position"],
       [
         "0171/26",
         "LineString",
         1,
-        'the shapes do not show all the text states: "2 MN OF BERTH" is a distance to keep clear, which is not drawn'
+        'the shapes do not show all the text states: "2 MN OF BERTH" is a distance that is not drawn'
       ],
       [
         "0170/26",
         "Polygon",
         1,
-        'the shapes do not show all the text states: "10 MN RECEIPT" is a distance to keep clear, which is not drawn'
+        'the shapes do not show all the text states: "10 MN RECEIPT" is a distance that is not drawn'
       ],
       ["0169/26", "LineString", 2, ""],
       [
         "0160/26",
         "Polygon",
         1,
-        'the shapes do not show all the text states: "10 MN RECEIPT" is a distance to keep clear, which is not drawn'
+        'the shapes do not show all the text states: "10 MN RECEIPT" is a distance that is not drawn'
       ],
       [
         "0137/26",
         "Point",
         1,
-        'part of the text was not read as a position: "2" is text next to a position that was not read as one; the shapes do not show all the text states: "SAFE DISTANCE OF 500 METERS" is a distance to keep clear, which is not drawn'
+        'the shapes do not show all the text states: "SAFE DISTANCE OF 500 METERS" is a distance that is not drawn'
       ],
       [
         "0132/26",
         "Polygon",
         1,
-        'the shapes do not show all the text states: "10 MN BERTH" is a distance to keep clear, which is not drawn'
+        'the shapes do not show all the text states: "10 MN BERTH" is a distance that is not drawn'
       ],
       ["0036/26", "", 0, "the text gives no position"],
       ["0113/24", "", 0, "the text gives no position"],
       [
         "0034/24",
-        "Point,Polygon",
-        41,
-        'part of the text was not read as a position: "2.2.3" is text next to a position that was not read as one, and 3 more; the shapes do not show all the text states: "WIDTH OF THE DOUBLE TRACK IS 3 NM" is a width that is not drawn, and 6 more'
+        "Point,Polygon,LineString",
+        27,
+        'the shapes do not show all the text states: "WIDTH OF THE DOUBLE TRACK IS 3 NM" is a distance that is not drawn, and 10 more'
       ],
       [
         "0124/22",
@@ -236,7 +236,7 @@ describe("IHM NAVAREA III on the recorded file", () => {
       }
     }
     expect(mismatched).toEqual([]);
-    expect(shapes).toBe(58);
+    expect(shapes).toBe(44);
   });
 
   test("end times and cancellations from the text; an end not read leaves the warning open", async () => {
@@ -554,7 +554,7 @@ describe("IHM NAVAREA III grammars", () => {
           }),
           { minLength: 1, maxLength: 4, selector: (c) => `${c.number}/${c.year}` }
         ),
-        fc.constantFrom(", ", " AND ", " & "),
+        fc.constantFrom(", ", " AND ", ", AND ", " & "),
         fc.boolean(),
         fc.constantFrom("/", "-"),
         (cited, joint, fourDigits, mark) => {

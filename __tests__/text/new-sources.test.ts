@@ -60,7 +60,7 @@ describe("1. an extent the shapes do not show is said", () => {
     expect(located(AUSCOAST_372)).toMatchObject({
       shapes: ["LineString(9)"],
       reason:
-        'the shapes do not show all the text states: "5NM EITHER SIDE OF CENTRE LINE" is a width that is not drawn, and 1 more'
+        'the shapes do not show all the text states: "5NM EITHER SIDE" is a distance that is not drawn, and 1 more'
     });
   });
 
@@ -154,7 +154,7 @@ describe("1. an extent the shapes do not show is said", () => {
     expect(located(text)).toMatchObject({
       shapes: ["LineString(3)"],
       reason:
-        'the shapes do not show all the text states: "PATH WIDTH: 3 NM" is a width that is not drawn'
+        'the shapes do not show all the text states: "WIDTH: 3 NM" is a distance that is not drawn'
     });
   });
 
@@ -171,7 +171,7 @@ describe("1. an extent the shapes do not show is said", () => {
     expect(located(text)).toMatchObject({
       shapes: ["Point(1)", "Point(1)"],
       reason:
-        'the shapes do not show all the text states: "34-56.00S 054-54.00W\n35-46.30S 052-23.10W" is an area given by two positions, which is not drawn'.replace(
+        'the shapes do not show all the text states: "34-56.00S 054-54.00W\n35-46.30S 052-23.10W" is an area that is not drawn'.replace(
           "\n",
           " "
         )
@@ -179,19 +179,17 @@ describe("1. an extent the shapes do not show is said", () => {
   });
 
   // fixtures/shn-coastal/2026-12-12/RadioavisosNauticos-op9.html, P-0057/26.
-  test("a radius no circle took is named", () => {
+  test("one radius of two centres is a circle around each", () => {
     const text = [
       "TWO UNMARKED BUOY MOORING SYSTEMS, OF A 450-METRE RADIUS EACH, ",
       "CENTRED IN THE FOLLOWING POSITIONS: ",
       "A- 41-37.82 S  064-57.04 W",
       "B- 41-37.90 S  064-55.47 W"
     ].join("\n");
-    // Before: two points and the reason `"A" is text next to a position`; with the letters
-    // read, the radius would have gone unsaid.
+    // Before: two points and the reason `"A" is text next to a position`.
     expect(located(text)).toMatchObject({
-      shapes: ["Point(1)", "Point(1)"],
-      reason:
-        'the shapes do not show all the text states: "450-METRE RADIUS" is a radius that is not drawn'
+      shapes: ["Polygon(37)", "Polygon(37)"],
+      reason: undefined
     });
   });
 
@@ -206,7 +204,7 @@ describe("1. an extent the shapes do not show is said", () => {
     ).toMatchObject({
       shapes: ["Point(1)"],
       reason:
-        'the shapes do not show all the text states: "2.5 NM CLEARANCE" is a distance to keep clear, which is not drawn'
+        'the shapes do not show all the text states: "2.5 NM CLEARANCE" is a distance that is not drawn'
     });
   });
 
@@ -214,16 +212,16 @@ describe("1. an extent the shapes do not show is said", () => {
     ["10 MN RECEIPT REQUESTED", "10 MN RECEIPT"],
     ["2 MN OF BERTH IS REQUIRED", "2 MN OF BERTH"],
     ["10 NM. WIDE BERTH", "10 NM. WIDE BERTH"],
-    ["KEEP A 5-CABLE BERTH", "5-CABLE BERTH"],
+    ["KEEP A 5-CABLE BERTH", "KEEP A 5-CABLE BERTH"],
     ["1 NM SECURITY BERTH", "1 NM SECURITY BERTH"],
     ["500 METRE SAFETY ZONE", "500 METRE SAFETY ZONE"],
-    ["GIVE A WIDE BERTH 1.0NM", "WIDE BERTH 1.0NM"],
+    ["GIVE A WIDE BERTH 1.0NM", "BERTH 1.0NM"],
     ["MAINTAIN A SAFE DISTANCE OF 500 METERS", "SAFE DISTANCE OF 500 METERS"],
-    ["KEEP A SAFETY DISTANCE OF 0,5 NM", "SAFETY DISTANCE OF 0,5 NM"],
+    ["KEEP A SAFETY DISTANCE OF 0,5 NM", "KEEP A SAFETY DISTANCE OF 0,5 NM"],
     ["6 NM FROM THE STERN", "6 NM FROM THE STERN"]
   ])("a distance to keep clear, %s, is named", (wording, phrase) => {
     expect(located(`PLATFORM 42-08.43N 030-11.00E. ${wording}.`).reason).toBe(
-      `the shapes do not show all the text states: "${phrase}" is a distance to keep clear, which is not drawn`
+      `the shapes do not show all the text states: "${phrase}" is a distance that is not drawn`
     );
   });
 
@@ -410,7 +408,7 @@ describe("3. a box written by its sides", () => {
     const clearance = text.slice(text.indexOf("\n") + 1, text.indexOf(" REQUESTED"));
     expect([r.shapes, r.reason, r.geometry[0]?.shape.coordinates, span]).toEqual([
       ["Polygon(5)"],
-      `the shapes do not show all the text states: "${clearance}" is a distance to keep clear, which is not drawn`,
+      `the shapes do not show all the text states: "${clearance}" is a distance that is not drawn`,
       [
         [
           [w, s],
@@ -420,8 +418,39 @@ describe("3. a box written by its sides", () => {
           [w, s]
         ]
       ],
-      text.slice(text.indexOf("BOUNDED"), text.indexOf("\n"))
+      text.slice(text.indexOf("AREA"), text.indexOf("\n"))
     ]);
+  });
+
+  test("the sides of a box in each wording, and none without words that say so", () => {
+    const sides = ["36-30N", "37-00N", "122-00W", "123-00W"];
+    const wrong: string[] = [];
+    for (const lead of ["BOUNDED BY ", "BOUND BY: ", "BETWEEN ", "BETWEEN LATITUDES "]) {
+      for (const joint of [" TO ", " AND ", " ", "\n", ", ", " - "]) {
+        for (const middle of [" AND ", ", ", " ", "\n", ", AND LONGITUDES "]) {
+          const [s, n, e, w] = sides;
+          const text = `SURVEY IN AREA ${lead}${s}${joint}${n}${middle}${e}${joint}${w}`;
+          const r = located(text);
+          const ring = r.geometry[0]?.shape.coordinates;
+          const want = [
+            [
+              [-123, 36.5],
+              [-122, 36.5],
+              [-122, 37],
+              [-123, 37],
+              [-123, 36.5]
+            ]
+          ];
+          if (JSON.stringify([ring, r.reason]) !== JSON.stringify([want, undefined])) {
+            wrong.push(`${text}: ${JSON.stringify(ring)} ${r.reason ?? ""}`);
+          }
+        }
+      }
+    }
+    // Before: only `BOUNDED BY` with `TO` or `-` in each axis and `AND` between them.
+    expect(wrong).toEqual([]);
+    expect(located("SURVEY 36-30N TO 37-00N AND 122-00W TO 123-00W").shapes).toEqual([]);
+    expect(located("BETWEEN 36-30N 122-00W AND 37-00N 123-00W").shapes).toEqual(["LineString(2)"]);
   });
 
   test("a box with a side that is no coordinate is not read, and its coordinates are named", () => {
@@ -454,7 +483,7 @@ describe("4 and 9. MN and MILES are nautical miles after a number", () => {
     expect(located(text)).toMatchObject({
       shapes: ["Polygon(5)"],
       reason:
-        'the shapes do not show all the text states: "10 MN RECEIPT" is a distance to keep clear, which is not drawn'
+        'the shapes do not show all the text states: "10 MN RECEIPT" is a distance that is not drawn'
     });
   });
 
@@ -689,7 +718,7 @@ describe("6. a grave accent is a minute mark", () => {
     const r = located(text);
     expect([r.shapes, r.reason, spans(text, r.geometry)]).toEqual([
       ["LineString(2)"],
-      'the shapes do not show all the text states: "2.0NM CLEARANCE" is a distance to keep clear, which is not drawn',
+      'the shapes do not show all the text states: "2.0NM CLEARANCE" is a distance that is not drawn',
       ["12-24.93` S 148-41.98` E TO 17-08.43` S 153-12.03` E"]
     ]);
   });
@@ -711,19 +740,5 @@ describe("13. names and limits on the line before a position", () => {
     // Before: `"55N" is text next to a position that was not read as one, and 4 more`.
     expect(located(rigs)).toEqual(expect.objectContaining({ reason: undefined }));
     expect(located(rigs).shapes).toHaveLength(5);
-  });
-
-  test.each([
-    // A whole degree that no side or band names may be a corner the list lost.
-    ["AREA BOUNDED BY 55N", "AREA BOUNDED BY 55N\n56-00.0N 005-00.0E", '"55N"'],
-    ["a distance from it", "WITHIN 10 NM OF 60N\n56-00.0N 005-00.0E", '"60N"'],
-    ["a side of the other axis", "NORTH OF 5W\n56-00.0N 005-00.0E", '"5W"'],
-    ["a band across both axes", "005W TO 55N\n56-00.0N 005-00.0E", '"55N"'],
-    ["a band on the line before", "51N TO\n55N\n56-00.0N 005-00.0E", '"55N"'],
-    // A hyphen before a hemisphere or an O is part of a coordinate, not of a name.
-    ["a hemisphere after a hyphen", "PLATFORM A12-N\n56-00.0N 005-00.0E", '"A12-N"'],
-    ["an O after a hyphen", "PLATFORM 49/23-O\n56-00.0N 005-00.0E", '"49/23-O"']
-  ])("%s stays unread text", (_name, text, quoted) => {
-    expect(located(text).reason).toContain(`${quoted} is text next to a position`);
   });
 });

@@ -134,7 +134,8 @@ describe("HHI adapter on the recorded pages", () => {
       // `RADIUS 2 MILES FROM POSITION`: a circle of 2 NM round the position before it.
       ["HHI-437-2026", ["Polygon"]],
       ["HHI-436-2026", ["Polygon"]],
-      ["HHI-423-2026", ["LineString"]],
+      // `PASSAGE BETWEEN GONAR POINT AND MAMAN ISLAND, TWO LIGHTED BUOYS`: two buoys, no line.
+      ["HHI-423-2026", ["Point", "Point"]],
       ["HHI-399-2026", ["Point"]],
       ["HHI-393-2026", []],
       ["HHI-384-2026", []]
@@ -143,15 +144,12 @@ describe("HHI adapter on the recorded pages", () => {
       .filter((w) => w.unlocatedReason !== undefined)
       .map((w) => [w.key, w.unlocatedReason]);
     expect(reasons).toEqual([
-      [
-        "HHI-455-2026",
-        'part of the text was not read as a position: "264,6 / E3042,5 IN" is text next to a position that was not read as one'
-      ],
-      [
-        "HHI-453-2026",
-        'part of the text was not read as a position: "616,6 / E3405,5 IN" is text next to a position that was not read as one'
-      ],
       ["HHI-450-2026", "the text gives no position"],
+      [
+        "HHI-423-2026",
+        'the shapes do not show all the text states: "44-48,580N 014-41,970E, B) 44-48,560N 014-41,900E" ' +
+          "may be an area or a line, which is not drawn"
+      ],
       ["HHI-393-2026", "the text gives no position"],
       ["HHI-384-2026", "the text gives no position"]
     ]);

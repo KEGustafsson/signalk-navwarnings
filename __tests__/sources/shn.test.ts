@@ -197,7 +197,7 @@ describe("SHN Argentina adapters on the recorded pages", () => {
       ["NAVAREAVI-391-2026", "the text gives no position"],
       [
         "SHNCOSTERO-P-130-2026",
-        'no position could be read from the text: "L1B" is text next to a position that was not read as one, and 2 more'
+        'no position could be read from the text: "38-47.52 S" is a latitude with no longitude, and 1 more'
       ],
       ["SHNCOSTERO-P-126-2026", "the text gives no position"],
       ["SHNCOSTERO-P-113-2026", "the text gives no position"],
@@ -208,7 +208,7 @@ describe("SHN Argentina adapters on the recorded pages", () => {
         .filter((w) => w.geometry.length > 0)
         .map((w) => [w.key, w.geometry.length, w.unlocatedReason !== undefined])
     ).toEqual([
-      ["NAVAREAVI-425-2026", 30, true],
+      ["NAVAREAVI-425-2026", 19, true],
       ["NAVAREAVI-424-2026", 31, true],
       ["SHNCOSTERO-M-22-2026", 20, false],
       ["SHNCOSTERO-M-20-2026", 1, false],
@@ -217,10 +217,11 @@ describe("SHN Argentina adapters on the recorded pages", () => {
       ["SHNCOSTERO-N-13-2026", 25, true],
       ["SHNCOSTERO-O-64-2026", 1, false],
       ["SHNCOSTERO-O-61-2026", 12, false],
-      ["SHNCOSTERO-P-146-2026", 16, true],
+      ["SHNCOSTERO-P-146-2026", 16, false],
       ["SHNCOSTERO-P-96-2026", 1, false],
       ["SHNCOSTERO-P-83-2026", 3, false],
-      ["SHNCOSTERO-P-57-2026", 2, true],
+      // Two circles, `OF A 450-METRE RADIUS EACH`.
+      ["SHNCOSTERO-P-57-2026", 2, false],
       ["SHNCOSTERO-P-14-2026", 1, false],
       ["SHNCOSTERO-Q-172-2026", 1, true],
       ["SHNCOSTERO-Q-166-2026", 7, false],
@@ -236,6 +237,7 @@ describe("SHN Argentina adapters on the recorded pages", () => {
       ...(await readPage(shnCoastal, COASTAL)).warnings
     ];
     const mismatched: string[] = [];
+    const circles: string[] = [];
     let shapes = 0;
     for (const w of all) {
       for (const g of w.geometry) {
@@ -247,14 +249,29 @@ describe("SHN Argentina adapters on the recorded pages", () => {
         const spanText = (w.text.en ?? "").slice(g.span.start, g.span.end);
         const read = readPositions(plainText(spanText)).positions.map((p) => p.position);
         const ring = shapePositions(g.shape);
+        if (ring.length === 37) {
+          circles.push(`${w.key}: ${spanText.replace(/\s+/g, " ")}`);
+          continue;
+        }
         const positions = g.shape.type === "Polygon" ? ring.slice(0, -1) : ring;
-        if (read.length !== positions.length || !read.every((p, i) => same(p, positions[i]!))) {
+        // In any order: 0425's area B lists its corners NE, SE, NW, SW, and its ring does not cross.
+        if (
+          read.length !== positions.length ||
+          !read.every((p) => positions.some((q) => same(p, q)))
+        ) {
           mismatched.push(`${w.key}: ${JSON.stringify(spanText)}`);
         }
       }
     }
     expect(mismatched).toEqual([]);
-    expect(shapes).toBe(167);
+    // Each circle spans the words of its radius and its centre.
+    const radius =
+      "450-METRE RADIUS EACH, CENTRED IN THE FOLLOWING POSITIONS: A- 41-37.82 S 064-57.04 W";
+    expect(circles).toEqual([
+      `SHNCOSTERO-P-57-2026: ${radius}`,
+      `SHNCOSTERO-P-57-2026: ${radius} B- 41-37.90 S 064-55.47 W`
+    ]);
+    expect(shapes).toBe(156);
   });
 });
 

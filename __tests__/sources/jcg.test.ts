@@ -212,7 +212,7 @@ describe("Japan Coast Guard adapters on the recorded read", () => {
       r.warnings.filter((w) => w.geometry.length === 0);
     expect(unlocated(navarea).map((w) => w.key)).toEqual(NAVAREA_UNLOCATED);
     expect([unlocated(navtex).length, navtex.warnings.length - unlocated(navtex).length]).toEqual([
-      3, 57
+      1, 59
     ]);
     const all = [...navarea.warnings, ...navtex.warnings];
     expect(
@@ -232,10 +232,25 @@ describe("Japan Coast Guard adapters on the recorded read", () => {
       // `WITHIN 3 MILES OF`: a circle of 3 NM.
       [["Polygon"], undefined]
     ]);
-    // Latitudes and longitudes written apart (`AREA BETWEEN 31-47-12N 32-20-12N AND ...`).
-    expect(warning(navtex, "JCGNAVTEX-2324-2026").unlocatedReason).toBe(
-      'no position could be read from the text: "31-47-12N" is a latitude with no longitude, and 3 more'
-    );
+    // A box by its sides (`AREA BETWEEN 31-47-12N 32-20-12N AND 128-45-52E 129-09-52E`).
+    const box = warning(navtex, "JCGNAVTEX-2324-2026");
+    const dms = (d: number, m: number, s: number): number => d + m / 60 + s / 3600;
+    const [w, e] = [dms(128, 45, 52), dms(129, 9, 52)];
+    const [south, north] = [dms(31, 47, 12), dms(32, 20, 12)];
+    expect([box.unlocatedReason, box.geometry.map((g) => g.shape.coordinates)]).toEqual([
+      undefined,
+      [
+        [
+          [
+            [w, south],
+            [e, south],
+            [e, north],
+            [w, north],
+            [w, south]
+          ]
+        ]
+      ]
+    ]);
     const badSpans = all.flatMap((w) =>
       w.geometry
         .filter(

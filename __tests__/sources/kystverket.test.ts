@@ -189,7 +189,7 @@ describe("Kystverket adapters on the pages recorded on 2026-12-12", () => {
       [
         "NAVAREAXIX-142-2026",
         ["Point", "Point", "Point", "Point", "Point"],
-        'the shapes do not show all the text states: "500 METRE SAFETY ZONE" is a distance to keep clear, which is not drawn'
+        'the shapes do not show all the text states: "500 METRE SAFETY ZONE" is a distance that is not drawn'
       ],
       ["NAVAREAXIX-114-2026", [], "the text gives no position"]
     ]);
@@ -679,7 +679,7 @@ describe("Kystverket page grammar", () => {
     fc.assert(
       fc.property(
         fc.uniqueArray(fc.integer({ min: 1, max: 9999 }), { minLength: 1, maxLength: 6 }),
-        fc.constantFrom(", ", " AND ", " & "),
+        fc.constantFrom(", ", " AND ", ", AND ", " & "),
         (numbers, sep) => {
           const own = numbers[0] ?? 1;
           const text = `CANCEL NAVAREA XIX ${numbers.map((n) => `${n}/26`).join(sep)}`;

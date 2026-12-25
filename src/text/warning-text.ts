@@ -7,87 +7,113 @@ import {
 } from "../foundation/geometry";
 import type { WarningKey } from "../foundation/key";
 import { toIso, type IsoTime } from "../foundation/time";
+import { readBoxes } from "./box";
+import { distances, type Distance } from "./distance";
 import { dateTimeGroupIn, dateTimeGroupMs, UNZONED_LATE_MS } from "./dtg";
 import { readCancelledWarnings, readCancelTimes, type NavWarnIdentifier } from "./identifier";
 import { plainText } from "./plain";
-import { readPositions } from "./position";
-import { readShapes, type ReadShape } from "./shape";
-import { readBoxes, withoutBoxes } from "./box";
-import { unshownExtents } from "./extent";
+import { readPositions, without } from "./position";
+import { readShapes, SIDE_OF_LINE, type ReadShape, type Remark, type ShapesRead } from "./shape";
 
 export interface TextLocation {
   /** Parsed shapes, each with the span of text it was read from. */
   readonly geometry: readonly WarningGeometry[];
-  /** Why there is no shape, or why some of the text was not read as one. */
+  /** Why there is no shape, or what the text states and the shapes do not show. */
   readonly unlocatedReason?: string;
 }
 
-function quoted(text: string, start: number, end: number): string {
-  return `"${text.slice(start, end).replace(/\s+/g, " ").trim()}"`;
+/** Water that no shape read from positions shows, distances aside: the sea on one side of a line, a
+ *  coast that closes an area. */
+const EXTENTS: readonly (readonly [pattern: RegExp, what: string])[] = [
+  [new RegExp(SIDE_OF_LINE, "g"), "is the sea on one side of a line, which is not drawn"],
+  [
+    /\b(?:(?:AND|BY)\s+(?:THE\s+)?COAST(?:LINE)?\b(?!\s+GUARD)|(?:THENCE|AND\b[^.\d]{0,20}\bALONG)\b[^.\d]{0,40}\b(?:COAST|SHORE)(?:LINE)?\b)/g,
+    "is a coast that bounds the area, which is not drawn"
+  ]
+];
+
+/** What `text` states and the `shapes` used of those `read` do not show, in text order: of the distances
+ *  `stated` a circle shows its own, and no other shape any. */
+function notShown(
+  text: string,
+  shapes: readonly ReadShape[],
+  read: ShapesRead,
+  stated: readonly Distance[]
+): Remark[] {
+  const extents = EXTENTS.flatMap(([pattern, what]) =>
+    [...text.matchAll(pattern)].map((m) => ({ start: m.index, end: m.index + m[0].length, what }))
+  );
+  const drawn = new Set(shapes.map((s) => s.radius));
+  const far = stated
+    .filter((d) => !drawn.has(d) || read.lost.has(d))
+    .map(({ start, end }) => ({ start, end, what: "is a distance that is not drawn" }));
+  return [...read.unshown, ...extents, ...far].sort((a, b) => a.start - b.start);
 }
 
 /**
- * The shapes in a warning's text in language `lang` (plan §5). A shape with a
- * position outside `serviceArea` is not used: a misread position is not put on
- * the chart (invariant 4). Text that looks like a position and is not read as
- * one is named in the reason, so the warning says what it does not show; so is
- * a wording that states an extent the shapes do not draw (extent.ts), also
- * when shapes are drawn (invariant 3).
+ * The shapes in a warning's text in language `lang` (plan §5). A shape with a position outside
+ * `serviceArea` is not used: a misread position is not put on the chart (invariant 4). What looks
+ * like a position and was not read, and what the text states and the shapes do not show, is named
+ * in the reason (invariant 3).
  */
 export function locateText(text: string, lang: string, serviceArea: BBox): TextLocation {
   // Read in upper case with plain separators; the offsets are those of `text`.
   const written = plainText(text);
   const boxes = readBoxes(written);
-  const plain = withoutBoxes(written, boxes);
+  const plain = without(written, boxes);
   const { positions, problems } = readPositions(plain);
-  const reasons = problems.map((p) => `${quoted(text, p.start, p.end)} is ${p.reason}`);
-  const unshown: { at: number; says: string }[] = [];
-  const geometry: WarningGeometry[] = [];
-  const read: ReadShape[] = [...boxes, ...readShapes(plain, positions, problems)];
-  for (const r of read.sort((a, b) => a.start - b.start)) {
+  // The figures of a position not read are no distance's: `020-00.0 2 NM RADIUS`.
+  const stated = distances(without(plain, problems, "."));
+  const read = readShapes(plain, positions, problems, stated);
+  const unread: Remark[] = problems.map(({ start, end, reason }) => ({
+    start,
+    end,
+    what: `is ${reason}`
+  }));
+  const shapes: ReadShape[] = [];
+  const outside: Remark[] = [];
+  for (const r of [...boxes, ...read.shapes].sort((a, b) => a.start - b.start)) {
     const inside = shapePositions(r.shape).every((p) => withinBBox(p, serviceArea));
-    if (!inside || !isWellFormedShape(r.shape)) {
-      reasons.push(`${quoted(text, r.start, r.end)} lies outside the source's service area`);
-      continue;
+    if (inside && isWellFormedShape(r.shape)) {
+      shapes.push(r);
+    } else {
+      outside.push({ start: r.start, end: r.end, what: "lies outside the source's service area" });
     }
-    const u = r.unshown;
-    if (u !== undefined) {
-      unshown.push({ at: u.start, says: `${quoted(text, u.start, u.end)} is ${u.what}` });
-    }
-    geometry.push({
-      provenance: "parsed",
-      shape: r.shape,
-      span: { lang, start: r.start, end: r.end }
-    });
   }
-  if (geometry.length === 0) {
-    const [first] = reasons;
-    return first === undefined
-      ? { geometry, unlocatedReason: "the text gives no position" }
-      : {
-          geometry,
-          unlocatedReason: `no position could be read from the text: ${first}${more(reasons)}`
-        };
-  }
-  const drawn = geometry.map((g) => (g.provenance === "parsed" ? g.span : { start: 0, end: 0 }));
-  for (const e of unshownExtents(plain, drawn)) {
-    unshown.push({ at: e.start, says: `${quoted(text, e.start, e.end)} is ${e.what}` });
-  }
-  const notes = unshown.sort((a, b) => a.at - b.at).map((u) => u.says);
+  const geometry = shapes.map((r) => ({
+    provenance: "parsed" as const,
+    shape: r.shape,
+    span: { lang, start: r.start, end: r.end }
+  }));
+  const none = geometry.length === 0;
+  const lost = none
+    ? "no position could be read from the text"
+    : "part of the text was not read as a position";
   const parts = [
-    ...(reasons[0] === undefined
-      ? []
-      : [`part of the text was not read as a position: ${reasons[0]}${more(reasons)}`]),
-    ...(notes[0] === undefined
-      ? []
-      : [`the shapes do not show all the text states: ${notes[0]}${more(notes)}`])
+    ...told(text, lost, unread),
+    ...told(text, "a position in the text is not used", outside),
+    ...told(
+      text,
+      "the shapes do not show all the text states",
+      none && outside.length === 0 ? [] : notShown(plain, shapes, read, stated)
+    )
   ];
+  if (none && parts.length === 0) {
+    parts.push("the text gives no position");
+  }
   return parts.length === 0 ? { geometry } : { geometry, unlocatedReason: parts.join("; ") };
 }
 
-/** `, and n more` for the reasons after the first. */
-function more(reasons: readonly string[]): string {
-  return reasons.length > 1 ? `, and ${reasons.length - 1} more` : "";
+/** `heading`, the first of `remarks` with its piece of `text`, and how many more there are; nothing
+ *  when there are none. The pieces may overlap, so all together may be much longer than the text. */
+function told(text: string, heading: string, remarks: readonly Remark[]): string[] {
+  const [first] = remarks;
+  if (first === undefined) {
+    return [];
+  }
+  const piece = text.slice(first.start, first.end).replace(/\s+/g, " ").trim();
+  const more = remarks.length === 1 ? "" : `, and ${remarks.length - 1} more`;
+  return [`${heading}: "${piece}" ${first.what}${more}`];
 }
 
 export interface TextEnd {
@@ -103,8 +129,9 @@ export interface TextEnd {
  * year that puts it after the issue, or after `anchorMs` when the issue time
  * is not known. A written year is corrected against a known issue time only:
  * against `anchorMs`, the time the source was read, it would move an end that
- * has passed a year ahead. Of several, the latest counts, so a misread never
- * ends a warning early. A time with no zone written (`282059 JAN 27`) is read at UTC-12.
+ * has passed a year ahead. Of several, the latest counts, and none when one is
+ * not in the calendar: it may be the latest, and a misread never ends a warning
+ * early. A time with no zone written (`282059 JAN 27`) is read at UTC-12.
  */
 export function readTextEnd(
   written: string,
@@ -113,20 +140,18 @@ export function readTextEnd(
   anchorMs: number
 ): TextEnd {
   const text = plainText(written);
-  const ends = readCancelTimes(text)
-    .map((group) => {
-      // A time with no zone is read at UTC-12, the latest instant it can mean. Its year is
-      // chosen with the zone applied: the UTC-12 instant is the one that must follow the issue.
-      const late = group.unzoned === true ? UNZONED_LATE_MS : 0;
-      const ms =
-        issuedMs === undefined && group.year !== undefined
-          ? dateTimeGroupIn(group, group.year)
-          : dateTimeGroupMs(group, (issuedMs ?? anchorMs) - late, "after");
-      return ms === undefined ? ms : ms + late;
-    })
-    .filter((ms): ms is number => ms !== undefined);
+  const ends = readCancelTimes(text).map((group) => {
+    // A time with no zone is read at UTC-12, the latest instant it can mean. Its year is
+    // chosen with the zone applied: the UTC-12 instant is the one that must follow the issue.
+    const late = group.unzoned === true ? UNZONED_LATE_MS : 0;
+    const ms =
+      issuedMs === undefined && group.year !== undefined
+        ? dateTimeGroupIn(group, group.year)
+        : dateTimeGroupMs(group, (issuedMs ?? anchorMs) - late, "after");
+    return ms === undefined ? ms : ms + late;
+  });
   const cancels = readCancelledWarnings(text, id);
-  return ends.length === 0
+  return ends.length === 0 || !ends.every((ms) => ms !== undefined)
     ? { cancels }
     : { cancels, validUntil: toIso(ends.reduce((a, b) => Math.max(a, b))) };
 }

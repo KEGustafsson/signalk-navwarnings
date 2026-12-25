@@ -84,14 +84,11 @@ function expected(w: Written): [number, number] {
 }
 
 /** The characters `plainText` replaces. */
-const NOT_PLAIN = new RegExp(
-  `[a-z${[
-    0xa0, 0x2007, 0x202f, 0x2010, 0x2011, 0x2012, 0x2013, 0x2014, 0x2212, 0xba, 0x2da, 0x2019,
-    0x2b9, 0x60, 0xb4
-  ]
-    .map((code) => String.fromCharCode(code))
-    .join("")}]`
-);
+const REPLACED = [
+  0xa0, 0x2007, 0x202f, 0x2010, 0x2011, 0x2012, 0x2013, 0x2014, 0x2212, 0x2044, 0x2215, 0xba, 0x2da,
+  0x2019, 0x2b9, 0x60, 0xb4, 0x92, 0x93, 0x94, 0x201c, 0x201d
+];
+const NOT_PLAIN = new RegExp(`[a-z${REPLACED.map((code) => String.fromCharCode(code)).join("")}]`);
 
 const close = (a: number, b: number): boolean => Math.abs(a - b) <= 0.05 * MINUTE;
 
@@ -221,6 +218,12 @@ describe("positions in every notation of plan §5", () => {
       { numRuns: 400 }
     );
     expect(plainText("Straße 55°n")).toBe("STRAßE 55°N");
+    // Each character there is, so that one replaced and not listed fails on every run.
+    const changed = Array.from({ length: 0x10000 }, (_, code) => code).filter(
+      (code) => plainText(String.fromCharCode(code)) !== String.fromCharCode(code)
+    );
+    const letters = Array.from({ length: 26 }, (_, i) => 0x61 + i);
+    expect(changed).toEqual([...REPLACED, ...letters].sort((x, y) => x - y));
   });
 
   test("minutes of 60 or more and degrees out of range are never returned", () => {

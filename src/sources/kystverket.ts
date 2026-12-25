@@ -82,7 +82,7 @@ function idOf(w: PageWarning): NavWarnIdentifier | undefined {
 // `CANCEL NAVAREA XIX 143/26`, `CANCEL NAVAREA XIX 12/26 AND 13/26`.
 const NAVAREA_NUMBER = String.raw`(\d{1,4})\/(\d{4}|\d{2})(?!\d)`;
 const CANCEL_NAVAREA = new RegExp(
-  String.raw`\bCANCEL\s+NAVAREA\s+([IVXL]+)\s+((?:${NAVAREA_NUMBER}(?:\s*(?:,|AND|&)\s*)?)+)`,
+  String.raw`\bCANCEL\s+NAVAREA\s+([IVXL]+)\s+((?:${NAVAREA_NUMBER}(?:\s*(?:,\s*AND\b|,|AND|&)\s*)?)+)`,
   "g"
 );
 

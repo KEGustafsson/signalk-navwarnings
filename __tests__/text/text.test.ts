@@ -7,18 +7,17 @@ import {
   type NavWarnIdentifier
 } from "../../src/text/identifier";
 import { readPositions } from "../../src/text/position";
-import { circle, readShapes } from "../../src/text/shape";
+import { circle } from "../../src/text/shape";
 import { locateText, readTextEnd } from "../../src/text/warning-text";
+import { circleRadiiNm } from "../helpers/circles";
+import { readText } from "../helpers/shapes";
 
 /** Plan §5, against the texts of the pages recorded on 2026-12-06 (fixtures/sjofartsverket/). */
 
 const DEC_6 = Date.UTC(2026, 11, 6, 21, 36);
 const BALTIC: [number, number, number, number] = [4, 53, 31, 67];
 
-function shapesOf(text: string): WarningShape[] {
-  const { positions, problems } = readPositions(text);
-  return readShapes(text, positions, problems).map((s) => s.shape);
-}
+const shapesOf = (text: string): WarningShape[] => readText(text).map((s) => s.shape);
 
 function id(written: string): NavWarnIdentifier {
   const read = readIdentifier(written);
@@ -137,13 +136,18 @@ describe("cancellations", () => {
     ).toBe(until);
   });
 
-  test("of several end times the latest counts; one not in the calendar is not used", () => {
-    const text =
-      "CANCEL THIS MSG 091100 UTC DEC\nCANCEL THIS MSG 311100 UTC NOV\nCANCEL 101200 UTC DEC";
-    expect(readTextEnd(text, german, Date.UTC(2026, 11, 4), Date.UTC(2026, 11, 4))).toEqual({
-      cancels: [],
-      validUntil: "2026-12-10T12:00:00.000Z"
-    });
+  test("of several end times the latest counts, and none when one is not in the calendar", () => {
+    const end = (text: string): unknown =>
+      readTextEnd(text, german, Date.UTC(2026, 11, 4), Date.UTC(2026, 11, 4));
+    const two = ["CANCEL THIS MSG 101200 UTC DEC", "CANCEL 091100 UTC DEC"];
+    for (const text of [`${two[0]}\n${two[1]}`, `${two[1]}\n${two[0]}`]) {
+      expect([text, end(text)]).toEqual([
+        text,
+        { cancels: [], validUntil: "2026-12-10T12:00:00.000Z" }
+      ]);
+      // 31 November may be a later day, mistyped.
+      expect(end(`${text}\nCANCEL THIS MSG 311100 UTC NOV`)).toEqual({ cancels: [] });
+    }
     expect(readCancelTimes("CANCEL THIS MSG 311100 UTC NOV")).toHaveLength(1);
     expect(readTextEnd("CANCEL THIS MSG 311100 UTC NOV", german, DEC_6, DEC_6)).toEqual({
       cancels: []
@@ -244,7 +248,7 @@ describe("shapes", () => {
 
   test("a radius before or after one position is a circle, stored as a polygon", () => {
     const m2 = "IN M2 AREA WITH A RADIUS OF 9 NM FROM CENTER PSN 56-43.00N 020-53.00E\nAREA CLOSED";
-    const before = readShapes(m2, readPositions(m2).positions, []);
+    const before = readText(m2);
     expect(before.map((s) => [s.shape.type, s.start, s.end])).toEqual([["Polygon", 18, 69]]);
     const after = shapesOf("WRECK 55-00.0N 020-00.0E. KEEP WITHIN 5 CABLES OF IT CLEAR.");
     expect(after.map((s) => s.type)).toEqual(["Point"]);
@@ -355,12 +359,12 @@ describe("shapes", () => {
       [["Polygon"], undefined],
       [
         ["Point"],
-        'the shapes do not show all the text states: "WITHIN 106 MILES" is a radius that is not drawn'
+        'the shapes do not show all the text states: "WITHIN 106 MILES" is a distance that is not drawn'
       ],
       [["Point"], undefined],
       [
         ["Polygon", "Point"],
-        'the shapes do not show all the text states: "106 MILES OF" is a radius that is not drawn'
+        'the shapes do not show all the text states: "106 MILES" is a distance that is not drawn'
       ]
     ]);
   });
@@ -384,11 +388,11 @@ describe("shapes", () => {
       [["Polygon"], undefined],
       [
         ["LineString"],
-        'the shapes do not show all the text states: "WITHIN THREE MILES" is a radius that is not drawn'
+        'the shapes do not show all the text states: "WITHIN THREE MILES" is a distance that is not drawn'
       ],
       [
         ["Point"],
-        'the shapes do not show all the text states: "TWO MILE BERTH" is a distance to keep clear, which is not drawn'
+        'the shapes do not show all the text states: "TWO MILE BERTH" is a distance that is not drawn'
       ],
       [["Point"], undefined],
       [["Point"], undefined],
@@ -454,8 +458,12 @@ describe("locating a warning's text (invariant 4)", () => {
       [[12 + 44.7 / 60, 55 + 31.1 / 60]]
     ]);
     expect(located.unlocatedReason).toBe(
-      'part of the text was not read as a position: "12-31.1N 055-44.7E" lies outside the ' +
+      'a position in the text is not used: "12-31.1N 055-44.7E" lies outside the ' +
         "source's service area, and 1 more"
+    );
+    expect(locateText(`${text} SHOAL 55-31.1N.`, "en", BALTIC).unlocatedReason).toBe(
+      'part of the text was not read as a position: "55-31.1N" is a latitude with no longitude; ' +
+        `${located.unlocatedReason}`
     );
   });
 });
@@ -562,7 +570,15 @@ describe("radius wordings", () => {
     [`AREA WITH RADIUS OF 900\nM ${C}.`, 900],
     [`AREA WITH RADIUS: 5 NM, PSN ${C}.`, 5 * 1852],
     [`AREA WITH RADIUS 2 NM FROM POS. ${C}.`, 2 * 1852],
-    [`AREA WITH A RADIUS OF 2 NM FROM APPROX. ${C}.`, 2 * 1852]
+    [`AREA WITH A RADIUS OF 2 NM FROM APPROX. ${C}.`, 2 * 1852],
+    // Before the fix these were points too, the radius named as not drawn.
+    [`CIRCLE WITH A RADIUS OF 5 NM CENTRED ON ${C}.`, 5 * 1852],
+    [`WITHIN A CIRCLE OF 5 NM RADIUS CENTRED ON ${C}.`, 5 * 1852],
+    [`CIRCULAR AREA, RADIUS 5 NM, CENTRE ${C}.`, 5 * 1852],
+    [`RADIUS OF 5 NM WITH CENTRE IN ${C}.`, 5 * 1852],
+    [`SAFETY ZONE 900 M RADIUS AROUND ${C}.`, 900],
+    [`UNTIL 31 DEC 2026\n900 M RADIUS AROUND ${C}.`, 900],
+    [`WRECK ${C}. ENTRY PROHIBITED WITHIN 2 NM OF THIS POSITION.`, 2 * 1852]
   ])("%s", (text, metres) => {
     const [read] = radii(text);
     // To 0.2 %: the circle is drawn on a sphere, where a minute is not quite a mile.
@@ -590,7 +606,29 @@ describe("radius wordings", () => {
     ]);
   });
 
-  test("a unit cut at the end of the look is not read as a shorter one", () => {
+  test("a radius in a sentence of its own is that of the position after it, if that has none", () => {
+    const d = "56-00.0N 020-00.0E";
+    const read = (text: string): (number | undefined)[] =>
+      circleRadiiNm(locateText(text, "en", BALTIC));
+    // Before the fix: a circle around the first position.
+    expect(read(`WRECK ${C}. RADIUS: 5 NM, PSN ${d}`)).toEqual([undefined, 5]);
+    expect(read(`WRECK ${C}. RADIUS: 5 NM, PSN ${d} RADIUS 3 NM`)).toEqual([5, 3]);
+    expect(read(`WRECK ${C}. RADIUS 5 NM. BUOY ${d}`)).toEqual([5, undefined]);
+    expect(read(`WRECK ${C}, WITHIN 5 NM OF THE POSITION OF THE BUOY`)).toEqual([undefined]);
+    // `FROM THE POSITION` and a mark name the one before it, also with the next number after it.
+    expect(read(`1) ${C}. WITHIN 5 CABLES FROM THE POSITION. 2) ${d} (3 NM RADIUS)`)).toEqual([
+      0.5, 3
+    ]);
+    expect(read(`WRECK ${C}. WITHIN 5 CABLES FROM THE POINT ${d}`)).toEqual([undefined, 0.5]);
+    // After a list it is not the last one's, and the list stays a line.
+    const line = locateText(`LINE JOINING A. ${C} B. ${d}. RADIUS 5 NM.`, "en", BALTIC);
+    expect([line.geometry.map((g) => g.shape.type), line.unlocatedReason]).toEqual([
+      ["LineString"],
+      'the shapes do not show all the text states: "RADIUS 5 NM" is a distance that is not drawn'
+    ]);
+  });
+
+  test("a unit is read whole, never as a shorter one", () => {
     const far = (unit: string): string[] =>
       radii(`PSN ${C}${" ".repeat(48)}RADIUS: 5 ${unit}`).map((r) =>
         typeof r === "number" ? "circle" : r
@@ -627,9 +665,8 @@ describe("an end time with a written year", () => {
 
   test("a year that puts it before the issue is not: the time is read as if it had none", () => {
     expect(end("CANCEL THIS MSG 091500 UTC DEC 25.")).toBe("2026-12-09T15:00:00.000Z");
-    expect(end("CANCEL THIS MSG 091500 UTC DEC 09 DEC 0800-1400 UTC.")).toBe(
-      "2026-12-09T15:00:00.000Z"
-    );
+    // The sentence goes on after the time: no end is read, and the warning stays in force.
+    expect(end("CANCEL THIS MSG 091500 UTC DEC 09 DEC 0800-1400 UTC.")).toBeUndefined();
     expect(end("CANCEL THIS MSG 010000 UTC DEC 26.")).toBe("2027-12-01T00:00:00.000Z");
   });
 

@@ -42,12 +42,9 @@ describe("an end time with a written year that puts it before the issue", () => 
       "CANCEL THIS MSG 091500 UTC DEC 26.",
       "CANCEL THIS MSG 091500 UTC DEC 09 DEC 0800-1400 UTC EXERCISE."
     );
-    // Before the fix: validUntil 2009-12-09T15:00Z, state expired.
-    expect(await shown(page)).toEqual([
-      "2026-12-04T09:47:00.000Z",
-      "2026-12-09T15:00:00.000Z",
-      "inForce"
-    ]);
+    // Before the fix: validUntil 2009-12-09T15:00Z, state expired. A sentence that goes on after
+    // its time may be no end at all, so none is read.
+    expect(await shown(page)).toEqual(["2026-12-04T09:47:00.000Z", undefined, "inForce"]);
   });
 });
 

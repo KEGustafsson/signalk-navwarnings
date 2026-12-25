@@ -302,7 +302,7 @@ export function readIssueTime(line: string): number | undefined {
 const CANCELLED_SERIES = String.raw`(NAVAREA\s+X|AUSCOAST(?:\s+WARNINGS?)?|SEA\s+SAFETY\s+MESSAGES?)`;
 const NUMBER = String.raw`(\d{1,4})\/(\d{4}|\d{2})(?!\d)`;
 const CANCELS = new RegExp(
-  String.raw`\bCANCEL\s+${CANCELLED_SERIES}\s+((?:${NUMBER}(?:\s*(?:,|AND|&)\s*)?)+)`,
+  String.raw`\bCANCEL\s+${CANCELLED_SERIES}\s+((?:${NUMBER}(?:\s*(?:,\s*AND\b|,|AND|&)\s*)?)+)`,
   "g"
 );
 

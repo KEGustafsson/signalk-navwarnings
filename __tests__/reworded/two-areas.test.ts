@@ -171,6 +171,8 @@ describe("two areas in one warning", () => {
       [ringOf(BR161), ringOf(BR42)].sort()
     );
     const text = `${HEAD}IN AREAS TEMPORARILY DANGEROUS TO SHIPPING\nA. ${unread(BR161)}\nB. ${BR42}`;
-    expect(locateText(text, "en", AREA).unlocatedReason).toContain("hemisphere first");
+    expect(locateText(text, "en", AREA).unlocatedReason).toContain(
+      "in a notation that is not read"
+    );
   });
 });

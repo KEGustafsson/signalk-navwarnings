@@ -67,18 +67,19 @@ test("a radius after AND with a comma before PSN keeps to its own centre", () =>
   expect(read(listed, centres)).toEqual(["circle 2.0 NM", "circle 3.0 NM"]);
 });
 
-test("the end of a number cut off by the search is not read as a radius", () => {
+test("a radius is read whole however far from its centre", () => {
   const centre: Position[] = [[20, 55]];
-  const shape = (spaces: number): string[] =>
-    read(`150000 M RADIUS${" ".repeat(spaces)}55-00.0N 020-00.0E`, centre);
-  // 150 km is over the limit for a radius, whole or cut to 50000 M at the search's start.
-  // Before the fix: ["circle 27.0 NM"] with 106 spaces.
-  expect([shape(105), shape(106)]).toEqual([["Point"], ["Point"]]);
-  // 15 km is within it: read whole, or not at all once its first digit is outside the search.
-  // Before the fix, with 107 spaces: ["circle 2.7 NM"], the 5000 M after the cut.
-  const near = (spaces: number): string[] =>
-    read(`15000 M RADIUS${" ".repeat(spaces)}55-00.0N 020-00.0E`, centre);
-  expect([near(106), near(107)]).toEqual([["circle 8.1 NM"], ["Point"]]);
+  // 150 km is over the limit for a radius. Before the fix: ["circle 27.0 NM"], 50000 M, where the
+  // look for a radius started inside the number.
+  for (const spaces of [1, 105, 106, 107, 300]) {
+    const shape = (metres: string): string[] =>
+      read(`${metres} M RADIUS${" ".repeat(spaces)}55-00.0N 020-00.0E`, centre);
+    expect([spaces, shape("150000"), shape("15000")]).toEqual([
+      spaces,
+      ["Point"],
+      ["circle 8.1 NM"]
+    ]);
+  }
 });
 
 test("a radius stated for a position that is not read goes to no other position", () => {
@@ -103,6 +104,10 @@ test("a radius stated for a position that is not read goes to no other position"
   ).toEqual(["circle 9.0 NM"]);
   // Nor does one stated before it. Before the fix: ["circle 9.0 NM"].
   expect(read(`WITHIN 9 NM OF ${unread} AND ${read1}`, centres)).toEqual(["Point"]);
+  // Nor one before it with no radius of its own. Before the fix: ["circle 5.0 NM"] for each.
+  for (const words of ["AND WITHIN 5 NM OF", ", WITHIN 5 NM OF", ". RADIUS 5 NM CENTRED ON"]) {
+    expect([words, read(`WRECK ${read1} ${words} ${unread}`, centres)]).toEqual([words, ["Point"]]);
+  }
   // The radius stated for the read centre is still its own.
   expect(read(`WITHIN 9 NM OF ${unread} AND WITHIN 5 NM OF ${read1}`, centres)).toEqual([
     "circle 5.0 NM"
@@ -444,7 +449,7 @@ test("a centre introduced by POSITION. keeps the radius before it", () => {
   ).toEqual(["circle 9.0 NM", "circle 5.0 NM"]);
 });
 
-describe("lettered centres and the radius reach of the circle reader", () => {
+describe("lettered centres and a radius any number of spaces away", () => {
   const a = "55-00.0N 020-00.0E";
   const b = "56-00.0N 021-00.0E";
   const c = "57-00.0N 020-00.0E";
@@ -454,10 +459,9 @@ describe("lettered centres and the radius reach of the circle reader", () => {
     [20, 57]
   ];
 
-  test("a radius before the first centre makes them centres exactly when the circle reader reads it", () => {
-    // The circle reader looks up to 120 characters back (radius.ts, leadStart). Before the
-    // fix the list was looked at only 60 characters back, and 360 of these 786 failed: a
-    // triangle through three centres, with the radius stated for the first one lost.
+  test("a radius before the first centre makes them centres", () => {
+    // Before the first fix 360 of these 786 failed: a triangle through three centres, with the
+    // radius stated for the first one lost. Then those with a radius over 120 characters away did.
     const forms: [string, string][] = [
       ["WITHIN 5 NM OF PSN", "circle 5.0 NM"],
       ["RADIUS OF 5 NM FROM POSITION", "circle 5.0 NM"],
@@ -468,10 +472,8 @@ describe("lettered centres and the radius reach of the circle reader", () => {
       for (const space of [" ", "\n"]) {
         for (let n = 1; n <= 131; n += 1) {
           const text = `IN AREAS A. ${form}${space.repeat(n)}${a} B. ${b} C. ${c}`;
-          const reach = text.indexOf(a) - text.indexOf(form) <= 120;
-          const expected = reach ? [circle, "Point", "Point"] : ["Polygon"];
           const got = read(text, centres);
-          if (got.join() !== expected.join()) {
+          if (got.join() !== `${circle},Point,Point`) {
             wrong.push(`${JSON.stringify(form + space)} x${n}: ${got.join()}`);
           }
         }
@@ -480,11 +482,9 @@ describe("lettered centres and the radius reach of the circle reader", () => {
     expect(wrong).toEqual([]);
   });
 
-  test("a radius after the next item's letter parts the corners exactly when that item's circle reader reads it", () => {
-    // `A) a B) b C) c D) RADIUS: 5 NM, <spaces> PSN d`: the radius is d's when d's circle
-    // reader reaches it, 120 characters back in its sentence, and the corners are points.
-    // Past that it is no shape's, and the corners keep their area. Before the fix, 590 of
-    // these 1 206 lost both: three points and no circle.
+  test("a radius after the next item's letter is that item's, and the letters are no corners", () => {
+    // `A) a B) b C) c D) RADIUS: 5 NM, <spaces> PSN d`: a, b and c are points. Before the first
+    // fix, 590 of these 1 206 lost the circle.
     const d = "58-00.0N 021-00.0E";
     const four: Position[] = [...centres, [21, 58]];
     const forms: [string, string][] = [
@@ -503,13 +503,9 @@ describe("lettered centres and the radius reach of the circle reader", () => {
         const third = first === "A)" ? "C)" : "C.";
         for (let n = 0; n <= 200; n += 1) {
           const text = `IN AREA ${first} ${a} ${second} ${b} ${third} ${c} ${mark} ${form}${" ".repeat(n)} PSN ${d}`;
-          // The wording starts at RADIUS or WITHIN; AREA WITH only leads into it.
-          const wording = text.indexOf(form) + (form.startsWith("AREA WITH ") ? 10 : 0);
-          const reach = text.indexOf(d) - wording <= 120;
-          const expected = reach ? ["Point", "Point", "Point", circle] : ["Polygon", "Point"];
           cases += 1;
           const got = read(text, four);
-          if (got.join() !== expected.join()) {
+          if (got.join() !== `Point,Point,Point,${circle}`) {
             wrong.push(`${JSON.stringify(form)} ${mark} x${n}: ${got.join()}`);
           }
         }
@@ -519,12 +515,10 @@ describe("lettered centres and the radius reach of the circle reader", () => {
     expect(wrong).toEqual([]);
   });
 
-  test("a unit cut off where the look ends is not a radius; one that ends there is", () => {
-    // `RADIUS:5`, with no space, is no radius wording, and is text not read beside the last
-    // corner; the look starts at one space. Before the fix, 7 of these 400 failed: `5 NMETRES` cut after `NM` split the
-    // corners into points.
+  test("a unit is read whole: one that is none leaves the corners an area", () => {
+    // Before the fix, 7 of these failed: `5 NMETRES` cut after `NM` split the corners into points.
     const wrong: string[] = [];
-    for (const unit of ["NMETRES", "NMI", "MX", "CABLESX", "CBLS2"]) {
+    for (const unit of ["NMETRES", "MX", "CABLESX", "CBLS2"]) {
       for (let n = 1; n <= 80; n += 1) {
         const text = `IN AREA A. ${a} B. ${b} C. ${c} RADIUS:${" ".repeat(n)}5 ${unit}`;
         const got = read(text, centres);
@@ -533,15 +527,14 @@ describe("lettered centres and the radius reach of the circle reader", () => {
         }
       }
     }
-    // With a unit that is one, the corners are centres while the radius is in reach of
-    // the last of them, as the circle reader looks 60 characters on.
-    for (let n = 1; n <= 80; n += 1) {
-      const text = `IN AREA A. ${a} B. ${b} C. ${c} RADIUS:${" ".repeat(n)}5 NM`;
-      const reach = text.length - (text.indexOf(c) + c.length) <= 60;
-      const expected = reach ? ["Point", "Point", "circle 5.0 NM"] : ["Polygon"];
-      const got = read(text, centres);
-      if (got.join() !== expected.join()) {
-        wrong.push(`NM x${n}: ${got.join()}`);
+    // With a unit that is one, the last of them is a centre.
+    for (const unit of ["NM", "NMI"]) {
+      for (let n = 1; n <= 80; n += 1) {
+        const text = `IN AREA A. ${a} B. ${b} C. ${c} RADIUS:${" ".repeat(n)}5 ${unit}`;
+        const got = read(text, centres);
+        if (got.join() !== "Point,Point,circle 5.0 NM") {
+          wrong.push(`${unit} x${n}: ${got.join()}`);
+        }
       }
     }
     expect(wrong).toEqual([]);
@@ -651,7 +644,12 @@ test("a radius in a clause after AND keeps to the centre that follows it", () =>
     [20, 55],
     [21, 56]
   ];
-  const firsts = [`WITHIN 9 NM OF PSN ${a}`, `PSN ${a} 9 NM RADIUS`, `RADIUS 9 NM PSN ${a}`];
+  const firsts = [
+    [`WITHIN 9 NM OF PSN ${a}`, "circle 9.0 NM"],
+    [`PSN ${a} 9 NM RADIUS`, "circle 9.0 NM"],
+    [`RADIUS 9 NM PSN ${a}`, "circle 9.0 NM"],
+    [`WRECK ${a}`, "Point"]
+  ];
   const radii = ["RADIUS 5 NM", "RADIUS OF 5 NM", "RADIUS: 5 NM", "AREA WITH RADIUS 5 NM"];
   const words = [
     "PSN",
@@ -666,7 +664,7 @@ test("a radius in a clause after AND keeps to the centre that follows it", () =>
     "POSN"
   ];
   const wrong: string[] = [];
-  for (const first of firsts) {
+  for (const [first, own] of firsts) {
     for (const radius of radii) {
       for (const word of words) {
         const text = `${first} AND ${radius}${word.startsWith(",") ? "" : " "}${word} ${b}`.replace(
@@ -674,7 +672,7 @@ test("a radius in a clause after AND keeps to the centre that follows it", () =>
           " "
         );
         const got = read(text, centres);
-        if (got.join() !== "circle 9.0 NM,circle 5.0 NM") {
+        if (got.join() !== `${own},circle 5.0 NM`) {
           wrong.push(`${text}: ${got.join()}`);
         }
       }
@@ -746,13 +744,18 @@ test("a list's first number or letter is found across any white space before its
   const centre: Position[] = [[20, 55]];
   const spaces = [" ", "\n", "\t", " \n ", "\r\n"];
   const words = ["", "PSN ", "PSN. ", "POSITIONS ", "POSN: "];
-  const marks = ["B.", "(B)", "B)", "2."];
+  const marks = [
+    ["A.", "B."],
+    ["(A)", "(B)"],
+    ["A)", "B)"],
+    ["1.", "2."]
+  ];
   const wrong: string[] = [];
-  for (const mark of marks) {
+  for (const [first, mark] of marks) {
     for (const space of spaces) {
       for (const word of words) {
         for (const n of [1, 10, 23, 24, 25, 40, 120]) {
-          const text = `IN AREAS A. N5600 E02100 ${mark}${space.repeat(n)}${word}${b} 9 NM RADIUS`;
+          const text = `IN AREAS ${first} N5600 E02100 ${mark}${space.repeat(n)}${word}${b} 9 NM RADIUS`;
           const got = read(text, centre);
           if (got.join() !== "circle 9.0 NM") {
             wrong.push(`${JSON.stringify(text)}: ${got.join()}`);
