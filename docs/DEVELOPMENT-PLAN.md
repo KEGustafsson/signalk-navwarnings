@@ -1442,9 +1442,10 @@ what has ended, as `normal` with the reason.
   then until the next start. An end that is lost here too leaves the notification up in a client
   that listened, and in a server that cannot remove the values, until a start within the hour.
 - Not covered: a filter that holds values back, changes them, gives them another source or takes out
-  their id. The plugin repairs what it can still tell by the id when it looks next. Until then such
-  a filter can clear a raised notification, sound a `warn` again or bring an ended one back, and
-  what it lets go after a stop, over an hour after the end or without the id can stay.
+  their id. What still has the plugin's source is repaired when the plugin looks next. Until then
+  such a filter can clear a raised notification, sound a `warn` again or bring an ended one back.
+  What it lets go late with another source, after a stop or over an hour after the end can stay,
+  also an end in place of a raised one.
 
 The message names why (`near the boat`, `the boat is inside it`, `ahead on the boat's course within
 30 min`, `on the active route`), the identifier and the first line of the text that says something
