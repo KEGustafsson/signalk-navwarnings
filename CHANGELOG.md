@@ -25,10 +25,10 @@ All notable changes to signalk-navwarnings are documented here.
   raised, and is removed then where the server can, as signalk-server 2.38.2 does. It was removed at
   once and the others were sent again, which could sound them again (plan §7.2). At a stop it
   ends as `normal` too, no longer as `null`.
-- The store is a SQLite database, `warnings.sqlite`, and a save writes only what changed: 21 MB a
+- The store is a SQLite database, `warnings.sqlite`, and a save writes only what changed: 73 MB a
   day with all sources on when the reads find nothing new, where the one file took 11 GB. SQLite is
-  built into Node 24. The stored `warnings.json` is moved into it. An earlier version of the plugin
-  does not read the database (plan §6.4).
+  built into Node 24. The stored `warnings.json` is moved into it and kept as `warnings.json.old`. An
+  earlier version of the plugin does not read the database (plan §6.4).
 
 ### Fixed
 

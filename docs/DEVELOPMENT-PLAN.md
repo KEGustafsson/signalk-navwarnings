@@ -1201,24 +1201,29 @@ whole has no time of its own there, so a whole read that finds everything as it 
 Only the first after a start writes the warnings of its source once more, since they are loaded with
 their fields in another order.
 
-After each read the rows that changed are written in one transaction, to a log that is on the disk
-before the save returns (`journal_mode = WAL`, `synchronous = FULL`), so a power cut leaves the last
-save, or all of one that was under way. The server waits for the disk meanwhile. On 2026-12-25, on
-the development container, with the warnings of 2026-12-22 and reads that found nothing new, a save
-took about 1 ms, with 4 MB a day for 8 sources of the Baltic and 21 MB for all 46. The one file that
-held everything up to 0.1.1 took 59 MB and 11 GB. Not measured on a Pi 4.
+After each read the rows that changed are written in one transaction, which is on the disk when the
+save returns (`synchronous = EXTRA`), so a power cut leaves the last save, or all of one that was
+under way. The server waits for the disk meanwhile. The database keeps SQLite's default journal and
+has no log beside it (`journal_mode = WAL`): its one file holds all that was saved, and is read whole
+also on a disk that is full or cannot be written.
 
-A save that fails stays in the status until one succeeds, and that one writes all rows, since what
-the failed one wrote is not certain. It is tried again at a stop, and logged when it fails then: a
-plugin that is stopped shows no status of its own. The stop closes the database.
+On 2026-12-25, on the development container, with the warnings of 2026-12-22 and reads that found
+nothing new, a save took about 2 ms. With what the file system adds, 18 MB a day went to the disk for
+the 6 sources of the Baltic and 73 MB for all 46 sources. The one file that held everything up to
+0.1.1 took 43 MB and 11 GB. Not measured on a Pi 4.
 
-The database carries a version (`user_version`). One that cannot be used, since it is damaged,
-empty, of another version or cannot be opened, is renamed to `warnings.sqlite.unreadable`, the store
-starts empty and the plugin status says so. On a disk that is full or cannot be written SQLite
-cannot open its log, so the database is read without it, and the status says so when that may lack
-the last changes. `warnings.json`, which held the store up to 0.1.1, is read when there is no
-database, and removed when a save has stored its content; a damaged one is renamed to
-`warnings.json.unreadable`. A version of the plugin before this one does not read the database.
+A save that fails stays in the status until one succeeds. What it wrote is not certain, so the rows
+are read again. It is tried again at a stop, and logged when it fails then: a plugin that is stopped
+shows no status of its own. The stop closes the database.
+
+Nothing that was not read is overwritten or removed. The database carries a version
+(`user_version`). When it cannot be used, since it is damaged, of another version or cannot be
+opened, the store starts empty and the plugin status says so, and the next save renames it to
+`warnings.sqlite.old` and makes a new one. While it cannot be renamed, saves fail and say so.
+
+`warnings.json` held the store up to 0.1.1. Each save renames it to `warnings.json.old`, so one that
+is there was written after the database, by that version, and is read in its place. A version of the
+plugin before this one does not read the database.
 
 At start each stored report takes the attribution and licence its source's descriptor now gives
 (invariant 6), so a report no read updates, one the source has withdrawn, does not keep those of the
