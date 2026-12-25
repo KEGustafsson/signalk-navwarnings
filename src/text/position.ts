@@ -1,4 +1,5 @@
 import type { Position } from "../foundation/geometry";
+import { UNIT } from "./distance";
 
 /** A stretch of the text, `end` exclusive. */
 export interface Span {
@@ -52,11 +53,11 @@ const SEPARATOR = String.raw`(?:-|°[ \t]?|[ \t]{1,3})`;
  *  `46°10'04.66N` (PING AVINAV BREST 359/2023). */
 const SECONDS = String.raw`(?:-\d{2}-\d{2}(?:[.,]\d+)?['′"″]{0,2}|°[ \t]?\d{2}['′][ \t]?\d{2}(?:[.,]\d+)?(?:['′]{2}|["″])?)[ \t]?`;
 /** A coordinate of `degrees`, `together` when written with the minutes, and its hemisphere, also in
- *  brackets, `(S)` (SHN Q-0172/26). One with more figures and a hemisphere written on to it,
+ *  brackets, `(S)` (SHN Q-0172/26). One with more figures and its hemisphere again written on to it,
  *  `019-11W83E`, is none. */
 const coordinate = (degrees: string, together: string, letters: string): RegExp =>
   new RegExp(
-    String.raw`${START}(?:${degrees}(?:${SECONDS}|${SEPARATOR}${MINUTES})|${together}${MINUTES})(?:[${letters}]|\([${letters}]\))(?![A-Za-z°]|[.,'′]?\d[\d.,'′]{0,5}[NSEW](?![A-Z]))`,
+    String.raw`${START}(?:${degrees}(?:${SECONDS}|${SEPARATOR}${MINUTES})|${together}${MINUTES})(?:[${letters}]|\([${letters}]\))(?![A-Za-z°]|[.,'′]?\d[\d.,'′]{0,5}[${letters}](?![A-Z]))`,
     "g"
   );
 const LATITUDE = coordinate(String.raw`\d{2}`, String.raw`\d{2}`, "NS");
@@ -184,14 +185,16 @@ function runs(text: string, all: readonly Coordinate[]): Coordinate[][] {
 /** A word with figures right before a longitude, which may be what is left of its latitude: no bare
  *  number of one or two figures, which is a count or an item's, and no name and its colon. */
 const LATITUDE_BEFORE = /(?:^|\s)(?!\(?\d{1,2}[.):]?\s|[A-Z]\S*:\s)\S*\d\S*\D{0,6}$/;
+/** A distance there, `RADIUS 500M 020-00.0E`, but not `5M-38.84N 016-26.78E`. */
+const A_DISTANCE = new RegExp(String.raw`\d\s?${UNIT}(?!\S*\d)`);
 
-/** A coordinate with no other half. A longitude takes what is left of its latitude, but nothing before
- *  `from`. */
+/** A coordinate with no other half. A longitude takes what is left of its latitude, but no distance and
+ *  nothing before `from`. */
 function alone(text: string, c: Coordinate, from: number): PositionProblem {
   const before = text.slice(Math.max(from, c.start - 32), c.start);
   const [left = ""] = (c.lat ? null : LATITUDE_BEFORE.exec(before)) ?? [];
   return {
-    start: c.start - left.trimStart().length,
+    start: c.start - (A_DISTANCE.test(left) ? 0 : left.trimStart().length),
     end: c.end,
     reason: c.lat ? "a latitude with no longitude" : "a longitude with no latitude"
   };

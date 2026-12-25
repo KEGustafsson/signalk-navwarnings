@@ -971,14 +971,17 @@ its line. Any other word ends the list.
 
 - An area, of three corners or more: `AREA`, `BOUNDED BY` and its like (`BOUND`, `DELIMITED`,
   `ENCLOSED`), also with `LINES JOINING` after it, `WITHIN LINES`, and `WITHIN` in the clause right
-  before the positions, `WITHIN THE LIMITS a b c`: with no figures, comma or stop between. The polygon is closed if the text does not repeat the first corner. Four corners listed
+  before the positions, `WITHIN THE LIMITS a b c`. Figures, a comma or a stop end that clause, but for
+  a mark right before the positions: `WITHIN THE LIMITS, a b c` is an area, `WITHIN THE PORT, WRECKS IN
+a b c` is not. The polygon is closed if the text does not repeat the first corner. Four corners listed
   crosswise, `NW, NE, SW, SE` (SHN NAVAREA VI 0425/26), are drawn in the order in which no two sides
   cross: they bound one area only. A list whose first corner comes again before its end is points: it
   may be two areas.
-- A line, of two positions or more: `LINE JOINING`, `TRACKLINE JOINING`, `CENTRELINE`, `CABLE`,
-  `PIPELINE`, `CHANNEL WIDTH`, `TRACK WIDTH`, `ICE LIMIT`, `ALONG` in that clause (`ALONG THE COAST FROM
-a TO b`), `BETWEEN` in it with no `AND` before the positions, and `LINE` right before them.
-  `5 CABLES` is a distance, `NO. 2 CABLE` is not, and `110 METRES OF CABLE` is a length.
+- A line, of two positions or more: `LINE JOINING`, `TRACKLINE JOINING`, `CENTRELINE`, `DOTTED LINE`,
+  `NORTH OF THE LINE`, `CABLE`, `PIPELINE`, `CHANNEL WIDTH`, `TRACK WIDTH`, `ICE LIMIT`, `ALONG` in that
+  clause (`ALONG THE COAST FROM a TO b`), `BETWEEN` in it with no `AND` before the positions, and `LINE`
+  right before them. `5 CABLES` is a distance, `NO. 2 CABLE` is not, and `110 METRES OF CABLE` is a
+  length.
 - With no such word, the one of the list before counts for the next item, whose number or letter stands
   right before it or goes on after three words at most (`… AND COASTLINE B. …`, IHM NAVAREA III
   0092/22; not `… WRECKS IN A. …`). The words of a circle, `AREA WITH RADIUS`, are none. Any other list
@@ -998,9 +1001,10 @@ a TO b`), `BETWEEN` in it with no `AND` before the positions, and `LINE` right b
   one has none of its own. After a stop it is not that of the last of several (`LINE A. a B. b. RADIUS
 2 NM`).
 - `WITHIN n NM EITHER SIDE OF`, `CLEAR OF` and `OFF` give a width or a distance to keep, no radius.
-- Each lettered position of the list it leads on to is a centre (`IN AREAS WITHIN 15 MILES OF: A. a
-B. b`, HYDROPAC 3734/26), but in `A. WITHIN 2 NM OF a B. b` only `a` is. One right after the last of
-  them is that one's. `OF a AND b` may mean the water between them too, and gives points.
+- Each lettered position of the list it leads on to is a centre, if each was read (`IN AREAS WITHIN 15
+MILES OF: A. a B. b`, HYDROPAC 3734/26), but in `A. WITHIN 2 NM OF a B. b` only `a` is. One right
+  after the last of them is that one's. `OF a AND b` may mean the water between them too, and gives
+  points.
 - A sector is drawn as its whole circle, which covers more (`WITHIN 6.3 MILES OF a BETWEEN 058 AND
 108 DEGREES`, JCG NAVTEX 2272/26).
 

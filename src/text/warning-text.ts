@@ -13,7 +13,7 @@ import { dateTimeGroupIn, dateTimeGroupMs, UNZONED_LATE_MS } from "./dtg";
 import { readCancelledWarnings, readCancelTimes, type NavWarnIdentifier } from "./identifier";
 import { plainText } from "./plain";
 import { readPositions, without, type Span } from "./position";
-import { readShapes, type ReadShape, type Remark } from "./shape";
+import { readShapes, SIDE_OF_LINE, type ReadShape, type Remark } from "./shape";
 
 export interface TextLocation {
   /** Parsed shapes, each with the span of text it was read from. */
@@ -22,13 +22,10 @@ export interface TextLocation {
   readonly unlocatedReason?: string;
 }
 
-/** Water that no shape read from positions shows, distances aside: the sea on one side of a line
- *  (`TO NORTHERN OF LINE`, IHM NAVAREA III 0124/22; an ice limit), a coast that closes an area. */
+/** Water that no shape read from positions shows, distances aside: the sea on one side of a line, a
+ *  coast that closes an area. */
 const EXTENTS: readonly (readonly [pattern: RegExp, what: string])[] = [
-  [
-    /\b(?:TO\s+(?:THE\s+)?)?(?:(?:NORTH|SOUTH)[ -]?(?:EAST|WEST)|NORTH|SOUTH|EAST|WEST)(?:ERN|ERLY|WARDS?)?(?:\s+SIDE)?(?:\s+OF)?\s+(?:THE\s+|A\s+)?LINES?\b|\b(?:(?:SEA\s+)?ICE|ICEBERG)\s+(?:EDGE|LIMIT)\b/g,
-    "is the sea on one side of a line, which is not drawn"
-  ],
+  [new RegExp(SIDE_OF_LINE, "g"), "is the sea on one side of a line, which is not drawn"],
   [
     /\b(?:(?:AND|BY)\s+(?:THE\s+)?COAST(?:LINE)?\b(?!\s+GUARD)|THENCE\b[^.\d]{0,30}\b(?:COAST|SHORE)(?:LINE)?\b)/g,
     "is a coast that bounds the area, which is not drawn"

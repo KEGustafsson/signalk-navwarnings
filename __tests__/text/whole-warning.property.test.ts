@@ -124,6 +124,7 @@ test("each radius is that of the position it is written with, and of no other wh
 test("lettered positions are the corners of one shape, or each an item when one is a circle or a list", () => {
   const areas = ["IN AREAS ", "AREAS BOUNDED BY ", "DANGER AREAS: ", "WITHIN THE LIMITS "];
   const lines = [
+    "DOTTED LINES THROUGH ",
     "ALONG LINES ",
     "BETWEEN ",
     "CABLES: ",
@@ -256,9 +257,17 @@ test("areas, lines, boxes, circles, points and distances stand beside each other
             return { text: "2 NM BERTH REQUESTED", shapes: [], more: true };
           }
           if (what === "CIRCLES") {
+            // The radius they share is of each, and of none when one is not read.
             const mark = label(0) === "" ? (k: number) => `${"ABCD"[k]}. ` : label;
-            const circles = list.map((p) => name("circle", [p.at], "2.0"));
-            return { text: `AREAS WITHIN 2 NM OF: ${write(list, mark)}`, shapes: circles };
+            const last = { at: first.at, written: damage?.(list.at(-1)?.written ?? "") ?? "" };
+            const read = damage === undefined ? list : list.slice(0, -1);
+            const all = damage === undefined ? list : [...read, last];
+            const circles = read.map((p) => name("circle", [p.at], "2.0"));
+            return {
+              text: `AREAS WITHIN 2 NM OF: ${write(all, mark)}`,
+              shapes: damage === undefined ? circles : points(read),
+              more: damage !== undefined
+            };
           }
           if (what === "BOX") {
             const [s, w] = [Math.round(first.at[1]), Math.floor(first.at[0])];

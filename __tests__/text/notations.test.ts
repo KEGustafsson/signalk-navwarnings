@@ -118,6 +118,38 @@ test("a quotation mark may close a position; figures and a hemisphere more may n
   }
 });
 
+test("a longitude alone is named with what is left of its latitude, but not with a distance", () => {
+  const reason = (text: string): string | undefined => read(text).unlocatedReason;
+  expect(reason("WRECK IN 55X04.0N 021-04.0E")).toBe(
+    'no position could be read from the text: "55X04.0N 021-04.0E" is a longitude with no latitude'
+  );
+  for (const distance of ["RADIUS 500M", "RADIUS 500 M", "WITHIN 500 M OF"]) {
+    const text = `WRECK IN 55-04.0N 021-04.0E. ${distance} 022-04.0E`;
+    const named = distance.replace(" OF", "");
+    expect([distance, reason(text)]).toEqual([
+      distance,
+      'part of the text was not read as a position: "022-04.0E" is a longitude with no latitude; ' +
+        `the shapes do not show all the text states: "${named}" is a distance that is not drawn`
+    ]);
+  }
+});
+
+test("a comma with no space may part the positions of a list in any notation", () => {
+  const lists = [
+    "5531N,01244E,5631N,01244E,5631N,01444E",
+    "5531.1N,01244.7E,5631.1N,01244.7E,5631.1N,01444.7E",
+    "55-31N,012-44E,56-31N,012-44E,56-31N,014-44E",
+    "55-31-06N,012-44-42E,56-31-06N,012-44-42E,56-31-06N,014-44-42E"
+  ];
+  // Before the fix the first two gave no position: the next figures looked written on to each.
+  expect(
+    lists.map((list) => {
+      const { geometry, unlocatedReason } = read(`AREA BOUNDED BY ${list}`);
+      return [list, geometry.map((g) => g.shape.type).join(), unlocatedReason];
+    })
+  ).toEqual(lists.map((list) => [list, "Polygon", undefined]));
+});
+
 test("a name and its colon may be written on to a position", () => {
   // PING AVINAV CHERBOURG 200/2025.
   const { geometry, unlocatedReason } = read("O10:49°29.763N - 000°31.601W");

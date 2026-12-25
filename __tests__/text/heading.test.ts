@@ -74,7 +74,8 @@ test("WITHIN, ALONG and BETWEEN count in their clause, whatever words follow the
     ["Polygon", ["WITHIN THE LIMITS", "WITHIN THE FOLLOWING LIMITS:", "WITHIN PORT LIMITS,"]],
     ["Polygon", ["WITHIN THE POLYGON", "WITHIN A SECTOR", "WITHIN THE INNER AND OUTER ROADS:"]],
     ["LineString", ["ALONG A LINE FROM", "ALONG THE ROUTE", "ALONG THE FOLLOWING TRACK:"]],
-    ["LineString", ["ALONG THE COAST FROM", "BETWEEN BUOYS IN", "REPAIR OF CABLE BETWEEN"]]
+    ["LineString", ["ALONG THE COAST FROM", "BETWEEN BUOYS IN", "REPAIR OF CABLE BETWEEN"]],
+    ["LineString", ["DOTTED LINE THROUGH", "CENTRE LINES IN", "ALONG COORDINATES (WGS84)"]]
   ] as const) {
     for (const heading of headings) {
       for (const list of want === "Polygon" ? LISTS : LISTS.slice(0, 4)) {
@@ -88,6 +89,13 @@ test("WITHIN, ALONG and BETWEEN count in their clause, whatever words follow the
   }
   // Before the fix: points, with no word of an area or a line, but for the cable.
   expect(wrong).toEqual([]);
+  // The line is drawn whatever follows, and the sea on its side is named.
+  const side = `ALL WATERS NORTH OF THE LINE THROUGH ${CORNERS[0]} AND ${CORNERS[1]}`;
+  expect([types(side), read(side).unlocatedReason]).toEqual([
+    ["LineString"],
+    'the shapes do not show all the text states: "NORTH OF THE LINE" is the sea on one side of a ' +
+      "line, which is not drawn"
+  ]);
   for (const other of ["ALONG THE COAST. WRECKS IN", "ALONG THE COAST, TWO WRECKS IN"]) {
     expect([other, types(`${other} ${CORNERS[0]}, ${CORNERS[1]}`)]).toEqual([
       other,
@@ -138,9 +146,13 @@ test("a distance after WITHIN makes the positions centres, not the corners of an
   expect(types(`WITHIN ${CORNERS.join(", ")}`)).toEqual(["Polygon"]);
 });
 
-test("a coast the text follows makes no line of the positions after it", () => {
-  // USCG MSI 6236/2024 (excerpt): the last two corners of a zone, not a line between them.
+test("a coast the text follows is named, and the straight side after it is a line", () => {
+  // USCG MSI 6236/2024 (excerpt): a side of a zone that two shores close.
   const text = `ALL WATERS THENCE NORTH ALONG THE SHORE TO ${CORNERS[0]}; THENCE TO ${CORNERS[1]}`;
-  expect(types(text)).toEqual(["Point", "Point"]);
+  expect([types(text), read(text).unlocatedReason]).toEqual([
+    ["LineString"],
+    'the shapes do not show all the text states: "THENCE NORTH ALONG THE SHORE" is a coast that ' +
+      "bounds the area, which is not drawn"
+  ]);
   expect(types(`ALONG ${CORNERS[0]} ${CORNERS[1]}`)).toEqual(["LineString"]);
 });

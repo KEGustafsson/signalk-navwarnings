@@ -22,7 +22,7 @@ const UNITS: readonly (readonly [written: string, metres: number])[] = [
   ["YARDS?|YDS?", 0.9144],
   ["FEET|FOOT|FT", 0.3048]
 ];
-const UNIT = String.raw`(?:${UNITS.map(([written]) => written).join("|")})(?![A-Z\d])`;
+export const UNIT = String.raw`(?:${UNITS.map(([written]) => written).join("|")})(?![A-Z\d])`;
 
 /** Words before a distance, and after it, that make it part of what the warning covers. The last such
  *  word counts, `WIDE BERTH REQUESTED WITHIN 1 NM OF a`, and a run of spaces is one piece of the gap. */

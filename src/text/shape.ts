@@ -56,10 +56,13 @@ export function circle(centre: Position, metres: number): Position[] {
 /** `BOUNDED BY`, and the words that mean it, with what may follow them: `BOUND BY LINES JOINING`. */
 const BOUNDED = String.raw`(?:(?:BOUND(?:ED)?|DELIMITED|ENCLOSED|ENCOMPASSED)\s+BY|(?:BY|WITHIN|INSIDE)(?=(?:\s+(?:THE|AN?|STRAIGHT))*\s+LINES?\b))(?:[\s:]+(?:THE|AN?|STRAIGHT|LINES?|JOINING|CONNECTING)\b)*`;
 /** Nothing but words that say positions follow, up to them. */
-const FOLLOW = String.raw`(?:[^A-Z\d]|\b(?:FROM|THE|FOLLOWING|EACH|APPROX(?:IMATE(?:LY)?)?|POSITIONS?|POINTS?|COORDINATES|PSNS?|POSN?|WGS\s?84)\b)*$`;
-/** Nothing but words of one clause up to the positions: no figures, comma or stop, and none of `ends`. */
+const FOLLOW = String.raw`(?:[^A-Z\d]|\b(?:FROM|THE|FOLLOWING|EACH|APPROX(?:IMATE(?:LY)?)?|POSITIONS?|POINTS?|COORDINATES|PSNS?|POSN?)\b)*$`;
+/** Nothing but words of one clause up to the positions: no figures, no comma or stop but right before
+ *  them, and none of `ends`. */
 const inClause = (ends: string): string =>
-  String.raw`(?=(?:(?!\b(?:${ends})\b)[^\d.,;])*(?:[.,;]${FOLLOW}|$(?<!\bTO\s*)))`;
+  String.raw`(?=(?:(?!\b(?:${ends})\b)[^\d.,;])*(?:[.,;]${FOLLOW}|$))`;
+/** The sea on one side of a line (`TO NORTHERN OF LINE`, IHM NAVAREA III 0124/22) or of an ice limit. */
+export const SIDE_OF_LINE = String.raw`\b(?:TO\s+(?:THE\s+)?)?(?:(?:NORTH|SOUTH)[ -]?(?:EAST|WEST)|NORTH|SOUTH|EAST|WEST)(?:ERN|ERLY|WARDS?)?(?:\s+SIDE)?(?:\s+OF)?\s+(?:THE\s+|A\s+)?LINES?\b|\b(?:(?:SEA\s+)?ICE|ICEBERG)\s+(?:EDGE|LIMIT)\b`;
 /** The words that make the positions after them an area or a line. A number and `CABLES` is a
  *  distance, but for `NO. 2 CABLE`, and `110 METRES OF CABLE` (SHN P-0014/26) a length. `WITHIN THE LIMITS` and `ALONG THE
  *  COAST FROM` count in their clause, and `BETWEEN` with no `AND` in it: `BETWEEN GONAR POINT AND
@@ -68,9 +71,9 @@ const HEADING = new RegExp(
   [
     String.raw`\b(?<area>${BOUNDED}|AREAS?|WITHIN${inClause("WITHIN|ALONG|BETWEEN")})\b`,
     String.raw`\b(?:TRA[CK]{1,2})?LINES?\b(?=\s+(?:JOINING|CONNECTING)\b|${FOLLOW})`,
-    String.raw`\b(?:JOINING-LINE|CENT(?:RE|ER)\s?LINE|PIPELINES?|(?:CHANNEL|TRACK|PATH)\s+WIDTH)\b`,
+    String.raw`\b(?:JOINING-LINE|(?:CENT(?:RE|ER)\s?|DOTTED\s+)LINES?|PIPELINES?|(?:CHANNEL|TRACK|PATH)\s+WIDTH)\b`,
     String.raw`(?:\b(?:NO|NR|NUMBER)[.\s]{0,3}\d+\s{0,3}|(?<!(?:\d|\bMET(?:RE|ER)S\s+OF)\s{0,3})\b)CABLES?\b`,
-    String.raw`\b(?:ICE|ICEBERG)\s+(?:EDGE|LIMIT)\b`,
+    SIDE_OF_LINE,
     String.raw`\bALONG\b${inClause("WITHIN|ALONG|BETWEEN")}`,
     String.raw`\bBETWEEN\b${inClause("WITHIN|ALONG|BETWEEN|AND")}`
   ].join("|"),
@@ -78,8 +81,8 @@ const HEADING = new RegExp(
 );
 type Kind = "area" | "line" | undefined;
 
-/** Numbers and letters of items: they part no heading from its positions. */
-const LABELS = /(?<!\w)(?:(?:\d{1,2}|[A-Z])[.):-]|[A-Z](?=\s*$))(?!\d)/g;
+/** Numbers and letters of items, and `WGS 84`: they part no heading from its positions. */
+const LABELS = /(?<!\w)(?:(?:\d{1,2}|[A-Z])[.):-]|[A-Z](?=\s*$))(?!\d)|\bWGS[\s-]?84\b/g;
 /** Words of a circle right before its radius, which head no list. */
 const AREA_WITH = /\bAREAS?\s+WITH\s+(?:AN?\s+)?(?:APPROX\.?\s+)?$/;
 /** The number or letter of a list right before it. */
@@ -270,18 +273,18 @@ function isApart(all: readonly Circles[], i: number): boolean {
 /**
  * The radius of each position of a list, of those `before` and `after` it. `WITHIN 2 NM OF a, b` may
  * mean the water between them too, so of several only lettered ones have one: the radius before the
- * list is that of each, or of the first when its letter stands before the radius, `A. WITHIN 2 NM OF
- * a B. b`, and the one after the list is the last one's.
+ * list is that of each, if each was read, or of the first when its letter stands before the radius,
+ * `A. WITHIN 2 NM OF a B. b`, and the one after the list is the last one's.
  */
 function radii(
-  { members, all }: Item,
+  { members, all, broken }: Item,
   before: Distance | undefined,
   after: Distance | undefined
 ): (Distance | undefined)[] {
   const [first] = members;
   const none = !lettered(members);
   return members.map((m) => {
-    const led = (first?.label === undefined ? m === first : all) ? before : undefined;
+    const led = (first?.label === undefined ? m === first : all && !broken) ? before : undefined;
     const own = led ?? (m === members.at(-1) ? after : undefined);
     return none ? undefined : own;
   });
@@ -350,8 +353,8 @@ function inOrder(all: readonly Item[], stated: readonly Distance[]): Row {
 /**
  * The shapes the positions of `text` stand for (plan §5): a circle for each centre of a radius, an
  * area or a line after words that say so, points otherwise. A list with a member that was not read
- * is points: a shape through the others is not the one the text states. `stated` are the distances
- * of the text, in its order.
+ * is no area or line: a shape through the others is not the one the text states. `stated` are the
+ * distances of the text, in its order.
  */
 export function readShapes(
   text: string,

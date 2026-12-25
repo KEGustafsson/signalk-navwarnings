@@ -43,10 +43,8 @@ All notable changes to signalk-navwarnings are documented here.
 
 #### Text parser
 
-- The parser now follows six rules (plan §5) instead of one for each wording ever tried, in little
-  more than half the code. The 12 253 texts it was checked on lose no position, and their end times
-  and cancellations are the same. A wording the rules do not cover gives points, and says what is not
-  drawn.
+- The parser now follows six rules (plan §5) instead of one for each wording ever tried. A wording the
+  rules do not cover gives points, and says what is not drawn.
 - A radius in two number words is no longer read as the second: `WITHIN TWENTY FIVE MILES OF` drew
   5 NM, and is now named as not drawn. One radius given for a lettered list (`WITHIN 15 MILES OF: A. …
 B. …`) draws a circle around each position.

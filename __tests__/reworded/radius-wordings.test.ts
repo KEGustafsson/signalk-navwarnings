@@ -152,9 +152,8 @@ test("three figures on the line after a number of one or two figures are no amou
 });
 
 test("a number written with spaces in it is read whole wherever the look for a radius starts", () => {
-  // The look for a radius before a position starts up to 120 characters back, and may
-  // start in the spaces of `1   005`. Before the fix, 283 of these 2424 gave a circle of
-  // the last three digits alone: only eight characters before the look were read.
+  // `1   005 NM` is one number, over what a circle may be. Before the fix, 283 of these 2424 gave a
+  // circle of its last three digits alone.
   const psn = "56-43.00N 020-53.00E";
   const wrong: string[] = [];
   for (const unit of ["NM", "NAUTICAL MILES", "CABLES"]) {
