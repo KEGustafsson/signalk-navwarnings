@@ -278,6 +278,28 @@ function holed(): unknown[] {
   return ring;
 }
 
+describe("warnings service v1: what it gives away", () => {
+  test("a consumer that writes to its answer changes no later answer", () => {
+    // The store gives the same warnings until something changes.
+    const answer = answerAt(T0, [complete("a", T0, [observation(key(1), at(point([20, 60])))])]);
+    const { api } = serviceOver(() => answer);
+    const before = JSON.stringify(answer);
+    const [given] = api.query(NEAR, DAY.from, DAY.to).warnings as unknown as {
+      text: Record<string, string>;
+      state: { status: string };
+      cancels: string[];
+      geometry: { provenance: string }[];
+      reports: unknown[];
+    }[];
+    given!.text.en = "CHANGED";
+    given!.state.status = "cancelled";
+    given!.cancels.push("X-1-2026");
+    given!.geometry[0]!.provenance = "changed";
+    given!.reports.length = 0;
+    expect(JSON.stringify(answer)).toBe(before);
+  });
+});
+
 describe("warnings service v1: input", () => {
   const { api } = serviceOver(() => answerAt(T0, []));
   const open = {

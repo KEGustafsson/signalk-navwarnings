@@ -2,14 +2,7 @@ import fc from "fast-check";
 import type { SourceRead, WarningObservation } from "../../src/foundation/model";
 import { toIso } from "../../src/foundation/time";
 import { warningKey } from "../../src/foundation/key";
-import {
-  HHI_HR,
-  HHI_PAGE,
-  hhiHr,
-  inForceStamp,
-  readBulletin,
-  readTable
-} from "../../src/sources/hhi";
+import { HHI_HR, HHI_PAGE, hhiHr, inForceMs, readBulletin, readTable } from "../../src/sources/hhi";
 import { projectAll } from "../../src/store/project";
 import { applyRead } from "../../src/store/reduce";
 import { emptyState } from "../../src/store/state";
@@ -24,6 +17,8 @@ import { context, fixture } from "../helpers/make";
 
 const READ_AT = Date.parse("2026-12-12T11:08:07Z");
 const PAGE = fixture("hhi-hr/2026-12-12/radio-navigational-warnings.html");
+/** Three hours after the Internet Archive took its copy. */
+const JUNE_AT = Date.parse("2026-06-18T17:14:00Z");
 const JUNE = fixture("hhi-hr/2026-06-18/radio-navigational-warnings.html");
 
 function answering(body: string | (() => Promise<Response>), urls: string[] = []): typeof fetch {
@@ -33,8 +28,11 @@ function answering(body: string | (() => Promise<Response>), urls: string[] = []
   }) as typeof fetch;
 }
 
-async function readPage(body: string | (() => Promise<Response>)): Promise<SourceRead> {
-  return hhiHr.read(context(answering(body), READ_AT));
+async function readPage(
+  body: string | (() => Promise<Response>),
+  nowMs = READ_AT
+): Promise<SourceRead> {
+  return hhiHr.read(context(answering(body), nowMs));
 }
 
 function warning(read: SourceRead, key: string): WarningObservation {
@@ -77,7 +75,7 @@ describe("HHI adapter on the recorded pages", () => {
       "Hydrographic Institute of the Republic of Croatia (HHI)"
     ]);
     expect(HHI_HR.area).toContain("not official information for the safety of navigation");
-    expect(inForceStamp(PAGE)).toBe("11. 12. 2026. 15:07 LT");
+    expect(inForceMs(PAGE)).toBe(Date.UTC(2026, 11, 11, 15, 7));
   });
 
   test("is complete with the 10 warnings in force, each with text, identifier, area and link", async () => {
@@ -168,14 +166,14 @@ describe("HHI adapter on the recorded pages", () => {
   });
 
   test("the page of 2026-06-18 writes its quotation marks by name, and they read", async () => {
-    const read = await readPage(JUNE);
+    const read = await readPage(JUNE, JUNE_AT);
     expect(warning(read, "HHI-182-2026").text.en).toBe(
       "JUNE 18TH 2026, M/V „PLOVPUT SPLIT“ PERFORMS WORKS IN PASSAGE PRIVLAČKI GAZ.\nWIDE BERTH REQUESTED."
     );
   });
 
   test("the page of 2026-06-18 is complete: its bulletin 179/2026 lists 10 warnings, all on the page", async () => {
-    const read = await readPage(JUNE);
+    const read = await readPage(JUNE, JUNE_AT);
     expect([read.outcome, failureOf(read), read.warnings.length]).toEqual(["complete", "", 14]);
     expect(warning(read, "HHI-171-2026").kind).toBe("navarea");
     expect(readBulletin(warning(read, "HHI-179-2026").text.en ?? "")).toEqual(
@@ -195,6 +193,22 @@ describe("HHI adapter on the recorded pages", () => {
 });
 
 describe("HHI adapter failures: nothing is withdrawn", () => {
+  test("a copy of the page from before the warnings held withdraws none of them", async () => {
+    // Before the page's time was looked at, this copy withdrew the six newest warnings.
+    let state = applyRead(emptyState(), await readPage(PAGE), HHI_HR);
+    const older = [455, 453, 450, 444, 437, 436]
+      .reduce(withoutRow, PAGE)
+      .replace("11. 12. 2026. 15:07", "20. 11. 2026. 09:00");
+    const read = await readPage(older);
+    expect([failureOf(read), read.warnings.length]).toEqual([
+      "completenessMarker: the HHI page: the page is as of 2026-11-20T09:00:00.000Z, more than 168 h before the read",
+      4
+    ]);
+    state = applyRead(state, read, HHI_HR);
+    const inForce = projectAll(state, READ_AT).filter((w) => w.state.status === "inForce");
+    expect(inForce).toHaveLength(10);
+  });
+
   test.each([
     [
       "HTTP 503",
@@ -359,7 +373,7 @@ describe("HHI adapter failures: nothing is withdrawn", () => {
   });
 
   test("a warning of the bulletin missing from the page", async () => {
-    const read = await readPage(withoutRow(JUNE, 91));
+    const read = await readPage(withoutRow(JUNE, 91), JUNE_AT);
     expect([read.outcome, failureOf(read), read.warnings.length]).toEqual([
       "incomplete",
       "completenessMarker: the HHI page: HHI-91-2026 is in force by 179/2026 and not on the page",
@@ -368,7 +382,7 @@ describe("HHI adapter failures: nothing is withdrawn", () => {
   });
 
   test("a bulletin whose list does not read", async () => {
-    const read = await readPage(JUNE.replace("130/26, 131/26", "130/25, 131/26"));
+    const read = await readPage(JUNE.replace("130/26, 131/26", "130/25, 131/26"), JUNE_AT);
     expect(failureOf(read)).toBe(
       "completenessMarker: the HHI page: the in-force list of 179/2026 could not be read"
     );

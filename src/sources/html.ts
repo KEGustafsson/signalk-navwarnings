@@ -54,8 +54,18 @@ export function decodeHtml(text: string): string {
   );
 }
 
+/**
+ * `<br>`, `<br />` or one with attributes (`<br clear="all">`), as the source of a pattern. An
+ * attribute that holds a `<` or `>` is not read, so a `<br` with no `>` ends at the next `<` and
+ * the rest of the page is not searched again for each one.
+ */
+export const BR_SOURCE = String.raw`<br(?:\s[^<>]*)?\/?>`;
+
 /** Tags that end a line of text. */
-const LINE_END = /<\/(?:p|li|tr|div|table|ul|ol|h[1-6])\s*>|<br\s*\/?>/gi;
+const LINE_END = new RegExp(
+  String.raw`<\/(?:p|li|tr|div|table|ul|ol|h[1-6])\s*>|${BR_SOURCE}`,
+  "gi"
+);
 
 const LI = /<li(?=[\s>])/gi;
 
@@ -81,15 +91,21 @@ function listItems(text: string): string {
   return parts.join("");
 }
 
+/** What follows the `<` of a tag. After any other character the `<` is text: `DEPTH < 5 M`. */
+const TAG_START = /[a-z/!?]/i;
+
 /**
  * `text` with each tag from a `<` to the first `>` after it replaced by `by`, as
- * `text.replace(/<[^>]*>/g, by)` would give, read forward once: from a `<` with no `>` after
- * it the text is kept as it is.
+ * `text.replace(/<[a-z/!?][^>]*>/gi, by)` would give, read forward once: from a tag with no `>`
+ * after it the text is kept as it is.
  */
 export function withoutTags(text: string, by = ""): string {
   const parts: string[] = [];
   let kept = 0;
-  for (let at = text.indexOf("<"); at >= 0; at = text.indexOf("<", kept)) {
+  for (let at = text.indexOf("<"); at >= 0; at = text.indexOf("<", Math.max(kept, at + 1))) {
+    if (!TAG_START.test(text.charAt(at + 1))) {
+      continue;
+    }
     const end = text.indexOf(">", at);
     if (end < 0) {
       break;

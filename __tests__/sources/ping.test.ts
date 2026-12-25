@@ -165,6 +165,12 @@ describe("PING series on the recorded read", () => {
       ["fr", "47 39.826N - 003 17.119W"],
       ["fr", "46-00.332N, 001-07.098W"]
     ]);
+    // The one dataset with a `NavwarnAreaAffected`, which is not drawn.
+    expect(
+      all
+        .filter((w) => w.geometry.length > 0 && w.unlocatedReason)
+        .map((w) => [w.key, w.unlocatedReason])
+    ).toEqual([["AVINAVTOULON-13-2026", "the source gives an area affected, which is not drawn"]]);
     const unlocated = all.filter((w) => w.geometry.length === 0);
     expect([
       unlocated.length,
@@ -463,8 +469,15 @@ describe("PING reads that are not whole withdraw nothing (invariant 1)", () => {
       read.outcome,
       read.warnings.length,
       Object.keys(w.text).sort(),
-      w.geometry.map((g) => g.provenance)
-    ]).toEqual(["complete", 10, ["constructor", "en"], ["parsed"]]);
+      w.geometry.map((g) => g.provenance),
+      w.unlocatedReason
+    ]).toEqual([
+      "complete",
+      10,
+      ["constructor", "en"],
+      ["parsed"],
+      "the source's geometry could not be read"
+    ]);
   });
 
   test("a complete read that no longer lists a warning withdraws that one only", async () => {

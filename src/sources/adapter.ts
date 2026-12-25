@@ -7,7 +7,7 @@ export interface ReadContext {
   readonly fetch: typeof fetch;
   /** Milliseconds since the epoch. */
   readonly now: () => number;
-  /** Aborted when the plugin stops. */
+  /** Aborted when the plugin stops or the source is switched off. */
   readonly signal: AbortSignal;
 }
 

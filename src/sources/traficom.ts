@@ -177,25 +177,32 @@ export function mapFeature(feature: unknown, layer: string): WarningObservation 
   };
 }
 
+/** The texts of `features` in `lang`, each that differs once, in order, a blank line between. */
+function textsIn(features: readonly WarningObservation[], lang: string): string {
+  const texts = features.map((f) => f.text[lang]).filter((t) => t !== undefined);
+  return [...new Set(texts)].join("\n\n");
+}
+
 /**
- * A warning with features in more than one layer is one observation with all
- * their shapes and every language either feature has; where both have a
- * language, the earlier layer's text is kept. The reason for geometry that
- * was not used is kept even when another feature located the warning.
+ * The features of one warning, in one layer or more, as one observation with all their shapes and
+ * all they say: two features with other texts are two parts of it (invariant 5). What else they
+ * give is the first one's. The reason for geometry that was not used is kept even when another
+ * feature located the warning.
  */
-function merge(a: WarningObservation, b: WarningObservation): WarningObservation {
-  const { unlocatedReason, ...rest } = a;
-  const reason = unlocatedReason ?? b.unlocatedReason;
+function merge(features: readonly [WarningObservation, ...WarningObservation[]]) {
+  const [{ unlocatedReason: _first, ...rest }] = features;
+  const langs = new Set(features.flatMap((f) => Object.keys(f.text)));
+  const reason = features.find((f) => f.unlocatedReason !== undefined)?.unlocatedReason;
   return {
     ...rest,
-    text: { ...b.text, ...a.text },
-    geometry: [...a.geometry, ...b.geometry],
+    text: Object.fromEntries([...langs].map((lang) => [lang, textsIn(features, lang)])),
+    geometry: features.flatMap((f) => f.geometry),
     ...(reason === undefined ? {} : { unlocatedReason: reason })
   };
 }
 
 async function read(ctx: ReadContext): Promise<SourceRead> {
-  const byKey = new Map<string, WarningObservation>();
+  const byKey = new Map<string, [WarningObservation, ...WarningObservation[]]>();
   const unmapped: string[] = [];
   let failure: ReadFailure | undefined;
   for (const layer of TRAFICOM_LAYERS) {
@@ -208,10 +215,14 @@ async function read(ctx: ReadContext): Promise<SourceRead> {
         continue;
       }
       const seen = byKey.get(mapped.key);
-      byKey.set(mapped.key, seen === undefined ? mapped : merge(seen, mapped));
+      if (seen === undefined) {
+        byKey.set(mapped.key, [mapped]);
+      } else {
+        seen.push(mapped);
+      }
     }
   }
-  const warnings = [...byKey.values()];
+  const warnings = [...byKey.values()].map(merge);
   if (failure === undefined && unmapped.length > 0) {
     failure = {
       kind: "unmappedItems",

@@ -11,8 +11,8 @@ import type { WarningResource } from "./resources";
 export interface ResourceFilter {
   /** Nothing matches: the request asks for a property no warning resource has. */
   readonly none: boolean;
-  /** One entry per spatial parameter (`bbox`, and `distance` with its centre). The box
-   *  around a resource's shape must meet one box of every entry. */
+  /** One entry per spatial parameter (`bbox`, and `distance` with its centre). Of every entry,
+   *  one box must meet a box around the resource's shape. */
   readonly areas: readonly (readonly BBox[])[];
   /** The most shapes listed; the notes of one line count as one shape. */
   readonly limit?: number;
@@ -94,17 +94,20 @@ export function readResourceFilter(
   };
 }
 
+/** Whether a shape with `boxes` around it is in every area the filter asks for. */
+export function inAreas(filter: ResourceFilter, boxes: readonly BBox[]): boolean {
+  return (
+    !filter.none &&
+    filter.areas.every((area) => area.some((box) => boxes.some((b) => bboxesMeet(b, box))))
+  );
+}
+
 /** The resources the filter lets through, in the order given. */
 export function filterResources(
   resources: readonly WarningResource[],
   filter: ResourceFilter
 ): WarningResource[] {
-  if (filter.none) {
-    return [];
-  }
-  const matching = resources.filter((r) =>
-    filter.areas.every((boxes) => boxes.some((box) => bboxesMeet(r.bbox, box)))
-  );
+  const matching = resources.filter((r) => inAreas(filter, r.boxes));
   if (filter.limit === undefined) {
     return matching;
   }

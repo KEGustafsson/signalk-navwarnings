@@ -8,9 +8,9 @@ import {
   headingOf,
   navareaPageUrl,
   readBulletin,
-  readRow,
-  withoutDivs
+  readRow
 } from "../../src/sources/ccg-nis";
+import { withoutCancelsLine } from "../../src/sources/ccg-text";
 import { projectAll } from "../../src/store/project";
 import { applyRead } from "../../src/store/reduce";
 import { emptyState } from "../../src/store/state";
@@ -42,8 +42,12 @@ function serving(pages: readonly Answer[], urls: string[] = []): typeof fetch {
   }) as typeof fetch;
 }
 
-async function readWith(pages: readonly Answer[], urls: string[] = []): Promise<SourceRead> {
-  return ccgNavarea.read(context(serving(pages, urls), READ_AT));
+async function readWith(
+  pages: readonly Answer[],
+  urls: string[] = [],
+  nowMs = READ_AT
+): Promise<SourceRead> {
+  return ccgNavarea.read(context(serving(pages, urls), nowMs));
 }
 
 function warning(read: SourceRead, key: string): WarningObservation {
@@ -194,6 +198,51 @@ describe("Canadian Coast Guard NAVAREA XVII and XVIII on the recorded list", () 
     expect(read.warnings.filter((w) => w.cancels.length > 0).length).toBe(24);
   });
 
+  test("text outside the paragraphs is the warning's text too", async () => {
+    // Only the paragraphs were read: `GMDSS` stands above the first one of four warnings.
+    const read = await readWith([PAGE_1, PAGE_2]);
+    expect(warning(read, "NAVAREAXVIII-166-2026").text.en).toBe(
+      "GMDSS\nNBDP MARITIME SAFETY INFORMATION BROADCAST SERVICES LOCATED AT IQALUIT OFF AIR 152100 UTC DEC 26."
+    );
+    expect(read.warnings.filter((w) => w.text.en?.startsWith("GMDSS\n")).length).toBe(4);
+  });
+
+  /** The description of NAVAREA XVIII 155/2026 as the page writes it: one paragraph. */
+  const AT = PAGE_1.indexOf("<p>SHALLOW DEPTHS REPORTED:", PAGE_1.indexOf('id="view-details"'));
+  const DEPTHS = PAGE_1.slice(AT, PAGE_1.indexOf("</p>", AT) + "</p>".length);
+
+  test.each([
+    [
+      "a list between two paragraphs",
+      "<p>SHALLOW DEPTHS REPORTED:</p><ul><li>70-37.48N 116-07.57W, 2.7M</li><li>70-31.73N 116-02.35W, 2.9M</li></ul><p>CAUTION ADVISED.</p>",
+      "SHALLOW DEPTHS REPORTED:\n- 70-37.48N 116-07.57W, 2.7M\n- 70-31.73N 116-02.35W, 2.9M\n\nCAUTION ADVISED.",
+      2
+    ],
+    [
+      "text before the first paragraph",
+      "SHALLOW DEPTH REPORTED: 70-37.48N 116-07.57W, 2.7M<p>CAUTION ADVISED.</p>",
+      "SHALLOW DEPTH REPORTED: 70-37.48N 116-07.57W, 2.7M\nCAUTION ADVISED.",
+      1
+    ],
+    [
+      "a division after the paragraph, and the Cancels line, which is the page's",
+      "<p>SHALLOW DEPTH REPORTED:</p><div>70-37.48N 116-07.57W, 2.7M</div><div> Cancels NAVAREA XVIII 154/2026</div>",
+      "SHALLOW DEPTH REPORTED:\n70-37.48N 116-07.57W, 2.7M",
+      1
+    ],
+    [
+      "divisions and no paragraph",
+      "<div>SHALLOW DEPTH REPORTED:</div><div>70-37.48N 116-07.57W, 2.7M</div>",
+      "SHALLOW DEPTH REPORTED:\n70-37.48N 116-07.57W, 2.7M",
+      1
+    ]
+  ])("%s: kept, with its positions", async (_name, description, text, shapes) => {
+    expect(DEPTHS).toContain("116-10.09W, 3.4M");
+    const read = await readWith([swap(PAGE_1, DEPTHS, description), PAGE_2]);
+    const w = warning(read, "NAVAREAXVIII-155-2026");
+    expect([failure(read), w.text.en, w.geometry.length]).toEqual(["complete", text, shapes]);
+  });
+
   test("an incomplete read withdraws nothing of a complete one", async () => {
     let state = applyRead(emptyState(), await readWith([PAGE_1, PAGE_2]), CCG_NAVAREA);
     const failed = await readWith([PAGE_1, new Response("busy", { status: 503 })]);
@@ -204,6 +253,18 @@ describe("Canadian Coast Guard NAVAREA XVII and XVIII on the recorded list", () 
 });
 
 describe("Canadian Coast Guard NAVAREA reads that are not the whole list", () => {
+  test("a list whose newest item, the weekly bulletin, is over 14 days old is a stale copy", async () => {
+    const newest = Date.UTC(2026, 11, 11, 11, 30);
+    const twoWeeks = 14 * 86_400_000;
+    const kept = await readWith([PAGE_1, PAGE_2], [], newest + twoWeeks);
+    const old = await readWith([PAGE_1, PAGE_2], [], newest + twoWeeks + 1);
+    expect([failure(kept), failure(old), old.warnings.length]).toEqual([
+      "complete",
+      "completenessMarker: the NAVAREA list: the newest item is of 2026-12-11T11:30:00.000Z, more than 14 days before the read",
+      69
+    ]);
+  });
+
   test("an HTTP error on page 2 keeps page 1's warnings and is incomplete", async () => {
     const read = await readWith([PAGE_1, new Response("busy", { status: 503 })]);
     expect([read.outcome, failure(read), read.warnings.length]).toEqual([
@@ -470,7 +531,8 @@ describe("Canadian Coast Guard NAVAREA grammar", () => {
  */
 describe("Canadian Coast Guard pages are read in time linear in their text", () => {
   const HEAD = /NAVAREA (XVIII|XVII) WARNINGS IN FORCE AT ([^:\n]*):\n([\s\S]*?)\nNOTES:/;
-  const DIVS = /<div[\s>][\s\S]*?<\/div>/g;
+  const CANCELS_DIV =
+    /<div(?:\s[^<>]*)?>\s*Cancels\s+(?!\s|<div|<\/div>)(?:(?!<div|<\/div>)[\s\S])*<\/div>/g;
 
   test("a bulletin heading reads as the pattern read it, for any text", () => {
     const piece = fc.constantFrom(
@@ -494,22 +556,25 @@ describe("Canadian Coast Guard pages are read in time linear in their text", () 
     );
   });
 
-  test("divisions are taken out as the pattern took them, for any text", () => {
+  test("the Cancels line alone is taken out, as a pattern takes it, for any text", () => {
     const piece = fc.constantFrom(
       "<div>",
       "<div ",
       "<divx>",
+      "<div class=x>",
+      "Cancels ",
+      "Cancels x",
       "</div>",
       "<div\n",
       "a",
       " ",
       ">",
-      "<"
+      "< "
     );
     fc.assert(
       fc.property(fc.array(piece, { maxLength: 16 }), (pieces) => {
         const html = pieces.join("");
-        return withoutDivs(html) === html.replace(DIVS, "");
+        return withoutCancelsLine(html) === html.replace(CANCELS_DIV, "");
       }),
       { numRuns: 3000 }
     );
@@ -546,12 +611,20 @@ describe("Canadian Coast Guard pages are read in time linear in their text", () 
   });
 
   test("divisions that never close are passed once", async () => {
-    // Before the fix each `<div` with no `</div>` after it searched the rest of the text.
-    const texts = new Map(
-      [1_000, 4_000].map((n) => [n, "<div>a</div>b".repeat(n) + "<div>".repeat(n)])
-    );
-    expect(withoutDivs(texts.get(1_000) ?? "")).toBe("b".repeat(1_000) + "<div>".repeat(1_000));
-    const g = await growth(async (n) => withoutDivs(texts.get(n) ?? ""), 1_000, 4_000);
-    expect(g).toBeLessThan(8);
+    // Each `<div` with no `</div>` after it would search the rest of the text again, and so
+    // would each of a run of `<div>`s that one `</div>` far on closes.
+    for (const tail of ["", "x</div>"]) {
+      const texts = new Map(
+        [1_000, 4_000].map((n) => [
+          n,
+          "<div>Cancels a</div>b".repeat(n) + "<div>".repeat(n) + "y".repeat(n) + tail
+        ])
+      );
+      expect(withoutCancelsLine(texts.get(1_000) ?? "")).toBe(
+        "b".repeat(1_000) + "<div>".repeat(1_000) + "y".repeat(1_000) + tail
+      );
+      const g = await growth(async (n) => withoutCancelsLine(texts.get(n) ?? ""), 1_000, 4_000);
+      expect([tail, g < 8]).toEqual([tail, true]);
+    }
   });
 });

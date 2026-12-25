@@ -1,100 +1,158 @@
+import { randomUUID } from "node:crypto";
 import { PLUGIN_ID } from "../foundation/ids";
-import type { PathValue } from "./notifications";
+import { HOUR_MS } from "../foundation/time";
+import type { NotificationValue, PathValue } from "./notifications";
 
-/**
- * The server's cache of the last value of every path and source, as a server that keeps one
- * offers it: the Data Browser, the REST tree and the restore after a restart all read it.
- * `removeSource` drops every value of one source from it and from the full tree, and tells the
- * Admin UI to drop them too (`SOURCEEVICTED`).
- */
-interface DeltaCache {
-  removeSource(sourceRef: string): void;
+/** What the server holds at a path: the value last written there and, when several sources have
+ *  written there, each one's own. */
+interface Held {
+  readonly $source?: string;
+  readonly value?: {
+    readonly state?: string;
+    readonly data?: { readonly sendId?: unknown };
+  } | null;
+  readonly values?: Readonly<Record<string, Held>>;
 }
 
-function deltaCacheOf(app: unknown): DeltaCache | undefined {
-  const cache = (app as { deltaCache?: unknown } | undefined)?.deltaCache;
-  return typeof cache === "object" &&
-    cache !== null &&
-    typeof (cache as Partial<DeltaCache>).removeSource === "function"
-    ? (cache as DeltaCache)
-    : undefined;
+/** A notification with an id of its own, by which the plugin sees that the server shows it. */
+interface Marked extends NotificationValue {
+  readonly data: NotificationValue["data"] & { readonly sendId: string };
+}
+
+function marked({ path, value }: PathValue): { path: string; value: Marked } {
+  return { path, value: { ...value, data: { ...value.data, sendId: randomUUID() } } };
+}
+
+/** What the server does not show is sent again after this, then after twice as long each time. */
+const SEND_AGAIN_MS = 1000;
+/** The longest such wait. */
+const SEND_AGAIN_AT_MOST_MS = 60_000;
+/** How long after it was first sent the plugin looks whether the server shows an end. */
+const FORGET_ENDED_MS = HOUR_MS;
+
+/** What was last sent for a path. */
+interface Sent {
+  readonly value: Marked;
+  readonly firstMs: number;
+  readonly lastMs: number;
+  /** How long after `lastMs` it is sent again when the server does not show it. */
+  readonly waitMs: number;
+  /** It is an end that the server showed when all were removed. */
+  removed: boolean;
 }
 
 /**
- * The values this plugin keeps in the server's data tree: only the notifications it has raised
- * and not ended (plan §7.2). A path whose notification ends is removed with its data, not left
- * holding `null` or a `normal` state: the server keeps every value it is sent, so a removal is
- * sent to clients, then the plugin's source is removed and the notifications still raised are
- * sent again. On a server without a removable cache the removal is the one sent.
+ * Delivers this plugin's notifications to the server (plan §7.2). The server logs what goes wrong
+ * with a value and returns, and another plugin's filter can drop one or hold it back, so the last
+ * one of each path is sent again while the server does not show it, an end for an hour. The server
+ * keeps the path of an ended one too, and can only remove all of a plugin's values at once: they
+ * are removed when none is raised any more.
  */
 export class OwnValues {
-  private readonly raised = new Map<string, PathValue>();
-  /** The source was removed and the raised notifications are not yet sent again. */
-  private owed = false;
+  /** By path. */
+  private readonly sent = new Map<string, Sent>();
+  /** Whether there may be values to remove: at first, and from each send until a removal that does
+   *  not throw. */
+  private holds = true;
 
   constructor(
     private readonly app: unknown,
     private readonly send: (values: readonly PathValue[]) => void,
-    private readonly onError: (error: unknown) => void
+    private readonly onError: (error: unknown) => void,
+    // A clock that nobody sets.
+    private readonly now: () => number = () => performance.now()
   ) {}
 
-  /** Removes whatever the server holds from this plugin, such as values restored after a restart. */
+  /** Removes whatever the server may hold from this plugin, unless a notification is raised. At the
+   *  first start that is what it restored after a restart. */
   removeAll(): void {
-    this.raised.clear();
-    this.owed = false;
-    this.removeSource();
-  }
-
-  /**
-   * Sends `values`; a value that is `null` or a `normal` state ends its path. A send that throws
-   * throws to the caller, which sends again, and changes nothing here: a path whose end was not
-   * sent is still raised, and is sent again after a removal. The raised notifications owed after
-   * a removal are sent with the next update or `retry`.
-   */
-  update(values: readonly PathValue[]): void {
-    this.send(values);
-    let ended = false;
-    for (const v of values) {
-      if (isEnd(v.value)) {
-        this.raised.delete(v.path);
-        ended = true;
-      } else {
-        this.raised.set(v.path, v);
-      }
+    if (!this.holds || [...this.sent.values()].some(({ value }) => value.state !== "normal")) {
+      return;
     }
-    if (ended && this.removeSource()) {
-      this.owed = true;
-    }
-    this.retry();
-  }
-
-  /**
-   * Sends again the raised notifications a removal left unsent, as they were raised: never an
-   * end, so a retry clears nothing while the boat's position is not known. Called with every
-   * evaluation, so they come back though no notification changes.
-   */
-  retry(): void {
-    if (this.owed && this.raised.size > 0) {
-      this.send([...this.raised.values()]);
-    }
-    this.owed = false;
-  }
-
-  /** Whether the server had a cache to remove this plugin's values from. */
-  private removeSource(): boolean {
-    const cache = deltaCacheOf(this.app);
-    if (cache === undefined) {
-      return false;
+    // Before the removal, which would hide what the server showed instead.
+    for (const [path, sent] of this.sent) {
+      sent.removed = this.shows(path, sent);
     }
     try {
-      cache.removeSource(PLUGIN_ID);
+      // Where the server has it: takes every value of a source from the data tree and its cache.
+      const { deltaCache } = this.app as { deltaCache?: { removeSource?(source: string): void } };
+      deltaCache?.removeSource?.(PLUGIN_ID);
+      this.holds = false;
     } catch (e) {
       this.onError(e);
     }
-    return true;
   }
-}
 
-function isEnd(value: unknown): boolean {
-  return value === null || (value as { state?: unknown } | undefined)?.state === "normal";
+  /** Called at each evaluation and at a stop: sends `values`, if any, and again what the server does
+   *  not show and has waited. */
+  update(values: readonly PathValue[]): void {
+    if (values.length > 0) {
+      this.sendNow(values.map(marked), this.now(), SEND_AGAIN_MS);
+    }
+    if (this.sendAgain(false) || values.length > 0) {
+      this.removeAll();
+    }
+  }
+
+  /** At a stop, after the last `update`: nothing is sent until the next start, so what the server
+   *  does not show is sent again now. */
+  stop(): void {
+    this.sendAgain(true);
+    this.removeAll();
+  }
+
+  /**
+   * Sends again what the server does not show and has waited, or all of it, and says whether there
+   * was any. Each goes in a send of its own, so that what a filter drops takes nothing else with it.
+   */
+  private sendAgain(all: boolean): boolean {
+    const nowMs = this.now();
+    let sends = false;
+    for (const [path, sent] of this.sent) {
+      const { value, firstMs, lastMs, waitMs } = sent;
+      if (value.state === "normal" && nowMs - firstMs > FORGET_ENDED_MS) {
+        this.sent.delete(path);
+      } else if ((all || nowMs - lastMs >= waitMs) && !this.shows(path, sent)) {
+        this.sendNow([{ path, value }], firstMs, Math.min(2 * waitMs, SEND_AGAIN_AT_MOST_MS));
+        sends = true;
+      }
+    }
+    return sends;
+  }
+
+  private sendNow(
+    values: readonly { path: string; value: Marked }[],
+    firstMs: number,
+    waitMs: number
+  ): void {
+    const lastMs = this.now();
+    this.holds = true;
+    // Before the send, in which a listener could have the plugin send a newer one.
+    for (const { path, value } of values) {
+      this.sent.set(path, { value, firstMs, lastMs, waitMs, removed: false });
+    }
+    try {
+      // A copy: the server and its filters change what they are given.
+      this.send(structuredClone(values));
+    } catch (e) {
+      this.onError(e);
+    }
+  }
+
+  /** Whether the server shows what was last sent for `path`, or none raised once that was removed. A
+   *  filter may have changed all of a value but its id. */
+  private shows(path: string, { value, removed }: Sent): boolean {
+    try {
+      const at = (this.app as { getSelfPath(path: string): Held | undefined }).getSelfPath(path);
+      const own = at?.$source === PLUGIN_ID ? at : at?.values?.[PLUGIN_ID];
+      return (
+        // A filter can give it another source.
+        [at, own].some((held) => held?.value?.data?.sendId === value.data.sendId) ||
+        (removed && (own?.value?.state ?? "normal") === "normal")
+      );
+    } catch (e) {
+      this.onError(e);
+      return false;
+    }
+  }
 }

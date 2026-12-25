@@ -52,7 +52,7 @@ function track(): Fix[] {
 beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
 
-test("a track past NW-473-26 raises and clears warn and alert in order, and a cancellation clears", async () => {
+test("a track past NW-473-26 raises and clears alert and warn in order, and a cancellation clears", async () => {
   const messages = JSON.parse(BODY) as { shortId: string }[];
   let state: StoreState = applyRead(emptyState(), await readNiord(messages, READ_AT), NIORD);
   let nowMs = READ_AT;
@@ -70,6 +70,7 @@ test("a track past NW-473-26 raises and clears warn and alert in order, and a ca
     course: undefined,
     route: undefined,
     send: (values) => sent.push(...values),
+    boat: { last: undefined },
     problem: () => undefined,
     onError: (e) => {
       throw e;
@@ -94,7 +95,7 @@ test("a track past NW-473-26 raises and clears warn and alert in order, and a ca
     await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
     for (const v of sent.slice(before)) {
       if (v.path === PATH) {
-        states.push([fix.northNm, v.value?.state ?? "null"]);
+        states.push([fix.northNm, v.value.state]);
       }
     }
   };
@@ -103,15 +104,15 @@ test("a track past NW-473-26 raises and clears warn and alert in order, and a ca
   }
 
   // The line is 0.2 NM east of the buoy, so a fix n NM north is √(n² + 0.04) NM
-  // from it. Inbound: warn when the look-ahead's end first comes within 1 NM
-  // (3.8 − 2.92 → 0.90 NM), alert within 1 NM (0.9 → 0.92 NM; 1.0 → 1.02 NM is
-  // not). Outbound: the alert is kept to 1.1 NM (1.0 → 1.02 NM), normal past it
-  // (1.1 → 1.12 NM). Turning back south at 4 NM: warn again at 3.8 NM.
+  // from it. Inbound: alert when the look-ahead's end first comes within 1 NM
+  // (3.8 − 2.92 → 0.90 NM), warn within 1 NM (0.9 → 0.92 NM; 1.0 → 1.02 NM is
+  // not). Outbound: the warn is kept to 1.1 NM (1.0 → 1.02 NM), normal past it
+  // (1.1 → 1.12 NM). Turning back south at 4 NM: alert again at 3.8 NM.
   expect(states).toEqual([
-    [-3.8, "warn"],
-    [-0.9, "alert"],
+    [-3.8, "alert"],
+    [-0.9, "warn"],
     [1.1, "normal"],
-    [3.8, "warn"]
+    [3.8, "alert"]
   ]);
 
   // DMA stops listing it: the complete read withdraws it and the notice ends.
@@ -126,6 +127,8 @@ test("a track past NW-473-26 raises and clears warn and alert in order, and a ca
   expect(states.at(-1)).toEqual([2, "normal"]);
   expect(projectAll(state, nowMs).find((w) => w.key === KEY)?.state.status).toBe("cancelled");
 
+  // It has ended already, so the stop has nothing to end.
+  const before = sent.length;
   watch.stop();
-  expect(sent.filter((v) => v.path === PATH).at(-1)?.value).toBeNull();
+  expect(sent).toHaveLength(before);
 });

@@ -12,6 +12,7 @@ import { locateText } from "../text/warning-text";
 import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
 import { DEFAULT_LIMITS, fetchText, type FetchLimits } from "./bounded-fetch";
 import { readS124Dataset } from "./s124";
+import { NO_GEOMETRY } from "./s124-geometry";
 import { childrenNamed, localName, parseXml, textAt, XmlError, type XmlElement } from "./xml";
 
 /**
@@ -257,8 +258,8 @@ export function withEnglish(fr: PingList, en: PingList): PingList {
 /**
  * A warning the source gives no geometry for, or none it can use, located from its text, French
  * first as the reference: the shapes are labelled as parsed, with the span they were read from
- * (invariant 4), and the reason keeps why the source's geometry was not used. On 2026-12-15, 3 of the 13 such warnings gave positions (AVINAV BREST 399/2023, 401/2023
- * and 109/2023); the in-force bulletins and notices of a light or a signal give none.
+ * (invariant 4), and the reason keeps why the source's geometry was not used. On 2026-12-15, 3 of
+ * the 13 such warnings gave positions (AVINAV BREST 399/2023, 401/2023 and 109/2023); the in-force bulletins and notices of a light or a signal give none.
  */
 export function locatedFromText(w: WarningObservation, area: BBox): WarningObservation {
   if (w.geometry.length > 0) {
@@ -272,11 +273,15 @@ export function locatedFromText(w: WarningObservation, area: BBox): WarningObser
   const location = locateText(text, lang, area);
   const { unlocatedReason: given, ...rest } = w;
   return location.unlocatedReason === undefined
-    ? { ...rest, geometry: location.geometry }
+    ? {
+        ...rest,
+        geometry: location.geometry,
+        ...(given === undefined || given === NO_GEOMETRY ? {} : { unlocatedReason: given })
+      }
     : {
         ...rest,
         geometry: location.geometry,
-        unlocatedReason: `${given ?? "the source gives no geometry"}; in the text, ${location.unlocatedReason}`
+        unlocatedReason: `${given ?? NO_GEOMETRY}; in the text, ${location.unlocatedReason}`
       };
 }
 

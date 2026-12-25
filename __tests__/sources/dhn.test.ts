@@ -2,7 +2,13 @@ import fc from "fast-check";
 import { shapePositions } from "../../src/foundation/geometry";
 import type { SourceRead, WarningObservation } from "../../src/foundation/model";
 import { toIso } from "../../src/foundation/time";
-import { bulletinDateMs, DHN_NAVAREA_XVI, DHN_PAGE, dhnNavareaXvi } from "../../src/sources/dhn";
+import {
+  bulletinDateMs,
+  DHN_NAVAREA_XVI,
+  DHN_PAGE,
+  dhnNavareaXvi,
+  headingYear
+} from "../../src/sources/dhn";
 import { projectAll } from "../../src/store/project";
 import { applyRead } from "../../src/store/reduce";
 import { emptyState } from "../../src/store/state";
@@ -179,6 +185,186 @@ describe("DHN Peru NAVAREA XVI on the recorded page", () => {
   });
 });
 
+describe("DHN Peru NAVAREA XVI on the page of 2026-12-22, whose SERIE is parted by a hyphen", () => {
+  const LATER = fixture("dhn-navarea-xvi/2026-12-22/radioavisos-warnings.html");
+  const AT = Date.UTC(2026, 11, 22, 21, 29);
+  const outcomeOf = (read: SourceRead): [string, string, string[]] => [
+    read.outcome,
+    read.outcome === "incomplete" ? read.failure.detail : "",
+    read.warnings.map((w) => w.key)
+  ];
+
+  test("`SERIE:110-113` names 110 and 113: a complete read of the two warnings it gives", async () => {
+    const read = await readPage(LATER, AT);
+    expect(outcomeOf(read)).toEqual([
+      "complete",
+      "",
+      ["NAVAREAXVI-110-2026", "NAVAREAXVI-113-2026"]
+    ]);
+    const debris = warning(read, "NAVAREAXVI-113-2026");
+    expect([debris.validUntil, debris.geometry.map((g) => g.shape.type)]).toEqual([
+      "2027-01-22T14:49:00.000Z",
+      ["Polygon"]
+    ]);
+  });
+
+  test("a warning whose heading does not read gives the one before it no area, end or cancellation", async () => {
+    // 113/26 under 110/26: before, 110/26 had the debris area and ended on 22 January.
+    const [whole, ...merged] = await Promise.all(
+      [
+        LATER,
+        LATER.replace("NAVAREA XVI 113/26<br />", ""),
+        LATER.replace("NAVAREA XVI 113/26<br />", "NAVAREA XVI 113 26<br />")
+      ].map((page) => readPage(page, AT))
+    );
+    const buoy = warning(whole!, "NAVAREAXVI-110-2026");
+    for (const read of merged) {
+      const w = warning(read, "NAVAREAXVI-110-2026");
+      expect([read.outcome, w.geometry, w.validUntil, w.cancels, w.unlocatedReason]).toEqual([
+        "incomplete",
+        [],
+        undefined,
+        [],
+        expect.stringContaining("may be another warning's")
+      ]);
+      expect(w.text.en).toContain("SPACE DEBRIS");
+      // The store keeps the buoy where the read before put it.
+      const d = DHN_NAVAREA_XVI;
+      const state = applyRead(applyRead(emptyState(), whole!, d), read, d);
+      const held = projectAll(state, Date.UTC(2027, 0, 23)).find((x) => x.key === w.key);
+      expect([held?.state.status, held?.text, held?.geometry.map((g) => g.shape)]).toEqual([
+        "inForce",
+        buoy.text,
+        buoy.geometry.map((g) => g.shape)
+      ]);
+    }
+  });
+
+  test("a bulletin whose SERIE does not read keeps each warning's own position, and takes no end", async () => {
+    const read = await readPage(LATER.replace("SERIE:110-113", "SERIE:110+113"), AT);
+    expect(read.warnings.map((w) => [w.key, w.geometry.length, w.validUntil])).toEqual([
+      ["NAVAREAXVI-110-2026", 1, undefined],
+      ["NAVAREAXVI-113-2026", 1, undefined]
+    ]);
+  });
+
+  test("a hyphen between numbers the bulletin does not match is incomplete and keeps the warnings", async () => {
+    const edits: readonly (readonly [string, string])[] = [
+      ["NAVAREA XVI 113/26<br />", ""],
+      [
+        "NAVAREA XVI 113/26<br />",
+        "NAVAREA XVI 111/26<br />\r\nA<br />\r\nNAVAREA XVI 113/26<br />"
+      ],
+      ["SERIE:110-113", "SERIE:108-110 113"]
+    ];
+    const reads = await Promise.all(
+      edits.map(([from, to]) => readPage(LATER.replace(from, to), AT))
+    );
+    expect(reads.map(outcomeOf)).toEqual([
+      [
+        "incomplete",
+        "the DHN NAVAREA XVI page: the newest bulletin names 110 113 in force and gives 110",
+        ["NAVAREAXVI-110-2026"]
+      ],
+      [
+        "incomplete",
+        "the DHN NAVAREA XVI page: the newest bulletin names 110 113 in force and gives 110 111 113",
+        ["NAVAREAXVI-110-2026", "NAVAREAXVI-111-2026", "NAVAREAXVI-113-2026"]
+      ],
+      [
+        "incomplete",
+        "the DHN NAVAREA XVI page: the newest bulletin names 108 110 113 in force and gives 110 113",
+        ["NAVAREAXVI-110-2026", "NAVAREAXVI-113-2026"]
+      ]
+    ]);
+  });
+});
+
+describe("DHN Peru NAVAREA XVI at the new year", () => {
+  /** The newest bulletin of 2026-12-22 as the first of 2027, then edited. */
+  function firstOf2027(edits: readonly (readonly [string, string])[] = []): string {
+    let page = fixture("dhn-navarea-xvi/2026-12-22/radioavisos-warnings.html");
+    for (const [from, to] of [
+      ["712-2026 MESSAGE", "1-2027 MESSAGE"],
+      ["DATE:DEC 22 2026 TIME 1700", "DATE:JAN 01 2027 TIME 0500"],
+      ["NRO:712<", "NRO:1<"],
+      ...edits
+    ] as const) {
+      if (!page.includes(from)) {
+        throw new Error(`${from} is not on the page`);
+      }
+      page = page.replace(from, to);
+    }
+    return page;
+  }
+  const BOTH = ["NAVAREAXVI-110-2026", "NAVAREAXVI-113-2026"];
+
+  test.each<readonly [string, readonly (readonly [string, string])[], string, readonly string[]]>([
+    ["1-2027 with NRO:1", [], "", BOTH],
+    [
+      "001-2027 with NRO:001",
+      [
+        ["1-2027", "001-2027"],
+        ["NRO:1<", "NRO:001<"]
+      ],
+      "",
+      BOTH
+    ],
+    ["1-2027 with NRO:001", [["NRO:1<", "NRO:001<"]], "", BOTH],
+    [
+      "the numbers of 2026 under IN FORCE:2027",
+      [["IN FORCE:2026", "IN FORCE:2027"]],
+      "NAVAREA XVI 110/26 is not of the year in force, 2027",
+      BOTH
+    ],
+    [
+      "a list for each year",
+      [
+        ["SERIE:110-113<br />", "SERIE:110-113<br />\r\nIN FORCE:2027<br />\r\nSERIE:1<br />"],
+        ["NAVAREA XVI 110/26", "NAVAREA XVI 1/27<br />\r\nPERU<br />\r\nNAVAREA XVI 110/26"]
+      ],
+      'the newest bulletin does not have one "IN FORCE:" line',
+      ["NAVAREAXVI-1-2027", ...BOTH]
+    ],
+    [
+      "both years on one line",
+      [["IN FORCE:2026", "IN FORCE:2026 2027"]],
+      'the newest bulletin\'s NRO "1" or IN FORCE "2026 2027" does not read',
+      BOTH
+    ],
+    [
+      "a warning of 2027 under IN FORCE:2026",
+      [
+        ["SERIE:110-113<br />", "SERIE:1 110-113<br />"],
+        ["NAVAREA XVI 110/26", "NAVAREA XVI 1/27<br />\r\nPERU<br />\r\nNAVAREA XVI 110/26"]
+      ],
+      "NAVAREA XVI 1/27 is not of the year in force, 2026",
+      ["NAVAREAXVI-1-2027", ...BOTH]
+    ]
+  ])("%s: its warnings are read under their own years", async (_name, edits, detail, keys) => {
+    const read = await readPage(firstOf2027(edits), Date.UTC(2027, 0, 1, 6));
+    expect([
+      read.outcome,
+      read.outcome === "incomplete" ? read.failure.detail : "",
+      read.warnings.map((w) => w.key)
+    ]).toEqual([
+      detail === "" ? "complete" : "incomplete",
+      detail === "" ? "" : `the DHN NAVAREA XVI page: ${detail}`,
+      keys
+    ]);
+  });
+
+  test("a heading of the next year in a bulletin of 31 December is of that year, not of 1927", () => {
+    expect([
+      headingYear("27", 2026),
+      headingYear("26", 2026),
+      headingYear("25", 2026),
+      headingYear("99", 2027),
+      headingYear("00", 2099)
+    ]).toEqual([2027, 2026, 2025, 1999, 2100]);
+  });
+});
+
 describe("DHN Peru NAVAREA XVI reads that are not the whole list", () => {
   const STALE = Date.UTC(2026, 11, 12, 5) + 36 * 3_600_000;
   const cases: readonly (readonly [
@@ -274,7 +460,7 @@ describe("DHN Peru NAVAREA XVI reads that are not the whole list", () => {
       ]),
       "completenessMarker",
       'the DHN NAVAREA XVI page: the newest bulletin does not have one "NRO:" line',
-      0
+      1
     ],
     [
       "a newest bulletin with two years in force",
@@ -284,7 +470,7 @@ describe("DHN Peru NAVAREA XVI reads that are not the whole list", () => {
       ),
       "completenessMarker",
       'the DHN NAVAREA XVI page: the newest bulletin does not have one "IN FORCE:" line',
-      0
+      1
     ],
     [
       "a number named in force and not given",
@@ -327,7 +513,7 @@ describe("DHN Peru NAVAREA XVI reads that are not the whole list", () => {
       inNewest("SERIE:110<br />", "SERIE:<br />"),
       "completenessMarker",
       'the DHN NAVAREA XVI page: the newest bulletin\'s SERIE "" is not a list of numbers',
-      0
+      1
     ],
     [
       "text before the first warning",

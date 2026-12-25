@@ -1,4 +1,9 @@
-import { pathDistanceM } from "../foundation/distance";
+import {
+  preparedDistanceM,
+  preparePath,
+  shapeBoxes,
+  type PreparedPath
+} from "../foundation/distance";
 import {
   bboxesMeet,
   bboxOf,
@@ -37,11 +42,11 @@ export interface NavWarningsApiV1 {
    */
   query(area: ServicePolygon, from: Date, to: Date): WarningsAnswer;
   /**
-   * `listener` is called after every change to the store, and once more when the
-   * service is removed, after which it is not called again; a consumer then looks
-   * the service up anew. Coverage also changes as time passes with no store
-   * change (a source turns stale), so ask again rather than keep an answer.
-   * Returns the function that unsubscribes.
+   * `listener` is called after every change to the store and after a source is
+   * switched on or off, and once more when the service is removed, after which it
+   * is not called again; a consumer then looks the service up anew. Coverage also
+   * changes as time passes with no store change (a source turns stale), so ask
+   * again rather than keep an answer. Returns the function that unsubscribes.
    */
   onChange(listener: () => void): () => void;
 }
@@ -49,7 +54,7 @@ export interface NavWarningsApiV1 {
 export interface ServiceHost {
   /** Every warning shown, those of the sources that are read, with the coverage. */
   answer(): WarningsAnswer;
-  /** Subscribes to store changes; returns the function that unsubscribes. */
+  /** Subscribes to store changes and switched sources; returns the function that unsubscribes. */
   onStoreChange(listener: () => void): () => void;
   /** Where a listener's error is reported. */
   onError(error: unknown): void;
@@ -122,6 +127,19 @@ function inForceDuring(warning: NavWarning, from: number, to: number): boolean {
  * more warnings than either reading alone, never fewer.
  */
 export function meetsArea(area: WarningShape & { type: "Polygon" }, shape: WarningShape): boolean {
+  return ringsMeet(area, ringPaths(area), shape);
+}
+
+/** The area's rings ready to be measured against many shapes. */
+function ringPaths(area: WarningShape & { type: "Polygon" }): PreparedPath[] {
+  return area.coordinates.map((ring) => preparePath(ring, 0));
+}
+
+function ringsMeet(
+  area: WarningShape & { type: "Polygon" },
+  rings: readonly PreparedPath[],
+  shape: WarningShape
+): boolean {
   const box = bboxOf([area]) as BBox;
   if (box[2] - box[0] >= 180) {
     const shapeBox = bboxOf([shape]);
@@ -129,7 +147,7 @@ export function meetsArea(area: WarningShape & { type: "Polygon" }, shape: Warni
       return true;
     }
   }
-  if (area.coordinates.some((ring) => pathDistanceM(ring, shape, 0) === 0)) {
+  if (rings.some((ring) => preparedDistanceM(ring, shape) === 0)) {
     return true;
   }
   const first =
@@ -138,15 +156,15 @@ export function meetsArea(area: WarningShape & { type: "Polygon" }, shape: Warni
       : shape.type === "LineString"
         ? shape.coordinates[0]
         : shape.coordinates[0]?.[0];
-  return first !== undefined && pathDistanceM([first], area, 0) === 0;
+  return first !== undefined && preparedDistanceM(preparePath([first], 0), area) === 0;
 }
 
 /**
  * The warnings `query` answers with (see `NavWarningsApiV1.query`). A warning
  * with no shape, or with an `unlocatedReason`, may lie anywhere its sources
- * serve, so it is listed
- * when the service area of a source that reports it meets the area's box
- * (invariant 4); a source missing from the coverage counts as serving everywhere.
+ * serve, so it is listed when the service area of a source that reports it meets
+ * the area's box, as its positions are written or the short way round (invariant
+ * 4); a source missing from the coverage counts as serving everywhere.
  */
 export function selectForArea(
   answer: WarningsAnswer,
@@ -154,13 +172,15 @@ export function selectForArea(
   from: number,
   to: number
 ): NavWarning[] {
-  const box = bboxOf([area]) as BBox;
+  // As its positions are written, and the short way round where it crosses the antimeridian.
+  const boxes = [bboxOf([area]) as BBox, ...shapeBoxes(area)];
   const served = new Map(answer.coverage.map((c) => [c.sourceId, c.serviceArea]));
   const servesArea = (warning: NavWarning): boolean =>
     warning.reports.some((r) => {
       const serviceArea = served.get(r.sourceId);
-      return serviceArea === undefined || bboxesMeet(serviceArea, box);
+      return serviceArea === undefined || boxes.some((box) => bboxesMeet(serviceArea, box));
     });
+  const rings = ringPaths(area);
   return answer.warnings.filter((warning) => {
     if (!inForceDuring(warning, from, to)) {
       return false;
@@ -169,7 +189,7 @@ export function selectForArea(
     if (unlocated && servesArea(warning)) {
       return true;
     }
-    return warning.geometry.some((g) => meetsArea(area, g.shape));
+    return warning.geometry.some((g) => ringsMeet(area, rings, g.shape));
   });
 }
 
@@ -201,7 +221,8 @@ export function warningsService(host: ServiceHost): WarningsService {
       const shape = readArea(area);
       const [a, b] = readWindow(from, to);
       const answer = host.answer();
-      return { ...answer, warnings: selectForArea(answer, shape, a, b) };
+      const warnings = selectForArea(answer, shape, a, b).map(copied);
+      return { ...answer, warnings };
     },
     onChange(listener) {
       if (!stopped) {
@@ -223,6 +244,22 @@ export function warningsService(host: ServiceHost): WarningsService {
       call(true);
       listeners.clear();
     }
+  };
+}
+
+/**
+ * A warning with all that is made for it copied: another plugin may write to what it is given, and
+ * the store gives the same warnings until something changes. The shapes and the reports' own
+ * fields are the store's, as they always were.
+ */
+function copied(w: NavWarning): NavWarning {
+  return {
+    ...w,
+    text: { ...w.text },
+    state: { ...w.state },
+    cancels: [...w.cancels],
+    geometry: w.geometry.map((g) => ({ ...g })),
+    reports: [...w.reports]
   };
 }
 

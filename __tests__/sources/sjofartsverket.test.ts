@@ -457,6 +457,32 @@ describe("Sjöfartsverket adapters: incomplete reads (invariant 1)", () => {
     );
   });
 
+  test("a firing in January under a number of December is in force while the page lists it", async () => {
+    // The page of 2026-12-12 with POLISH NAV WARN 338/26 dated at the start of a January firing,
+    // as 342/26 carried `210700 UTC DEC` on 2026-12-22. It read as ended on 6 January 2026.
+    const group = /\d{6} UTC DEC(\s*<br\s*\/?>\s*<b>\s*POLISH NAV WARN\s*338\/26)/g;
+    const recorded = fixture("sjofartsverket/2026-12-12/Navtex.html");
+    expect(recorded.match(group)).toHaveLength(1);
+    const page = recorded
+      .replace(group, "040700 UTC JAN$1")
+      .replace("CANCEL THIS MSG 181700 UTC DEC", "CANCEL THIS MSG 061500 UTC JAN");
+    for (const day of ["2026-12-30", "2027-01-04"]) {
+      const now = Date.parse(`${day}T08:00:00Z`);
+      const read = await readPage(
+        sjofartsverketNavtex,
+        page.replace("2026-12-12 07:07", `${day} 07:07`),
+        now
+      );
+      const state = applyRead(emptyState(), read, SJOFARTSVERKET_NAVTEX);
+      const w = projectAll(state, now).find((x) => x.key === "POLISHNAVWARN-338-2026");
+      expect([read.outcome, w?.validUntil, w?.state.status]).toEqual([
+        "complete",
+        "2027-01-06T15:00:00.000Z",
+        "inForce"
+      ]);
+    }
+  });
+
   test("a complete page that no longer lists a warning withdraws that one only", async () => {
     let state = applyRead(
       emptyState(),

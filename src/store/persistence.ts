@@ -24,8 +24,9 @@ export class StateFile {
     private readonly onResult: (problem: string | undefined) => void
   ) {}
 
-  /** Synchronous, at plugin start. An unreadable file is kept beside the new one as
-   *  `<file>.unreadable` and reported; the store starts empty. */
+  /** Synchronous, at plugin start. A file that is damaged or of another version is kept beside
+   *  the new one as `<file>.unreadable`; one that cannot be read stays until the next save
+   *  replaces it. Either is reported, and the store starts empty. */
   load(): Loaded {
     let raw: string;
     try {
@@ -72,7 +73,10 @@ export class StateFile {
       this.pending = undefined;
       try {
         const tmp = `${this.file}.tmp`;
-        await fs.promises.writeFile(tmp, JSON.stringify(encodeState(state, toIso(this.now()))));
+        const text = JSON.stringify(encodeState(state, toIso(this.now())));
+        // On the disk before the rename: a file system may otherwise do the rename first, and a
+        // power cut then leaves an empty file in place of the previous one.
+        await fs.promises.writeFile(tmp, text, { flush: true });
         await fs.promises.rename(tmp, this.file);
         this.onResult(undefined);
       } catch (error) {

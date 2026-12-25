@@ -252,7 +252,8 @@ export function readPage(html: string): PageRead {
       problems.push(
         i === 0 ? "the page has no Part 1" : `the page has no Part ${i + 1} after Part ${i}`
       );
-      break;
+      // The part's messages are not read; the parts after it are, from the same place on.
+      continue;
     }
     const start = at + part.heading.length;
     const end = html.indexOf("<hr", start);

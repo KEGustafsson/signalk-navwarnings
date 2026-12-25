@@ -1,6 +1,7 @@
 import { NOT_A_SUBSTITUTE } from "../foundation/ids";
 import type { WarningKey } from "../foundation/key";
 import type { NavWarning } from "../foundation/model";
+import { parseIso } from "../foundation/time";
 import type { Notice, NoticeState } from "./relevance";
 
 /** Invariant 8: the plugin's own path, never `notifications.grounding` or another plugin's. */
@@ -13,7 +14,7 @@ export const NOTIFICATION_ROOT = "notifications.navigation.navWarnings";
 export const UNOFFICIAL = "Unofficial copy: keep NAVTEX and VHF.";
 
 /** Who issued the warning and which sources report it, and the notice (invariant 6). */
-export interface NotificationData {
+interface NotificationData {
   readonly notice: string;
   readonly key: string;
   readonly authority: string;
@@ -25,28 +26,35 @@ export interface NotificationValue {
   readonly state: NoticeState | "normal";
   readonly method: readonly ("visual" | "sound")[];
   readonly message: string;
-  readonly data?: NotificationData;
+  readonly data: NotificationData;
 }
 
 export interface PathValue {
   readonly path: string;
-  readonly value: NotificationValue | null;
+  readonly value: NotificationValue;
 }
 
+/**
+ * Lines that open a message and say nothing of the warning: the safety call, the sender, and the
+ * time sent (`SECURITE`, `FM JRCC AUSTRALIA 170230Z DEC 26`, `301327Z JUN 26`).
+ */
+const PREAMBLE = /^(?:SECURITE\b.{0,20}|FM\b.*|\d{6} ?(?:Z|UTC)? [A-Z]{3} \d{2,4}\.?)$/i;
+
+/** Letters and digits alone, to tell a line that only repeats the identifier. */
+const bare = (text: string): string => text.toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+/** The first line that says something of the warning, or the first line when none does. */
 function firstLine(warning: NavWarning): string {
   const text = warning.text.en ?? Object.values(warning.text)[0] ?? "";
-  return (
-    text
-      .split("\n")
-      .find((line) => line.trim() !== "")
-      ?.trim() ?? ""
-  );
+  const lines = text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+  const own = bare(warning.identifier);
+  return lines.find((line) => !PREAMBLE.test(line) && bare(line) !== own) ?? lines[0] ?? "";
 }
 
-function title(warning: NavWarning | undefined, key: WarningKey): string {
-  if (warning === undefined) {
-    return key;
-  }
+function title(warning: NavWarning): string {
   const line = firstLine(warning);
   return line === "" ? warning.identifier : `${warning.identifier}: ${line}`;
 }
@@ -63,208 +71,117 @@ function dataOf(key: WarningKey, warning: NavWarning): NotificationData {
     authority: warning.authority,
     identifier: warning.identifier,
     // By source id: the order of the reports changes when a source stops listing the
-    // warning, and that alone is no reason to send, and sound, an alert again.
+    // warning, and that alone is no reason to send, and sound, a notification again.
     sources: warning.reports
       .map((r) => ({ sourceId: r.sourceId, attribution: r.attribution }))
       .sort((a, b) => (a.sourceId < b.sourceId ? -1 : a.sourceId > b.sourceId ? 1 : 0))
   };
 }
 
-function raise(
-  key: WarningKey,
-  warning: NavWarning | undefined,
-  notice: Notice
-): NotificationValue {
+/** The notification of a notice. One for a warning that starts after `nowMs` is an `alert`, which
+ *  does not sound, and says from when. */
+function raise(warning: NavWarning, notice: Notice, nowMs: number): NotificationValue {
+  const { key, validFrom } = warning;
+  const later = validFrom !== undefined && (parseIso(validFrom) ?? 0) > nowMs;
+  const state = later ? "alert" : notice.state;
+  const from = later ? `, from ${validFrom.slice(0, 16).replace("T", " ")} UTC` : "";
   return {
-    state: notice.state,
-    // An alert sounds; a warning ahead is shown.
-    method: notice.state === "alert" ? ["visual", "sound"] : ["visual"],
-    message: `Navigational warning ${notice.reason}. ${sentence(title(warning, key))} ${UNOFFICIAL}`,
-    ...(warning === undefined ? {} : { data: dataOf(key, warning) })
+    state,
+    method: state === "warn" ? ["visual", "sound"] : ["visual"],
+    message: `Navigational warning ${notice.reason}${from}. ${sentence(title(warning))} ${UNOFFICIAL}`,
+    data: dataOf(key, warning)
   };
 }
 
-/**
- * The `normal` that ends a notice, saying whether the warning ended or the boat
- * is clear of it. Without the warning, it keeps the data last sent for the key.
- */
-function ended(
-  key: WarningKey,
-  warning: NavWarning | undefined,
-  before: NotificationValue | undefined
-): NotificationValue {
-  const why =
-    warning?.state.status === "inForce"
-      ? "no longer near the boat or its route"
-      : "no longer in force";
-  const data = warning === undefined ? before?.data : dataOf(key, warning);
-  return {
-    state: "normal",
-    method: [],
-    message: `Navigational warning ${why}. ${title(warning, key)}`,
-    ...(data === undefined ? {} : { data })
-  };
+/** Why a warning has no notification any more. */
+function whyEnded(warning: NavWarning | undefined): string {
+  if (warning === undefined) {
+    // It is not listed when its sources are switched off (plan §6.5), and may well be in force.
+    return "no longer shown: no source that is read reports it";
+  }
+  if (warning.state.status !== "inForce") {
+    return "no longer in force";
+  }
+  return warning.geometry.length === 0
+    ? "no longer shown: its position is not known"
+    : "no longer near the boat or its route";
 }
 
+/** The `normal` that ends a notification, with the data last sent. */
+function ended(before: NotificationValue, why: string): NotificationValue {
+  const message = `Navigational warning ${why}. ${before.data.identifier}.`;
+  return { ...before, state: "normal", method: [], message };
+}
+
+/** Whether `a` and `b` say the same: their state, text and sources. */
 function same(a: NotificationValue, b: NotificationValue): boolean {
   return (
     a.state === b.state &&
     a.message === b.message &&
-    JSON.stringify(a.data?.sources) === JSON.stringify(b.data?.sources)
+    JSON.stringify(a.data.sources) === JSON.stringify(b.data.sources)
   );
 }
 
+/** What a warning shows: its notice, for the margins of the next evaluation, and the value sent. */
+interface Shown {
+  readonly notice: Notice;
+  readonly value: NotificationValue;
+}
+
 /**
- * Turns the notices of each evaluation into notification deltas (plan §7.2).
- * Only a change is sent: a new notice, a changed state or message, or a notice
- * that ended, which is sent as `normal`. The paths it set are removed by
- * `clear`, which the plugin calls when it stops.
+ * Turns the notices of each evaluation into notifications (plan §7.2). What is new, says something
+ * else or has ended is handed to `deliver`, which sees that it arrives.
  */
 export class Notifier {
-  /** What the server was last sent for each key, when the send returned. */
-  private readonly sent = new Map<WarningKey, NotificationValue>();
-  /**
-   * What a send that threw tried to set, by key. It may have reached the server
-   * or not, so the key is sent again until a send returns: its current notice,
-   * or its end, with the data tried when the warning is gone.
-   */
-  private readonly unsure = new Map<WarningKey, NotificationValue>();
-  /** Every key this instance may have set, for `clear`. */
-  private readonly touched = new Set<WarningKey>();
-  /** The notice of each key's last send that returned, while it is raised. */
-  private readonly sentNotices = new Map<WarningKey, Notice>();
-  /** The notice each uncertain send tried, so a retry reports the same reason. */
-  private readonly unsureNotices = new Map<WarningKey, Notice>();
+  private readonly shown = new Map<WarningKey, Shown>();
 
-  constructor(private readonly send: (values: PathValue[]) => void) {}
+  constructor(private readonly deliver: (values: readonly PathValue[]) => void) {}
 
-  /** The notice each warning was last raised with: the `previous` of the next evaluation. */
-  raised(): Map<WarningKey, Notice> {
-    const out = new Map<WarningKey, Notice>();
-    for (const [key, value] of this.sent) {
-      if (value.state !== "normal") {
-        const notice = this.sentNotices.get(key);
-        out.set(key, notice?.state === value.state ? notice : { state: value.state, reason: "" });
-      }
-    }
-    return out;
+  /** What each warning shows: the `previous` of the next evaluation. */
+  notices(): Map<WarningKey, Notice> {
+    return new Map([...this.shown].map(([key, { notice }]) => [key, notice]));
   }
 
-  /**
-   * Sends what changed. What it records as sent is kept only when `send`
-   * returns, so a send that throws is tried again at the next update.
-   */
-  update(notices: ReadonlyMap<WarningKey, Notice>, warnings: readonly NavWarning[]): void {
-    const byKey = new Map(warnings.map((w) => [w.key, w]));
-    const changed = new Map<WarningKey, NotificationValue>();
-    for (const [key, notice] of notices) {
-      const value = raise(key, byKey.get(key), notice);
-      const before = this.sent.get(key);
-      if (before === undefined || this.unsure.has(key) || !same(before, value)) {
-        changed.set(key, value);
-      }
-    }
-    this.ends(changed, (key) => notices.has(key), byKey);
-    this.commit(changed, (key) => notices.get(key));
-  }
-
-  /**
-   * Ends every notice whose key is not in `keep` and leaves the others as they
-   * are: for when the boat's position is not known, so nothing can be judged
-   * but whether a warning is still in force. A kept `alert` or `warn` whose
-   * last send is uncertain is sent again as it was tried; a kept `normal` is
-   * not, since that would clear a notice without a position.
-   */
-  endExcept(keep: ReadonlySet<WarningKey>, warnings: readonly NavWarning[]): void {
-    const changed = new Map<WarningKey, NotificationValue>();
-    for (const [key, tried] of this.unsure) {
-      if (keep.has(key) && tried.state !== "normal") {
-        changed.set(key, tried);
-      }
-    }
-    this.ends(changed, (key) => keep.has(key), new Map(warnings.map((w) => [w.key, w])));
-    this.commit(changed, (key) => this.unsureNotices.get(key));
-  }
-
-  /** Adds to `changed` the `normal` of each notice that may be set and is not kept. */
-  private ends(
-    changed: Map<WarningKey, NotificationValue>,
-    kept: (key: WarningKey) => boolean,
-    byKey: ReadonlyMap<WarningKey, NavWarning>
+  /** `notices` are what `warnings`, all that are listed, give the boat at `nowMs`. */
+  update(
+    notices: ReadonlyMap<WarningKey, Notice>,
+    warnings: readonly NavWarning[],
+    nowMs: number
   ): void {
-    for (const key of new Set([...this.sent.keys(), ...this.unsure.keys()])) {
-      const tried = this.unsure.get(key);
-      const before = this.sent.get(key);
-      if (!kept(key) && (tried !== undefined || before?.state !== "normal")) {
-        changed.set(key, ended(key, byKey.get(key), tried ?? before));
+    const changed: PathValue[] = [];
+    const listed = new Map(warnings.map((w) => [w.key, w]));
+    for (const [key, warning] of listed) {
+      const notice = notices.get(key);
+      if (notice === undefined) {
+        continue;
+      }
+      const value = raise(warning, notice, nowMs);
+      const before = this.shown.get(key);
+      if (before === undefined || !same(before.value, value)) {
+        changed.push({ path: pathOf(key), value });
+      }
+      this.shown.set(key, { notice, value });
+    }
+    for (const [key, { value }] of [...this.shown]) {
+      if (!notices.has(key)) {
+        changed.push({ path: pathOf(key), value: ended(value, whyEnded(listed.get(key))) });
+        this.shown.delete(key);
       }
     }
+    this.deliver(changed);
   }
 
-  /**
-   * Sends `changed`. `noticeOf` gives the notice each raised value was made
-   * for; it becomes the key's reported notice only when the send returns, so a
-   * send that throws leaves `raised()` with the reason last delivered.
-   */
-  private commit(
-    changed: ReadonlyMap<WarningKey, NotificationValue>,
-    noticeOf: (key: WarningKey) => Notice | undefined
-  ): void {
-    if (changed.size === 0) {
-      return;
-    }
-    for (const [key, value] of changed) {
-      const notice = value.state === "normal" ? undefined : noticeOf(key);
-      if (value.state !== "normal") {
-        this.touched.add(key);
-      }
-      this.unsure.set(key, value);
-      setOrDelete(this.unsureNotices, key, notice);
-    }
-    this.send([...changed].map(([key, value]) => ({ path: `${NOTIFICATION_ROOT}.${key}`, value })));
-    for (const [key, value] of changed) {
-      this.sent.set(key, value);
-      setOrDelete(this.sentNotices, key, this.unsureNotices.get(key));
-      this.unsure.delete(key);
-      this.unsureNotices.delete(key);
-    }
-  }
-
-  /**
-   * Removes every notification this instance set. When the send throws, the
-   * paths are kept and sent again at the next `clear`, or ended by the next
-   * `update`; the plugin keeps the notifier across a restart for that. A notice
-   * the removal may have reached is uncertain, so the next `update` sends it
-   * again when it is still raised.
-   */
+  /** Ends every notification, when the plugin stops. */
   clear(): void {
-    if (this.touched.size === 0) {
-      return;
-    }
-    for (const key of this.touched) {
-      const before = this.sent.get(key);
-      if (before !== undefined && before.state !== "normal" && !this.unsure.has(key)) {
-        this.unsure.set(key, before);
-        setOrDelete(this.unsureNotices, key, this.sentNotices.get(key));
-      }
-    }
-    const values = [...this.touched].map((key) => ({
-      path: `${NOTIFICATION_ROOT}.${key}`,
-      value: null
-    }));
-    this.send(values);
-    this.touched.clear();
-    this.sent.clear();
-    this.unsure.clear();
-    this.sentNotices.clear();
-    this.unsureNotices.clear();
+    const why = "no longer shown: the plugin has stopped";
+    this.deliver(
+      [...this.shown].map(([key, { value }]) => ({
+        path: pathOf(key),
+        value: ended(value, why)
+      }))
+    );
+    this.shown.clear();
   }
 }
 
-function setOrDelete<V>(map: Map<WarningKey, V>, key: WarningKey, value: V | undefined): void {
-  if (value === undefined) {
-    map.delete(key);
-  } else {
-    map.set(key, value);
-  }
-}
+const pathOf = (key: WarningKey): string => `${NOTIFICATION_ROOT}.${key}`;

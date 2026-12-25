@@ -14,7 +14,7 @@ import {
   type DateTimeGroup
 } from "../text/dtg";
 import { readIdentifier, type NavWarnIdentifier } from "../text/identifier";
-import { locateText, readTextEnd } from "../text/warning-text";
+import { locateText, readTextEnd, type TextEnd } from "../text/warning-text";
 import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
 import { fetchText } from "./bounded-fetch";
 import { pageTooOld } from "./page-age";
@@ -242,14 +242,21 @@ function kindOf(authority: string): WarningKind {
   return authority === "BALTIC SEA NAV WARN" ? "subarea" : "coastal";
 }
 
+/** The most a December group of the year before, other than 31 December's, may lie from the
+ *  page's own time, or a group of the year after may lie after it. */
+const NEAR_MS = 31 * 24 * HOUR_MS;
+
 /**
  * When the warning was issued. The page writes `DDHHMM UTC MON` with no year,
  * and the identifier's `yy` is the year (plan §5): the plugin's clock is not
  * asked, so a read made while the clock is behind does not date a warning to
- * the year before and end it at its cancel time of that year. One case needs
- * the anchor, the page's own "Latest Update" time or else the clock: a warning
- * numbered in the new year can be issued late on 31 December UTC, and its group
- * in the identifier's year would lie a year ahead.
+ * the year before and end it at its cancel time of that year. Two cases need
+ * the anchor, the page's own "Latest Update" time or else the clock. A warning
+ * numbered in the new year can be issued in the last days of December, and its
+ * group in the identifier's year would lie a year ahead: the year before is
+ * taken on 31 December, and on an earlier day when that is within `NEAR_MS` of
+ * the anchor, so a clock some weeks behind moves no other warning. The other
+ * case is `issuedAndEnd`'s.
  */
 function issueTime(
   group: DateTimeGroup,
@@ -263,10 +270,48 @@ function issueTime(
   if (named === undefined) {
     return dateTimeGroupMs(group, anchorMs, "before");
   }
-  const newYearsEve = group.month === 12 && group.day === 31;
-  return newYearsEve && named > anchorMs + SLACK_MS
-    ? (dateTimeGroupIn(group, id.year - 1) ?? named)
+  const before = dateTimeGroupIn(group, id.year - 1);
+  return before !== undefined &&
+    named > anchorMs + SLACK_MS &&
+    group.month === 12 &&
+    (group.day === 31 || Math.abs(anchorMs - before) <= NEAR_MS)
+    ? before
     : named;
+}
+
+/**
+ * A warning's issue time and what its text says of its end. The time group can be later than
+ * the number: `POLISH NAV WARN 342/26`, numbered by 19 December 2026, carries `210700 UTC DEC`,
+ * the start of its first firing. One numbered in December for a firing in January then carries
+ * `040700 UTC JAN` and ends `061500 UTC JAN`, neither with a year, and the identifier's year
+ * would end it a year before the page lists it. So when an end has passed at the anchor, and the
+ * year after the identifier's puts the group nearer the anchor and no more than `NEAR_MS` after
+ * it, both are read in that year. A listed warning is then kept late, never ended early.
+ */
+function issuedAndEnd(
+  group: DateTimeGroup | undefined,
+  id: NavWarnIdentifier,
+  text: string,
+  anchorMs: number
+): { issuedMs: number | undefined; end: TextEnd } {
+  const issuedMs = group === undefined ? undefined : issueTime(group, id, anchorMs);
+  const end = readTextEnd(text, id, issuedMs, anchorMs);
+  const untilMs = parseIso(end.validUntil);
+  if (
+    group === undefined ||
+    group.year !== undefined ||
+    issuedMs === undefined ||
+    untilMs === undefined ||
+    untilMs >= anchorMs
+  ) {
+    return { issuedMs, end };
+  }
+  const next = dateTimeGroupIn(group, id.year + 1);
+  return next === undefined ||
+    next > anchorMs + NEAR_MS ||
+    Math.abs(next - anchorMs) >= Math.abs(anchorMs - issuedMs)
+    ? { issuedMs, end }
+    : { issuedMs: next, end: readTextEnd(text, id, next, anchorMs) };
 }
 
 /** The page's "Latest Update" time, read as UTC: the page does not name its zone. */
@@ -300,9 +345,8 @@ export function mapPageWarning(
     return `${warning.identifier} has no text`;
   }
   const group = readDateTimeGroups(warning.dtg)[0];
-  const issuedMs = group === undefined ? undefined : issueTime(group, id, anchorMs);
+  const { issuedMs, end } = issuedAndEnd(group, id, warning.text, anchorMs);
   const location = locateText(warning.text, "en", descriptor.serviceArea);
-  const end = readTextEnd(warning.text, id, issuedMs, anchorMs);
   return {
     key: id.key,
     authority: id.authority,

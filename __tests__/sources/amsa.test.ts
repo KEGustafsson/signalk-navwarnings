@@ -405,7 +405,7 @@ describe("AMSA reads that are not the whole list withdraw nothing", () => {
       "an answer that is not the page",
       "<html><body>Service unavailable</body></html>",
       "completenessMarker",
-      "the page has no 'current at' stamp that reads as a time, and 2 more",
+      "the page has no 'current at' stamp that reads as a time, and 4 more",
       0
     ],
     [
@@ -434,11 +434,18 @@ describe("AMSA reads that are not the whole list withdraw nothing", () => {
       20
     ],
     [
-      "no Part 2",
+      "a Part 1 under another heading: Parts 2 and 3 are read",
+      edit(PAGE, "<p>Part 1. Safety Messages:</p>", "<p>Part 1. Sea Safety Messages:</p>"),
+      "completenessMarker",
+      "the page has no Part 1",
+      19
+    ],
+    [
+      "no Part 2: Parts 1 and 3 are read",
       edit(PAGE, "<p>Part 2. NAVAREA X warnings:</p>", "<p>Part 2.</p>"),
       "completenessMarker",
       "the page has no Part 2 after Part 1",
-      1
+      15
     ],
     [
       "an AUSCOAST area missing",

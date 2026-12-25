@@ -10,16 +10,16 @@ import type { NavWarnIdentifier } from "../text/identifier";
 import { locateText, readTextEnd } from "../text/warning-text";
 import { incomplete, type ReadContext, type SourceAdapter } from "./adapter";
 import { fetchText } from "./bounded-fetch";
-import { decodeHtml, slices, withoutTags } from "./html";
+import { BR_SOURCE, decodeHtml, slices, withoutTags } from "./html";
 
 /**
  * Peru's NAVAREA XVI warnings (plan §2.2), from the page of the Dirección de Hidrografía y
  * Navegación. The page holds the last twelve "MESSAGE IN FORCE" bulletins, two a day at
  * 0500 and 1700 UTC on 2026-12-12. Each is a NAVTEX-style message, `ZCZC` to `NNNN`, that
- * names the year and the numbers in force (`IN FORCE:2026`, `SERIE:108 110`) and then
- * gives the text of each of those warnings under its heading, `NAVAREA XVI 110/26`. The
- * newest bulletin is the list in force. Markup as read on 2026-12-12;
- * `fixtures/dhn-navarea-xvi/` holds that read. The site states no terms of use.
+ * names the year and the numbers in force (`IN FORCE:2026`, `SERIE:108 110`; `SERIE:110-113`
+ * names 110 and 113) and then gives the text of each of those warnings under its heading, `NAVAREA XVI 110/26`. The
+ * newest bulletin is the list in force. Markup as read on 2026-12-12
+ * and 2026-12-22; `fixtures/dhn-navarea-xvi/` holds both reads. The site states no terms of use.
  */
 export const DHN_PAGE = "https://www.dhn.mil.pe/portal/navarea/radioavisos-warnings";
 
@@ -84,12 +84,14 @@ interface Listed {
   readonly text: string;
 }
 
+const LINE_BREAK = new RegExp(String.raw`${BR_SOURCE}[ \t]*(?:\r\n?|\n)?`, "gi");
+
 /**
  * The text of a message as a browser shows it: a `<br />` and the line break written after
  * it are one line break; other tags are dropped in one forward read.
  */
 function linesOf(html: string): string[] {
-  return decodeHtml(withoutTags(html.replace(/<br\s*\/?>[ \t]*(?:\r\n?|\n)?/gi, "\n")))
+  return decodeHtml(withoutTags(html.replace(LINE_BREAK, "\n")))
     .replace(/\r\n?/g, "\n")
     .split("\n");
 }
@@ -238,18 +240,60 @@ function fields(lines: readonly string[]): { nro: Field; year: Field; serie: Fie
 
 const HEADING = /^NAVAREA XVI (\d{1,4})\/(\d{2})$/;
 
-/** What the newest bulletin says is in force: the year, the numbers, and the warnings. */
-interface InForce {
+/** The year and the numbers the newest bulletin says are in force. */
+interface Named {
   readonly year: number;
   readonly numbers: readonly number[];
+}
+
+/** The newest bulletin's warnings, and why they are not known to be all in force, if so. */
+interface InForce {
   readonly warnings: readonly Listed[];
-  /** Text in the bulletin that is no warning: the list is then not known to be whole. */
-  readonly before?: string;
+  /**
+   * Whether the warnings are the numbers the bulletin names. If not, one's heading may not have
+   * read, and its text then stands under the warning before it.
+   */
+  readonly matched: boolean;
+  readonly problem?: string;
+}
+
+/**
+ * Numbers parted by spaces or by a hyphen. The hyphen parts two numbers and is no range: the
+ * bulletins 705 to 712-2026 write `SERIE:110-113` and give the texts of 110 and 113 only.
+ * `mismatch` holds the numbers to the warnings the bulletin gives, so a range read as its two
+ * ends is a list that does not match, never a shorter one that does.
+ */
+const NUMBERS = /^\d{1,4}(?:(?:\s+|\s*-\s*)\d{1,4})*$/;
+
+/** The year and numbers in force from the bulletin's three lines, or why they do not read. */
+function named(bulletin: Dated, lines: readonly string[]): (Named & { at: number }) | string {
+  const read = fields(lines);
+  if (typeof read === "string") {
+    return read;
+  }
+  const { nro, year, serie } = read;
+  // As numbers: `NRO:001` is the bulletin `1-2027`.
+  if (
+    !/^\d{1,4}$/.test(nro.value) ||
+    Number(nro.value) !== bulletin.number ||
+    !/^\d{4}$/.test(year.value)
+  ) {
+    return `the newest bulletin's NRO "${nro.value}" or IN FORCE "${year.value}" does not read`;
+  }
+  return NUMBERS.test(serie.value)
+    ? {
+        year: Number(year.value),
+        numbers: serie.value.split(/[\s-]+/).map(Number),
+        at: serie.at
+      }
+    : `the newest bulletin's SERIE "${serie.value}" is not a list of numbers`;
 }
 
 /**
  * The bulletin's message, `ZCZC` to `NNNN`: its number, the year and numbers in force,
  * then only blank lines and warnings, each from its heading to the next heading or `NNNN`.
+ * A number, year or SERIE line that does not read leaves the list not known to be whole; the
+ * warnings are read all the same, from the first heading on.
  */
 function inForce(bulletin: Dated): InForce | string {
   const start = bulletin.lines.findIndex((line) => line.trim() === "ZCZC");
@@ -260,24 +304,14 @@ function inForce(bulletin: Dated): InForce | string {
   }
   // Only the message's own lines: a field outside ZCZC to NNNN is no field of it.
   const lines = bulletin.lines.slice(start + 1, end);
-  const read = fields(lines);
-  if (typeof read === "string") {
-    return read;
+  const list = named(bulletin, lines);
+  if (typeof list === "string") {
+    return { warnings: listed(lines).warnings, matched: false, problem: list };
   }
-  const { nro, year, serie } = read;
-  if (nro.value !== String(bulletin.number) || !/^\d{4}$/.test(year.value)) {
-    return `the newest bulletin's NRO "${nro.value}" or IN FORCE "${year.value}" does not read`;
-  }
-  if (!/^\d{1,4}(?:\s+\d{1,4})*$/.test(serie.value)) {
-    return `the newest bulletin's SERIE "${serie.value}" is not a list of numbers`;
-  }
-  const { warnings, before } = listed(lines.slice(serie.at + 1));
-  return {
-    year: Number(year.value),
-    numbers: serie.value.split(/\s+/).map(Number),
-    warnings,
-    ...(before === undefined ? {} : { before })
-  };
+  const { warnings, before } = listed(lines.slice(list.at + 1));
+  const wrong = mismatch(list, warnings);
+  const problem = before ?? wrong;
+  return { warnings, matched: wrong === undefined, ...(problem === undefined ? {} : { problem }) };
 }
 
 /**
@@ -312,19 +346,19 @@ function listed(body: readonly string[]): { warnings: Listed[]; before?: string 
  * Why the bulletin is not the whole list in force, or `undefined` when it is: its
  * warnings are of the year in force and are the numbers it names, each once.
  */
-function mismatch(list: InForce): string | undefined {
+function mismatch(list: Named, warnings: readonly Listed[]): string | undefined {
   const yy = String(list.year % 100).padStart(2, "0");
-  const other = list.warnings.find((w) => w.yy !== yy);
+  const other = warnings.find((w) => w.yy !== yy);
   if (other !== undefined) {
     return `NAVAREA XVI ${other.number}/${other.yy} is not of the year in force, ${list.year}`;
   }
-  const named = [...new Set(list.numbers)].sort((a, b) => a - b);
-  const given = list.warnings.map((w) => w.number).sort((a, b) => a - b);
-  if (named.length !== list.numbers.length || new Set(given).size !== given.length) {
+  const numbers = [...new Set(list.numbers)].sort((a, b) => a - b);
+  const given = warnings.map((w) => w.number).sort((a, b) => a - b);
+  if (numbers.length !== list.numbers.length || new Set(given).size !== given.length) {
     return "the newest bulletin names or gives a warning twice";
   }
-  if (named.length === 0 || named.join(" ") !== given.join(" ")) {
-    return `the newest bulletin names ${named.join(" ")} in force and gives ${given.join(" ")}`;
+  if (numbers.length === 0 || numbers.join(" ") !== given.join(" ")) {
+    return `the newest bulletin names ${numbers.join(" ")} in force and gives ${given.join(" ")}`;
   }
   return undefined;
 }
@@ -341,23 +375,32 @@ function localityOf(text: string): string | undefined {
 }
 
 /**
- * The year of a heading's `yy`: the latest year ending in it, not after the year in force.
- * A warning of another year keeps its own key, so it never stands in for this year's.
+ * The year of a heading's `yy`: the latest year ending in it, not after the year after the
+ * bulletin's date, so `1/27` in a bulletin of 31 December 2026 is of 2027. The `IN FORCE:`
+ * year is not asked: it may not read, and a warning of another year keeps its own key either
+ * way, so it never stands in for this year's.
  */
-export function headingYear(yy: string, inForceYear: number): number {
-  const year = inForceYear - (inForceYear % 100) + Number(yy);
-  return year > inForceYear ? year - 100 : year;
+export function headingYear(yy: string, bulletinYear: number): number {
+  const latest = bulletinYear + 1;
+  const year = latest - (latest % 100) + Number(yy);
+  return year > latest ? year - 100 : year;
 }
+
+const MAYBE_ANOTHERS =
+  "the bulletin's warnings are not the numbers it names, so a position in this text may be another warning's";
 
 /**
  * One warning of the bulletin as an observation, or the reason it cannot be one. The
  * bulletin gives no issue time; `nowMs`, the time of the read, places an end time
- * without a year.
+ * without a year. Of a bulletin whose warnings are not `matched` with its numbers, no end or
+ * cancellation is taken, and no position of a text with a blank line in it, which parts two
+ * warnings: they may be another's. The store then keeps the shapes it holds.
  */
 export function mapListed(
   warning: Listed,
   year: number,
-  nowMs: number
+  nowMs: number,
+  matched = true
 ): WarningObservation | string {
   const identifier = `NAVAREA XVI ${warning.number}/${warning.yy}`;
   const named = { authority: AUTHORITY, number: warning.number, year };
@@ -369,8 +412,11 @@ export function mapListed(
     return `${identifier} has no text`;
   }
   const id: NavWarnIdentifier = { ...named, key };
-  const location = locateText(warning.text, "en", DHN_NAVAREA_XVI.serviceArea);
-  const end = readTextEnd(warning.text, id, undefined, nowMs);
+  const location =
+    matched || !/\n[ \t]*\n/.test(warning.text)
+      ? locateText(warning.text, "en", DHN_NAVAREA_XVI.serviceArea)
+      : { geometry: [], unlocatedReason: MAYBE_ANOTHERS };
+  const end = matched ? readTextEnd(warning.text, id, undefined, nowMs) : { cancels: [] };
   const locality = localityOf(warning.text);
   return {
     key,
@@ -391,35 +437,38 @@ export function mapListed(
 }
 
 /**
- * The newest bulletin's list, or why the page gives none that can be trusted whole. A page
- * that does not end after its bulletins, an old bulletin, or one whose warnings are not the
- * numbers it names still gives its warnings, with the reason.
+ * The newest bulletin's warnings, or why the page gives none that can be trusted whole. A page
+ * that does not end after its bulletins, an old bulletin, or one whose number, year or SERIE
+ * does not read or whose warnings are not the numbers it names still gives its warnings, with
+ * the reason. `year` is that of the bulletin's date.
  */
-function currentList(html: string, nowMs: number): { list?: InForce; problem?: string } {
+function currentList(
+  html: string,
+  nowMs: number
+): { warnings: readonly Listed[]; matched: boolean; year: number; problem?: string } {
   const ends = html.trimEnd().toLowerCase().endsWith("</html>");
   const entries = entriesOf(html);
   const newest = typeof entries === "string" ? entries : newestOf(entries);
   if (typeof newest === "string") {
-    return { problem: ends ? newest : "the page does not end" };
-  }
-  const list = inForce(newest);
-  if (typeof list === "string") {
-    return { problem: list };
-  }
-  if (!ends) {
-    return { list, problem: "the page does not end" };
-  }
-  if (list.before !== undefined) {
-    return { list, problem: list.before };
-  }
-  if (nowMs - newest.dateMs >= MAX_BULLETIN_AGE_MS) {
     return {
-      list,
-      problem: `the newest bulletin, ${newest.title.replace(" MESSAGE IN FORCE", "")} of ${toIso(newest.dateMs)}, is 36 h old or more`
+      warnings: [],
+      matched: false,
+      year: 0,
+      problem: ends ? newest : "the page does not end"
     };
   }
-  const wrong = mismatch(list);
-  return wrong === undefined ? { list } : { list, problem: wrong };
+  const list = inForce(newest);
+  const year = new Date(newest.dateMs).getUTCFullYear();
+  if (typeof list === "string") {
+    return { warnings: [], matched: false, year, problem: list };
+  }
+  const old =
+    nowMs - newest.dateMs >= MAX_BULLETIN_AGE_MS
+      ? `the newest bulletin, ${newest.title.replace(" MESSAGE IN FORCE", "")} of ${toIso(newest.dateMs)}, is 36 h old or more`
+      : undefined;
+  const problem = ends ? (old ?? list.problem) : "the page does not end";
+  const { warnings, matched } = list;
+  return { warnings, matched, year, ...(problem === undefined ? {} : { problem }) };
 }
 
 async function read(ctx: ReadContext): Promise<SourceRead> {
@@ -429,11 +478,11 @@ async function read(ctx: ReadContext): Promise<SourceRead> {
     return incomplete(id, ctx.now(), fetched.failure);
   }
   const nowMs = ctx.now();
-  const { list, problem } = currentList(fetched.body, nowMs);
+  const { warnings: given, matched, year, problem } = currentList(fetched.body, nowMs);
   const warnings: WarningObservation[] = [];
   const unmapped: string[] = [];
-  for (const w of list?.warnings ?? []) {
-    const mapped = mapListed(w, headingYear(w.yy, list?.year ?? 0), nowMs);
+  for (const w of given) {
+    const mapped = mapListed(w, headingYear(w.yy, year), nowMs, matched);
     if (typeof mapped === "string") {
       unmapped.push(mapped);
     } else {

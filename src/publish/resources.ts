@@ -1,5 +1,5 @@
+import { shapeBoxes } from "../foundation/distance";
 import {
-  bboxOf,
   shapePositions,
   type BBox,
   type Position,
@@ -25,8 +25,8 @@ export const WARNING_RESOURCE_TYPES: readonly WarningResourceType[] = ["notes", 
 
 /**
  * The most notes one line gets. Each note carries the warning's text, so a
- * line of many positions would otherwise make the resources, and every
- * comparison of them, grow with the number of positions (plan §10).
+ * line of many positions would otherwise make the resources grow with the
+ * number of positions (plan §10).
  */
 export const MAX_LINE_NOTES = 25;
 
@@ -126,8 +126,9 @@ export interface WarningResource {
   readonly id: string;
   /** The warning key and the number of the shape: the notes of one line share it. */
   readonly shapeId: string;
-  /** The box around the whole shape, also for a note that marks one position of a line. */
-  readonly bbox: BBox;
+  /** The boxes around the whole shape, two where it crosses or touches the antimeridian, also for
+   *  a note that marks one position of a line. */
+  readonly boxes: readonly BBox[];
   readonly value: NoteValue | RegionValue;
 }
 
@@ -221,7 +222,7 @@ function details(
     authority: warning.authority,
     identifier: warning.identifier,
     kind: warning.kind,
-    text: warning.text,
+    text: { ...warning.text },
     shapeType: geometry.shape.type,
     positions: shapePositions(geometry.shape).length,
     restPath: `/plugins/${PLUGIN_ID}/v1/warnings/${warning.key}`,
@@ -368,16 +369,13 @@ function shapeResources(
   answer: WarningsAnswer
 ): WarningResource[] {
   const { shape } = geometry;
-  const bbox = bboxOf([shape]);
-  if (bbox === undefined) {
-    return [];
-  }
+  const boxes = shapeBoxes(shape);
   const shapeId = `${warning.key}-${shapeNumber}`;
   switch (shape.type) {
     case "Point": {
       const d = details(warning, geometry, answer, undefined);
       const value = note(warning, geometry, shape.coordinates, d);
-      return [{ type: "notes", id: shapeId, shapeId, bbox, value }];
+      return [{ type: "notes", id: shapeId, shapeId, boxes, value }];
     }
     case "LineString":
       return notedPositions(shape.coordinates.length).flatMap((i) => {
@@ -387,14 +385,27 @@ function shapeResources(
         }
         const d = details(warning, geometry, answer, i + 1);
         const value = note(warning, geometry, at, d);
-        return [{ type: "notes" as const, id: `${shapeId}-${i + 1}`, shapeId, bbox, value }];
+        return [{ type: "notes" as const, id: `${shapeId}-${i + 1}`, shapeId, boxes, value }];
       });
     case "Polygon": {
       const d = details(warning, geometry, answer, undefined);
       const value = region(warning, shapeId, shape.coordinates, d);
-      return [{ type: "regions", id: shapeId, shapeId, bbox, value }];
+      return [{ type: "regions", id: shapeId, shapeId, boxes, value }];
     }
   }
+}
+
+/** What a request asks for; only that is made. An absent field restricts nothing. */
+export interface ResourcesWanted {
+  readonly type?: WarningResourceType;
+  /** The id of one resource. */
+  readonly id?: string;
+  /** Whether a shape with these boxes around it is asked for. */
+  readonly within?: (boxes: readonly BBox[]) => boolean;
+}
+
+function typeOf(shape: WarningShape): WarningResourceType {
+  return shape.type === "Polygon" ? "regions" : "notes";
 }
 
 /**
@@ -407,10 +418,19 @@ function shapeResources(
  * and 6), and says so when a source that reported it is not current
  * (invariant 2).
  */
-export function warningResources(answer: WarningsAnswer): WarningResource[] {
-  return answer.warnings
-    .filter((warning) => warning.state.status === "inForce")
+export function warningResources(
+  answer: WarningsAnswer,
+  { type, id, within }: ResourcesWanted = {}
+): WarningResource[] {
+  const made = answer.warnings
+    .filter((w) => w.state.status === "inForce" && (id === undefined || id.startsWith(`${w.key}-`)))
     .flatMap((warning) =>
-      warning.geometry.flatMap((geometry, i) => shapeResources(warning, geometry, i + 1, answer))
+      warning.geometry.flatMap((geometry, i) =>
+        (type === undefined || typeOf(geometry.shape) === type) &&
+        (within === undefined || within(shapeBoxes(geometry.shape)))
+          ? shapeResources(warning, geometry, i + 1, answer)
+          : []
+      )
     );
+  return id === undefined ? made : made.filter((r) => r.id === id);
 }

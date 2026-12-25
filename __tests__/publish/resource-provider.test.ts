@@ -8,6 +8,7 @@ import {
   type Position,
   type WarningShape
 } from "../../src/foundation/geometry";
+import { parseQuery, selectWarnings } from "../../src/api/query";
 import type { WarningsAnswer } from "../../src/foundation/model";
 import { warningResourceProviders } from "../../src/publish/resource-provider";
 import { filterResources, readResourceFilter } from "../../src/publish/resource-query";
@@ -163,6 +164,41 @@ describe("the list filter", () => {
     expect(unreadable.map((query) => ids(query))).toEqual(unreadable.map(() => all));
   });
 
+  test("an area across 180° is listed for a box or a boat inside it on either side", () => {
+    // Four corners at the crossing of 180°, as HYDROPAC 3711/26 of 2026-12-22 crosses it.
+    const ring: Position[] = [
+      [178, 31.3533],
+      [-179.9667, 30.5],
+      [-179.9667, 23.45],
+      [178, 25],
+      [178, 31.3533]
+    ];
+    const answer = answerAt(T0, [
+      complete("a", T0, [
+        observation(key(9), {
+          geometry: [{ provenance: "source", shape: { type: "Polygon", coordinates: [ring] } }]
+        })
+      ])
+    ]);
+    const count = (query: Record<string, unknown>): number =>
+      filterResources(
+        warningResources(answer),
+        readResourceFilter(query, () => undefined)
+      ).length;
+    const rest = (bbox: string): number => {
+      const parsed = parseQuery({ bbox });
+      return parsed.ok ? selectWarnings(answer.warnings, parsed.query).length : -1;
+    };
+    expect([
+      count({ bbox: [178.8, 30, 179.2, 30.4] }),
+      count({ position: [179, 30.2], distance: 20_000 }),
+      count({ position: [-179.99, 27], distance: 1000 }),
+      count({ bbox: [0, 25, 10, 30] }),
+      rest("178.95,29.9,179.05,30.5"),
+      rest("0,25,10,30")
+    ]).toEqual([1, 1, 1, 0, 1, 0]);
+  });
+
   test("a resource is listed for a box exactly when its extent meets the box", () => {
     const coordinate = fc.tuple(
       fc.double({ min: -180, max: 180, noNaN: true }),
@@ -177,7 +213,9 @@ describe("the list filter", () => {
           Math.max(lat1, lat2)
         ];
         const listed = ids({ bbox: [box[0], box[1], box[2], box[3]] });
-        expect(listed).toEqual(notes.filter((r) => bboxesMeet(r.bbox, box)).map((r) => r.id));
+        expect(listed).toEqual(
+          notes.filter((r) => r.boxes.some((b) => bboxesMeet(b, box))).map((r) => r.id)
+        );
       }),
       { numRuns: 300 }
     );

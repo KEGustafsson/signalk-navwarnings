@@ -2,14 +2,14 @@ import fc from "fast-check";
 import { decodeHtml, htmlText, slices } from "../../src/sources/html";
 import { growth } from "../helpers/growth";
 
-/** `htmlText` as it was written with patterns, before its tags were read forward once. */
+/** `htmlText` written with patterns: what reading its tags forward once must give. */
 function htmlTextByPatterns(html: string): string {
   const flat = html
     .replace(/\s+/g, " ")
-    .replace(/<\/(?:p|li|tr|div|table|ul|ol|h[1-6])\s*>|<br\s*\/?>/gi, "\n")
+    .replace(/<\/(?:p|li|tr|div|table|ul|ol|h[1-6])\s*>|<br(?:\s[^<>]*)?\/?>/gi, "\n")
     .replace(/<li(?:\s[^>]*)?>/gi, "- ")
     .replace(/<\/td\s*>/gi, " ")
-    .replace(/<[^>]*>/g, "");
+    .replace(/<[a-z/!?][^>]*>/gi, "");
   return decodeHtml(flat)
     .split("\n")
     .map((line) => line.replace(/[ \t\u00a0]+/g, " ").trim())
@@ -47,6 +47,20 @@ describe("page text", () => {
     expect(htmlText("<table><tr><td>a</td><td>b</td></tr></table>x<br/>y")).toBe("a b\n\nx\ny");
   });
 
+  test("a `<` that starts no tag is text, and the text after it is kept", () => {
+    // `<` to the next `>` was dropped as one tag, and the position with it.
+    expect(htmlText("<p>DEPTH < 5 M AT 60-10N 005-10E</p><p>WIDE BERTH</p>")).toBe(
+      "DEPTH < 5 M AT 60-10N 005-10E\nWIDE BERTH"
+    );
+    expect(htmlText("<p>HEIGHT <12 M, <b>10 > 5</b></p>")).toBe("HEIGHT <12 M, 10 > 5");
+  });
+
+  test("a line break with attributes ends its line", () => {
+    expect(htmlText('60-10.0N 005-00.0E<br clear="all">61-00.0N 005-00.0E<br class="x" />B')).toBe(
+      "60-10.0N 005-00.0E\n61-00.0N 005-00.0E\nB"
+    );
+  });
+
   test("an unknown name stays as written; a reference to no character is U+FFFD", () => {
     expect(decodeHtml("&nosuch; &#0; &#xD800; &#x110000;")).toBe("&nosuch; � � �");
   });
@@ -70,6 +84,11 @@ describe("page text", () => {
       "</TD >",
       "<br>",
       "<br/>",
+      "<br class=x>",
+      "<br ",
+      "< ",
+      "<5",
+      "<!-- c -->",
       "<p>",
       "</p>",
       "<b",
@@ -93,7 +112,7 @@ describe("page text", () => {
 
   test("a run of tags that never close is read in time linear in its length", async () => {
     // Before the fix each `<` or `<li ` with no `>` after it searched the rest of the text again.
-    for (const unit of ["<", "<li "]) {
+    for (const unit of ["<", "<li ", "<br ", "< ", "<b"]) {
       const texts = new Map([5_000, 20_000].map((n) => [n, `a${unit.repeat(n)}b`]));
       expect(htmlText(texts.get(5_000) ?? "")).toBe(htmlTextByPatterns(texts.get(5_000) ?? ""));
       const g = await growth(async (n) => htmlText(texts.get(n) ?? ""), 5_000, 20_000);

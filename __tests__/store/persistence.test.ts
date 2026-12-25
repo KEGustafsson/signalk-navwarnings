@@ -15,6 +15,9 @@ import { complete, incompleteRead, key, observation, source, T0, emptied } from 
  */
 const REMOVE_DIR = { recursive: true, force: true, maxRetries: 10, retryDelay: 20 } as const;
 
+/** A save waits for the disk, over 4 s on a busy CI machine; Jest's own limit is 5 s. */
+jest.setTimeout(30_000);
+
 function sampleState(): StoreState {
   const parsed = observation(key(2), {
     hazard: "Wreck",
@@ -271,6 +274,20 @@ describe("StateFile (plan §6.4)", () => {
     expect(projectAll(loaded.state, T0)).toEqual(projectAll(state, T0));
     expect(fs.readdirSync(dir)).toEqual(["warnings.json"]);
     expect(results).toEqual([undefined]);
+  });
+
+  test("a save is on the disk before it takes the file's name, so a power cut leaves one of the two", async () => {
+    const write = jest.spyOn(fs.promises, "writeFile");
+    try {
+      const saver = open();
+      saver.save(sampleState());
+      await saver.idle();
+      expect(write.mock.calls.map(([to, , options]) => [to, options])).toEqual([
+        [`${file}.tmp`, { flush: true }]
+      ]);
+    } finally {
+      write.mockRestore();
+    }
   });
 
   test("of several saves made while one is being written, the last one is on disk", async () => {

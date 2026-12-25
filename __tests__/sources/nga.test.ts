@@ -202,6 +202,193 @@ describe("NGA broadcast warnings on the recorded read", () => {
   });
 });
 
+describe("NGA HYDROARC on 2026-12-22, whose first time sent is mistyped", () => {
+  const LIVE = fixture("nga-msi/2026-12-22/DailyMemARC.txt");
+  const READ_AT = Date.UTC(2026, 11, 22, 21, 29);
+
+  test("`1815437Z DEC 26` starts HYDROARC 380/26, which is read with no time sent", async () => {
+    const read = await readWith(NGA_HYDROARC, serving(NGA_HYDROARC, LIVE), READ_AT);
+    const bulletin = warning(read, "HYDROARC-380-2026");
+    // 380/26 is the bulletin in force: it numbers every other warning of the list.
+    const numbered = [...(bulletin.text.en ?? "").matchAll(/\b(\d{1,4})\/(20\d{2})/g)].map(
+      (m) => `HYDROARC-${m[1]}-${m[2]}`
+    );
+    expect([
+      failureOf(read),
+      read.warnings.length,
+      bulletin.issued,
+      bulletin.cancels,
+      (bulletin.text.en ?? "").split("\n").slice(0, 2)
+    ]).toEqual(["", 43, undefined, ["HYDROARC-376-2026"], ["1815437Z DEC 26", "HYDROARC 380/26."]]);
+    expect(read.warnings.map((w) => w.key).filter((k) => k !== bulletin.key)).toEqual(numbered);
+  });
+
+  test("a time sent in another spacing, with `UTC` or a year of four digits is read", () => {
+    const sent = (line: string) =>
+      readList(LIVE.replace("151805Z DEC 26", line), "HYDROARC", READ_AT).warnings.find(
+        (w) => w.number === 379
+      )?.sentMs;
+    const at = Date.UTC(2026, 11, 15, 18, 5);
+    expect(
+      ["151805Z  DEC 26", "151805 UTC DEC 26", "151805Z DEC 2026.", "151805ZDEC26"].map(sent)
+    ).toEqual([at, at, at, at]);
+    // Mistyped: no time is given, and none is guessed.
+    expect(["15 1805Z DEC 26", "15180Z DEC 26", "151805Z DCE 26"].map(sent)).toEqual([
+      undefined,
+      undefined,
+      undefined
+    ]);
+  });
+});
+
+/** A wreck with no end, sent before a gunnery area that ends and cancels: `sent` is the line
+ *  before the second warning's heading, `heading` that heading. */
+const WRECK = "220100Z DEC 26\nHYDROPAC 3800/26.\nSOUTH CHINA SEA.\nWRECK IN 05-00.0N 108-00.0E.";
+const GUNNERY =
+  "ARABIAN SEA.\n1. GUNNERY WITHIN 20 MILES OF 20-00.0N 065-00.0E.\n2. CANCEL HYDROPAC 3790/26.\n3. CANCEL THIS MSG 230100Z DEC 26.";
+const listOf = (...warnings: string[]): string =>
+  `HYDROPAC IN FORCE AS OF 221530Z DEC.\n\nA notice.\n\n${warnings.join("\n\n")}\n`;
+const LISTED_AT = Date.UTC(2026, 11, 22, 16);
+
+describe("NGA headings and times wrapped onto a line of their own", () => {
+  test.each([
+    ["2. CANCEL\nHYDROPAC 3790/26.", "a heading after CANCEL"],
+    ["2. CANCEL HYDROPAC 3789/26 AND\nHYDROPAC 3790/26.", "a heading after AND"],
+    ["2. CANCEL HYDROPAC 3789/26,\nHYDROPAC 3790/26.", "a heading after a comma"]
+  ])("%j is text of its warning: %s", async (written) => {
+    const list = listOf(
+      `212300Z DEC 26\nHYDROPAC 3799/26.\n${GUNNERY.replace("2. CANCEL HYDROPAC 3790/26.", written)}`,
+      WRECK
+    );
+    const read = await readWith(NGA_HYDROPAC, serving(NGA_HYDROPAC, list), LISTED_AT);
+    const w = warning(read, "HYDROPAC-3799-2026");
+    expect([failureOf(read), read.warnings.length, w.validUntil]).toEqual([
+      "",
+      2,
+      "2026-12-23T01:00:00.000Z"
+    ]);
+    expect(w.text.en).toContain(written);
+    expect(w.cancels.length).toBeGreaterThan(0);
+  });
+
+  test("an end time wrapped after `CANCEL THIS MSG` is its warning's end", async () => {
+    const list = listOf(
+      `212300Z DEC 26\nHYDROPAC 3799/26.\n${GUNNERY.replace("MSG 230100Z", "MSG\n230100Z")}`,
+      WRECK
+    );
+    const read = await readWith(NGA_HYDROPAC, serving(NGA_HYDROPAC, list), LISTED_AT);
+    expect([failureOf(read), warning(read, "HYDROPAC-3799-2026").validUntil]).toEqual([
+      "",
+      "2026-12-23T01:00:00.000Z"
+    ]);
+  });
+});
+
+describe("a warning of an NGA list that does not fit leaves the one before it as it is (invariants 1, 4, 5)", () => {
+  const LAST = "200100Z DEC 26\nHYDROPAC 3798/26.\nCORAL SEA.\nBUOY ADRIFT IN 15-00.0S 150-00.0E.";
+  const read = (second: string) =>
+    readWith(NGA_HYDROPAC, serving(NGA_HYDROPAC, listOf(WRECK, second, LAST)), LISTED_AT + 60_000);
+  // [the lines before the second warning's text, whether that warning is listed, the outcome]
+  test.each([
+    ["212300Z DEC 26\nHYDROPAC 3799/26.", true, "complete"],
+    ["2123007Z DEC 26\nHYDROPAC 3799/26.", true, "complete"],
+    ["212300Z  DEC 26\nHYDROPAC 3799/26.", true, "complete"],
+    ["21 2300Z DEC 26\nHYDROPAC 3799/26.", true, "complete"],
+    ["212300Z DEC 2026\nHYDROPAC 3799/26.", true, "complete"],
+    ["212300 UTC DEC 26\nHYDROPAC 3799/26.", true, "complete"],
+    ["212300Z DEC 26\nHYDROPAC 3799/26 (63).", true, "complete"],
+    ["212300Z DEC 26\nHYDROPAC 3799/2026.", true, "complete"],
+    ["HYDROPAC 3799/26.", true, "incomplete"],
+    ["2123Z0 DEC 26\nHYDROPAC 3799/26.", true, "incomplete"],
+    ["212300Z DEC 26\n\nHYDROPAC 3799/26.", true, "incomplete"],
+    ["MSGID/GENADMIN/NGA NAVSAFETY WASHINGTON DC//\nHYDROPAC 3799/26.", true, "incomplete"],
+    ["RMKS/\nHYDROPAC 3799/26.", true, "incomplete"],
+    ["212300Z DEC 26\nHYDROPAC 3799 26.", false, "incomplete"],
+    ["212300Z DEC 26\nHYROPAC 3799/26.", false, "incomplete"],
+    ["2123007Z DEC 26\nHYDROPAC 3799 26.", false, "incomplete"],
+    ["2123007Z DEC 26\nHYROPAC 3799/26.", false, "incomplete"],
+    ["2123Z0 DEC 26\nHYDROPAC 3799 26.", false, "incomplete"],
+    ["HYDROPAC 3799 26.", false, "incomplete"],
+    ["MSGID/GENADMIN/NGA NAVSAFETY WASHINGTON DC//\nRMKS/\nHYDROPAC 3799 26.", false, "incomplete"]
+  ])("%j", async (start, listed, outcome) => {
+    const before = await readWith(
+      NGA_HYDROPAC,
+      serving(NGA_HYDROPAC, listOf(WRECK, LAST)),
+      LISTED_AT
+    );
+    const bad = await read(`${start}\n${GUNNERY}`);
+    const good = applyRead(emptyState(), before, NGA_HYDROPAC.descriptor);
+    const after = applyRead(good, bad, NGA_HYDROPAC.descriptor);
+    // After the end of the second warning, which the first has not taken.
+    const at = LISTED_AT + 24 * 3_600_000;
+    const shown = (state: typeof good, key: string) => {
+      const w = projectAll(state, at).find((x) => x.key === key);
+      return [w?.state, w?.text, w?.validUntil, w?.cancels, w?.geometry.map((g) => g.shape)];
+    };
+    const own = ["HYDROPAC-3800-2026", "HYDROPAC-3798-2026"];
+    expect([bad.outcome, bad.warnings.some((w) => w.key === "HYDROPAC-3799-2026")]).toEqual([
+      outcome,
+      listed
+    ]);
+    expect(own.map((k) => shown(after, k))).toEqual(own.map((k) => shown(good, k)));
+    expect(shown(after, "HYDROPAC-3800-2026")[0]).toMatchObject({ status: "inForce" });
+    if (listed) {
+      const w = warning(bad, "HYDROPAC-3799-2026");
+      expect([w.text.en, w.geometry.length, w.cancels, w.validUntil]).toEqual([
+        expect.stringContaining(GUNNERY),
+        1,
+        ["HYDROPAC-3790-2026"],
+        "2026-12-23T01:00:00.000Z"
+      ]);
+    }
+  });
+
+  test("a heading in a sentence not known to be wrapped ends the text before it and is not listed", async () => {
+    const bad = await read(
+      `212300Z DEC 26\nHYDROPAC 3799/26.\nARABIAN SEA.\n1. THIS SUPERSEDES\nHYDROPAC 3790/26.\n${GUNNERY}`
+    );
+    expect([failureOf(bad), bad.warnings.map((w) => w.key)]).toEqual([
+      'completenessMarker: the NGA HYDROPAC list: "HYDROPAC 3790/26." has no time or MSGID line before it',
+      ["HYDROPAC-3800-2026", "HYDROPAC-3799-2026", "HYDROPAC-3798-2026"]
+    ]);
+    expect(warning(bad, "HYDROPAC-3799-2026").validUntil).toBeUndefined();
+  });
+});
+
+describe("NGA times sent with the year before the warning's number", () => {
+  const readAt = async (sent: string, number: string, nowMs: number) => {
+    const day = String(new Date(nowMs).getUTCDate()).padStart(2, "0");
+    const list = `HYDROPAC IN FORCE AS OF ${day}0100Z JAN.\n\n${sent}\nHYDROPAC ${number}.\nSOUTH CHINA SEA.\nBUOY ADRIFT IN 05-00.0N 108-00.0E.\nCANCEL THIS MSG 040100Z JAN.\n`;
+    const read = await readWith(NGA_HYDROPAC, serving(NGA_HYDROPAC, list), nowMs);
+    const shown = projectAll(applyRead(emptyState(), read, NGA_HYDROPAC.descriptor), nowMs)[0];
+    return [read.outcome, read.warnings[0]?.issued, shown?.validUntil, shown?.state.status];
+  };
+
+  test("`020100Z JAN 26` before 3/27 is 2 January 2027, and the warning has not ended", async () => {
+    expect(await readAt("020100Z JAN 26", "3/27", Date.UTC(2027, 0, 2, 2))).toEqual([
+      "complete",
+      "2027-01-02T01:00:00.000Z",
+      "2027-01-04T01:00:00.000Z",
+      "inForce"
+    ]);
+  });
+
+  test("a December time before the next year's number keeps its year while that December is to come", async () => {
+    const sent = "312300Z DEC 26";
+    expect([
+      await readAt(sent, "1/27", Date.UTC(2027, 0, 1, 2)),
+      // 1/27 sent in December 2026, or in December 2027 with the year mistyped.
+      (await readAt(sent, "3900/27", Date.UTC(2028, 0, 1, 2)))[1],
+      // The year of the number, and one after it, are read as written.
+      (await readAt(sent, "3900/26", Date.UTC(2027, 0, 1, 2)))[1]
+    ]).toEqual([
+      ["complete", "2026-12-31T23:00:00.000Z", "2027-01-04T01:00:00.000Z", "inForce"],
+      undefined,
+      "2026-12-31T23:00:00.000Z"
+    ]);
+  });
+});
+
 describe("NGA reads that are not whole withdraw nothing (invariant 1)", () => {
   const IV = recorded(NGA_NAVAREA_IV);
   const STAMP = "NAVAREA IV IN FORCE AS OF 091440Z DEC.";
@@ -418,6 +605,14 @@ describe("NGA list grammar", () => {
       1000,
       4000
     );
+    expect(g).toBeLessThan(8);
+  });
+
+  test("a line of a time and a long run of spaces is read in time linear in its length", async () => {
+    // Before: 1 s for 32 000 spaces, four times as long for each doubling.
+    const line = (n: number): string =>
+      `151805${" ".repeat(n)}!\nNAVAREA IV 1/26${" ".repeat(n)}!\n`;
+    const g = await growth(async (n) => readList(line(n), "NAVAREA IV", FRESH), 8000, 32000);
     expect(g).toBeLessThan(8);
   });
 });

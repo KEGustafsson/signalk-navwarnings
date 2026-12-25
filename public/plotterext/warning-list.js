@@ -121,39 +121,83 @@ function positions(shape) {
   }
 }
 
+/** `lon` moved by whole turns to within 180° of `near`. @param {number} lon @param {number} near */
+const nextTo = (lon, near) => lon - 360 * Math.round((lon - near) / 360);
+
 /**
- * The box around a warning's shapes, or undefined when it has none.
+ * Whether a shape has positions at both -180° and 180°, as a ring around the Earth has. It may be
+ * meant straight across, and the short way round would then collapse it to one meridian.
+ * @param {number[][]} list
+ */
+function allRound(list) {
+  const lons = new Set(list.map(([lon]) => lon));
+  return lons.has(-180) && lons.has(180);
+}
+
+/**
+ * The box around a warning's shapes, or undefined when it has none. Each position is taken the
+ * short way round from the one before it, so shapes across 180° give a box with west > east.
  * @param {unknown} warning
  * @returns {Box | undefined}
  */
 export function boxOf(warning) {
   const geometry = /** @type {any} */ (warning)?.geometry;
-  const all = Array.isArray(geometry) ? geometry.flatMap((g) => positions(g?.shape)) : [];
+  const shapes = Array.isArray(geometry) ? geometry.map((g) => positions(g?.shape)) : [];
+  const all = shapes.flat();
   if (all.length === 0) {
     return undefined;
   }
+  let last = all[0][0];
   // A loop, not Math.min(...all): an engine refuses that many arguments for a long ring.
   let west = Infinity;
   let south = Infinity;
   let east = -Infinity;
   let north = -Infinity;
-  for (const [lon, lat] of all) {
+  for (const [at, lat] of all) {
+    const lon = nextTo(at, last);
+    last = lon;
     west = Math.min(west, lon);
     south = Math.min(south, lat);
     east = Math.max(east, lon);
     north = Math.max(north, lat);
   }
-  return [west, south, east, north];
+  if (east - west >= 360 || shapes.some(allRound)) {
+    return [-180, south, 180, north];
+  }
+  if (west === east) {
+    return [all[0][0], south, all[0][0], north];
+  }
+  const w = nextTo(west, 0);
+  const e = nextTo(east, 0);
+  // An edge at 180° itself does not cross it.
+  return [w, south, e === -180 ? 180 : e, north];
 }
 
-/** A box as one or two boxes that do not cross 180°. @param {Box} b @returns {Box[]} */
+/** Degrees of longitude from a box's west to its east. @param {Box} b */
+const lonSpan = (b) => b[2] - b[0] + (b[0] > b[2] ? 360 : 0);
+
+/**
+ * A box as boxes that do not cross 180°. One that ends at 180° or starts at -180° has that
+ * meridian by its other name too.
+ * @param {Box} b
+ * @returns {Box[]}
+ */
 function split(b) {
-  return b[0] <= b[2]
-    ? [b]
-    : [
-        [b[0], b[1], 180, b[3]],
-        [-180, b[1], b[2], b[3]]
-      ];
+  if (b[0] > b[2]) {
+    return [
+      [b[0], b[1], 180, b[3]],
+      [-180, b[1], b[2], b[3]]
+    ];
+  }
+  /** @type {Box[]} */
+  const parts = [b];
+  if (b[0] === -180) {
+    parts.push([180, b[1], 180, b[3]]);
+  }
+  if (b[2] === 180) {
+    parts.push([-180, b[1], -180, b[3]]);
+  }
+  return parts;
 }
 
 /**
@@ -333,20 +377,18 @@ export function regionIdsFor(regions, key) {
  */
 export function goTo(box) {
   const [w, s, e, n] = box;
+  const span = lonSpan(box);
   if (w === e && s === n) {
     return { center: [w, s] };
   }
   // A margin of a fifth of the box, at least 0.01°, so the shape is not at the edge.
-  const dx = Math.max((e - w) * 0.2, 0.01);
+  const dx = Math.max(span * 0.2, 0.01);
   const dy = Math.max((n - s) * 0.2, 0.01);
-  return {
-    bounds: [
-      Math.max(-180, w - dx),
-      Math.max(-90, s - dy),
-      Math.min(180, e + dx),
-      Math.min(90, n + dy)
-    ]
-  };
+  const [south, north] = [Math.max(-90, s - dy), Math.min(90, n + dy)];
+  // Across 180° the bounds have west > east, as the host's own views do.
+  return span + 2 * dx >= 360
+    ? { bounds: [-180, south, 180, north] }
+    : { bounds: [Math.max(-180, w - dx), south, Math.min(180, e + dx), north] };
 }
 
 /** @param {Row} row @param {Filter} filter */
@@ -412,7 +454,7 @@ export function listView(answer, filter, view, langs) {
   const centre = view?.center;
   if (centre) {
     const far = (/** @type {Row} */ r) =>
-      r.box ? angle(centre, [(r.box[0] + r.box[2]) / 2, (r.box[1] + r.box[3]) / 2]) : 0;
+      r.box ? angle(centre, [r.box[0] + lonSpan(r.box) / 2, (r.box[1] + r.box[3]) / 2]) : 0;
     located.sort((x, y) => far(x) - far(y) || x.title.localeCompare(y.title));
   } else {
     located.sort((x, y) => x.title.localeCompare(y.title));

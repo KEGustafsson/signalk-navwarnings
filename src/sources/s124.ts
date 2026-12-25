@@ -1,35 +1,15 @@
 import { warningKey, type WarningKey } from "../foundation/key";
-import type { BBox, Position, WarningShape } from "../foundation/geometry";
+import type { BBox } from "../foundation/geometry";
 import type { WarningKind, WarningObservation } from "../foundation/model";
 import { HOUR_MS, parseIso, toIso } from "../foundation/time";
-import { circle } from "../text/shape";
-import { sourceGeometry, type Located } from "./geojson";
-import {
-  childrenNamed,
-  descendants,
-  find,
-  localName,
-  parseXml,
-  textAt,
-  type XmlElement
-} from "./xml";
+import { locate, ownEntry } from "./s124-geometry";
+import { childrenNamed, find, localName, parseXml, textAt, type XmlElement } from "./xml";
 
 /**
  * A reader for S-124 v2.0.0 datasets (plan §2.9): each `NavwarnPreamble` with its
- * `NavwarnPart`s is one warning. Geometry is in EPSG:4326 with latitude first, as
- * GML writes it. Field names were read from the Canadian Coast Guard trial on
- * 2026-12-12; `fixtures/ccg-s124/` holds that read.
+ * `NavwarnPart`s is one warning; `s124-geometry.ts` reads its shapes. Field names were read from
+ * the Canadian Coast Guard trial on 2026-12-12; `fixtures/ccg-s124/` holds part of that read.
  */
-
-const NM_M = 1852;
-
-/**
- * The entry of `table` named by a name read from a dataset, only when the table holds it itself:
- * `__proto__` or `constructor` in a dataset must not reach what every object inherits.
- */
-function ownEntry<T>(table: Readonly<Record<string, T>>, name: string): T | undefined {
-  return Object.hasOwn(table, name) ? table[name] : undefined;
-}
 
 /** ISO 639-2 codes S-124 uses, as the two-letter codes the model keys text by. */
 const LANGS: Readonly<Record<string, string>> = { eng: "en", fra: "fr", fre: "fr" };
@@ -68,121 +48,6 @@ function kindOf(type: string | undefined): WarningKind {
     return "coastal";
   }
   return t.includes("local") ? "local" : "other";
-}
-
-/** `lat lon lat lon ...` as positions, longitude first; undefined when it does not read. */
-function positions(list: string | undefined): Position[] | undefined {
-  const n = (list ?? "").trim().split(/\s+/).map(Number);
-  if (n.length < 2 || n.length % 2 !== 0 || n.some((v) => !Number.isFinite(v))) {
-    return undefined;
-  }
-  const out: Position[] = [];
-  for (let i = 0; i < n.length; i += 2) {
-    out.push([n[i + 1] as number, n[i] as number]);
-  }
-  return out;
-}
-
-/** Only EPSG:4326, latitude first, is read; no srsName means the dataset's, which is that. */
-function wgs84(el: XmlElement): boolean {
-  const srs = el.attrs.srsName;
-  return srs === undefined || /EPSG(?:\/0\/|::?)4326$/.test(srs);
-}
-
-/**
- * The positions of a `pos` or `posList`, which may name its own CRS: one that is not
- * EPSG:4326 is not read as latitude and longitude (invariant 4).
- */
-function coords(el: XmlElement | undefined): Position[] | undefined {
-  return el === undefined || !wgs84(el) ? undefined : positions(el.text);
-}
-
-/** Metres per unit of an S-100 radius. */
-const UNIT_M: Readonly<Record<string, number>> = { NM: NM_M, m: 1, km: 1000 };
-
-/** A `LinearRing` as positions, from its `posList` or its `pos` elements. */
-function linearRing(linear: XmlElement): Position[] | undefined {
-  const posList = find(linear, ["posList"]);
-  if (posList !== undefined) {
-    return coords(posList);
-  }
-  const pos = childrenNamed(linear, "pos");
-  return pos.every(wgs84) ? positions(pos.map((p) => p.text).join(" ")) : undefined;
-}
-
-/** A `Ring` whose one curve member is a full `S100_CircleByCenterPoint`, as a closed ring. */
-function circleRing(el: XmlElement): Position[] | undefined {
-  const circles = descendants(el, "S100_CircleByCenterPoint");
-  const c = circles[0];
-  if (descendants(el, "curveMember").length !== 1 || circles.length !== 1 || c === undefined) {
-    return undefined;
-  }
-  const centre = coords(find(c, ["pos"]))?.[0];
-  const radius = find(c, ["radius"]);
-  const metres = Number(radius?.text.trim()) * (ownEntry(UNIT_M, radius?.attrs.uom ?? "NM") ?? NaN);
-  const angle = Math.abs(Number(textAt(c, "angularDistance") ?? "360"));
-  return centre === undefined || !(metres > 0) || angle !== 360
-    ? undefined
-    : circle(centre, metres);
-}
-
-/** A ring: a position list, or curve members of which the only one read is a full circle. */
-function ring(el: XmlElement | undefined): Position[] | undefined {
-  if (el === undefined) {
-    return undefined;
-  }
-  const linear = find(el, ["LinearRing"]);
-  return linear === undefined ? circleRing(el) : linearRing(linear);
-}
-
-function point(body: XmlElement): WarningShape[] | undefined {
-  const p = coords(find(body, ["pos"]))?.[0];
-  return p === undefined ? undefined : [{ type: "Point", coordinates: p }];
-}
-
-function curve(body: XmlElement): WarningShape[] | undefined {
-  const segments = childrenNamed(find(body, ["segments"]) ?? body, "LineStringSegment");
-  const parts = segments.map((s) => coords(find(s, ["posList"])));
-  if (segments.length === 0 || parts.some((p) => p === undefined)) {
-    return undefined;
-  }
-  return [{ type: "LineString", coordinates: (parts as Position[][]).flat() }];
-}
-
-function surface(body: XmlElement): WarningShape[] | undefined {
-  const patches = descendants(body, "PolygonPatch");
-  const polygons = patches.map((patch) => {
-    const rings = [ring(find(patch, ["exterior"])), ...childrenNamed(patch, "interior").map(ring)];
-    return rings.some((r) => r === undefined) ? undefined : (rings as Position[][]);
-  });
-  if (patches.length === 0 || polygons.some((p) => p === undefined)) {
-    return undefined;
-  }
-  return (polygons as Position[][][]).map((coordinates) => ({ type: "Polygon", coordinates }));
-}
-
-const READERS: Readonly<Record<string, (body: XmlElement) => WarningShape[] | undefined>> = {
-  pointProperty: point,
-  curveProperty: curve,
-  surfaceProperty: surface
-};
-
-/** The shapes of one `geometry` element; undefined when any part does not read. */
-function shapesOf(geometry: XmlElement): WarningShape[] | undefined {
-  const shapes: WarningShape[] = [];
-  for (const prop of geometry.children) {
-    const body = prop.children[0];
-    const reader = ownEntry(READERS, localName(prop.name));
-    const read =
-      body === undefined || reader === undefined || !wgs84(body) ? undefined : reader(body);
-    if (read === undefined) {
-      return undefined;
-    }
-    for (const shape of read) {
-      shapes.push(shape);
-    }
-  }
-  return shapes;
 }
 
 interface SeriesId {
@@ -274,20 +139,39 @@ function latest(times: readonly (string | undefined)[]): string | undefined {
   return ms.length === 0 ? undefined : toIso(ms.reduce((a, b) => Math.max(a, b)));
 }
 
+function append<T>(map: Map<string, T[]>, key: string, value: T): void {
+  const list = map.get(key);
+  if (list === undefined) {
+    map.set(key, [value]);
+  } else {
+    list.push(value);
+  }
+}
+
 /**
  * The members of a dataset, and the members a preamble links to or that name it as header.
  * Indexed once, so reading a dataset takes time in proportion to its members.
  */
 class Members {
   readonly all: readonly XmlElement[];
-  private readonly byId: ReadonlyMap<string, XmlElement>;
+  /** Whether one is a `NavwarnAreaAffected`. */
+  readonly affected: boolean;
+  /** The members of an id: more than one when a dataset gives it twice, and none is then lost. */
+  private readonly byId = new Map<string, XmlElement[]>();
   private readonly order: ReadonlyMap<XmlElement, number>;
   /** The parts by the preamble their header names. */
   private readonly byHeader = new Map<string, XmlElement[]>();
 
   constructor(root: XmlElement) {
     this.all = find(root, ["members"])?.children ?? [];
-    this.byId = new Map(this.all.map((m) => [m.attrs["gml:id"] ?? "", m]));
+    for (const m of this.all) {
+      const id = m.attrs["gml:id"];
+      // Nothing can refer to a member without an id, nor can a reference without a link name one.
+      if (id !== undefined && id !== "") {
+        append(this.byId, id, m);
+      }
+    }
+    this.affected = this.all.some((m) => localName(m.name) === "NavwarnAreaAffected");
     this.order = new Map(this.all.map((m, i) => [m, i]));
     for (const m of this.all.filter(isPart)) {
       const header = Members.href(find(m, ["header"]));
@@ -295,12 +179,7 @@ class Members {
       if (header === undefined) {
         continue;
       }
-      const list = this.byHeader.get(header);
-      if (list === undefined) {
-        this.byHeader.set(header, [m]);
-      } else {
-        list.push(m);
-      }
+      append(this.byHeader, header, m);
     }
   }
 
@@ -315,16 +194,45 @@ class Members {
    */
   linked(preamble: XmlElement): XmlElement[] | string {
     const out: XmlElement[] = [];
-    for (const r of childrenNamed(preamble, "theReferences")) {
-      const href = r.attrs["xlink:href"];
-      const m = this.byId.get(Members.href(r) ?? "");
-      if (m !== undefined) {
-        out.push(m);
-      } else if (href?.startsWith("#") === true) {
+    for (const [id, href] of Members.references(preamble)) {
+      const named = this.byId.get(id);
+      if (named !== undefined) {
+        named.forEach((m) => out.push(m));
+      } else if (href.startsWith("#")) {
         return href;
       }
     }
     return out;
+  }
+
+  /**
+   * What a preamble refers to, each id once with its `xlink:href`: a dataset that gives many
+   * members one id, and refers to it as often, would else be read many times over. Of `#id` and
+   * `id` the first is kept, since it says that the dataset holds the member.
+   */
+  private static references(preamble: XmlElement): Map<string, string> {
+    const found = new Map<string, string>();
+    for (const r of childrenNamed(preamble, "theReferences")) {
+      const id = Members.href(r);
+      if (id !== undefined && !found.get(id)?.startsWith("#")) {
+        found.set(id, r.attrs["xlink:href"] ?? "");
+      }
+    }
+    return found;
+  }
+
+  /**
+   * The parts that no preamble links to and whose header names none: what they say would be lost
+   * with nothing said.
+   */
+  orphans(preambles: readonly XmlElement[]): XmlElement[] {
+    const ids = new Set<string | undefined>(preambles.map((p) => p.attrs["gml:id"]));
+    const named = new Set(preambles.flatMap((p) => [...Members.references(p).keys()]));
+    const linked = new Set([...named].flatMap((id) => this.byId.get(id) ?? []));
+    return this.all.filter((m) => {
+      const header = Members.href(find(m, ["header"]));
+      return isPart(m) && !linked.has(m) && (header === undefined || !ids.has(header));
+    });
   }
 
   /** The parts linked or naming the preamble as header, in document order. */
@@ -336,6 +244,17 @@ class Members {
     }
     return [...chosen].sort((a, b) => (this.order.get(a) ?? 0) - (this.order.get(b) ?? 0));
   }
+}
+
+/**
+ * What the dataset holds of its warnings' extent and is not drawn. A `NavwarnAreaAffected` has a
+ * shape of its own; the one recorded (AVINAV TOULON 13/2026) lies 49 NM from its warning.
+ */
+const AFFECTED = "the source gives an area affected, which is not drawn";
+
+/** `reason`, with the dataset's area affected named after it when there is one. */
+function withAffected(members: Members, reason: string | undefined): string | undefined {
+  return members.affected ? [reason, AFFECTED].filter((r) => r !== undefined).join("; ") : reason;
 }
 
 function isPart(m: XmlElement): boolean {
@@ -353,15 +272,6 @@ function cancelsOf(linked: readonly XmlElement[], keyBy: S124KeyBy): WarningKey[
     .flatMap((r) => childrenNamed(r, "messageSeriesIdentifier").map((m) => idOf(m, keyBy)))
     .filter((s): s is SeriesId => typeof s !== "string")
     .map((s) => s.key);
-}
-
-function locate(parts: readonly XmlElement[], serviceArea: BBox): Located {
-  const geometries = parts.flatMap((p) => childrenNamed(p, "geometry"));
-  if (geometries.length === 0) {
-    return { geometry: [], unlocatedReason: "the source gives no geometry" };
-  }
-  const read = geometries.map(shapesOf);
-  return sourceGeometry(read.every((s) => s !== undefined) ? read.flat() : undefined, serviceArea);
 }
 
 /** Issue, start and end. An end needs the preamble's cancellation date or an end in every part. */
@@ -409,7 +319,7 @@ function warningOf(
     ...timesOf(preamble, parts),
     area: locationName(find(preamble, ["generalArea"])),
     locality: locationName(find(preamble, ["locality"])),
-    unlocatedReason: located.unlocatedReason
+    unlocatedReason: withAffected(members, located.unlocatedReason)
   };
   return {
     key: id.key,
@@ -448,13 +358,18 @@ export function readS124Dataset(
   const members = new Members(root);
   const warnings: WarningObservation[] = [];
   const problems: string[] = [];
-  for (const preamble of members.all.filter((m) => localName(m.name) === "NavwarnPreamble")) {
+  const preambles = members.all.filter((m) => localName(m.name) === "NavwarnPreamble");
+  for (const preamble of preambles) {
     const w = warningOf(preamble, members, link, serviceArea, keyBy);
     if (typeof w === "string") {
       problems.push(w);
     } else {
       warnings.push(w);
     }
+  }
+  // A dataset without a preamble gives no warning, which its reader says itself.
+  for (const part of preambles.length === 0 ? [] : members.orphans(preambles)) {
+    problems.push(`the part ${part.attrs["gml:id"] ?? "without an id"} belongs to no warning`);
   }
   return { warnings, problems };
 }

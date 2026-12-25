@@ -1,7 +1,8 @@
 import type { Position } from "../foundation/geometry";
+import type { WarningKey } from "../foundation/key";
 import type { NavWarning } from "../foundation/model";
 import { Notifier, type PathValue } from "./notifications";
-import { relevance, type RelevanceSettings } from "./relevance";
+import { relevance, type Notice, type RelevanceSettings, type Vessel } from "./relevance";
 import { activeRoute, readVessel, routeResourceWaypoints } from "./vessel";
 
 export const EVALUATE_EVERY_MS = 1000;
@@ -18,9 +19,10 @@ export interface WatchHost {
   readonly course: (() => Promise<unknown>) | undefined;
   /** A route resource by id; `undefined` when the server has no Resources API. */
   readonly route: ((id: string) => Promise<unknown>) | undefined;
-  send(values: PathValue[]): void;
-  /** Sends again what an earlier send left owed, if anything; called with every evaluation. */
-  retry?(): void;
+  /** Delivers notifications: called at each evaluation, also with none. */
+  send(values: readonly PathValue[]): void;
+  /** The boat as last known, kept while the plugin is stopped. */
+  readonly boat: { last: Vessel | undefined };
   /** What keeps notifications from being whole, for the plugin status; `undefined` when nothing. */
   problem(text: string | undefined): void;
   onError(error: unknown): void;
@@ -52,11 +54,15 @@ interface RouteState {
 
 /**
  * The route after a read. A read that failed, or that gave a route that
- * cannot be used, keeps the waypoints last read, so it does not end a `warn`
+ * cannot be used, keeps the waypoints last read, so it does not end a notice
  * as if the boat were clear of the warning; the status names the failure and
- * says which route is checked. A read that gives no active route ends them.
+ * says which route is checked. A read that gives no active route ends them. A read
+ * of the same route keeps the array of before, whose distances are measured already.
  */
 function afterRead(before: RouteState, next: RouteState): RouteState {
+  if (sameWaypoints(before.waypoints, next.waypoints)) {
+    return { ...next, waypoints: before.waypoints };
+  }
   if (next.failed === undefined || before.waypoints === undefined) {
     return next;
   }
@@ -65,6 +71,14 @@ function afterRead(before: RouteState, next: RouteState): RouteState {
     problem: `${next.failed}; the route last read is checked`,
     failed: next.failed
   };
+}
+
+function sameWaypoints(a: Position[] | undefined, b: Position[] | undefined): boolean {
+  return (
+    a !== undefined &&
+    a.length === b?.length &&
+    a.every((p, i) => p[0] === b[i]?.[0] && p[1] === b[i]?.[1])
+  );
 }
 
 /** The active route's waypoints, `undefined` for none, or why they cannot be used. */
@@ -92,6 +106,17 @@ async function routeState(host: WatchHost): Promise<RouteState> {
   } catch (e) {
     const problem = `the active route could not be read: ${describe(e)}`;
     return { waypoints: undefined, problem, failed: problem };
+  }
+}
+
+/** What the server holds at a path of the vessel; one that cannot be read is as one it does not
+ *  hold, so the others still count and the notices are judged. */
+function readPath(host: WatchHost, path: string): unknown {
+  try {
+    return host.read(path);
+  } catch (e) {
+    host.onError(e);
+    return undefined;
   }
 }
 
@@ -126,16 +151,13 @@ function routeReader(host: WatchHost, install: (route: RouteState) => void): () 
 }
 
 /**
- * Raises and clears the warning notifications (plan §7.2). Without a current
- * vessel position nothing is raised or cleared except the notices of warnings
- * that are no longer in force, which end, and an `alert` or `warn` whose last
- * send was not confirmed, which is sent again as it was tried; the status says why. A route that cannot
- * be read is named in the status, and the other checks go on.
+ * Raises and clears the warning notifications (plan §7.2). The boat is where it was last known to
+ * be: without a current position the status says so. A route that cannot be read is named in the
+ * status, and the other checks go on.
  */
-export function startWatch(
-  host: WatchHost,
-  notifier: Notifier = new Notifier((values) => host.send(values))
-): Watch {
+export function startWatch(host: WatchHost): Watch {
+  const { boat } = host;
+  const notifier = new Notifier((values) => host.send(values));
   let route: RouteState = {
     waypoints: undefined,
     problem:
@@ -147,36 +169,26 @@ export function startWatch(
 
   const evaluate = (): void => {
     try {
-      // What a removal left unsent first; a send that fails here leaves it for the next
-      // evaluation and does not keep this one from judging the notifications.
-      host.retry?.();
-    } catch (e) {
-      host.onError(e);
-    }
-    try {
       const nowMs = host.now();
       const warnings = host.warnings(nowMs);
-      const vessel = readVessel((p) => host.read(p), nowMs);
+      const { vessel, problem } = readVessel((p) => readPath(host, p), nowMs);
+      const last = vessel ?? boat.last;
+      boat.last = last;
+      const by =
+        last === undefined
+          ? "no notifications"
+          : "notifications use the boat's last known position";
       const problems = [
-        ...(typeof vessel === "string" ? [`notifications not updated: ${vessel}`] : []),
+        ...(problem === undefined ? [] : [`${by}: ${problem}`]),
         ...(route.problem === undefined ? [] : [route.problem])
       ];
       // The status first: it holds even when sending the notifications fails.
       host.problem(problems.length > 0 ? problems.join("; ") : undefined);
-      if (typeof vessel === "string") {
-        // Only whether a warning is still in force can be judged; what was raised,
-        // also before a restart, stays until the boat's position is known again. A
-        // warning that has lost its shape is still in force and keeps its notice too.
-        const inForce = new Set(
-          warnings.filter((w) => w.state.status === "inForce").map((w) => w.key)
-        );
-        notifier.endExcept(inForce, warnings);
-      } else {
-        notifier.update(
-          relevance(warnings, vessel, route.waypoints, host.settings, notifier.raised()),
-          warnings
-        );
-      }
+      const notices =
+        last === undefined
+          ? new Map<WarningKey, Notice>()
+          : relevance(warnings, last, route.waypoints, host.settings, notifier.notices());
+      notifier.update(notices, warnings, nowMs);
     } catch (e) {
       host.onError(e);
     }

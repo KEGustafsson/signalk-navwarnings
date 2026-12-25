@@ -1,5 +1,5 @@
 import type { SourceRead } from "../../src/foundation/model";
-import { CCG_S124, ccgS124, makeCcgS124 } from "../../src/sources/ccg-s124";
+import { CCG_S124, ccgS124, makeCcgS124, summaryIdentifier } from "../../src/sources/ccg-s124";
 import { ADAPTERS } from "../../src/sources/registry";
 import { context, fixture } from "../helpers/make";
 import { makeSigner } from "../helpers/secom-signer";
@@ -266,6 +266,32 @@ describe("invariant 1: a read that is not whole withdraws nothing", () => {
     ]);
   });
 
+  test("a summary read again with an item that does not read withdraws nothing", async () => {
+    // The first summary misses B; the second lists it, but without its change time. Before: the
+    // two readable lists agreed, the read was complete and B was withdrawn.
+    const s = server();
+    const adapter = makeCcgS124();
+    await readOnce(adapter, s);
+    const [b] = s.items.splice(3, 1);
+    let summaries = 0;
+    const f = fetchFrom(s);
+    const partial = (async (input: Parameters<typeof fetch>[0]) => {
+      if (String(input).includes("/object/summary") && ++summaries === 2) {
+        const { info_lastModifiedDate: _, ...unread } = b!;
+        s.items.push(unread as Item);
+        const res = await f(input);
+        s.items.pop();
+        return res;
+      }
+      return f(input);
+    }) as typeof fetch;
+    const r = await adapter.read(context(partial, READ_AT));
+    expect([outcome(r), r.warnings.length]).toEqual([
+      "parse: a CCG S-124 summary item has no reference, change time or status",
+      8
+    ]);
+  });
+
   test("a summary item without a status keeps the warning held for it", async () => {
     const s = server();
     const adapter = makeCcgS124();
@@ -442,6 +468,82 @@ describe("invariant 1: a read that is not whole withdraws nothing", () => {
     s.objects.set(s.items[0]!.dataReference, TEST_SIGNER.object("<!DOCTYPE x><x/>"));
     const r = await readOnce(makeCcgS124({ signer: TEST_MRN }), s);
     expect(outcome(r)).toMatch(/^parse: a CCG S-124 dataset is not XML it reads: a document type/);
+  });
+});
+
+describe("a dataset that does not read leaves the others read", () => {
+  const spoil = (s: Server, n: number, how: "signature" | "text"): void => {
+    const ref = s.items[n]!.dataReference;
+    const o = s.objects.get(ref)!;
+    s.objects.set(
+      ref,
+      how === "signature"
+        ? { ...o, data: Buffer.from("<x/>").toString("base64") }
+        : TEST_SIGNER.object("<x>")
+    );
+  };
+
+  // [the way datasets are fetched, the ones that do not read]
+  test.each([
+    ["by pages", 0, [0]],
+    ["by pages", 0, [3]],
+    ["by pages", 0, [0, 1, 2, 3]],
+    ["one by one", 40, [0]],
+    ["one by one", 40, [0, 1, 2, 3]]
+  ])("%s (%i), with %j unread", async (_way, oneByOne, bad) => {
+    const s = server();
+    resign(s);
+    s.cap = 2;
+    bad.forEach((n, i) => spoil(s, n, i % 2 === 0 ? "signature" : "text"));
+    const good = s.items.filter((_, n) => !bad.includes(n)).map((i) => i.info_identifier);
+    const adapter = makeCcgS124({ signer: TEST_MRN, oneByOne });
+    const r = await readOnce(adapter, s);
+    expect([outcome(r).split(":")[0], r.warnings.map((w) => summaryIdentifier(w)).sort()]).toEqual([
+      "parse",
+      good.sort()
+    ]);
+    // The ones that did not read are asked for again, and the read is then whole.
+    for (const [n, o] of OBJECTS.dataResponseObject.entries()) {
+      s.objects.set(s.items[n]!.dataReference, TEST_SIGNER.object(xmlOf(o)));
+    }
+    const next = await readOnce(adapter, s);
+    expect([outcome(next), next.warnings.length]).toEqual(["complete", 8]);
+  });
+
+  test("a summary item that does not read leaves the others read, and drops nothing held", async () => {
+    const s = server();
+    const [bad, gone] = s.items;
+    const modified = bad!.info_lastModifiedDate;
+    delete (bad as Partial<Item>).info_lastModifiedDate;
+    const adapter = makeCcgS124();
+    const first = await readOnce(adapter, s);
+    bad!.info_lastModifiedDate = modified;
+    const second = await readOnce(adapter, s);
+    // One held is no longer listed while an item does not read: which one that is, is not known.
+    delete (bad as Partial<Item>).info_lastModifiedDate;
+    s.items.splice(s.items.indexOf(gone!), 1);
+    const third = await readOnce(adapter, s);
+    const unread = "parse: a CCG S-124 summary item has no reference, change time or status";
+    expect([first, second, third].map((r) => [outcome(r), r.warnings.length])).toEqual([
+      [unread, 7],
+      ["complete", 8],
+      [unread, 8]
+    ]);
+  });
+
+  test("a service that is down is not asked for every changed dataset", async () => {
+    const s = server();
+    const f = fetchFrom(s);
+    let asked = 0;
+    const down = (async (input: Parameters<typeof fetch>[0]) => {
+      if (String(input).includes("dataReference=")) {
+        asked += 1;
+        throw new TypeError("fetch failed");
+      }
+      return f(input);
+    }) as typeof fetch;
+    const r = await makeCcgS124().read(context(down, READ_AT));
+    expect([outcome(r).split(":")[0], asked]).toEqual(["network", 4]);
   });
 });
 

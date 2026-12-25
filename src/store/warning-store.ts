@@ -7,6 +7,14 @@ import { emptyState, type StoreState } from "./state";
 
 type Listener = () => void;
 
+/** The warnings made from a state, which stay right from `from` until just before `until`. */
+interface View {
+  readonly from: number;
+  /** The first end time after `from`: a warning then expires. */
+  readonly until: number;
+  readonly warnings: NavWarning[];
+}
+
 /**
  * Holds the state, applies reads and clock steps to it, and tells listeners
  * when it changed. All lifecycle rules are in `reduce.ts` and `project.ts`.
@@ -16,6 +24,10 @@ export class WarningStore {
   private readonly listeners = new Set<Listener>();
   /** Each warning's status at the last notification, to see a clock step change one. */
   private statuses = "";
+  /** By the state each was made from: a warning's state changes with a read or an end time only. */
+  private views = new WeakMap<StoreState, View>();
+  /** The state as the sources last asked for report it, so that its view is found again. */
+  private shown: { state: StoreState; isRead: IsRead; read: StoreState } | undefined;
 
   constructor(
     initial: StoreState = emptyState(),
@@ -45,10 +57,35 @@ export class WarningStore {
 
   /**
    * The warnings with their state at `nowMs`, in key order: every warning in the
-   * store, or with `isRead` only what the sources that are read report (plan §6.5).
+   * store, or with `isRead` only what the sources that are read report (plan §6.5). The same
+   * list is given until a read, or the next end time, changes it: notifications ask for it every
+   * second (plan §10).
    */
-  warnings(nowMs: number, isRead?: IsRead): NavWarning[] {
-    return projectAll(isRead === undefined ? this.state : readState(this.state, isRead), nowMs);
+  warnings(nowMs: number, isRead?: IsRead): readonly NavWarning[] {
+    if (isRead === undefined) {
+      return this.view(this.state, nowMs);
+    }
+    if (this.shown?.state !== this.state || this.shown.isRead !== isRead) {
+      this.shown = { state: this.state, isRead, read: readState(this.state, isRead) };
+    }
+    return this.view(this.shown.read, nowMs);
+  }
+
+  private view(state: StoreState, nowMs: number): readonly NavWarning[] {
+    const known = this.views.get(state);
+    if (known !== undefined && known.from <= nowMs && nowMs < known.until) {
+      return known.warnings;
+    }
+    const warnings = projectAll(state, nowMs);
+    let until = Infinity;
+    for (const w of warnings) {
+      const end = parseIso(w.validUntil);
+      if (end !== undefined && end > nowMs) {
+        until = Math.min(until, end);
+      }
+    }
+    this.views.set(state, { from: nowMs, until, warnings });
+    return warnings;
   }
 
   snapshot(): StoreState {
@@ -64,7 +101,7 @@ export class WarningStore {
   }
 
   private statusesAt(nowMs: number, state: StoreState = this.state): string {
-    return projectAll(state, nowMs)
+    return this.view(state, nowMs)
       .map((w) => `${w.key}=${w.state.status}`)
       .join(",");
   }

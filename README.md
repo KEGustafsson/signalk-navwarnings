@@ -87,15 +87,18 @@ check it against the text. A warning whose position cannot be read is listed as 
 the reason, never placed at a guessed point.
 
 A warning in force near the boat raises a Signal K notification at
-`notifications.navigation.navWarnings.<key>`: `alert`, with sound, when the boat is inside it or
-within the alert distance (1 NM by default); `warn` when the boat's course over the look-ahead
-time (30 min by default) or its active route passes within that distance. A notification ends
-as `normal` when the boat is clear of it or the warning ends. A raised notification's message ends
-with "Unofficial copy: keep NAVTEX and VHF.", and its `data.notice` carries the full notice. Without a current vessel position
-no notification is raised or cleared, except that one for a warning no longer in force still
-ends and an `alert` or `warn` whose last send was not confirmed is sent again as it was, and the
-plugin status says so. An unlocated warning raises
-no notification. No notification does not mean clear water.
+`notifications.navigation.navWarnings.<key>`: `warn`, with sound, when the boat is inside it or
+within the alert distance (1 NM by default); `alert`, without sound, when the boat's course over the
+look-ahead time (30 min by default) or its active route passes within that distance. One for a
+warning whose start time has not come is an `alert` that says from when. A notification ends as
+`normal` when the boat is clear of the warning or the warning ends. While it is raised its message
+ends with "Unofficial copy: keep NAVTEX and VHF.", and its `data.notice` carries the full notice.
+
+Without a current vessel position the last known one counts, with the course and speed the boat had
+there, and the plugin status says so. A boat that has moved since can then get a notification it
+should not, or miss one. Before any position is known there are none.
+
+An unlocated warning raises no notification. No notification does not mean clear water.
 
 The warnings and the sources are served under `/plugins/signalk-navwarnings`:
 

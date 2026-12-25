@@ -17,10 +17,10 @@ import type { WarningsAnswer } from "./foundation/model";
 import { MINUTE_MS } from "./foundation/time";
 import { warningResourceProviders } from "./publish/resource-provider";
 import { vesselPosition } from "./publish/vessel";
-import { Notifier } from "./publish/notifications";
 import { OwnValues } from "./publish/own-values";
+import type { Vessel } from "./publish/relevance";
 import { startWatch, type Watch } from "./publish/watch";
-import { startPolling } from "./sources/poller";
+import { SourcePolls } from "./sources/polls";
 import { ADAPTERS } from "./sources/registry";
 import { coverage, readSources } from "./store/coverage";
 import type { IsRead } from "./store/read-sources";
@@ -32,19 +32,24 @@ import { WarningStore } from "./store/warning-store";
  *  neither loads a file that a save under way is about to replace nor opens a second writer. */
 interface Held {
   readonly store: WarningStore;
+  /** Resolves when no write is under way; rejects when the last one failed. One that fails is tried
+   *  again once. */
+  readonly written: () => Promise<void>;
   /** What went wrong loading or saving, by which of the two. */
   readonly problems: Map<string, string>;
   /** `refresh` shows the status again; set while the plugin runs. */
   readonly shown: { refresh: (() => void) | undefined };
-  /** The notifications the plugin holds in the server's data tree. */
+  /** Delivers the notifications. Kept across stop and start with what has not arrived, such as an
+   *  end that the server lost at the stop. */
   readonly own: OwnValues;
-  /** What notifications were sent. Kept across stop and start, so that a removal that
-   *  failed at stop is sent at the next start. */
-  readonly notifier: Notifier;
+  /** The boat as last known, kept across stop and start. */
+  readonly boat: { last: Vessel | undefined };
 }
 
 interface Runtime {
   answer(): WarningsAnswer;
+  /** Starts and stops only the sources that these settings switch. */
+  setSources(config: unknown): void;
   stop(): void;
 }
 
@@ -86,13 +91,26 @@ function openStore(app: ServerAPI): Held {
     app,
     (values) =>
       app.handleMessage(PLUGIN_ID, { updates: [{ values }] } as unknown as Partial<Delta>),
-    (e) => app.error(`own values: ${describe(e)}`)
+    (e) => app.error(`notifications: ${describe(e)}`)
   );
   // A server that keeps its values across a restart still holds what an earlier run sent:
   // notes, regions and notifications that ended since. They are removed, not overwritten.
   own.removeAll();
-  const notifier = new Notifier((values) => own.update(values));
-  return { store, problems, shown, own, notifier };
+  const written = async (): Promise<void> => {
+    await file.idle();
+    const failed = problems.get("save");
+    if (failed !== undefined) {
+      // Told now: the server may not wait until the second try has ended.
+      app.error(`${failed}; trying again`);
+      file.save(store.snapshot());
+      await file.idle();
+    }
+    const problem = problems.get("save");
+    if (problem !== undefined) {
+      throw new Error(problem);
+    }
+  };
+  return { store, written, problems, shown, own, boat: { last: undefined } };
 }
 
 /**
@@ -152,38 +170,40 @@ function registerExtension(app: ServerAPI, running: () => boolean): void {
  * Raises and clears the warning notifications (plan §7.2). What keeps them
  * from being whole, such as no vessel position, is in the status.
  */
-function startNotifications(app: ServerAPI, config: unknown, held: Held, isRead: IsRead): Watch {
+function startNotifications(
+  app: ServerAPI,
+  config: unknown,
+  held: Held,
+  isRead: () => IsRead
+): Watch {
   const { store, problems } = held;
   const resources = (app as Partial<ServerAPI>).resourcesApi;
-  return startWatch(
-    {
-      warnings: (nowMs) => store.warnings(nowMs, isRead),
-      read: (p) => app.getSelfPath(p),
-      course: typeof app.getCourse === "function" ? () => app.getCourse() : undefined,
-      route:
-        typeof resources?.getResource === "function"
-          ? (id) => resources.getResource("routes", id)
-          : undefined,
-      send: (values) => held.own.update(values),
-      retry: () => held.own.retry(),
-      problem: (text) => {
-        const before = problems.get("notifications");
-        if (text === before) {
-          return;
-        }
-        if (text === undefined) {
-          problems.delete("notifications");
-        } else {
-          problems.set("notifications", text);
-        }
-        held.shown.refresh?.();
-      },
-      onError: (e) => app.error(`notifications: ${describe(e)}`),
-      now: Date.now,
-      settings: readNotificationSettings(config)
+  return startWatch({
+    warnings: (nowMs) => store.warnings(nowMs, isRead()),
+    read: (p) => app.getSelfPath(p),
+    course: typeof app.getCourse === "function" ? () => app.getCourse() : undefined,
+    route:
+      typeof resources?.getResource === "function"
+        ? (id) => resources.getResource("routes", id)
+        : undefined,
+    send: (values) => held.own.update(values),
+    boat: held.boat,
+    problem: (text) => {
+      const before = problems.get("notifications");
+      if (text === before) {
+        return;
+      }
+      if (text === undefined) {
+        problems.delete("notifications");
+      } else {
+        problems.set("notifications", text);
+      }
+      held.shown.refresh?.();
     },
-    held.notifier
-  );
+    onError: (e) => app.error(`notifications: ${describe(e)}`),
+    now: Date.now,
+    settings: readNotificationSettings(config)
+  });
 }
 
 /**
@@ -193,12 +213,12 @@ function startNotifications(app: ServerAPI, config: unknown, held: Held, isRead:
  */
 function startService(
   app: ServerAPI,
-  store: WarningStore,
-  answer: () => WarningsAnswer
+  answer: () => WarningsAnswer,
+  onChange: (listener: () => void) => () => void
 ): () => void {
   const service = warningsService({
     answer,
-    onStoreChange: (listener) => store.onChange(listener),
+    onStoreChange: onChange,
     onError: (e) => app.error(`warnings service listener: ${describe(e)}`)
   });
   const unregister = registerService(service.api);
@@ -210,14 +230,17 @@ function startService(
 
 /**
  * Starts one poller per enabled source and keeps the status current. With no
- * source enabled it still answers, with what the store holds and every source
- * listed as off (invariant 2).
+ * source enabled it still answers, with no warnings and every source listed as
+ * off (invariant 2).
  */
 function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
   const { store, problems } = held;
-  const sources = readSettings(config, ADAPTERS);
+  // What ended a day ago or more goes now, with its notices: the day may have passed while the
+  // plugin was stopped (plan §6.3).
+  store.tick(Date.now());
+  let sources = readSettings(config, ADAPTERS);
   // What is shown comes from the sources that are read (plan §6.5); the store keeps the rest.
-  const isRead = readSources(sources);
+  let isRead = readSources(sources);
 
   const answer = (): WarningsAnswer => {
     const nowMs = Date.now();
@@ -237,7 +260,7 @@ function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
     }
   };
 
-  const watch = startNotifications(app, config, held, isRead);
+  const watch = startNotifications(app, config, held, () => isRead);
   const changed = (): void => {
     showStatus();
     watch.evaluate();
@@ -245,37 +268,67 @@ function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
 
   const unsubscribe = store.onChange(changed);
   held.shown.refresh = showStatus;
-  const pollers = sources
-    .filter((s) => s.enabled)
-    .map((s) =>
-      startPolling({
-        adapter: s.adapter,
-        intervalMs: s.intervalMs,
-        onRead: (read) => store.apply(read, s.descriptor),
-        onError: (e) => app.error(`${s.descriptor.id}: ${describe(e)}`)
-      })
-    );
+  const polls = new SourcePolls(
+    (read, source) => store.apply(read, source),
+    (e, source) => app.error(`${source.id}: ${describe(e)}`)
+  );
+  polls.set(sources.filter((s) => s.enabled));
   // A warning also leaves the chart when its end time passes, with no change to the store.
   const ticker = setInterval(() => {
     store.tick(Date.now());
     changed();
   }, MINUTE_MS);
   changed();
-  const stopService = startService(app, store, answer);
+  /** Tells the service's listeners of a switched source: the answer changes with no store change. */
+  const switched = new Set<() => void>();
+  const stopService = startService(app, answer, (listener) => {
+    const off = store.onChange(listener);
+    switched.add(listener);
+    return () => {
+      off();
+      switched.delete(listener);
+    };
+  });
 
   return {
     answer,
+    setSources: (next) => {
+      sources = readSettings(next, ADAPTERS);
+      isRead = readSources(sources);
+      polls.set(sources.filter((s) => s.enabled));
+      changed();
+      for (const listener of [...switched]) {
+        listener();
+      }
+    },
     stop: () => {
       stopService();
-      for (const poller of pollers) {
-        poller.stop();
-      }
+      polls.stop();
       clearInterval(ticker);
       unsubscribe();
       held.shown.refresh = undefined;
       watch.stop();
+      held.own.stop();
     }
   };
+}
+
+/**
+ * What the server waits for after a stop: before it exits the last write (plan §6.4), and before it
+ * starts the plugin again nothing, since a disk that hangs would keep the plugin off. A write that
+ * fails then is logged: a plugin that is stopped shows no status of its own.
+ */
+function lastWrite(
+  app: ServerAPI,
+  held: Held | undefined,
+  reason: string | undefined
+): Promise<void> | undefined {
+  const written = held?.written();
+  if (reason === "shutdown") {
+    return written;
+  }
+  written?.catch((e: unknown) => app.error(describe(e)));
+  return undefined;
 }
 
 /** Saves the plugin's settings; rejects when the server cannot. */
@@ -362,8 +415,9 @@ function navWarnings(app: ServerAPI): Plugin {
       };
     }
     config = next;
-    runtime.stop();
-    runtime = startRuntime(app, next, held);
+    // Not a restart: that would read every source again, and end each notification and sound
+    // it again.
+    runtime.setSources(next);
     return { ok: true };
   }
 
@@ -390,10 +444,11 @@ function navWarnings(app: ServerAPI): Plugin {
         saveRegrouped(moved, held);
       }
     },
-    stop: () => {
+    stop: (options) => {
       lifecycle += 1;
       runtime?.stop();
       runtime = undefined;
+      return lastWrite(app, held, options?.reason);
     },
     registerWithRouter: (router) => {
       registerRoutes(router as unknown as RouterLike, {

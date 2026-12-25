@@ -1,9 +1,9 @@
-import { destination } from "../../src/foundation/distance";
+import * as distance from "../../src/foundation/distance";
 import type { Position } from "../../src/foundation/geometry";
 import type { NavWarning } from "../../src/foundation/model";
 import { toIso } from "../../src/foundation/time";
 import { NOTIFICATION_ROOT, type PathValue } from "../../src/publish/notifications";
-import { Notifier } from "../../src/publish/notifications";
+import { OwnValues } from "../../src/publish/own-values";
 import {
   activeRoute,
   readVessel,
@@ -20,6 +20,8 @@ import {
 import { answerAt, complete, key, observation, T0, emptied } from "../helpers/make";
 
 /** Plan §7.2: the watch that reads the boat and the route and raises notifications. */
+
+const { destination } = distance;
 
 const NM = 1852;
 const BUOY: Position = [20, 60];
@@ -46,6 +48,7 @@ function host(overrides: Partial<WatchHost> = {}) {
     course: async () => ({ activeRoute: null }),
     route: undefined,
     send: (values) => sent.push(...values),
+    boat: { last: undefined },
     problem: (text) => problems.push(text),
     onError: (e) => errors.push(e),
     now: () => T0,
@@ -61,7 +64,7 @@ function host(overrides: Partial<WatchHost> = {}) {
     setWarnings: (ws: readonly NavWarning[]) => {
       warnings = ws;
     },
-    states: () => sent.filter((v) => v.path === PATH).map((v) => v.value?.state ?? null)
+    states: () => sent.filter((v) => v.path === PATH).map((v) => v.value.state)
   };
 }
 
@@ -69,23 +72,34 @@ beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
 
 describe("readVessel and routeWaypoints", () => {
-  test("a missing or old position is a reason, old course and speed are dropped", () => {
-    const at = (values: Record<string, unknown>) => (p: string) => values[p];
-    expect(readVessel(at({}), T0)).toBe("no vessel position");
-    expect(
-      readVessel(at({ "navigation.position": position(BUOY, T0 - VESSEL_MAX_AGE_MS - 1) }), T0)
-    ).toBe("the vessel position is older than 2 min");
-    const old = toIso(T0 - VESSEL_MAX_AGE_MS - 1);
-    expect(
+  test("a missing or old position has its reason, and an old one counts", () => {
+    const at = (p: string) =>
+      p === "navigation.position" ? position(BUOY, T0 - VESSEL_MAX_AGE_MS - 1) : undefined;
+    expect([readVessel(() => undefined, T0), readVessel(at, T0)]).toEqual([
+      { problem: "no vessel position" },
+      { vessel: { position: BUOY }, problem: "the vessel position is older than 2 min" }
+    ]);
+  });
+
+  test("course and speed count unless they are over 2 min older than the position", () => {
+    const HOUR = 3_600_000;
+    const course = (positionMs: number, takenMs: number) =>
       readVessel(
-        at({
-          "navigation.position": position(BUOY),
-          "navigation.courseOverGroundTrue": { value: 1, timestamp: old },
-          "navigation.speedOverGround": { value: 3, timestamp: toIso(T0) }
-        }),
+        (p) =>
+          p === "navigation.position"
+            ? position(BUOY, positionMs)
+            : { value: 1, timestamp: toIso(takenMs) },
         T0
-      )
-    ).toEqual({ position: BUOY, sogMs: 3 });
+      ).vessel;
+    const [counts, not] = [{ position: BUOY, cogRad: 1, sogMs: 1 }, { position: BUOY }];
+    // Now, and with an old position: the GPS fell silent, or the clock is ahead of GPS time.
+    for (const ms of [T0, T0 - HOUR]) {
+      expect(course(ms, ms - VESSEL_MAX_AGE_MS)).toEqual(counts);
+      expect(course(ms, ms - VESSEL_MAX_AGE_MS - 1)).toEqual(not);
+    }
+    // The clock is behind GPS time, which the position has and the course of a VTG sentence has not.
+    expect(course(T0 + HOUR, T0)).toEqual(counts);
+    expect(course(T0 + HOUR, T0 - VESSEL_MAX_AGE_MS - 1)).toEqual(not);
   });
 
   test("the active route is its waypoints, its route resource, none, or why it cannot be used", () => {
@@ -158,13 +172,13 @@ describe("startWatch", () => {
     const t = host();
     const watch = startWatch(t.h);
     await jest.advanceTimersByTimeAsync(0);
-    expect(t.states()).toEqual(["alert"]);
+    expect(t.states()).toEqual(["warn"]);
     expect(t.problems.at(-1)).toBeUndefined();
     watch.stop();
-    expect(t.states()).toEqual(["alert", null]);
+    expect(t.states()).toEqual(["warn", "normal"]);
     expect(t.problems.at(-1)).toBeUndefined();
     await jest.advanceTimersByTimeAsync(ROUTE_EVERY_MS * 2);
-    expect(t.states()).toEqual(["alert", null]);
+    expect(t.states()).toEqual(["warn", "normal"]);
   });
 
   test("evaluates every second and on demand", async () => {
@@ -172,10 +186,10 @@ describe("startWatch", () => {
     const watch = startWatch(t.h);
     t.self.set("navigation.position", position(destination(BUOY, Math.PI, 5 * NM)));
     await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
-    expect(t.states()).toEqual(["alert", "normal"]);
+    expect(t.states()).toEqual(["warn", "normal"]);
     t.self.set("navigation.position", position(BUOY));
     watch.evaluate();
-    expect(t.states()).toEqual(["alert", "normal", "alert"]);
+    expect(t.states()).toEqual(["warn", "normal", "warn"]);
     watch.stop();
   });
 
@@ -184,8 +198,10 @@ describe("startWatch", () => {
     const watch = startWatch(t.h);
     t.self.delete("navigation.position");
     await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
-    expect(t.problems.at(-1)).toBe("notifications not updated: no vessel position");
-    expect(t.states()).toEqual(["alert"]);
+    expect(t.problems.at(-1)).toBe(
+      "notifications use the boat's last known position: no vessel position"
+    );
+    expect(t.states()).toEqual(["warn"]);
     watch.stop();
   });
 
@@ -195,17 +211,163 @@ describe("startWatch", () => {
     t.self.set("navigation.position", position(BUOY, T0 - VESSEL_MAX_AGE_MS - 1));
     await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
     expect(t.problems.at(-1)).toBe(
-      "notifications not updated: the vessel position is older than 2 min"
+      "notifications use the boat's last known position: the vessel position is older than 2 min"
     );
-    expect(t.states()).toEqual(["alert"]);
+    expect(t.states()).toEqual(["warn"]);
     watch.stop();
   });
 
-  test("without a position, a warning no longer in force is still cleared", async () => {
+  test("a vessel state that cannot be read is as no position: what is not reported any more ends", async () => {
     const t = host();
     const watch = startWatch(t.h);
+    t.h.read = () => {
+      throw new Error("no state");
+    };
+    await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
+    expect(t.states()).toEqual(["warn"]);
+    t.setWarnings([]);
+    await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
+    expect(t.states()).toEqual(["warn", "normal"]);
+    expect(t.problems.at(-1)).toBe(
+      "notifications use the boat's last known position: no vessel position"
+    );
+    expect(t.errors[0]).toEqual(new Error("no state"));
+    watch.stop();
+  });
+
+  /** What there is from one second on: the boat (`null`: no position) and the warnings listed. What
+   *  is not given stays as it was. */
+  interface Change {
+    readonly boat?: Position | null;
+    /** The boat makes way on this course, radians, so there is a look-ahead. */
+    readonly course?: number;
+    readonly warnings?: readonly NavWarning[];
+    /** The plugin stops and starts again in this second. */
+    readonly restarts?: true;
+  }
+  const from = (second: number) =>
+    IN_FORCE.map((w) => ({ ...w, validFrom: toIso(T0 + second * 1000) }));
+  const at = (to: Position): Change => ({
+    warnings: IN_FORCE.map((w) => ({
+      ...w,
+      geometry: w.geometry.map((g) => ({ ...g, shape: { type: "Point", coordinates: to } }))
+    }))
+  });
+  const ELSEWHERE: Position = [20, 61];
+  const NEAR: Change = { boat: BUOY, warnings: IN_FORCE };
+  const CLEAR: Change = { boat: destination(BUOY, 0, 5 * NM), warnings: IN_FORCE };
+  const LOST: Change = { boat: null };
+  const GONE: Change = { warnings: [] };
+
+  // Plan §7.2, rule 1.
+  test.each<[string, Change[], string[]]>([
+    ["it is near a warning", [NEAR, LOST], ["warn"]],
+    ["it is clear of all", [CLEAR, LOST], []],
+    ["it is heading for one", [{ ...CLEAR, course: Math.PI }, LOST], ["alert"]],
+    ["one that it is near starts", [{ boat: BUOY, warnings: from(3) }, LOST], ["alert", "warn"]],
+    [
+      "one near it is listed",
+      [{ boat: BUOY, warnings: [] }, LOST, { warnings: IN_FORCE }],
+      ["warn"]
+    ],
+    ["one is withdrawn", [NEAR, LOST, { warnings: WITHDRAWN }], ["warn", "normal"]],
+    [
+      "its source is switched off and on",
+      [NEAR, LOST, GONE, { warnings: IN_FORCE }],
+      ["warn", "normal", "warn"]
+    ],
+    [
+      "one is corrected to elsewhere and back",
+      [NEAR, LOST, at(ELSEWHERE), at(BUOY)],
+      ["warn", "normal", "warn"]
+    ],
+    [
+      "one loses its position and has it again",
+      [NEAR, LOST, { warnings: IN_FORCE.map((w) => ({ ...w, geometry: [] })) }, at(BUOY)],
+      ["warn", "normal", "warn"]
+    ],
+    ["the plugin stops and starts", [NEAR, LOST, { restarts: true }], ["warn", "normal", "warn"]],
+    ["it is known again, elsewhere", [NEAR, LOST, { boat: CLEAR.boat ?? null }], ["warn", "normal"]]
+  ])("the boat's last known position counts while there is none: %s", (_, changes, states) => {
+    let second = 0;
+    let is: Change = {};
+    const sent: string[] = [];
+    const t = host({
+      now: () => T0 + second * 1000,
+      warnings: () => is.warnings ?? [],
+      read: (p) => {
+        const values: Record<string, unknown> = {
+          ...(is.boat && {
+            "navigation.position": position(is.boat),
+            "navigation.courseOverGroundTrue": { value: is.course },
+            "navigation.speedOverGround": { value: is.course === undefined ? undefined : 5 }
+          })
+        };
+        return values[p];
+      },
+      send: (values) => sent.push(...values.map((v) => v.value.state))
+    });
+    is = { ...changes[0] };
+    let watch = startWatch(t.h);
+    for (second = 1; second <= 5; second += 1) {
+      is = { ...is, ...changes[second] };
+      if (changes[second]?.restarts === true) {
+        watch.stop();
+        watch = startWatch(t.h);
+      } else {
+        watch.evaluate();
+      }
+    }
+    // Every send, so that one repeated at each evaluation shows.
+    expect(sent).toEqual(states);
+    watch.stop();
+  });
+
+  test("a position counts however old it is, while the boat sails and at a start", () => {
+    // With the clock ahead of GPS time each position is old.
+    const t = host();
+    const sails = (northNm: number): void => {
+      const at = destination(BUOY, 0, northNm * NM);
+      t.self.set("navigation.position", position(at, T0 - VESSEL_MAX_AGE_MS - 1));
+    };
+    sails(5);
+    const watch = startWatch(t.h);
+    expect(t.states()).toEqual([]);
+    sails(0.5);
+    watch.evaluate();
+    expect(t.states()).toEqual(["warn"]);
+    expect(t.problems.at(-1)).toBe(
+      "notifications use the boat's last known position: the vessel position is older than 2 min"
+    );
+    watch.stop();
+    sails(5);
+    startWatch(t.h).stop();
+    expect(t.states()).toEqual(["warn", "normal"]);
+  });
+
+  test("before any position is known nothing is raised, and the status says so", async () => {
+    const t = host();
     t.self.delete("navigation.position");
-    t.setWarnings(WITHDRAWN);
+    const watch = startWatch(t.h);
+    await jest.advanceTimersByTimeAsync(0);
+    expect([t.states(), t.problems.at(-1)]).toEqual([[], "no notifications: no vessel position"]);
+    watch.stop();
+  });
+
+  test("a course that cannot be read leaves the position to judge by", async () => {
+    let nowMs = T0;
+    const t = host({ now: () => nowMs });
+    t.setWarnings(IN_FORCE.map((w) => ({ ...w, validFrom: toIso(T0 + EVALUATE_EVERY_MS) })));
+    const watch = startWatch(t.h);
+    const { read } = t.h;
+    t.h.read = (p) => {
+      if (p !== "navigation.position") {
+        throw new Error("no course");
+      }
+      return read(p);
+    };
+    nowMs += EVALUATE_EVERY_MS;
+    t.self.set("navigation.position", position(destination(BUOY, 0, 5 * NM), nowMs));
     await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
     expect(t.states()).toEqual(["alert", "normal"]);
     watch.stop();
@@ -223,8 +385,26 @@ describe("startWatch", () => {
     expect(t.states()).toEqual([]);
     active.waypoints = [far, destination(BUOY, 0, 5 * NM)];
     await jest.advanceTimersByTimeAsync(ROUTE_EVERY_MS);
-    expect(t.states()).toEqual(["warn"]);
+    expect(t.states()).toEqual(["alert"]);
     watch.stop();
+  });
+
+  test("the same route read again is not measured again (plan §10)", async () => {
+    const far = destination(BUOY, Math.PI, 20 * NM);
+    const t = host({
+      // A new array at each read, as the Course API gives it.
+      course: async () => ({ activeRoute: { waypoints: [far, destination(BUOY, 0, 5 * NM)] } })
+    });
+    t.self.set("navigation.position", position(far));
+    const prepared = jest.spyOn(distance, "preparePath");
+    try {
+      const watch = startWatch(t.h);
+      await jest.advanceTimersByTimeAsync(5 * ROUTE_EVERY_MS);
+      watch.stop();
+      expect(prepared.mock.calls.filter(([path]) => path.length > 1)).toHaveLength(1);
+    } finally {
+      prepared.mockRestore();
+    }
   });
 
   test("reads the route resource when the Course API gives only its href", async () => {
@@ -254,7 +434,7 @@ describe("startWatch", () => {
     const watch = startWatch(t.h);
     await jest.advanceTimersByTimeAsync(0);
     expect(asked).toEqual(["r1"]);
-    expect(t.states()).toEqual(["warn"]);
+    expect(t.states()).toEqual(["alert"]);
     expect(t.problems.at(-1)).toBeUndefined();
     watch.stop();
   });
@@ -272,57 +452,15 @@ describe("startWatch", () => {
     const b = startWatch(failing.h);
     await jest.advanceTimersByTimeAsync(0);
     expect(failing.problems.at(-1)).toBe("the active route could not be read: no such route");
-    expect(failing.states()).toEqual(["alert"]);
+    expect(failing.states()).toEqual(["warn"]);
     b.stop();
-  });
-
-  test("a notifier passed in outlives the watch: a later watch ends what an earlier one raised", async () => {
-    const t = host();
-    const notifier = new Notifier((values) => t.h.send(values));
-    startWatch(t.h, notifier).evaluate();
-    // The first watch is dropped without a stop; the boat moves away.
-    t.self.set("navigation.position", position(destination(BUOY, Math.PI, 5 * NM)));
-    const second = startWatch(t.h, notifier);
-    expect(t.states()).toEqual(["alert", "normal"]);
-    second.stop();
-    expect(t.states()).toEqual(["alert", "normal", null]);
-    jest.clearAllTimers();
-  });
-
-  test("a later watch without a position keeps what an earlier one raised while it is in force", async () => {
-    const t = host();
-    const notifier = new Notifier((values) => t.h.send(values));
-    startWatch(t.h, notifier).evaluate();
-    jest.clearAllTimers();
-    t.self.delete("navigation.position");
-    const second = startWatch(t.h, notifier);
-    await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS * 3);
-    expect(t.states()).toEqual(["alert"]);
-    expect(t.problems.at(-1)).toBe("notifications not updated: no vessel position");
-    t.setWarnings(WITHDRAWN);
-    await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
-    expect(t.states()).toEqual(["alert", "normal"]);
-    second.stop();
-  });
-
-  test("without a position, a notice stays when its warning in force loses its shape", async () => {
-    const t = host();
-    const watch = startWatch(t.h);
-    t.self.delete("navigation.position");
-    t.setWarnings(IN_FORCE.map((w) => ({ ...w, geometry: [] })));
-    await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS * 3);
-    expect(t.states()).toEqual(["alert"]);
-    t.setWarnings(WITHDRAWN);
-    await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
-    expect(t.states()).toEqual(["alert", "normal"]);
-    watch.stop();
   });
 
   test("a server without the Course API is named in the status; the boat is still checked", async () => {
     const t = host({ course: undefined });
     const watch = startWatch(t.h);
     expect(t.problems.at(-1)).toBe("the active route is not checked: the server has no Course API");
-    expect(t.states()).toEqual(["alert"]);
+    expect(t.states()).toEqual(["warn"]);
     watch.stop();
   });
 
@@ -340,7 +478,7 @@ describe("startWatch", () => {
     answer = async () => ({ activeRoute: null });
     await jest.advanceTimersByTimeAsync(ROUTE_EVERY_MS);
     expect(t.problems.at(-1)).toBeUndefined();
-    expect(t.states()).toEqual(["alert"]);
+    expect(t.states()).toEqual(["warn"]);
     watch.stop();
   });
 
@@ -377,30 +515,31 @@ describe("startWatch", () => {
     expect(t.problems.at(-1)).toBeUndefined();
   });
 
-  test("every evaluation retries what is owed, and one whose retry fails still sets the status", async () => {
-    let retries = 0;
-    let fail = true;
-    const t = host({
-      retry: () => {
-        retries += 1;
-        if (fail) {
-          throw new Error("bus down");
+  test("a notice that ends takes no other from the server, and sends none again", () => {
+    const tree = new Map<string, string>();
+    const sent: string[] = [];
+    const own = new OwnValues(
+      { deltaCache: { removeSource: () => tree.clear() } },
+      (values) => {
+        for (const { path, value } of values) {
+          tree.set(path, value.state);
+          sent.push(`${path.slice(-6)} ${value.state}`);
         }
-      }
-    });
+      },
+      () => undefined
+    );
+    const t = host({ send: (values) => own.update(values) });
+    const second = observation(key(2), { geometry: buoy.geometry });
+    t.setWarnings(answerAt(T0, [complete("a", T0, [buoy, second])]).warnings);
     const watch = startWatch(t.h);
-    t.self.delete("navigation.position");
-    await jest.advanceTimersByTimeAsync(2 * EVALUATE_EVERY_MS);
-    fail = false;
-    await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
+    expect(sent.splice(0)).toEqual(["1-2026 warn", "2-2026 warn"]);
+    t.setWarnings(IN_FORCE);
+    watch.evaluate();
+    watch.evaluate();
+    expect(sent.splice(0)).toEqual(["2-2026 normal"]);
+    expect(tree.get(PATH)).toBe("warn");
     watch.stop();
-    // Each evaluation retried; each while it failed was reported, and evaluation went on.
-    expect([
-      retries >= 4,
-      t.errors.length,
-      new Set(t.errors.map((e) => (e as Error).message)),
-      t.problems.filter((p) => p?.startsWith("notifications not updated")).length >= 2
-    ]).toEqual([true, retries - 1, new Set(["bus down"]), true]);
+    expect(tree.size).toBe(0);
   });
 
   test("an error while evaluating or clearing goes to onError, not out of the timer", async () => {
@@ -417,7 +556,7 @@ describe("startWatch", () => {
     t.self.set("navigation.position", position(destination(BUOY, Math.PI, 5 * NM)));
     await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
     const before = t.errors.length;
-    // The unsent normal is tried again each second.
+    // It is called at each evaluation, for what has not arrived.
     await jest.advanceTimersByTimeAsync(EVALUATE_EVERY_MS);
     expect(t.errors.length).toBe(before + 1);
     // Stop's clear throws too, and is reported.

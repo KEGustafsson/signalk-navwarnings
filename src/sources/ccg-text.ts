@@ -69,6 +69,37 @@ export function cancelsOf(text: string, description: string, own: WarningKey): W
   return [...keys];
 }
 
+/**
+ * A description without the page's own `Cancels NAVAREA XVII 152/2026` line, a `<div>` whose
+ * text starts so; any other `<div>` is the warning's and stays. Of `<div>`s inside each other
+ * the innermost is looked at. Read forward once: a `<div>` with no `</div>` after it ends the
+ * search, and the `</div>` found is looked for again only once it is passed.
+ */
+export function withoutCancelsLine(html: string): string {
+  let out = "";
+  let from = 0;
+  let close = -1;
+  for (let at = html.indexOf("<div"); at >= 0;) {
+    const next = html.indexOf("<div", at + 4);
+    if (close < at) {
+      close = html.indexOf("</div>", at);
+    }
+    if (close < 0) {
+      break;
+    }
+    const inner =
+      next >= 0 && next < close ? undefined : /^<div(?:\s[^<>]*)?>/.exec(html.slice(at, close));
+    if (inner !== undefined && inner !== null) {
+      if (words(htmlText(html.slice(at + inner[0].length, close))).startsWith("Cancels ")) {
+        out += html.slice(from, at);
+        from = close + "</div>".length;
+      }
+    }
+    at = next;
+  }
+  return out + html.slice(from);
+}
+
 const HEADING = /NAVAREA (XVIII|XVII) WARNINGS IN FORCE AT /g;
 const COLON_OR_LINE_END = /[:\n]/g;
 const SERIES = /^(\d{4}) SERIES: (\d{1,4}(?:, \d{1,4})*)\.$/;

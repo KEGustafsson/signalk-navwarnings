@@ -169,9 +169,16 @@ function summaryItem(item: unknown): SummaryItem | null | undefined {
   };
 }
 
-/** Every published item of the summary, or why the list is not whole. */
-export async function readSummary(ctx: ReadContext): Promise<Step<SummaryItem[]>> {
+interface Summary {
+  readonly items: SummaryItem[];
+  /** Why the items are not all the summary lists: one of them does not read. */
+  readonly unread?: ReadFailure;
+}
+
+/** Every published item of the summary that reads, or why the list is not whole. */
+async function readSummary(ctx: ReadContext): Promise<Step<Summary>> {
   const items: SummaryItem[] = [];
+  let unread: ReadFailure | undefined;
   const failure = await readPages(
     ctx,
     summaryUrl,
@@ -181,12 +188,11 @@ export async function readSummary(ctx: ReadContext): Promise<Step<SummaryItem[]>
       for (const raw of list) {
         const item = summaryItem(raw);
         if (item === undefined) {
-          return {
+          unread ??= {
             kind: "parse",
             detail: "a CCG S-124 summary item has no reference, change time or status"
           };
-        }
-        if (item !== null) {
+        } else if (item !== null) {
           items.push(item);
         }
       }
@@ -202,20 +208,7 @@ export async function readSummary(ctx: ReadContext): Promise<Step<SummaryItem[]>
       "a CCG S-124 item was listed twice; the list changed while read"
     );
   }
-  return { ok: true, value: items };
-}
-
-/** The S-124 datasets of an object answer, each after its signature checks (plan §2.9). */
-function datasets(list: readonly unknown[], label: string, signer: string): Step<string[]> {
-  const out: string[] = [];
-  for (const o of list) {
-    const signed = signedData(o, signer);
-    if (!signed.ok) {
-      return fail("parse", `a dataset of ${label} ${signed.reason}`);
-    }
-    out.push(signed.bytes.toString("utf8"));
-  }
-  return { ok: true, value: out };
+  return { ok: true, value: unread === undefined ? { items } : { items, unread } };
 }
 
 /** `NW-C-5079-26`, as the summary names a warning, from a dataset's own identifier. */
@@ -237,8 +230,19 @@ const describeDataset = (warnings: readonly WarningObservation[]): string =>
     ? `a dataset for ${datasetIdentifier(warnings) ?? warnings[0]?.identifier}`
     : `a dataset of ${warnings.length} warnings`;
 
-function parse(xml: string, link: string): Step<WarningObservation[]> {
+/** The warnings of one object of `label`, read after its signature checks (plan §2.9). */
+function readObject(
+  object: unknown,
+  label: string,
+  signer: string,
+  link: string
+): Step<WarningObservation[]> {
+  const signed = signedData(object, signer);
+  if (!signed.ok) {
+    return fail("parse", `a dataset of ${label} ${signed.reason}`);
+  }
   try {
+    const xml = signed.bytes.toString("utf8");
     const { warnings, problems } = readS124(xml, link, CCG_S124.serviceArea);
     return problems.length === 0
       ? { ok: true, value: warnings }
@@ -255,7 +259,17 @@ type Held = Map<
   { readonly modified: string; readonly warnings: readonly WarningObservation[] }
 >;
 
-/** Fetches each changed dataset by its reference, a few at a time. */
+/** Failures of the service or the network, not of one dataset: the next would fail as well. */
+const SERVICE_FAILURES: ReadonlySet<ReadFailure["kind"]> = new Set([
+  "timeout",
+  "network",
+  "stopped"
+]);
+
+/**
+ * Fetches each changed dataset by its reference, a few at a time. One that does not read does
+ * not stop the others: they would else wait behind it on every read.
+ */
 async function oneByOne(
   held: Held,
   changed: readonly SummaryItem[],
@@ -263,6 +277,7 @@ async function oneByOne(
   signer: string
 ): Promise<ReadFailure | undefined> {
   let next = 0;
+  let down = false;
   let failure: ReadFailure | undefined;
   const fetchOne = async (item: SummaryItem): Promise<ReadFailure | undefined> => {
     const url = objectUrl(item.dataReference);
@@ -271,16 +286,10 @@ async function oneByOne(
       return got.failure;
     }
     const list = got.value.dataResponseObject;
-    const xml = Array.isArray(list)
-      ? datasets(list, `CCG S-124 ${item.identifier}`, signer)
-      : undefined;
-    if (xml !== undefined && !xml.ok) {
-      return xml.failure;
-    }
-    if (xml?.value.length !== 1) {
+    if (!Array.isArray(list) || list.length !== 1) {
       return { kind: "parse", detail: `CCG S-124 ${item.identifier} has no dataset` };
     }
-    const parsed = parse(xml.value[0] as string, url);
+    const parsed = readObject(list[0], `CCG S-124 ${item.identifier}`, signer, url);
     if (!parsed.ok) {
       return parsed.failure;
     }
@@ -297,33 +306,36 @@ async function oneByOne(
     return undefined;
   };
   const worker = async (): Promise<void> => {
-    while (failure === undefined && next < changed.length) {
+    while (!down && next < changed.length) {
       const f = await fetchOne(changed[next++] as SummaryItem);
       // The first failure stands: a fetch that ends later does not clear it.
       failure ??= f;
+      down ||= f !== undefined && SERVICE_FAILURES.has(f.kind);
     }
   };
   await Promise.all(Array.from({ length: PARALLEL }, worker));
   return failure;
 }
 
-/** Fetches the full list by pages, keeping each dataset the summary names under its reference. */
-function byPages(
+/**
+ * Fetches the full list by pages, keeping each dataset the summary names under its reference.
+ * One that does not read leaves the others of its page, and the pages after it, read.
+ */
+async function byPages(
   held: Held,
   items: readonly SummaryItem[],
   ctx: ReadContext,
   signer: string
 ): Promise<ReadFailure | undefined> {
   const wanted = new Map(items.map((i) => [i.identifier, i]));
-  return readPages(ctx, bulkUrl, "the CCG S-124 list", "dataResponseObject", (list) => {
-    const xml = datasets(list, "the CCG S-124 list", signer);
-    if (!xml.ok) {
-      return xml.failure;
-    }
-    for (const dataset of xml.value) {
-      const parsed = parse(dataset, "");
+  const label = "the CCG S-124 list";
+  let unread: ReadFailure | undefined;
+  const failure = await readPages(ctx, bulkUrl, label, "dataResponseObject", (list) => {
+    for (const object of list) {
+      const parsed = readObject(object, label, signer, "");
       if (!parsed.ok) {
-        return parsed.failure;
+        unread ??= parsed.failure;
+        continue;
       }
       const id = datasetIdentifier(parsed.value);
       const item = id === undefined ? undefined : wanted.get(id);
@@ -337,6 +349,38 @@ function byPages(
     }
     return undefined;
   });
+  return unread ?? failure;
+}
+
+/**
+ * Whether a summary read again lists exactly `items`. One with an item that does not read does
+ * not say so: that item may be the warning the first read missed.
+ */
+function sameList(again: Summary, items: readonly SummaryItem[]): boolean {
+  const listed = new Set(items.map((i) => i.dataReference));
+  return (
+    again.unread === undefined &&
+    again.items.length === items.length &&
+    again.items.every((i) => listed.has(i.dataReference))
+  );
+}
+
+/** The items whose dataset is not held as the summary dates it. */
+const staleOf = (held: Held, items: readonly SummaryItem[]): SummaryItem[] =>
+  items.filter((i) => held.get(i.dataReference)?.modified !== i.modified);
+
+/** Fetches the datasets of `items` that are not held: at most `limit` one by one, more by pages. */
+function fetchStale(
+  held: Held,
+  items: readonly SummaryItem[],
+  ctx: ReadContext,
+  limit: number,
+  signer: string
+): Promise<ReadFailure | undefined> {
+  const stale = staleOf(held, items);
+  return stale.length <= limit
+    ? oneByOne(held, stale, ctx, signer)
+    : byPages(held, items, ctx, signer);
 }
 
 /**
@@ -357,14 +401,19 @@ export function makeCcgS124(
   let completeOnce = false;
   const heldFor = (items: readonly SummaryItem[]): WarningObservation[] =>
     items.flatMap((i) => held.get(i.dataReference)?.warnings ?? []);
+  const allHeld = (): WarningObservation[] => [...held.values()].flatMap((h) => h.warnings);
 
   async function read(ctx: ReadContext): Promise<SourceRead> {
     const summary = await readSummary(ctx);
     if (!summary.ok) {
-      const all = [...held.values()].flatMap((h) => h.warnings);
-      return incomplete(CCG_S124.id, ctx.now(), summary.failure, all);
+      return incomplete(CCG_S124.id, ctx.now(), summary.failure, allHeld());
     }
-    const items = summary.value;
+    const { items, unread } = summary.value;
+    if (unread !== undefined) {
+      // What the other items name is read; what is held stays, as any of it may be the one unread.
+      await fetchStale(held, items, ctx, limit, signer);
+      return incomplete(CCG_S124.id, ctx.now(), unread, allHeld());
+    }
     const listed = new Set(items.map((i) => i.dataReference));
     // The summary is read by offset pages. An item withdrawn and another added between
     // pages keeps the total and shifts a still-listed item off every page. A read that
@@ -373,39 +422,26 @@ export function makeCcgS124(
     // only when both list the same references (invariant 1).
     if (!completeOnce || [...held.keys()].some((r) => !listed.has(r))) {
       const again = await readSummary(ctx);
-      const same =
-        again.ok &&
-        again.value.length === items.length &&
-        again.value.every((i) => listed.has(i.dataReference));
-      if (!same) {
-        const all = [...held.values()].flatMap((h) => h.warnings);
+      if (!again.ok || !sameList(again.value, items)) {
         return incomplete(
           CCG_S124.id,
           ctx.now(),
           again.ok
-            ? {
+            ? (again.value.unread ?? {
                 kind: "completenessMarker",
                 detail:
                   "the CCG S-124 summary listed other warnings when read again; it changed while read"
-              }
+              })
             : again.failure,
-          all
+          allHeld()
         );
       }
     }
     for (const ref of [...held.keys()].filter((r) => !listed.has(r))) {
       held.delete(ref);
     }
-    const stale = (): SummaryItem[] =>
-      items.filter((i) => held.get(i.dataReference)?.modified !== i.modified);
-    const changed = stale();
-    const failure =
-      changed.length === 0
-        ? undefined
-        : changed.length <= limit
-          ? await oneByOne(held, changed, ctx, signer)
-          : await byPages(held, items, ctx, signer);
-    const missing = stale();
+    const failure = await fetchStale(held, items, ctx, limit, signer);
+    const missing = staleOf(held, items);
     if (failure === undefined && missing.length === 0) {
       completeOnce = true;
       return {

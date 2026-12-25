@@ -1,6 +1,19 @@
 import fc from "fast-check";
-import { destination, haversineM, pathDistanceM } from "../../src/foundation/distance";
-import type { Position, WarningShape } from "../../src/foundation/geometry";
+import {
+  destination,
+  haversineM,
+  pathDistanceM,
+  preparedDistanceM,
+  preparePath,
+  shapeBoxes
+} from "../../src/foundation/distance";
+import {
+  boxesAround,
+  bboxesMeet,
+  withinBBox,
+  type Position,
+  type WarningShape
+} from "../../src/foundation/geometry";
 
 /** Plan §7.2: distances from the boat, its look-ahead and its route to a warning. */
 
@@ -211,5 +224,88 @@ describe("pathDistanceM across the antimeridian", () => {
     ].map((p) => pathDistanceM([p as unknown as Position], area, 1852));
     expect(inside).toEqual([0, 0]);
     expect(pathDistanceM([[0, 0]], area)).toBeGreaterThan(19_000_000);
+  });
+});
+
+describe("the boxes around a shape", () => {
+  const ring = (...corners: Position[]): WarningShape => ({
+    type: "Polygon",
+    coordinates: [[...corners, corners[0] as Position]]
+  });
+
+  test("a shape across 180° has a box on each side; one that touches it is on both sides", () => {
+    // Before: one box from -179.97° to 178°, without the strip from 178° to 180°.
+    expect(shapeBoxes(ring([178, 30], [-179.97, 31], [-175, 30], [-179, 23]))).toEqual([
+      [178, 23, 180, 31],
+      [-180, 23, -175, 31]
+    ]);
+    expect(shapeBoxes(ring([170, 1], [180, 1], [180, 2]))).toEqual([
+      [170, 1, 180, 2],
+      [-180, 1, -180, 2]
+    ]);
+    expect(shapeBoxes({ type: "Point", coordinates: [180, 5] })).toEqual([
+      [-180, 5, -180, 5],
+      [180, 5, 180, 5]
+    ]);
+    expect(shapeBoxes(ring([20, 59], [21, 59], [21, 60]))).toEqual([[20, 59, 21, 60]]);
+  });
+
+  test("a ring from -180° to 180° straight across keeps every longitude", () => {
+    const boxes = shapeBoxes(ring([-180, 60], [180, 60], [180, 70], [-180, 70]));
+    expect(boxes.some((b) => withinBBox([0, 65], b))).toBe(true);
+  });
+
+  test("property: wherever the boat is in or near a shape, a box around the boat meets the shape's", () => {
+    fc.assert(
+      fc.property(
+        fc.array(
+          fc.tuple(fc.integer({ min: -400, max: 400 }), fc.integer({ min: -300, max: 300 })),
+          {
+            minLength: 3,
+            maxLength: 8
+          }
+        ),
+        fc.constantFrom(0, 90, 178, 180, -180, -179),
+        fc.integer({ min: -70, max: 70 }),
+        fc.tuple(fc.integer({ min: -500, max: 500 }), fc.integer({ min: -400, max: 400 })),
+        (corners, lon0, lat0, [dx, dy]) => {
+          const at = ([x, y]: readonly [number, number]): Position => {
+            const lon = lon0 + x / 100;
+            return [lon > 180 ? lon - 360 : lon < -180 ? lon + 360 : lon, lat0 + y / 100];
+          };
+          const shape = ring(...corners.map(at));
+          const boat = at([dx, dy]);
+          const reach = 20_000;
+          const met = shapeBoxes(shape).some((a) =>
+            boxesAround(boat, reach * 1.05).some((b) => bboxesMeet(a, b))
+          );
+          return pathDistanceM([boat], shape) > reach || met;
+        }
+      ),
+      { numRuns: 2000 }
+    );
+  });
+});
+
+describe("a prepared path", () => {
+  test("property: a long route within a distance measures as the whole route does, across 180° too", () => {
+    fc.assert(
+      fc.property(
+        fc.array(fc.tuple(fc.integer({ min: 170, max: 190 }), fc.integer({ min: -8, max: 8 })), {
+          minLength: 2,
+          maxLength: 4
+        }),
+        fc.tuple(fc.integer({ min: 1700, max: 1900 }), fc.integer({ min: -80, max: 80 })),
+        (legs, [x, y]) => {
+          const at = (lon: number, lat: number): Position => [lon > 180 ? lon - 360 : lon, lat];
+          const route = legs.map(([lon, lat]) => at(lon, lat));
+          const shape: WarningShape = { type: "Point", coordinates: at(x / 10, y / 10) };
+          const whole = pathDistanceM(route, shape);
+          const near = preparedDistanceM(preparePath(route, 50_000), shape);
+          return whole <= 50_000 ? near === whole : near > 50_000;
+        }
+      ),
+      { numRuns: 150 }
+    );
   });
 });

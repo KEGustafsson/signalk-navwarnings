@@ -70,7 +70,7 @@ The Traficom server is the one `signalk-underkeel` already reads for depths, in 
 | UKHO, NAVAREA I and UK coastal warnings in force                  | NAVAREA I (North-East Atlantic, North Sea, Baltic) and UK coastal waters                                             | `https://msi.admiralty.co.uk/RadioNavigationalWarnings` (§2.14, read 2026-12-12)                                                                                                        | HTML, one table. Each warning: reference `NAVAREA I nnn/yy` or `WZ nnn/yy`, issue time `DDHHMM UTC Mon yy`, text with `&#xA;` line breaks and positions such as `53-31.3N 003-24.4W`; a NAVAREA I in-force bulletin; no end time                                                                                         |
 | HHI, radio navigational warnings in force                         | Croatian waters of the Adriatic                                                                                      | `https://www.hhi.hr/en/e-services/radio-navigational-warnings` (§2.15, read 2026-12-12)                                                                                                 | HTML, one table. Each warning: number and year, category (`LOCAL`, `COASTAL - NAVTEX`, `NAVAREA - NAVTEX`), region and place, date `DD. MM. YYYY.`, text with positions such as `44-28,10N 014-32,45E`; no count; "not ... official information" (§2.15)                                                                 |
 | SHN Argentina, NAVAREA VI and coastal                             | South-West Atlantic off Argentina and Uruguay, the Antarctic; the Argentine and Uruguayan coasts                     | `https://www.hidro.gov.ar/nautica/RadioavisosNauticos.asp?op=8` and `?op=9` (§2.16)                                                                                                     | HTML. An English and a Spanish list, each under an "Updated on: DD/MM/YYYY" / "Actualizado:" stamp, in a `<pre>` of `<H2>NAVAREA - 0425-2026 - 11/12/2026</H2>` or `COSTERO M - 0022-2026 - 10/12/2026` headings and texts; positions such as `60-45.00S 044-41.00W`; no end time                                        |
-| DHN Peru, NAVAREA XVI                                             | South-East Pacific off Peru                                                                                          | `https://www.dhn.mil.pe/portal/navarea/radioavisos-warnings` (§2.17)                                                                                                                    | HTML. The last 12 "MESSAGE IN FORCE" bulletins, `ZCZC` to `NNNN`, each with `IN FORCE:2026`, `SERIE:<numbers>` and the text of each warning under `NAVAREA XVI 110/26`; positions in degrees, minutes and seconds (`12-02-55.0S 077-09-37.5W`)                                                                           |
+| DHN Peru, NAVAREA XVI                                             | South-East Pacific off Peru                                                                                          | `https://www.dhn.mil.pe/portal/navarea/radioavisos-warnings` (§2.17)                                                                                                                    | HTML. The last 12 "MESSAGE IN FORCE" bulletins, `ZCZC` to `NNNN`, each with `IN FORCE:2026`, `SERIE:<numbers>` and the text of each warning under `NAVAREA XVI 110/26`; positions in degrees, minutes and seconds (`12-02-55.0S 077-09-37.5W`) or degrees and minutes (`15-00S 117-46W`)                                 |
 | Canadian Coast Guard NIS, NAVAREA XVII and XVIII                  | Canadian Arctic                                                                                                      | `https://nis.ccg-gcc.gc.ca/public/rest/messages/en/search-navareas` (§2.18)                                                                                                             | HTML, 40 warnings a page, 1.1 MB a page. Each warning: identifier `NAVAREA XVII 137/2026`, issue time `2025-10-25 12:45 UTC`, title, areas, text with positions such as `75-05.83N 167-59.91W`, a `Cancels` line; one in-force bulletin per NAVAREA; no end time                                                         |
 | Japan Coast Guard (JHOD), NAVAREA XI and NAVTEX warnings in force | NAVAREA XI: the north-west Pacific and East and South-East Asia, Java Sea to Japan; Japanese coastal waters (NAVTEX) | `https://www1.kaiho.mlit.go.jp/TUHO/keiho/cgi/warnings.cgi` and `disp_warnings.cgi` (§2.19, read 2026-12-12)                                                                            | one XML list a year, POSTed as the page posts it (`Member`: `tana`, `number`, `categoly`, `title`, `visual`); texts as HTML under `NO.yy-nnnn Date:yyyy/mm/dd hh UTC`, positions `dd-mm.mN ddd-mm.mE` and `dd-mm-ssN ddd-mm-ssE`, times `ddhhmmZ MON`; JHOD terms of use (Government of Japan Standard Terms of Use 2.0) |
 | Onboard NAVTEX receiver                                           | wherever the boat receives                                                                                           | serial or NMEA 0183 connection on Signal K                                                                                                                                              | `ZCZC B1B2B3B4` … `NNNN` messages; the sentence a receiver uses is an open question (§13)                                                                                                                                                                                                                                |
@@ -124,7 +124,9 @@ no line features, 5 area features.
   `urn:mrn:fin:navwarn:FI05:LC:2026:657`, with `MESSAGESERIESIDENTIFIERWARNINGNUMBER` and
   `MESSAGESERIESIDENTIFIERYEAR` repeating its last two parts. Two series were present: `LC`
   ("Coastal and Local Warnings") and `VV` ("Warnings for Yachtmen").
-- Text: `WARNINGINFORMATION_FI`, `_SV`, `_EN`. Kind: `MESSAGESERIESIDENTIFIERWARNINGTYPE`
+- Text: `WARNINGINFORMATION_FI`, `_SV`, `_EN`. Several features of one warning, in one layer or
+  more, are one warning with all their shapes and, by language, each of their texts that differs.
+  Every warning read on 2026-12-06 and 2026-12-22 had one feature. Kind: `MESSAGESERIESIDENTIFIERWARNINGTYPE`
   ("Local Navigational Warning", "Coastal Navigational Warning"). Hazard:
   `NAVWARNTYPEGENERAL_EN` and `WARNINGINFORMATIONNAVWARNTYPEDETAILS_EN`. Issue time:
   `PUBLICATIONTIME`. Area: `GENERALAREALOCATIONNAME_*`, `LOCALITYLOCATIONNAME_*`.
@@ -145,16 +147,16 @@ Navigational Warnings: 2026-12-06 20:18".
   paragraph: the issue time `DDHHMM UTC MON`, the identifier in bold, the text in a span with
   `white-space: pre-line` and `&#xD;&#xA;` line breaks. An area with none says "No current
   warnings in the area".
-- A read is complete when the stamp is there and every listed area has its block, under the
-  same heading, with as many warnings as the list says, and no block is missing from the list.
-  A paragraph, with or without attributes, that is neither a warning nor the "no warnings"
-  line, anything else in a block besides its heading and paragraphs, or an identifier that is
-  not `<AUTHORITY> NAV WARN nnn/yy` makes the read incomplete (§6.1): a message from the page in
-  another form never reads as an empty area. One bold identifier without its year is read: on
-  the NAVTEX page of 2026-12-12 Kattegat lists `DANISH NAV WARN 482` over a text whose first line
-  is `DANISH NAV WARN 482/26`. When the text's first line is an identifier with the bold one's
-  authority, number and series, that line is the identifier. Otherwise the year is not guessed,
-  and the read is incomplete.
+- A read is complete when the stamp is there, at most 7 days before the read (§6.1), and every
+  listed area has its block, under the same heading, with as many warnings as the list says, and no
+  block is missing from the list. A paragraph, with or without attributes, that is neither a warning
+  nor the "no warnings" line, anything else in a block besides its heading and paragraphs, or an
+  identifier that is not `<AUTHORITY> NAV WARN nnn/yy` makes the read incomplete (§6.1): a message
+  from the page in another form never reads as an empty area. One bold identifier without its year
+  is read: on the NAVTEX page of 2026-12-12 Kattegat lists `DANISH NAV WARN 482` over a text whose
+  first line is `DANISH NAV WARN 482/26`. When the text's first line is an identifier with the bold
+  one's authority, number and series, that line is the identifier. Otherwise the year is not
+  guessed, and the read is incomplete.
 - A warning listed under several areas is one warning, filed under all of their headings in page
   order. Identifiers written differently that give one key (`030/26`, `30/26`) are one warning.
   Each different copy is read: a copy that cannot be read makes the read incomplete, and the first
@@ -164,6 +166,17 @@ Navigational Warnings: 2026-12-06 20:18".
 - Identifiers: `DANISH NAV WARN 473/26` has the key `DANISHNAVWARN-473-2026`, and
   `LITHUANIAN NAV WARN 074(T)/26` the series `T`. `BALTIC SEA NAV WARN` warnings are of kind
   `subarea`; the others `coastal`.
+- The year of an issue time is the identifier's (§5), except in two cases round the new year. The
+  first is wider than §5's 31 December: a group of any day in December under a number of the new
+  year is of the year before when the identifier's year puts it more than a day after the page's
+  "Latest Update" time and the year before is within 31 days of that time (`002/27` dated `301000
+UTC DEC`). The second is a number of the old year with a time group of the new year, as in
+  January. The group can be later than the number: on 2026-12-22 `POLISH NAV WARN 342/26` was dated
+  `210700 UTC DEC`, the start of its first firing, and `345/26` `190545 UTC DEC`. So when the end in
+  the text has passed by "Latest Update", and the year after the identifier's puts the group nearer
+  to that time and no more than 31 days after it, the issue time and the end are of that year:
+  `350/26` dated `040700 UTC JAN` and ending `061500 UTC JAN` ends in January 2027, not a year
+  before the page lists it. A warning with no end in its text keeps the identifier's year.
 - The pages state no licence and no terms of use (§13). The agency's rights-of-use page, last
   updated 2024-01-19, covers chart and maritime geographic information and does not name the
   warnings. The pages say that their availability on the web does not relieve masters of the
@@ -233,7 +246,8 @@ The service implements SECOM 1.0.0 for `dataProductType=S124` (`/v1/capability`)
   and would have withdrawn the rest. Both lists are now read page by page until the items
   counted equal the stated total; a short or overlong count, or a total that changes from one
   page to the next, is incomplete (invariant 1). A summary item without a reference, change
-  time or status does not read, and makes the summary incomplete. A warning withdrawn and
+  time or status does not read, and makes the summary incomplete; the datasets of the other items
+  are still read, and nothing held is dropped. A warning withdrawn and
   another added between pages keeps the total and moves a listed warning off every page, so a
   read that could withdraw (any before the first complete one, since the store may hold
   warnings from before a restart, or one whose summary lacks a reference held) reads the
@@ -249,7 +263,10 @@ The service implements SECOM 1.0.0 for `dataProductType=S124` (`/v1/capability`)
   How many count as a few, how many are fetched at a time and the page size are set in
   `src/sources/ccg-s124.ts`.
 
-  A summary item whose dataset was not read makes the read incomplete. The first live read took
+  A summary item whose dataset was not read makes the read incomplete. A dataset that does not read,
+  or whose signature does not check, does not stop the others: they are read, and it is asked for
+  again on the next read. Read one by one, only a service that does not answer ends the fetching;
+  read by pages, a page that does not read or a changed total ends it too. The first live read took
   10 requests and 21 s; the next took the 2 summary pages and 3 s.
 
 - **Datasets.** Each dataset holds one `NavwarnPreamble`, its `NavwarnPart`s and, for 473 of
@@ -264,7 +281,9 @@ The service implements SECOM 1.0.0 for `dataProductType=S124` (`/v1/capability`)
   - Cancels: a `References` with `referenceCategory` `Warning Cancellation` names a cancelled
     warning.
   - A `theReferences` that points into the dataset (`#...`) at no member of it makes the dataset
-    unread, so the warning held before is kept rather than read without the part.
+    unread, so the warning held before is kept rather than read without the part. So does a
+    `NavwarnPart` that no preamble links to and whose header names none. Members given one id
+    twice are all read.
 - **Times** carry no offset (`2026-12-12T01:46:18.234`, `2027-01-01T00:00:00`, dates alone).
   Issue and start times are read as UTC; they are only shown. An end time is read as the
   latest instant it can mean, at UTC-12, and a date as the end of its day, so a warning is not
@@ -275,6 +294,12 @@ The service implements SECOM 1.0.0 for `dataProductType=S124` (`/v1/capability`)
   - `pointProperty` (1 875), `curveProperty` with `LineStringSegment` (25), `surfaceProperty`
     with `PolygonPatch` rings (415);
   - 12 rings are an `S100_CircleByCenterPoint` with a radius in `NM`, drawn as a 36-point ring.
+  - A line with a segment that is no `LineStringSegment`, an area with a patch that is no
+    `PolygonPatch`, and positions with an `srsDimension` other than 2 are not read: drawn in part or
+    as pairs, they would lie elsewhere.
+  - A `NavwarnAreaAffected`, a second shape beside the parts', is not drawn; the warning names it in
+    its reason. Of the reads of Canada and of PING (§2.22), one has it: AVINAV TOULON 13/2026, whose
+    area affected lies 49 NM from the warning's own area and its text's positions.
 
   Another CRS, on the shape or on its own `pos` or `posList`, a position list that does not read, or a shape outside the service area
   `[-145, 38, -40, 90]` leaves the warning unlocated with the reason; an area that excluded the
@@ -417,7 +442,7 @@ Read on 2026-12-12 11:07 UTC and recorded in `fixtures/kystverket-navarea-xix/20
   - every other row is an item row with nothing between rows but white space;
   - the rows read equal the GridView's `_!ItemCount` in the page's `__VIEWSTATE`. This is base64 of ASP.NET's state format: the name token `0x1E 0x0B`, then `0x02` and a 7-bit number, or `0x66` for 0. The count is written before the table, so a cut page or a row passed over shows.
 
-  For NAVAREA XIX, the newest in-force bulletin (`1. NAVAREA XIX WARNINGS INFORCE AT …`, then `YYYY SERIES: n, n.` lines) must also read, and every number it lists must be on the page or cancelled by a warning on the page. On 2026-12-12, 145/26 listed 114, 142, 144 and 145, and the page held all four. A warning that ends at its own time leaves the page before the next bulletin, and until then the read is incomplete. The coastal page has no bulletin, so its row count is the only marker.
+  For NAVAREA XIX, the newest in-force bulletin (`1. NAVAREA XIX WARNINGS INFORCE AT …`, then `YYYY SERIES: n, n.` lines) must also read, and every number it lists must be on the page or cancelled by a warning on the page. On 2026-12-12, 145/26 listed 114, 142, 144 and 145, and the page held all four. A warning that ends at its own time leaves the page before the next bulletin, and until then the read is incomplete. The bulletin is weekly (145/26 as of Friday 11 December 2026, 147/26 as of Friday 18 December), so a page whose newest `Date:` is more than 14 days before the read is a stale copy and the read is incomplete (§6.1). The coastal page has no bulletin, so its row count is the only marker.
 
   A page cut anywhere before `</html>`, a changed heading, a pager row, an unreadable bulletin or a listed number missing makes the read incomplete. So does a row that does not read, a number listed twice, or a time or date that does not read; the warnings it did read are kept. When the grid closes but the page is not whole as a page (no `</html>`, a changed or missing heading, a row of another kind), the warnings in its item rows are still read and added, wherever those rows stand, and nothing is withdrawn. Only a grid that does not close, holds more than its rows, or is not the only `id="GridView1"` on the page gives no warnings.
 
@@ -444,16 +469,18 @@ Read on 2026-12-12 11:07 UTC and recorded in `fixtures/amsa/2026-12-12/`: 20 mes
   one heading per AUSCOAST area, `AUSCOAST coastal warning - area C:`, or `area A: nil`. Parts 4
   and 5 are tables of drilling rigs and special purpose vessels and are not read. Each part ends at
   a rule (`<hr`). Each message is `<br />` lines from `SECURITE` to `NNNN`. The end may be written longer: NAVAREA X 135/26 of 2026-12-14 ends `NNNNNNNN`, so a run of four or more `N` ends a message, and the text keeps it as written. More after the run (`NNNNX`) is not a message.
-- **Completeness.** The page states no count. A read is complete when the stamp reads as a time,
-  "Select All" is checked, Parts 1, 2 and 3 are there in that order and each ends at its rule,
-  each holds only whole messages, Part 2 holds at least one (the weekly in-force list, NAVAREA X
-  133/26, is always in force), and Part 3 names areas A to H in order, each `nil` with no message
-  or not `nil` with at least one. A message with markup in it, an identifier that does not read,
-  one in another series' part, and a key listed twice with two texts make the read incomplete. A
-  message listed again word for word is one warning in each area it is under: on 2026-12-17
-  AUSCOAST WARNING 392/26 was under areas G and H, and its area reads
-  `AUSCOAST area G, AUSCOAST area H`. A Part 1 with no message is read as no safety message: on 2026-12-17 the page wrote it
-  as its heading and the rule after it, `<p>Part 1. Safety Messages:</p>` then `<hr/>`.
+- **Completeness.** The page states no count. A read is complete when the stamp reads as a time at
+  most 72 h before the read (§6.1), "Select All" is checked, Parts 1, 2 and 3 are there in that
+  order and each ends at its rule, each holds only whole messages, Part 2 holds at least one (the
+  weekly in-force list, NAVAREA X 133/26, is always in force), and Part 3 names areas A to H in
+  order, each `nil` with no message or not `nil` with at least one. A message with markup in it, an
+  identifier that does not read, one in another series' part, and a key listed twice with two texts
+  make the read incomplete. A part whose heading is not there makes it incomplete too, and the
+  messages of the other parts are still read. A message listed again word for word is one warning in
+  each area it is under: on 2026-12-17 AUSCOAST WARNING 392/26 was under areas G and H, and its area
+  reads `AUSCOAST area G, AUSCOAST area H`. A Part 1 with no message is read as no safety message:
+  on 2026-12-17 the page wrote it as its heading and the rule after it,
+  `<p>Part 1. Safety Messages:</p>` then `<hr/>`.
 - **One source.** The three parts come in one answer under one stamp and cannot fail apart, so
   the source is one, `amsa`.
 - **Identity.** The third line: `NAVAREA X 129/26` has the key `NAVAREAX-129-2026`,
@@ -486,13 +513,13 @@ Read on 2026-12-12 11:08 UTC and recorded in `fixtures/ukho-rnw/2026-12-12/`: 75
   The "NAVAREA 1" and "UK Coastal" tabs filter this table in the browser (`/js/Custom/RadioNavigationalWarnings.js`). The page offers no download and no other view.
 
 - **Completeness.** The page states "The following NAVAREA 1 and UK Coastal Warnings (WZs) were in force at: 111534 UTC Dec 26". A read is complete when:
-  - that time is a date in the calendar;
+  - that time is a date in the calendar, at most 7 days before the read (§6.1);
   - the table body ends, and the page ends with `</html>`;
   - every pair of rows reads, numbered 0, 1, 2 … in order, with summary and details agreeing on reference and type;
   - no key is listed twice;
   - every number of the newest NAVAREA I in-force bulletin on the page is on the page, or cancelled by a warning on it.
 
-  On 2026-12-12, NAVAREA I 260/26 lists `2026 SERIES: 61, 247, 248, 259, 260`, and all five are on the page. 61/26, issued on 23 March, is the last row, so a table cut short by rows loses it. The WZ series has no bulletin on the page, so its completeness rests on the table and the page's time (§13). A bulletin with a `YYYY SERIES:` list that has no full stop after it does not read, since its numbers may be cut short, and the read is incomplete. A gap in the row numbers makes the read incomplete; the rows after the gap are still read. A table body that does not end gives no warnings, and so does a second body of the table, closed or not. A page that ends without `</table>` or `</html>` after a body that does end is incomplete, and its warnings are still read and added.
+  On 2026-12-12, NAVAREA I 260/26 lists `2026 SERIES: 61, 247, 248, 259, 260`, and all five are on the page. 61/26, issued on 23 March, is the last row, so a table cut short by rows loses it. The WZ series has no bulletin on the page, so its completeness rests on the table and the page's time (§13). A bulletin with a `YYYY SERIES:` list that has no full stop after it does not read, since its numbers may be cut short, and the read is incomplete. A gap in the row numbers makes the read incomplete; the rows after the gap are still read. So does a row that is no part of a warning, or a summary without its details row: it is one item not read, and the pairs after it are still read. A table body that does not end gives no warnings, and so does a second body of the table, closed or not. A page that ends without `</table>` or `</html>` after a body that does end is incomplete, and its warnings are still read and added.
 
 - **Identifiers.** `NAVAREA I 260/26` has the key `NAVAREAI-260-2026` and kind `navarea`. `WZ 802/26` has `WZ-802-2026` and kind `coastal`. The area is the details' type. The link is the page.
 - **Times.** The issue time is the details' `111409 UTC Dec 26`, which is UTC and carries its year. The page gives no end time. A cancel time in the text is read as §5 says; there was none on 2026-12-12.
@@ -515,7 +542,7 @@ Read on 2026-12-12 11:08 UTC and recorded in `fixtures/hhi-hr/2026-12-12/`: 67 7
   The Croatian page, `https://www.hhi.hr/e-servisi/navigacijski-radiooglasi`, listed the same 10 numbers. There is no paging, no count and no download.
 
 - **Completeness.** The page states no count. A read is complete when:
-  - the heading's date and time read;
+  - the heading's date and time read, and are at most 7 days before the read (§6.1); local time is read as UTC, one or two hours late. The time moves when the list changes: it was 11. 12. 15:07 on 12 December and 22. 12. 08:35 on 22 December, and the HHI numbers more than one warning a day;
   - the table has its header row and ends, and the page ends with `</html>`;
   - every other row is a `c-table__row` that reads: number, year, category, a date in the calendar, and text;
   - no key is listed twice;
@@ -548,15 +575,16 @@ Read on 2026-12-12 11:07 UTC and recorded in `fixtures/shn-navarea-vi/2026-12-12
 
 ### 2.17 DHN Peru NAVAREA XVI as read
 
-Read on 2026-12-12 11:07 UTC and recorded in `fixtures/dhn-navarea-xvi/2026-12-12/` (56 298 B, 1 s).
+Read on 2026-12-12 11:07 UTC and recorded in `fixtures/dhn-navarea-xvi/2026-12-12/` (56 298 B, 1 s), and on 2026-12-22 21:29 UTC in `fixtures/dhn-navarea-xvi/2026-12-22/`.
 
-- **Form.** The page holds 12 "MESSAGE IN FORCE" bulletins, 680-2026 to 691-2026, one at 0500 and one at 1700 UTC each day. Each is a NAVTEX-style message in an accordion: `ZCZC`, `DATE:DEC 12 2026 TIME 0500 UTC`, `NRO:691`, `IN FORCE:2026`, `SERIE:110`, then each warning in force under `NAVAREA XVI 110/26`, then `NNNN`. After `NNNN` comes the line "The MSI was successfully created with Ref Number = 1324354", which is not read.
-- **Which bulletin.** The newest by date is the list in force. It must also have the highest number, and no two bulletins may share a date. Every bulletin's title and date must read.
-- **Complete when** the newest bulletin is under 36 h old; runs from `ZCZC` to the first `NNNN` after it, with its `DATE:` line between them; has, between them, one `NRO:` equal to its title's number, one `IN FORCE:` year and one `SERIE:` list of numbers; has only blank lines before its first warning; and gives warnings that are of that year and are exactly the SERIE numbers, each once. A second `IN FORCE:` year, an empty SERIE, or any other form is incomplete: neither has been seen yet (§13). A page that does not end with `</html>`, an old bulletin, text before the first warning, or warnings that are not the SERIE numbers make the read incomplete, and the newest bulletin's warnings are still read and added. A page with a bulletin title or message that does not end before the next `<div` opens, or a newest bulletin that does not read as a message, gives no warnings: an entry that does not end may be the newest, and an older bulletin must not read as the list in force. An entry holds no `<div>`, so one that does not end would otherwise take the next entry's `</div>` as its own. A field outside `ZCZC` to `NNNN` is no field of the message. From 680 to 690, 103/26 and 108/26 were in force; 691 dropped 108/26 after its cancel time of 120100 UTC.
-- **Identity.** Authority `NAVAREA XVI`, key `NAVAREAXVI-110-2026`, with the year of the heading's `/26`: a heading of another year than `IN FORCE:` keeps its own key (`110/25` is `NAVAREAXVI-110-2025`), so it never stands in for this year's warning, and the read is incomplete. The identifier is the heading. Kind: `navarea`. Locality: the lines between the heading and the chart numbers (`PERU, CALLAO PORT`).
+- **Form.** The page holds 12 "MESSAGE IN FORCE" bulletins, 680-2026 to 691-2026 on 2026-12-12 and 701-2026 to 712-2026 on 2026-12-22, one at 0500 and one at 1700 UTC each day. Each is a NAVTEX-style message in an accordion: `ZCZC`, `DATE:DEC 12 2026 TIME 0500 UTC`, `NRO:691`, `IN FORCE:2026`, `SERIE:110`, then each warning in force under `NAVAREA XVI 110/26`, then `NNNN`. After `NNNN` comes the line "The MSI was successfully created with Ref Number = 1324354", which is not read.
+- **Which bulletin.** The newest by date is the list in force. It must also have the highest number of the latest year, and no two bulletins may share a date. Every bulletin's title and date must read.
+- **Complete when** the newest bulletin is under 36 h old; runs from `ZCZC` to the first `NNNN` after it, with its `DATE:` line between them; has, between them, one `NRO:` equal to its title's number (as numbers: `NRO:001` is bulletin 1), one `IN FORCE:` year and one `SERIE:` list of numbers, parted by spaces or a hyphen; has only blank lines before its first warning; and gives warnings that are of that year and are exactly the SERIE numbers, each once. A second `IN FORCE:` year, an empty SERIE, or any other form is incomplete: neither has been seen yet (§13). A page that does not end with `</html>`, an old bulletin, text before the first warning, an `NRO:`, `IN FORCE:` or `SERIE:` line that is missing, repeated or does not read, or warnings that are not the SERIE numbers make the read incomplete, and the newest bulletin's warnings are still read and added. When the warnings are not known to be the SERIE numbers, a heading may not have read, and its text then stands under the warning before it: no end time or cancellation is taken from such a bulletin, and a text with a blank line in it, which parts two warnings, gives no position, so the store keeps the shapes it holds. A page with a bulletin title or message that does not end before the next `<div` opens, or a newest bulletin that does not run from `ZCZC` to `NNNN` with its date between them, gives no warnings: an entry that does not end may be the newest, and an older bulletin must not read as the list in force. An entry holds no `<div>`, so one that does not end would otherwise take the next entry's `</div>` as its own. A field outside `ZCZC` to `NNNN` is no field of the message. 103/26 was in force from 680 to 687 and 108/26 from 680 to 690; 691 dropped 108/26 after its cancel time of 120100 UTC.
+- **SERIE with a hyphen.** On 2026-12-22 the eight bulletins 705 to 712-2026 say `SERIE:110-113` and give 110/26 and 113/26; 704 says `SERIE:110`, and no bulletin on the page gives 111 or 112. So the hyphen parts two numbers and is no range. Were it once a range, the warnings given would not be the two numbers named, and the read would be incomplete with every warning kept.
+- **Identity.** Authority `NAVAREA XVI`, key `NAVAREAXVI-110-2026`, with the year of the heading's `/26`, the latest year ending so that is not after the year after the bulletin's date: a heading of another year than `IN FORCE:` keeps its own key (`110/25` is `NAVAREAXVI-110-2025`), so it never stands in for this year's warning, and the read is incomplete. The identifier is the heading. Kind: `navarea`. Locality: the lines between the heading and the `HIDRONAV-` chart numbers (`PERU, CALLAO PORT`).
 - **Text.** English, from the heading to the next heading or `NNNN`, with `<br />` and the line break after it read as one line break.
-- **Times.** There is no issue time. Cancel times write the month in Spanish (`CANCEL THIS MESSAGE 120100 UTC DIC 26`), read as `validUntil` (§5). Otherwise a warning ends when a bulletin stops naming it.
-- **Geometry.** Every position on the page is in degrees, minutes and seconds (`12-02-55.0S 077-09-37.5W`, `A.11-00-00S 078-08-00W`). `locateText` reads them (§5): 110/26 is a point and 108/26 of bulletin 690-2026 an area. The service area is `[-125, -25, -65, 5]`.
+- **Times.** There is no issue time. Cancel times write the month in Spanish (`CANCEL THIS MESSAGE 120100 UTC DIC 26`) or English (`221449 UTC JAN 27`, 113/26), read as `validUntil` (§5). Otherwise a warning ends when a bulletin stops naming it.
+- **Geometry.** Positions are in degrees, minutes and seconds (`12-02-55.0S 077-09-37.5W`, `A.11-00-00S 078-08-00W`), all of them on 2026-12-12, or in degrees and minutes (`A.15-00S 117-46W`, 113/26 on 2026-12-22). `locateText` reads both (§5): 110/26 is a point, and 108/26 of bulletin 690-2026 and 113/26 are areas. The service area is `[-125, -25, -65, 5]`.
 - **Licence.** No terms stated. The footer reads "MGP - DIHIDRONAV - 2026". `/portal/normas-legales` states no terms in its HTML.
 
 ### 2.18 Canadian Coast Guard NAVAREA XVII and XVIII as read
@@ -565,9 +593,9 @@ Read on 2026-12-12 at 11:10 UTC and recorded in `fixtures/ccg-navarea/2026-12-12
 
 - **Address.** `https://nis.ccg-gcc.gc.ca/public/rest/messages/en/search-navareas?page=<n>&maxHits=40`, GET, no account. The form offers 10, 20 or 40 per page; the server gives at most 50 whatever is asked (`maxHits=100` gave 50). A page is 1.1 MB and answers in 3 to 6 s. 0.93 MB of each page is the search form's option lists, so no query makes a page smaller. `onlyInForce=true`, linked from the site's topics page, lists only the 2 bulletins. The CSV and print exports are POSTs behind a reCAPTCHA and are not read. No JSON list was found; each message page (`/message/<id>`, 18 kB) holds its geometry as JSON. On 2026-12-12 between 11:23 and 11:26 UTC the host accepted no connections, after about 15 page requests in a few minutes. A read asks one page for every 40 warnings listed: 2 requests on 2026-12-12, and 3 for a list of 81 to 120. The source reads every 60 minutes by default; the settings allow every 5 minutes at the shortest.
 - **Form.** Each result is shown in three views; the adapter reads the Details view: rows of six cells, holding the identifier with the link to the message and the positions the page lists, the issue time, the title, the areas, the charts, and the description with a `Cancels NAVAREA XVII 152/2026` line.
-- **Completeness.** Each NAVAREA has one in-force bulletin (`NAVAREA XVII WARNINGS IN FORCE AT 111130 UTC Dec 26:`, then `<year> SERIES: n, n.` lines up to `NOTES:`), which lists itself. A read is complete only when every "Showing results" line of every page states the same total; each page starts at the row after the last one read and ends at its 40th row, or the last page at the total, so pages that each add up cannot skip a row between them; the rows add up to that total, each message and key once; each NAVAREA has exactly one bulletin, and every line of it reads; every number a bulletin lists is read, or is cancelled by a warning read; and every warning read is in a bulletin, or was issued after it. On 2026-12-12 the 69 rows were exactly the 25 + 44 numbers. The rows of a page that does not add up, whose counts differ or show that the list changed while read, are still read and added, and the read stops there, incomplete; only a page without its Details view gives no rows. A bulletin that does not read is still added as a warning, and the read is incomplete. A warning that leaves the list at its own end time, before the next bulletin, makes reads incomplete until that bulletin.
+- **Completeness.** Each NAVAREA has one in-force bulletin (`NAVAREA XVII WARNINGS IN FORCE AT 111130 UTC Dec 26:`, then `<year> SERIES: n, n.` lines up to `NOTES:`), which lists itself. A read is complete only when every "Showing results" line of every page states the same total; each page starts at the row after the last one read and ends at its 40th row, or the last page at the total, so pages that each add up cannot skip a row between them; the rows add up to that total, each message and key once; each NAVAREA has exactly one bulletin, and every line of it reads; every number a bulletin lists is read, or is cancelled by a warning read; every warning read is in a bulletin, or was issued after it; and the newest item of the list is at most 14 days before the read, since both bulletins are weekly (Friday 11 and Friday 18 December 2026, §6.1). On 2026-12-12 the 69 rows were exactly the 25 + 44 numbers. The rows of a page that does not add up, whose counts differ or show that the list changed while read, are still read and added, and the read stops there, incomplete; only a page without its Details view gives no rows. A bulletin that does not read is still added as a warning, and the read is incomplete. A warning that leaves the list at its own end time, before the next bulletin, makes reads incomplete until that bulletin.
 - **Identity.** `NAVAREA XVII 155/2026` has the key `NAVAREAXVII-155-2026`, authority `NAVAREA XVII`, kind `navarea`. Message pages write it `NW-NAVAREAXVII-0155-26`. The link is `/public/rest/messages/en/message/<id>`.
-- **Text.** The description's paragraphs, then the page's `Aids:` line where it has one. English only; the French list is another 2.3 MB per read.
+- **Text.** All the description holds, in page order, besides the page's own `Cancels` line: its paragraphs, what stands before and between them (`GMDSS` above the paragraph of 4 warnings, or a list), and what follows them, such as the page's `Aids:` line. English only; the French list is another 2.3 MB per read.
 - **Times.** The issue time is in UTC as written. The end is a cancel time in the text (§5); there were none on 2026-12-12. Cancellations come from the `Cancels` line and from `CANCEL[S] NAVAREA …` in the text. The two can differ: `NAVAREA XVIII 93/2026` says `CANCELS NAVAREA XVIII 91/26 AND NAVAREA XVIII 92/26`, and its line names only 92.
 - **Geometry.** Read from the text (§5): 62 of 69 located, 102 points, no line or area. Notations include `75-05.83N 167-59.91W` and `71 21.06N 096 53.90W`, as far north as 81-05.66N and west to 167-59.91W. Unlocated: the 2 bulletins, 4 notices of MCTS services at Iqaluit, and `NAVAREA XVIII 114/2026`. Their reason names the position the page lists beside the warning; it is not drawn because the page does not give its shape. Service area `[-180, 50, -30, 90]`.
 - **Overlap.** NAVWARNs are at `/public/rest/messages/en/search` (type `LOCAL_WARNING`): 1 547, the S-124 trial's count and form (§2.9). The NAVAREA list holds none of them. 6 of 8 NAVAREA message pages sampled say `Copied from NW-A-nnnn-yy` (`NAVAREA XVIII 155/2026` from `NW-A-0420-26`, with the same three positions and its own text); all 6 are in the trial's summary. The keys differ, so each is two warnings in the store. The link is only on the message page.
@@ -639,8 +667,10 @@ Japan Coast Guard's Hydrographic and Oceanographic Department (JHOD) coordinates
   name warnings of the same series; a number without a year takes the next year written. The texts
   never write `NAV WARN`.
 - **Geometry.** The service gives none; positions are read from the text (§5), within
-  `[90, -15, 180, 50]` for NAVAREA XI (0539/26 runs to `180-00.0E`) and `[118, 20, 150, 48]` for
-  NAVTEX. Located: 29 of 33 NAVAREA XI and 57 of 60 NAVTEX warnings, degrees, minutes and seconds
+  `[-180, -15, 180, 50]` for NAVAREA XI and `[118, 20, 150, 48]` for NAVTEX. The NAVAREA XI box
+  takes every longitude, as NAVAREA XII's does (§2.21), since a box cannot cross 180: on 2026-12-22
+  the space debris areas 0553/26 and 0554/26 ran to `145-26W` and `150-15W`, and a box that ended at
+  180 left both unlocated. Located: 29 of 33 NAVAREA XI and 57 of 60 NAVTEX warnings, degrees, minutes and seconds
   (`34-41-04N 128-43-27E`) included. Unlocated: 5 whose text gives no position (4 NAVAREA XI, 1
   NAVTEX), and NAVTEX 2324/26 and 2267/26, written with latitudes and longitudes apart (`AREA BETWEEN
 31-47-12N 32-20-12N AND 128-45-52E 129-09-52E`), which §5 does not read.
@@ -667,8 +697,9 @@ Read on 2026-12-12 at 11:16 UTC and recorded in `fixtures/uscg-navcen/2026-12-12
 
 - `https://navcen.uscg.gov/msi` is the "Local Notice to Mariners (LNM) & Light List" map viewer. Its scripts fetch `fileIndexNew.json`, which gives per layer `<layer>_` a `counter` of files and the Unix `timestamp` it was last written, then `<layer>_1.geojson` to `<layer>_<counter>.geojson`. Files past the counter stay on the server from older runs (`hazNav_2` of 2026-10-15 beside a counter of 1) and are not read. A layer with counter 0 has no file.
 - The adapter reads the 33 layers whose features carry `MSI_UID`, `BEGIN_DATE` and `END_DATE`, groups `General` and `Space Operations`: bridges, hazards, marine construction, marine events, miscellaneous, MSIBs, naval activity, LAA/RNA, space operations, TESS advisories, as points, lines and polygons, and the autonomous vessel layers. Aid discrepancies and temporary changes (`disc*`, `tmpChange*`, keyed by `LNM_UID`, no dates), aid changes and proposed and advance notices of them, and buoy reports are not read; the source's area says so. A read is never complete when the index does not account for every notice layer exactly once, or names more files for one than are read; the other layers are still read, and their notices reported. An index that cannot be fetched, is not JSON, or is not a JSON object gives no notices.
-- Each file is an ArcGIS query answer. One that stops at the server's limit has `"properties": {"exceededTransferLimit": true}` (`discFedAid_1` and `_2`, 1 000 features each; `_3`, 173, has none). A read is complete only when it holds every notice the index counts, each mapped once, and the index did not change while the files were read (§6.1).
+- Each file is an ArcGIS query answer. One that stops at the server's limit has `"properties": {"exceededTransferLimit": true}` (`discFedAid_1` and `_2`, 1 000 features each; `_3`, 173, has none). The flag is taken at the top of the answer too, where ArcGIS JSON has it. A read is complete only when it holds every notice the index counts, each mapped once, and the index did not change while the files were read (§6.1).
 - The files are rewritten layer by layer over about 75 s, near the top of the hour, at a quarter past (MSI user guide) and at other times (11:50 UTC). The index is rewritten with each layer: polled every 10 s through the run of 12:00, its Last-Modified followed the newest layer time. A read at 11:15 spanned a run and the index changed under it; that read is incomplete. A file written less than a second before the second index read is not seen.
+- A file the index counts holds at least one notice, as all did on 2026-12-12 and 2026-12-22. One that holds none makes the read incomplete: taken as whole, it would withdraw every notice of its layer at once.
 - A layer whose query finds nothing appears not to be rewritten. `safeZoneLine_1`, written 2026-12-09, still lists MSI 60050, which ended 2026-12-10, and `spaceOps_1` of 2026-11-25 lists MSI 57803, which ended that day. Such a notice is read with its past end and shown as expired. A notice withdrawn early while it is the last of its layer would stay listed, and in force, until the end the adapter reads for it: 24:00 UTC-12 of its `END_DATE`, or a later `To:` date in its text (MSI 60050: `END_DATE` 2026-12-10, in force to 2026-12-11 12:00 UTC).
 - Identity: `MSI_UID` numbers notices across years (58 created 2024-08-01, 60091 on 2026-12-09). The key is `USCG-MSI-<MSI_UID>-<year of CREATE_DATE in UTC>`, the identifier `MSI # 58` as some texts write it, the authority `USCG`, the kind `local`. `STATUS` was `Approved` on all; another status, or no `MSI_UID` or `CREATE_DATE`, is not mapped and makes the read incomplete.
 - Text: `TITLE`, a blank line, `DESCRIPTION`, verbatim but for character references: the files encode each `&` twice (`H &amp;amp; L Contracting`, 80 times), which are decoded to the character, so a link in a text (MSI 59502, `district=8&subdistrict=r,g`) reads as written. Hazard `SUB_CATEGORY`, detail `TYPE`, area `Coast Guard District <ATU>`, locality `WATERWAY_NAME`, issued `CREATE_DATE`. The link is the file the notice was read from; the service has no page per notice.
@@ -703,19 +734,33 @@ force in five lists, each stamped `IN FORCE AS OF 091440Z DEC`.
   then its heading (`NAVAREA IV 1196/26.`, `NAVAREA IV 1157/21(26).` with NGA's subregion,
   `HYDROLANT 87/25(GEN).`) and its text. Warnings are not always parted by a blank line, so they
   are found by their headings; the text of each is kept from its first line to the next warning.
+  A time sent in other spacing, with `UTC` for `Z` or with a year of four digits is read. A
+  mistyped one still starts its warning, which then gives no time sent, as nothing says which digit
+  is wrong: on 2026-12-22 the HYDROARC list had `1815437Z DEC 26` before 380/26
+  (`fixtures/nga-msi/2026-12-22/`), and every read was incomplete and lacked 380/26 until that
+  line was read so. A heading or a time on a line of its own is text of its warning when the line
+  before it leaves its sentence open (`2. CANCEL`, then `HYDROPAC 3790/26.`).
 - **Completeness.** A read is complete when the stamp names the list's own series, every heading
   has the line that starts it and every such line a heading after it, every heading is of the
   list's series and listed once, at least one warning is listed, the body ends with a full stop
   and a line break as every file did, and the stamp is under 36 h old. The list has no end mark:
   a body cut after a whole line is caught only by its `content-length`, which the fetch checks.
-  Anything else is incomplete with the reason, and the warnings that read are still reported. A
+  Anything else is incomplete with the reason, and the warnings that read are still reported. The
+  text of a warning ends at the next heading or start line also when that one does not fit
+  (`HYDROPAC 3799 26.`, a heading with no time before it): its text goes to no other warning, as
+  the position, cancellation or end in it would then move, cancel or end one still in force. A
+  heading with no time before it is listed, unless the line before it has not ended. A
   stamp has no year: it is the latest such time not after the read, with a day's slack. On
   2026-12-15 every list was 5 days old, so every read was incomplete for its age.
 - **Identity.** Key `NAVAREAIV-1196-2026`, `HYDROLANT-2457-2026`; the authority and the area are
   the series. Identifier `NAVAREA IV 1196/26`. Kind `navarea`. Issued: the time sent. Link: the
   list's file.
 - **Times and cancellations.** `CANCEL THIS MSG 180015Z DEC 26` is the end (§5); a time without a
-  year is read after the time sent. `CANCEL HYDROPAC 1586/26` and `CANCEL NAVAREA IV 1180/26 AND
+  year is read after the time sent. A time sent in a year before the warning's number is
+  read in the number's year (`020100Z JAN 26` before 3/27 in 2027): an end without a year would else
+  have passed before the warning came. In December, when the next year's numbers may begin, the year
+  before is kept until the December of the number's year has passed; then no time sent is given.
+  `CANCEL HYDROPAC 1586/26` and `CANCEL NAVAREA IV 1180/26 AND
 1181/26` cancel by series (§5). Two lists' bulletins in force (`HYDROLANT 2457/26`) cancel by
   number too.
 - **Geometry.** From the text (§5): 409 of the 422 warnings are located. 49 are located with a
@@ -848,28 +893,28 @@ the span of text it read, so every coordinate can be shown beside its source.
 
 - **Header.** `ZCZC B1B2B3B4` from a receiver: station `B1`, subject `B2`, serial `B3B4`. Subjects
   `A` (navigational warnings), `D` (search and rescue, piracy) and `L` (navigational warnings
-  additional to `A`) are read; others are ignored. Not built yet: it comes with the receiver
-  adapter (W6). Web text has no header: the identifier `<AUTHORITY> NAV WARN nnn/yy` and the
-  issue time `DDHHMM UTC MON` are read instead. The year of a warning comes from `yy`, and so
-  does the year of its issue time: the plugin's clock is not asked, so a page read while the
-  clock is behind does not date a warning to the year before and end it at once. One case needs
-  an anchor, the page's own "Latest Update" time or else the clock: a warning numbered in the
-  new year can be issued late on 31 December UTC, and that group is put in the year before when
-  the identifier's year would put it more than a day after the anchor. The "Latest Update" time
-  is read as written, also a year under 100 and 29 February of year 0000. A group that is no date
-  in the identifier's year takes the year that puts it before the anchor, with a day of slack.
-  An end time without a year takes the year that puts it at or after the issue: an end time
-  written as an hour before the issue is read as that time a year later, never as one that ends
-  the warning at once. A year written after an end time that puts it before the issue is a
-  mistyped year or a number that is not a year (`091500 UTC DEC 09 DEC`), and the end time is
-  read as if it had none. That correction needs a known issue time: when the issue time cannot
-  be read, a written year is kept, also one under 100 (`DEC 0050` is year 50), and only an end
-  time without a year is placed after the source's date anchor: a Sjöfartsverket page's "Latest
-  Update" time, or else, and for other sources, the time of the read. A written end year does not choose the year of a 31 December issue time
-  either: `001/27` issued `312330 UTC DEC` and ending `021200 UTC JAN 27`, still listed on 31
-  December 2027, reads as issued that day and ending in January 2028. Read the other way, a
-  genuine `400/27` issued on 31 December 2027 with its end year mistyped would end at once; a
-  warning the page still lists stays in force instead (invariant 1). A time that would fall
+  additional to `A`) are read; others are ignored. Not built yet: it comes with the receiver adapter
+  (W6). Web text has no header: the identifier `<AUTHORITY> NAV WARN nnn/yy` and the issue time
+  `DDHHMM UTC MON` are read instead. The year of a warning comes from `yy`, and so does the year of
+  its issue time: the plugin's clock is not asked, so a page read while the clock is behind does not
+  date a warning to the year before and end it at once. Two cases need an anchor, the page's own
+  "Latest Update" time or else the clock; §2.7 has the second and the wider form of the first. A
+  warning numbered in the new year can be issued late on 31 December UTC, and that group is put in
+  the year before when the identifier's year would put it more than a day after the anchor. The
+  "Latest Update" time is read as written, also a year under 100 and 29 February of year 0000. A
+  group that is no date in the identifier's year takes the year that puts it before the anchor, with
+  a day of slack. An end time without a year takes the year that puts it at or after the issue: an
+  end time written as an hour before the issue is read as that time a year later, never as one that
+  ends the warning at once. A year written after an end time that puts it before the issue is a
+  mistyped year or a number that is not a year (`091500 UTC DEC 09 DEC`), and the end time is read
+  as if it had none. That correction needs a known issue time: when the issue time cannot be read, a
+  written year is kept, also one under 100 (`DEC 0050` is year 50), and only an end time without a
+  year is placed after the source's date anchor: a Sjöfartsverket, UKHO or AMSA page's own time, or
+  else, and for other sources, the time of the read. A written end year does not choose the year of
+  a 31 December issue time either: `001/27` issued `312330 UTC DEC` and ending `021200 UTC JAN 27`,
+  still listed on 31 December 2027, reads as issued that day and ending in January 2028. Read the
+  other way, a genuine `400/27` issued on 31 December 2027 with its end year mistyped would end at
+  once; a warning the page still lists stays in force instead (invariant 1). A time that would fall
   outside the years 0000 to 9999 is no time, since §4's ISO times cannot write it.
 - **Letters and marks.** The text is read in upper case, with a no-break space as a space, an
   en dash, em dash or minus sign as a hyphen, the ordinal sign as the degree sign and a right
@@ -1127,10 +1172,16 @@ saved in `warnings.json` is loaded as a missing completeness marker, since a rea
 not have reached the file.
 
 A page that states the time it is as of is no complete list when that time is older than its
-source allows: 7 days for the Sjöfartsverket and UKHO pages, whose time moves when a warning is
-added or ends, and 72 h for AMSA's, which is written again within hours (NGA's daily memoranda:
+source allows: 7 days for the Sjöfartsverket, UKHO and HHI pages, whose time moves when a warning
+is added or ends, and 72 h for AMSA's, which is written again within hours (NGA's daily memoranda:
 36 h, §2.21). Such a page is a copy a cache kept, or one its service no longer updates; the read
 is incomplete and names the page's time.
+
+Canada's NAVAREA XVII and XVIII list and Kystverket's NAVAREA XIX page state no such time, but each
+service issues a bulletin of the warnings in force every week. A list there is as new as its newest
+item, bulletin or warning, and is incomplete when that is more than 14 days before the read: one
+bulletin may be missed, as over a holiday, and a current list with a late bulletin and a newer
+warning stays complete.
 
 An incomplete read takes no shape away either. It can show a warning in part: a Traficom read in
 which one layer failed has only the shapes of the layers that answered. From an incomplete read,
@@ -1192,14 +1243,23 @@ cancellation comes before every other state.
 
 ### 6.4 Persistence
 
-The store is written to `warnings.json` in the plugin's data directory after each change, by
-write-then-rename, and read at start, so a restart away from the network keeps what was known,
-with each report's last-seen time. The file carries a version. A file that is damaged or of
-another version is renamed to `warnings.json.unreadable`, the store starts empty and the plugin
-status says so. At start each stored report takes the attribution and licence its source's
-descriptor now gives (invariant 6), so a report no read updates, one the source has withdrawn,
-does not keep those of the version that stored it. This holds for a disabled source too, as its
-descriptor is known; only a report from a source this version does not know keeps its own.
+The store is written to `warnings.json` in the plugin's data directory after every read, by
+write-then-rename, flushed to the disk before the rename, and read at start, so a restart away from
+the network keeps what was known, with each report's last-seen time. The file holds every warning.
+On 2026-12-22 that was 59 MB a day with 8 sources of the Baltic on, 0.4 GB with the 6 for the coasts
+of the United States and 11 GB with all 46, which an SSD takes for decades and an SD card may not. A
+write that failed is tried again once at a stop. At a shutdown the stop ends when the last write
+has, and fails when it failed: signalk-server 2.38.2 waits for it before it exits, for up to 6 s,
+and logs a failure that comes by then. Any other stop ends at once, since the server starts the
+plugin again only after it, and the next start goes on with the same store and writer; the plugin
+then logs a write that fails, having no status to show it in. The file carries a version. A file
+that is damaged or of another version is renamed to `warnings.json.unreadable`, the store starts
+empty and the plugin status says so. With one that cannot be read the store starts empty too, and
+the status says so; it stays in its place until the next save replaces it, as does one that cannot
+be renamed. At start each stored report takes the attribution and licence its source's descriptor
+now gives (invariant 6), so a report no read updates, one the source has withdrawn, does not keep
+those of the version that stored it. This holds for a disabled source too, as its descriptor is
+known; only a report from a source this version does not know keeps its own.
 
 ### 6.5 Sources that are not read
 
@@ -1217,7 +1277,7 @@ of its that states no end time would stay in force for good.
   again its reports count again at once. The source's state follows its last read as for any
   source: `failing` when its last attempt failed, even when its last complete read is recent;
   otherwise `current` when its last complete read is within its stale time, as after a short time
-  off, and `stale` when it is older. It is read at once when the plugin starts.
+  off, and `stale` when it is older. It is read at once when it is switched on.
 - **Never silent.** The coverage names the source as `off` with the number
   of warnings it holds that are not shown as in force (`held`): in force by the reports in the
   store, still listed by this source, and not in force by the reports of the sources that are
@@ -1235,10 +1295,10 @@ downgrade.
 
 ### 7.1 Resources
 
-Warnings in force are published as read-only resources, through providers the plugin registers
-for `notes` and `regions`. The resources are made from the store on each request and kept nowhere
-else: the user's own notes and regions stay with the provider that holds them, and nothing of the
-plugin's is left in the server when it stops.
+Warnings in force are published as read-only resources, through providers the plugin registers for
+`notes` and `regions`. The resources are made from the store on each request and kept nowhere else:
+the user's own notes and regions stay with the provider that holds them, and no note or region of
+the plugin's is left in the server when it stops.
 
 - **One resource per shape.** A polygon is a region and a point is a note. A line is a note at
   each of its positions: no resource type draws a line, since a route can be activated and a
@@ -1268,7 +1328,10 @@ plugin's is left in the server when it stops.
   that part of it is not on the chart.
 - **List requests.** `bbox`, `position` with `distance` (a square around the position, or around
   the vessel when no position is given) and `limit` narrow the list. A shape is listed when the
-  box around it meets the area asked for; with both `bbox` and `distance`, it must meet each.
+  box around it meets the area asked for; with both `bbox` and `distance`, it must meet each. A
+  shape that crosses 180° has a box on each side of it, each edge taken the short way round as
+  for distances (`shapeBoxes`), and so it has for the `bbox` of `/v1/warnings` and in the panel,
+  where the box has west > east.
   A line's notes are listed together, and `limit` counts shapes, not notes. `href` and
   `group` match nothing, since no warning resource has either. A parameter that cannot be read,
   or that the plugin does not know, does not narrow the list.
@@ -1276,16 +1339,16 @@ plugin's is left in the server when it stops.
   other id is rejected as not found, so the server sends the user's own resources to the provider
   that holds them. When no other provider for the type is running, the server sends a new note or
   region to this one, which refuses it.
-- **Nothing is sent as a value.** The warnings are only served through the Resources API; no
-  delta at `resources.<type>.<id>` is sent. The server keeps every value it is sent in its data
-  tree, including `null`, and a server that restores its values after a restart
-  (`restoreOwnData` in the server build on this host, 2.38.0) keeps them across restarts: on
-  2026-12-12 the Data Browser held 1 680 `resources.notes` and `resources.regions` paths from
-  this plugin, 1 671 of them `null`, from earlier runs announcing and withdrawing warnings. A
-  client reads the resources when it asks for them: Freeboard-SK reads the notes when the map
-  moves, and the plugin's own map extension reads the regions it shows. At start the plugin
-  removes every value the server holds from it (`deltaCache.removeSource("signalk-navwarnings")`,
-  which also tells the Admin UI to drop them), so what earlier runs left is gone.
+- **Nothing is sent as a value.** The warnings are only served through the Resources API; no delta
+  at `resources.<type>.<id>` is sent. The server keeps every value it is sent in its data tree,
+  including `null`, and a server that restores its values after a restart (`restoreOwnData` in the
+  server build on this host, 2.38.0) keeps them across restarts: on 2026-12-12 the Data Browser held
+  1 680 `resources.notes` and `resources.regions` paths from this plugin, 1 671 of them `null`, from
+  earlier runs announcing and withdrawing warnings. A client reads the resources when it asks for
+  them: Freeboard-SK reads the notes when the map moves, and the plugin's own map extension reads
+  the regions it shows. At its first start in a server process the plugin removes every value the
+  server holds from it (`deltaCache.removeSource("signalk-navwarnings")`, which also tells the Admin
+  UI to drop them), so what earlier runs left is gone.
 - **A server that does not take the providers** is named in the plugin status: the warnings are
   then in the status and the REST API but not on the chart.
 
@@ -1293,77 +1356,110 @@ plugin's is left in the server when it stops.
 
 One notification per relevant warning at `notifications.navigation.navWarnings.<key>`:
 
-| Relevance                                                                                                        | State              |
-| ---------------------------------------------------------------------------------------------------------------- | ------------------ |
-| the boat is inside an area, or within the alert distance of an area, point or line                               | `alert`            |
-| the active route's corridor crosses it, or the look-ahead along COG at SOG reaches it within the look-ahead time | `warn`             |
-| neither, or the warning is cancelled or expired                                                                  | `normal` (cleared) |
+| Relevance                                                                                                        | State                                                  |
+| ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| the boat is inside an area, or within the alert distance of an area, point or line                               | `warn`, with sound (`alert` before the warning starts) |
+| the active route's corridor crosses it, or the look-ahead along COG at SOG reaches it within the look-ahead time | `alert`, without sound                                 |
+| neither, or the warning is cancelled or expired                                                                  | `normal` (cleared)                                     |
+
+Signal K ranks `warn` above `alert`. Up to 0.1.1 the two were the other way round. signalk-server
+2.38.2 keeps a notification without sound that the user acknowledged or silenced until its state
+ranks higher, so the one for a boat in or near a warning came without sound after the user had
+acknowledged the one for the same warning ahead (changed on 2026-12-24).
 
 The alert distance and look-ahead time are settings (`notifications.alertDistanceNm`,
-`notifications.lookAheadMinutes`); their defaults and bounds are in `src/api/settings.ts`. The
-rules, as built in W4 (`src/publish/relevance.ts`, `src/publish/watch.ts`):
+`notifications.lookAheadMinutes`); their defaults and bounds are in `src/api/settings.ts`. Three
+rules hold for every warning (decided on 2026-12-24).
 
-- Only warnings in force with a shape are judged. A cancelled, expired or withdrawn warning raises
-  nothing, and one that had a notification ends it. An unlocated warning raises nothing (§13).
-- `alert` when the boat's position is inside the shape or within the alert distance of it. Its
-  message says the boat is inside only for an area of the warning; a point or line of the same
-  warning near the boat neither makes it inside nor keeps an earlier "inside".
-- `warn` when the look-ahead or the active route comes within the alert distance of it. The
-  look-ahead is the line from the boat along COG for the look-ahead time at SOG. There is none
-  below 0.25 m/s, without COG or SOG, or with a look-ahead time of 0. The route is every leg of the
-  active route: the Course API's `activeRoute.waypoints` where it gives them, else the line of the
-  route resource its `href` names (signalk-server 2.38 gives only the `href`).
-- `alert` wins over `warn`; of the two reasons for `warn`, the look-ahead is named first.
-- Hysteresis, so a boat on the edge does not raise and clear a notice at each fix: an `alert` is
-  kept while the boat is within 1.1 times the alert distance. Once a warning has a notice of
-  either state, the look-ahead and route checks also use 1.1 times the alert distance, so an
-  `alert` the boat has left becomes a `warn` while its look-ahead or route is within that. A
-  `warn` becomes an `alert` only within the alert distance itself. An `alert` that said the boat
-  is inside an area says so until the boat is 100 m from it, so a boat lying on the edge does
-  not change the message, and sound the alert again, at each fix that crosses it.
+**1. The boat is where it was last known to be** (`src/publish/watch.ts`): at the position the
+server holds, however old, or else at the last one it held, which the plugin keeps in memory, also
+while it is stopped. COG and SOG count unless they are over 2 min older than the position or, when
+the clock is behind GPS time, than the clock. When the position is over 2 min old, or the server
+holds none, the status says `notifications use the boat's last known position: the vessel position
+is older than 2 min` (or `no vessel position`). The age decides nothing else, so a clock that is
+ahead of GPS time does not keep the boat where it was. A last known position counts for a warning
+listed since as for any other: the boat may still be there, and a missed alarm is worse than a false
+one. Before any position is known nothing is raised, and the status says `no notifications: no
+vessel position`.
+
+**2. What a warning shows follows from the warning as it is listed, the boat, its route and the
+time** (`src/publish/relevance.ts`), and, for the margins below, from what it shows already.
+
+- Only warnings in force with a shape are judged. Any other raises nothing, and what it had ends: a
+  cancelled, expired or withdrawn one, one that no source that is read reports (§6.5), and an
+  unlocated one (§13).
+- A warning whose start time (`validFrom`) has not come raises an `alert` at most, whose message
+  says from when, and from its start on what the boat's position gives (decided on 2026-12-22, when
+  14 of the 4 486 warnings listed had not started and could have sounded as if they had).
+- `warn` when the boat's position is inside a shape or within the alert distance of it. Its message
+  says the boat is inside only for an area of the warning, not for a point or line.
+- `alert` when the look-ahead or the active route comes within the alert distance of a shape. The
+  look-ahead is the line from the boat along COG for the look-ahead time at SOG. There is none below
+  0.25 m/s, without COG or SOG, or with a look-ahead time of 0. The route is every leg of the active
+  route: the Course API's `activeRoute.waypoints` where it gives them, else the line of the route
+  resource its `href` names (signalk-server 2.38 gives only the `href`).
+- A warning of several shapes has the strongest of what they give: `warn` before `alert`, inside
+  before near, the look-ahead before the route.
+- Margins, so a boat on the edge does not raise and clear a notification at each fix: a `warn` is
+  kept while the boat is within 1.1 times the alert distance. Once a warning has a notification of
+  either state, its look-ahead and route checks also use 1.1 times the alert distance, so a `warn`
+  the boat has left becomes an `alert` while its look-ahead or route is within that. An `alert` for
+  a warning ahead becomes a `warn` only within the alert distance itself. A `warn` that said the
+  boat is inside an area says so until the boat is 100 m from every area of the warning, so a boat
+  lying on the edge does not change the message, and sound it again, at each fix that crosses it.
 - Distances are measured in a flat projection around each short stretch of the path
-  (`src/foundation/distance.ts`), which holds near the path and not near the poles. A property
-  test checks one case: from a position to a point within 30 km, up to 70° of latitude, it
-  agrees with the great-circle distance to 0.5 %.
-- A position, COG or SOG older than 2 min is not used. Without a current position nothing is
-  raised or cleared, and the status says `notifications not updated: no vessel position` (or
-  that the position is old). Two exceptions: the notices of warnings no longer in force end (a
-  warning in force that has lost its shape keeps its notice), and an `alert` or `warn` of a
-  warning in force whose last send was not confirmed is sent again as it was tried. That notice
-  was judged with a position and may already be shown, so sending it again keeps it from going
-  missing. A `normal` whose send was not confirmed is not sent again without a position, since
-  that would clear a notice; it is sent when the position is known again and the boat is still
-  clear of the warning.
+  (`src/foundation/distance.ts`), which holds near the path and not near the poles. A property test
+  checks one case: from a position to a point within 30 km, up to 70° of latitude, it agrees with
+  the great-circle distance to 0.5 %.
 - The route is read every 10 s, one read at a time. A read with no answer within 30 s is given
   up and a new one started; the answer of a read given up is dropped. A server without the
   Course API, a route without waypoints, a route that could not be read and a read given up are
   each named in the status; the boat and its look-ahead are still checked. A read that fails or
   is given up says nothing about the route, so the route last read is still checked and the
-  status says so; a `warn` on the route ends only when a read succeeds and the route is gone or
+  status says so; an `alert` on the route ends only when a read succeeds and the route is gone or
   clear of the warning.
 
-Relevance is evaluated every second and on every store change. Only a change is sent: a new
-notice, a changed state, message or set of reporting sources, or a notice that ended, sent once
-as `normal` with whether the warning ended or the boat is clear of it. A send that the server
-refuses is sent again at the next evaluation. The message names why (`near the boat`, `the boat
-is inside it`, `ahead on the boat's course within 30 min`, `on the active route`), the
-identifier and the first line of the text; a raised notice's message ends with `Unofficial
-copy: keep NAVTEX and VHF.`, since a client may show the notification and nothing else of the
-warning. `data` holds the notice of invariant 6, the key, authority, identifier and each
-reporting source with its attribution, in source id order (invariant 6), so a source that stops
-listing a warning another still lists does not send the notice again. The message carries no distance, so it does
-not change, and sound again, at each fix. An `alert` has the methods `visual` and `sound`; a
-`warn` has `visual`. At stop each path the plugin set is set to `null`. A notification that
-ends leaves no path behind: its end (`null` or `normal`) is sent so that clients see it, then the
-plugin removes its values from the server (§7.1) and sends again the notifications still raised.
-A path counts as ended only once its end has been sent, so a raised notice whose end the server
-refused comes back after a removal. Raised notices that a removal left unsent are sent again at
-every evaluation until a send succeeds, whether or not any notification changes, and never with
-an end. A server without that removal keeps the end it was sent. The plugin keeps what it
-sent across a stop and start, so when the server refuses that removal, the next start ends what
-is no longer raised and sends again what is still raised, since the removal may have reached the
-server. Without a vessel position it ends only what is no longer in force and sends again, as
-last sent, each notice still in force. The next stop removes the paths again.
+**3. What is to be shown is sent until the server shows it, and again when it no longer does**
+(`src/publish/own-values.ts`). The plugin evaluates all warnings every second and on every store
+change, and sends what is new, what says something else (its state, text or reporting sources) and
+what has ended, as `normal` with the reason.
+
+- The server can refuse a send, log what goes wrong with a value and return, or pass it to the delta
+  filter of another plugin that drops it (signalk-server 2.38.2). So each value has an id of its
+  own, `data.sendId`, and the plugin looks whether the data tree shows the last one it sent for each
+  path.
+- One that the tree does not show is sent again after 1 s, then after twice as long each time, up to
+  60 s, each in a send of its own: a raised one as long as the plugin runs, an end for an hour after
+  it was first sent. A `warn` asks for its sound each time: nothing shows that anybody heard it. An
+  end that has not arrived within the hour is given up and not sent at a stop either, so a client
+  that listened can go on showing the notification.
+- The server keeps the path of an ended one too, and can only remove all of a plugin's values at
+  once (`deltaCache.removeSource`), so the plugin removes its values (§7.1) when none of its
+  notifications is raised any more, and again at stop when that failed. Until then an ended one
+  stays as it ended, and one whose end is lost stays raised: removing it would take the raised ones
+  too. Sending those again, as 0.1.1 did, could sound them again, and what lost the end could lose
+  them as well.
+- At a stop each one that is raised ends with a `normal`, not a `null` as up to 0.1.1, which has no
+  id to look for, and each end of the last hour that the tree does not show is sent again at once.
+  Nothing is sent then until the next start. An end that is lost here too leaves the notification up
+  in a client that listened, and in a server that cannot remove the values, until the plugin runs
+  again within the hour and an end arrives.
+- Not covered: a filter that does more than drop a value. The plugin knows the last one it sent by
+  its id alone. What a filter changes in that one is left so, also an end turned into a raised one,
+  and without the id it is sent again, a `warn` with its sound. An older one that a filter lets go
+  late clears a raised notification or brings an ended one back until the plugin sends the last one
+  again, within 60 s. When the older one has another source by then, or comes after a stop or over
+  an hour after the end, it can stay.
+
+The message names why (`near the boat`, `the boat is inside it`, `ahead on the boat's course within
+30 min`, `on the active route`), the identifier and the first line of the text that says something
+of the warning, not `SECURITE`, the sender, the time sent or the identifier again; while it is
+raised it ends with `Unofficial copy: keep NAVTEX and VHF.`, since a client may show the
+notification and nothing else of the warning. `data` holds the id of rule 3, the notice of invariant
+6, the key, authority, identifier and each reporting source with its attribution, in source id order
+(invariant 6), so a source that stops listing a warning another still lists does not send it again.
+An end gives its reason and the identifier. The message carries no distance, so it does not change,
+and sound again, at each fix.
 
 ### 7.3 Status and REST
 
@@ -1383,9 +1479,13 @@ coverage and the panel's Sources tab (invariant 2). REST, under
 - `GET /warnings/{key}`: one warning with the reports of the sources that are read.
 - `GET /sources`: each source's state, last complete read, counts, attribution.
 - `PUT /sources/{id}` with `{"enabled": true}` or `{"enabled": false}`: switches a source in the
-  saved settings (`savePluginOptions`) and restarts the reading with them; the store is kept, so
-  a source switched off and on again shows what it held at once, and nothing is withdrawn by the
-  switch (invariant 1). It is on the plugin's router itself, so only an administrator may; the
+  saved settings (`savePluginOptions`) and starts or stops the reading of that source; the store
+  is kept, so a source switched off and on again shows what it held at once, and nothing is
+  withdrawn by the switch (invariant 1). The other sources go on as they were: they are not read
+  again, which some services bar a client for (§2.18), and their notifications stay as those
+  sources give them. A notification of a warning that no source that is read reports any more ends,
+  saying so.
+  The listeners of the warnings service are told, since its answer changes. It is on the plugin's router itself, so only an administrator may; the
   read routes above are opened to read-only users where the server can. A body that is not
   exactly one of the two, with no other field, is refused (400), an unknown source is 404, a
   stopped plugin 503. Switches are made one at a time, each from the settings the one before
@@ -1514,8 +1614,8 @@ interface NavWarningsApiV1 {
    *  source serving water that meets `area` reports; with the coverage of every source and
    *  the notice. */
   query(area: GeoJSON.Polygon, from: Date, to: Date): WarningsAnswer;
-  /** Called after every store change, and once more when the service is removed. Returns the
-   *  function that unsubscribes. */
+  /** Called after every store change and after a source is switched on or off, and once more when
+   *  the service is removed. Returns the function that unsubscribes. */
   onChange(listener: () => void): () => void;
 }
 ```
@@ -1525,15 +1625,14 @@ interface NavWarningsApiV1 {
 `title`; absent for a source this version does not read), its state and its last complete read.
 The answer never says an area is clear (invariant 3).
 
-- **Area.** A shape meets the area when the area's rings touch it or one of its positions lies
-  in the area, holes excluded. Each edge is taken the short way round, across the antimeridian
-  where that is shorter. An area whose longitudes span 180° or more can also be meant straight
-  across in degrees, as a ring from -180° to 180° is; it is read both ways and meets a warning
-  that its box or the short way meets, which lists more warnings than either reading, never
-  fewer. A warning with no
-  shape, or with an `unlocatedReason`, is listed when the service area of a source that reports
-  it meets the box of `area`; a source not in the coverage counts as serving everywhere
-  (invariant 4).
+- **Area.** A shape meets the area when the area's rings touch it or one of its positions lies in
+  the area, holes excluded. Each edge is taken the short way round, across the antimeridian where
+  that is shorter. An area whose longitudes span 180° or more can also be meant straight across in
+  degrees, as a ring from -180° to 180° is; it is read both ways and meets a warning that its box or
+  the short way meets, which lists more warnings than either reading, never fewer. A warning with no
+  shape, or with an `unlocatedReason`, is listed when the service area of a source that reports it
+  meets the box of `area`, as its positions are written or the short way round; a source not in the
+  coverage counts as serving everywhere (invariant 4).
 - **Time.** A start time at or before `to` and an end time after `from` meet the window; a time
   the warning does not state is open. Cancelled and expired warnings are not listed.
 - **Input.** An area that is not a polygon of closed rings of positions in range, or a window
@@ -1574,15 +1673,19 @@ The answer never says an area is clear (invariant 3).
 Raspberry Pi 4 is the reference, as for `signalk-underkeel`.
 
 - **Polling.** Default intervals: Traficom and Niord 15 min, Sjöfartsverket 30 min, NGA and
-  BarentsWatch 60 min, each with random jitter of up to 10 % and conditional requests
-  (`If-Modified-Since`, `ETag`) where the source sends them. After a failed read the interval
+  BarentsWatch 60 min, each with random jitter of up to 10 %. No request is
+  conditional (`If-Modified-Since`, `ETag`) yet. After a failed read the interval
   doubles, up to 2 h.
 - **Response size.** A read over 5 MB is cut off and counts as incomplete.
 - **Memory.** The Sjöfartsverket page listed about 30 warnings for the Baltic on 2026-12-06. The
   store is sized for 5 000 warnings under 20 MB.
-- **Relevance.** Under 5 ms per evaluation for 5 000 warnings, with an R-tree over their bounding
-  boxes.
-- **Resources.** Made on each request and not kept. With
+- **Relevance.** Under 5 ms per evaluation for 5 000 warnings. The merged warnings are kept
+  until a read or an end time changes them, each shape's box is made once, a long path is tried by
+  the boxes of its groups of stretches, and each shape is measured against a route once, until
+  the route changes. On 2026-12-22, with the 4 486 warnings of all 46 sources, on the development
+  container: 1.5 to 4 ms for no route and for routes of 100 to 4 000 NM, where 0.1.1 took 52 to
+  1 066 ms, every second. Not measured on a Pi 4.
+- **Resources.** Made on each request and not kept, and only those the request asks for. With
   5 000 warnings of 1 200 characters each, on the development container on 2026-12-06: 30 ms to
   make the resources. A line of 10 000 positions gives 25 notes,
   89 kB in all. Not measured on a Pi 4.
@@ -1671,7 +1774,7 @@ branch, Traficom the only source switched on:
 Status on 2026-12-07: W5 has the warnings service v1 of §8.1, with its contract tests in this
 repository (`__tests__/api/service.test.ts`); the pull requests in `signalk-underkeel` and
 `signalk-route-planner` are open work. W4 has the notifications of §7.2. A track past `DANISH NAV WARN` 473/26
-from the Niord list recorded on 2026-12-07 raises `warn`, `alert`, `normal` and `warn` again in
+from the Niord list recorded on 2026-12-07 raises `alert`, `warn`, `normal` and `alert` again in
 order, and the warning's withdrawal from a complete read clears it
 (`__tests__/publish/track.test.ts`). The track is synthetic, written in the test; no recorded
 boat track passes a recorded warning yet. W3 has the Niord adapter. On the Niord list and the Sjöfartsverket NAVTEX page
@@ -1704,9 +1807,6 @@ select the warning areas sees none, and the plugin status cannot tell.
   areas are too coarse for it: the boxes of USCG NAVCEN and NGA NAVAREA XII both hold Finland.
   The regions would need areas of their own.
 - What `INTSERVICE` means on the Traficom features (§2.6).
-- Whether a complete read that lists nothing, from a source that listed warnings on the read
-  before, withdraws them at once or only when a second read agrees. Today it withdraws at once:
-  a `200` answer with `numberMatched: 0` satisfies §6.1.
 - Whether a warning whose source geometry and text position disagree, as `LC` 660/2026 does by
   1.63′ (§2.6), is marked once W2 reads positions from text.
 - Which wins when an in-force list still lists a warning that another warning's text cancels.
@@ -1774,7 +1874,7 @@ select the warning areas sees none, and the plugin status cannot tell.
 - How SHN shows an empty list; it reads as incomplete until a page shows the form.
 - Whether to read SHN `op=10` (Río de la Plata) and `op=11` (rivers): both are Spanish only, and `op=10` mixes forecasts with warnings.
 - Under which terms DHN's page may be read and recorded in `fixtures/`: it states none (§2.17).
-- How DHN shows no warning in force, or warnings of two years; each reads as incomplete until a page shows the form.
+- How DHN shows no warning in force, or warnings of two years; each reads as incomplete, with the warnings it gives, until a page shows the form.
 - Whether the keys `NAVAREAVI-nnn-yyyy` and `NAVAREAXVI-nnn-yyyy` match those other NAVAREA sources give the same warnings, so they merge (§6.2).
 - How a NAVAREA warning copied from a NAVWARN (`NAVAREA XVIII 155/2026` from `NW-A-0420-26`, which is in the S-124 trial) becomes one warning. The link is on each message page only (§2.18).
 - Whether the in-force bulletins, numbered warnings with no hazard, should be shown as warnings. Today they are kept, unlocated (all NAVAREA sources).

@@ -16,11 +16,13 @@ import {
   NAVAREAS,
   navareaOf,
   readBulletin,
+  withoutCancelsLine,
   words,
   type Bulletin,
   type Navarea
 } from "./ccg-text";
 import { elements, htmlText, slices } from "./html";
+import { weeklyListTooOld } from "./page-age";
 
 export { headingOf, readBulletin, type Bulletin } from "./ccg-text";
 
@@ -74,43 +76,24 @@ const MESSAGE_LINK = /href="\/public\/rest\/messages\/en\/message\/(\d{1,12})"/;
 const ISSUED = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) UTC$/;
 
 /**
- * `html` without each `<div` and what follows it up to the first `</div>`, as
- * `/<div[\s>][\s\S]*?<\/div>/g` would remove, read forward once: a `<div` with no `</div>`
- * after it ends the search, since no later one has one either.
- */
-export function withoutDivs(html: string): string {
-  let out = "";
-  let from = 0;
-  for (let at = html.indexOf("<div", from); at >= 0; at = html.indexOf("<div", at + 4)) {
-    if (!/[\s>]/.test(html.charAt(at + 4))) {
-      continue;
-    }
-    const close = html.indexOf("</div>", at + 5);
-    if (close < 0) {
-      break;
-    }
-    out += html.slice(from, at);
-    from = close + "</div>".length;
-    at = from - 4;
-  }
-  return out + html.slice(from);
-}
-
-/**
- * The warning's text: the description's paragraphs, then the aids the page lists after them
- * (`Aids: Day beacon 10M south of Outpost Island`), which name what `BEACON PERMANENTLY
- * REMOVED` of `NAVAREA XVIII 114/2026` is about. The `Cancels` line is the page's, not the text.
- * A cell without paragraphs is read whole.
+ * The warning's text: all the description holds besides the page's `Cancels` line. That is its
+ * paragraphs, what stands before and between them (`GMDSS` above the paragraph of `NAVAREA
+ * XVIII 167/2026`, a list), and what follows them, such as the aids the page lists (`Aids: Day
+ * beacon 10M south of Outpost Island`), which name what `BEACON PERMANENTLY REMOVED` of
+ * `NAVAREA XVIII 114/2026` is about.
  */
 function textOf(description: string): string {
-  const paragraphs = elements(description, "p");
-  const last = paragraphs[paragraphs.length - 1];
-  if (last === undefined) {
-    return htmlText(withoutDivs(description));
+  const body = withoutCancelsLine(description);
+  let html = "";
+  let from = 0;
+  for (const p of elements(body, "p")) {
+    const before = body.slice(from, p.start);
+    html += `${before.trim() === "" ? "" : `<p>${before}</p>`}<p>${p.inner}</p>`;
+    from = p.end;
   }
-  const text = htmlText(paragraphs.map((p) => `<p>${p.inner}</p>`).join(""));
-  const after = words(htmlText(withoutDivs(description.slice(last.end)))).replace(/ ,/g, ",");
-  return after === "" ? text : `${text}\n${after}`;
+  const text = htmlText(html);
+  const after = htmlText(body.slice(from)).replace(/ ,/g, ",");
+  return [text, after].filter((part) => part !== "").join("\n");
 }
 
 /**
@@ -354,6 +337,14 @@ function countCheck(listed: readonly ListedWarning[], total: number): string | u
   return listed.length === total ? undefined : `${listed.length} of the ${total} listed were read`;
 }
 
+/** Why the list is a stale copy: each NAVAREA's bulletin is reissued every week (plan §2.18). */
+function staleCheck(listed: readonly ListedWarning[], nowMs: number): string | undefined {
+  return weeklyListTooOld(
+    listed.flatMap((w) => [w.issuedMs, w.bulletin?.atMs]),
+    nowMs
+  );
+}
+
 interface Gathered {
   readonly listed: ListedWarning[];
   readonly unmapped: string[];
@@ -421,7 +412,9 @@ async function gather(ctx: ReadContext, nowMs: number): Promise<Gathered> {
   }
   // A row not understood is the failure to name: the counts it upsets follow from it.
   const marker =
-    unmapped.length > 0 ? undefined : (countCheck(listed, total) ?? completeness(listed));
+    unmapped.length > 0
+      ? undefined
+      : (countCheck(listed, total) ?? staleCheck(listed, nowMs) ?? completeness(listed));
   return marker === undefined
     ? { listed, unmapped }
     : {

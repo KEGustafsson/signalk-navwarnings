@@ -114,6 +114,11 @@ function preText(inner: string): string {
   return decodeHtml(inner.trim()).replace(/\r\n?/g, "\n").trim();
 }
 
+/** Whether a row is written as the details row of some warning. */
+function isDetails(body: string, row: Slice): boolean {
+  return openTag(body, row).startsWith('<tr id="collapse_');
+}
+
 /**
  * One warning from its two rows: the summary row `<tr class="U">` with `Reference_<i>`, and the
  * details row `<tr id="collapse_<i>" class="accordion-collapse U collapse" ...>` with the type,
@@ -161,6 +166,45 @@ interface Table {
   readonly broken?: string;
 }
 
+/**
+ * The warnings of the table's rows, and the rows that are not one. Each warning is a summary row
+ * and the details row after it.
+ */
+function pairsOf(
+  body: string,
+  rows: readonly Slice[]
+): { warnings: PageWarning[]; unread: string[] } {
+  const warnings: PageWarning[] = [];
+  const unread: string[] = [];
+  // How many warnings the rows before this one were, read or not: the next one's number.
+  let i = 0;
+  for (let at = 0; at < rows.length;) {
+    const summary = rows[at] ?? { start: 0, inner: "", end: 0 };
+    // A row without a details row after it stands alone: it is one item not read, and the next
+    // row starts the next warning, so an odd row never shifts the pairs after it.
+    const after = rows[at + 1];
+    const details = after !== undefined && isDetails(body, after) ? after : undefined;
+    // Each pair is read by its own number, so a gap in the numbering makes each pair after it an
+    // item not read, and their warnings are still reported.
+    const own = /<td id="Id_(\d+)"/.exec(summary.inner)?.[1];
+    const index = own === undefined ? i : Number(own);
+    if (index !== i) {
+      unread.push(`row ${i} is numbered ${index}`);
+    }
+    const pair = pairOf(body, summary, details, index);
+    if (typeof pair === "string") {
+      unread.push(pair);
+    } else {
+      warnings.push(pair);
+    }
+    // A lone row counts as a warning's when it has a number or is itself a details row.
+    const counts = own !== undefined || details !== undefined || isDetails(body, summary);
+    i += counts ? 1 : 0;
+    at += details === undefined ? 1 : 2;
+  }
+  return { warnings, unread };
+}
+
 const TBODY = '<tbody class="scroll-content scroll-bar accordianTable" id="accordionAllwarning"';
 
 /**
@@ -183,24 +227,7 @@ export function readTable(html: string): Table {
   const pageEnds = html.indexOf("</table>", close) >= 0 && html.trimEnd().endsWith("</html>");
   const body = html.slice(open + 1, close);
   const rows = elements(body, "tr");
-  const warnings: PageWarning[] = [];
-  const unread: string[] = [];
-  for (let i = 0; i * 2 < rows.length; i++) {
-    const summary = rows[i * 2] ?? { start: 0, inner: "", end: 0 };
-    // Each pair is read by its own number, so a gap in the numbering is one item not read
-    // and the warnings after it are still reported.
-    const own = /<td id="Id_(\d+)"/.exec(summary.inner)?.[1];
-    const index = own === undefined ? i : Number(own);
-    if (index !== i) {
-      unread.push(`row ${i} is numbered ${index}`);
-    }
-    const pair = pairOf(body, summary, rows[i * 2 + 1], index);
-    if (typeof pair === "string") {
-      unread.push(pair);
-    } else {
-      warnings.push(pair);
-    }
-  }
+  const { warnings, unread } = pairsOf(body, rows);
   if (outsideRows(body, rows).trim() !== "") {
     unread.push("the table holds markup that is not a row");
   }

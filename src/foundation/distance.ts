@@ -1,4 +1,4 @@
-import { EARTH_RADIUS_M, type BBox, type Position, type WarningShape } from "./geometry";
+import { bboxOf, EARTH_RADIUS_M, type BBox, type Position, type WarningShape } from "./geometry";
 
 /**
  * Distances between a path (the vessel's position, its look-ahead, a route) and
@@ -230,6 +230,19 @@ function boxesMeet(a: BBox, b: BBox): boolean {
  * reaches past it, which `boxesMeet` compares by whole turns.
  */
 function shapeBox(shape: WarningShape): BBox {
+  const known = SHAPE_BOXES.get(shape);
+  if (known !== undefined) {
+    return known;
+  }
+  const box = measuredBox(shape);
+  SHAPE_BOXES.set(shape, box);
+  return box;
+}
+
+/** The box of each shape measured: a shape is never changed, and is asked for every second. */
+const SHAPE_BOXES = new WeakMap<WarningShape, BBox>();
+
+function measuredBox(shape: WarningShape): BBox {
   const lines = edges(shape);
   const near = lines[0]?.[0]?.[0] ?? 0;
   let [west, south, east, north] = [Infinity, Infinity, -Infinity, -Infinity];
@@ -245,26 +258,116 @@ function shapeBox(shape: WarningShape): BBox {
 }
 
 /**
- * The least distance from `path` to `shape`, metres: 0 where the path touches
- * or enters it. A stretch of the path whose box, grown by `within`, does not
- * meet the shape's box is not measured; when no stretch is, the answer is
- * `Infinity`, which says only that the shape is farther than `within`.
+ * The boxes around `shape`, in longitudes from -180° to 180°: one, or two where it crosses or
+ * touches the antimeridian, as `boxesAround` gives. Each edge is taken the short way round, as the
+ * distances are. A ring from -180° to 180° straight across would collapse to one meridian so, and
+ * gets the box of its positions as well.
  */
+export function shapeBoxes(shape: WarningShape): BBox[] {
+  const [west, south, east, north] = shapeBox(shape);
+  const plain = bboxOf([shape]);
+  const across = plain !== undefined && plain[0] === -180 && plain[2] === 180 ? [plain] : [];
+  if (west === Infinity) {
+    return [];
+  }
+  if (east - west >= 360) {
+    return [[-180, south, 180, north]];
+  }
+  // From -180° up to 180°, which `nextTo` reads as -180°.
+  const w = nextTo(west, 0);
+  const e = w + (east - west);
+  if (e > 180) {
+    return [[w, south, 180, north], [-180, south, e - 360, north], ...across];
+  }
+  // The meridian of 180° is that of -180° too.
+  const edge: BBox[] = [
+    ...(w === -180 ? [[180, south, 180, north] as const] : []),
+    ...(e === 180 ? [[-180, south, -180, north] as const] : [])
+  ];
+  return [[w, south, e, north], ...edge, ...across];
+}
+
+/** How many stretches of a path share one box, which is tried before theirs. */
+const GROUP = 64;
+
+interface Stretches {
+  readonly box: BBox;
+  readonly pieces: readonly {
+    readonly from: Position;
+    readonly to: Position;
+    readonly box: BBox;
+  }[];
+}
+
+/**
+ * A path made ready to be measured against many shapes: its stretches with the boxes around
+ * them grown by `within`, in groups, so that a shape far from a long route costs a few
+ * comparisons and not one per stretch.
+ */
+export interface PreparedPath {
+  readonly box: BBox;
+  readonly groups: readonly Stretches[];
+}
+
+function around(boxes: readonly BBox[]): BBox {
+  let [west, south, east, north] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const b of boxes) {
+    west = Math.min(west, b[0]);
+    south = Math.min(south, b[1]);
+    east = Math.max(east, b[2]);
+    north = Math.max(north, b[3]);
+  }
+  return [west, south, east, north];
+}
+
+export function preparePath(path: readonly Position[], within = Infinity): PreparedPath {
+  const every: BBox = [-Infinity, -Infinity, Infinity, Infinity];
+  const all = pieces(path).map(([from, to]) => ({
+    from,
+    to,
+    box: Number.isFinite(within) ? grownBox(from, to, within) : every
+  }));
+  const groups: Stretches[] = [];
+  for (let i = 0; i < all.length; i += GROUP) {
+    const part = all.slice(i, i + GROUP);
+    groups.push({ box: around(part.map((p) => p.box)), pieces: part });
+  }
+  return { box: around(groups.map((g) => g.box)), groups };
+}
+
+/**
+ * The least distance from the path to `shape`, metres: 0 where the path touches or enters it. A
+ * stretch of the path whose box, grown by the path's `within`, does not meet the shape's box is
+ * not measured; when no stretch is, the answer is `Infinity`, which says only that the shape is
+ * farther than `within`.
+ */
+export function preparedDistanceM(path: PreparedPath, shape: WarningShape): number {
+  const box = shapeBox(shape);
+  let best = Infinity;
+  if (!boxesMeet(path.box, box)) {
+    return best;
+  }
+  for (const group of path.groups) {
+    if (!boxesMeet(group.box, box)) {
+      continue;
+    }
+    for (const { from, to, box: near } of group.pieces) {
+      if (boxesMeet(near, box)) {
+        best = Math.min(best, pieceDistance(from, to, shape));
+        if (best === 0) {
+          return 0;
+        }
+      }
+    }
+  }
+  return best;
+}
+
+/** `preparedDistanceM` for a path measured against one shape. */
 export function pathDistanceM(
   path: readonly Position[],
   shape: WarningShape,
   within = Infinity
 ): number {
-  const box = shapeBox(shape);
-  let best = Infinity;
-  for (const [a, b] of pieces(path)) {
-    if (Number.isFinite(within) && !boxesMeet(grownBox(a, b, within), box)) {
-      continue;
-    }
-    best = Math.min(best, pieceDistance(a, b, shape));
-    if (best === 0) {
-      return 0;
-    }
-  }
-  return best;
+  return preparedDistanceM(preparePath(path, within), shape);
 }
