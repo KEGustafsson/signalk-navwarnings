@@ -79,11 +79,18 @@ function kindOf(before: string, previous: Kind): Kind {
   return code.endsWith("L") && code.split("w").length <= 4 ? previous : undefined;
 }
 
+/** Whether the letters of `list` go on from an item before it, one position each. After a circle, `A. a
+ *  2 NM RADIUS B. b C. c D. d`, they number positions and not corners. */
+const continues = ({ members }: Item): boolean =>
+  members.length > 1 && members.every(({ label = "1" }) => !/^(?:0?1|A)$/.test(label));
+
 /** Nothing but words that may stand between a radius and the centre after it: `OF PSN`. */
 const TO_CENTRE =
   /^(?:[\s.:,()]|\b(?:OF|FROM|AROUND|CENT(?:RED|ERED|RE|ER)|ON|IN|AT|THE|FOLLOWING|EACH|PSNS?|POSN?|POSITIONS?|APPROX)\b)*$/;
 /** Those that say it is that centre's, not the one's before it. */
 const LEADS_ON = /\b(?:OF|FROM|AROUND|CENT(?:RED|ERED|RE|ER))\b/;
+/** So does this before the radius: `a AND RADIUS 2 NM, b`. */
+const CLAUSE = /\bAND\b/;
 /** Nothing but words that may stand between a centre and its radius: `AND AREA WITH`, `. NAVIGATION
  *  IN` (HHI 436/26). */
 const TO_RADIUS = /^(?:[\s.,;()-]|\b(?:WGS\s?84|AND|WITH|AREA|AN?|THE|APPROX|NAVIGATION|IN)\b)*$/;
@@ -112,34 +119,50 @@ function leadsTo(
   const free = unread === -1 && (end === 0 || (taken !== undefined && taken !== d));
   // A number or letter parts them too: `WITHIN 15 MILES OF: A. a B. b` (HYDROPAC 3734/26).
   const parted =
-    (!free && TO_RADIUS.test(gap.slice(unread + 1))) || readGap(lead).code.endsWith("L");
+    (!free && !CLAUSE.test(gap) && TO_RADIUS.test(gap.slice(unread + 1))) ||
+    readGap(lead).code.endsWith("L");
   return TO_CENTRE.test(lead.replace(OWN_LABEL, "")) && (!parted || LEADS_ON.test(lead));
 }
 
 /** Whether the radius `d` is that of the position that ends at `end`: it stands right after it, `a,
  *  RADIUS 2 NM`, and does not lead on to the `next`. */
 function follows(text: string, d: Distance, end: number, next: number | undefined): boolean {
-  const rest = text.slice(d.end, next);
-  const leads = next !== undefined && TO_CENTRE.test(rest) && LEADS_ON.test(rest);
-  return !leads && TO_RADIUS.test(text.slice(end, d.start));
+  const [gap, rest] = [text.slice(end, d.start), text.slice(d.end, next)];
+  const leads = next !== undefined && TO_CENTRE.test(rest);
+  return !(leads && (LEADS_ON.test(rest) || CLAUSE.test(gap))) && TO_RADIUS.test(gap);
 }
 
-/** The radius of the list at `i` in `row`: the distance before it or, of one position, after it. */
-function radiusOf(
+/** The radii beside the list at `i` in `row`: one that leads on to it, and one right after it. */
+function beside(
   text: string,
   row: Row,
   i: number,
   previous: { end: number; taken: Distance | undefined }
-): Distance | undefined {
+): readonly [before: Distance | undefined, after: Distance | undefined] {
   const [before, placed, after, next] = [row[i - 1], row[i], row[i + 1], row[i + 2]];
   const { start = 0, end = 0 } = placed ?? {};
-  if (before !== undefined && "radius" in before && leadsTo(text, before, start, previous)) {
-    return before;
-  }
-  const alone = placed !== undefined && "list" in placed && placed.list.members.length === 1;
-  return alone && after !== undefined && "radius" in after && follows(text, after, end, next?.start)
-    ? after
-    : undefined;
+  const led = before !== undefined && "radius" in before && leadsTo(text, before, start, previous);
+  const own = after !== undefined && "radius" in after && follows(text, after, end, next?.start);
+  return [led ? before : undefined, own ? after : undefined];
+}
+
+/**
+ * The radius of each position of a list, of those `before` and `after` it. `WITHIN 2 NM OF a, b` may
+ * mean the water between them too, so of several only lettered ones have one: the radius before the
+ * list is that of each, or of the first when its letter stands before the radius, `A. WITHIN 2 NM OF
+ * a B. b`, and the one after the list is the last one's.
+ */
+function radii(
+  { members, broken }: Item,
+  before: Distance | undefined,
+  after: Distance | undefined
+): (Distance | undefined)[] {
+  const [first, ...more] = members;
+  const lettered = !broken && more.every((m) => m.label !== undefined);
+  return members.map((m) => {
+    const led = m === first || first?.label !== undefined ? before : undefined;
+    return lettered ? (led ?? (m === members.at(-1) ? after : undefined)) : undefined;
+  });
 }
 
 /** Four corners in the order in which no two sides cross: `NW, NE, SW, SE` (SHN NAVAREA VI 0425/26)
@@ -170,24 +193,18 @@ function whole(list: Item, kind: Kind): ReadShape | undefined {
     : undefined;
 }
 
-/** The circles of the radius `own` around the positions of `list`, or the positions. */
-function each({ members, broken }: Item, own: Distance | undefined): ReadShape[] {
-  // `WITHIN 2 NM OF a, b` may mean the water between them too: of several only lettered ones are
-  // centres, or the first before them, `A. WITHIN 2 NM OF a B. b`.
-  const [first, ...more] = members;
-  const lettered = more.every((m) => m.label !== undefined);
-  return members.map((m) => {
-    const { at } = m;
-    const centre = !broken && lettered && (m === first || first?.label !== undefined);
-    return own?.radius === undefined || !centre
+/** A circle for each position of `list` with a radius in `own`, a point for any other. */
+const each = ({ members }: Item, own: readonly (Distance | undefined)[]): ReadShape[] =>
+  members.map(({ at }, i) => {
+    const d = own[i];
+    return d?.radius === undefined
       ? { shape: { type: "Point", coordinates: at.position }, start: at.start, end: at.end }
       : {
-          shape: { type: "Polygon", coordinates: [circle(at.position, own.radius)] },
-          start: Math.min(at.start, own.start),
-          end: Math.max(at.end, own.end)
+          shape: { type: "Polygon", coordinates: [circle(at.position, d.radius)] },
+          start: Math.min(at.start, d.start),
+          end: Math.max(at.end, d.end)
         };
   });
-}
 
 const spanOf = ({ members }: Item): Span => ({
   start: members[0]?.at.start ?? 0,
@@ -232,16 +249,21 @@ export function readShapes(
     }
     const { list, start, end } = placed;
     if (heads.has(list)) {
-      kind = kindOf(plain.slice(last, start), kind);
+      kind = kindOf(
+        plain.slice(last, start),
+        taken !== undefined && continues(list) ? undefined : kind
+      );
     }
-    taken = radiusOf(plain, row, i, { end: last, taken });
-    const one = taken === undefined ? whole(list, kind) : undefined;
-    for (const shape of one === undefined ? each(list, taken) : [one]) {
+    const [before, after] = beside(plain, row, i, { end: last, taken });
+    const one = before === undefined ? whole(list, kind) : undefined;
+    const own = one === undefined ? radii(list, before, after) : [];
+    for (const shape of one === undefined ? each(list, own) : [one]) {
       shapes.push(shape);
     }
+    taken = own.at(-1);
+    const circles = before !== undefined || taken !== undefined;
     // One position may be `IN AREA` or of a `CABLE`.
-    const several = list.members.length > 1;
-    if (one === undefined && taken === undefined && kind !== undefined && several) {
+    if (one === undefined && !circles && kind !== undefined && list.members.length > 1) {
       const what = kind === "line" ? "a line" : "an area";
       unshown.push({ start, end, what: `${what} that is not drawn` });
     }

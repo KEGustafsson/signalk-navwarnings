@@ -149,10 +149,9 @@ test("three figures on the line after a number are no amount of their own", () =
   expect(wrong).toEqual([]);
 });
 
-test("a number written with spaces in it is read whole wherever the look for a radius starts", () => {
-  // The look for a radius before a position starts up to 120 characters back, and may
-  // start in the spaces of `1   005`. Before the fix, 283 of these 2424 gave a circle of
-  // the last three digits alone: only eight characters before the look were read.
+test("a number written with spaces in it is read whole however far from its position", () => {
+  // Before the fix, 283 of these 2424 gave a circle of the last three digits alone: a radius was
+  // looked for from 120 characters before the position on, which may be in the spaces of `1   005`.
   const psn = "56-43.00N 020-53.00E";
   const wrong: string[] = [];
   for (const unit of ["NM", "NAUTICAL MILES", "CABLES"]) {

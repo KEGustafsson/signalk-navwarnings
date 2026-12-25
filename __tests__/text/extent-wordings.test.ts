@@ -40,6 +40,29 @@ test("a radius in any unit and any amount is a circle or is named, never neither
   expect(wrong).toEqual([]);
 });
 
+test("a width, a berth and a distance to keep clear are named in each of their wordings", () => {
+  const phrases = [
+    ...["ON EITHER SIDE", "TO EACH SIDE", "FROM EITHER SIDE", "FROM BOTH SIDES", "EITHER SIDE"].map(
+      (side) => `# ${side}`
+    ),
+    ...["THE STERN", "THE BOW", "EITHER BOW", "SIDES"].map((part) => `# FROM ${part}`),
+    ...["", ".", " OF", ". WIDE", " SECURITY"].flatMap((joint) =>
+      ["BERTH", "RECEIPT", "CLEARANCE", "SAFETY ZONE"].map((word) => `#${joint} ${word}`)
+    ),
+    ...["BERTH", "SAFETY DISTANCE OF", "EXCLUSION ZONE", "TRACK WIDTH:", "WIDTH UP TO"].map(
+      (word) => `${word} #`
+    ),
+    ...["KEEP # CLEAR", "REMAIN AT LEAST # AWAY", "STAY # OFF", "EXTENDING NORTH-EAST FOR #"]
+  ];
+  const silent = phrases.flatMap((phrase) =>
+    UNITS.map(
+      (unit) => `RIG ${A}. ${phrase.replace("#", `5 ${unit}`)} REQUESTED UNTIL 24 DEC`
+    ).filter((text) => !answer(text)[1]?.includes("is a distance that is not drawn"))
+  );
+  // `FROM EITHER SIDE` and `5 NM. CLEARANCE` were not named by the first version of the six rules.
+  expect(silent).toEqual([]);
+});
+
 test.each([
   [`WITHIN 5 NM RADIUS OF ${A}`, 5],
   [`WITHIN A 5 NM RADIUS OF ${A}`, 5],

@@ -25,10 +25,15 @@ const UNITS: readonly (readonly [written: string, metres: number])[] = [
 const UNIT = String.raw`(?:${UNITS.map(([written]) => written).join("|")})(?![A-Z\d])`;
 
 /** Words before a distance, and after it, that make it part of what the warning covers. */
-const BEFORE = String.raw`\b(?:WITHIN|RADIUS|DIAMETER\s+OF|CIRC(?:LE|ULAR)|WIDTH|BERTH|ZONE|(?:SAFE(?:TY)?\s+)?DISTANCE|KEEP|REMAIN|STAY|EXTEND(?:ING|S)?\s+(?:TO\s+THE\s+)?(?:NORTH|SOUTH|EAST|WEST))(?:APPROX\.|[^.\d]){0,40}?`;
-const AFTER = String.raw`(?:RADIUS|AROUND|(?:(?:ON|TO)\s+)?(?:THE\s+)?(?:EITHER|EACH|BOTH)\s+SIDES?|(?:OF\s+)?(?:(?:WIDE|SECURITY|SAFETY)\s+)?(?:BERTH|CLEARANCE|RECEIPT|ZONE|CLEAR|AWAY|OFF)|FROM\s+(?:THE\s+|BOTH\s+)?(?:STERN|BOW|SIDES?))\b|(?=OF\s+\d{1,2}[-°\s]?\d{2})`;
+const GAP = String.raw`(?:APPROX\.|[^.\d]){0,40}?`;
+const BEFORE = String.raw`\b(?:WITHIN|RADIUS|DIAMETER\s+OF|CIRC(?:LE|ULAR)|WIDTH|BERTH|ZONE|(?:SAFE(?:TY)?\s+)?DISTANCE|KEEP|REMAIN|STAY|EXTEND(?:ING|S)?\s+(?:TO\s+THE\s+)?(?:NORTH|SOUTH|EAST|WEST))${GAP}`;
+const BERTH = String.raw`(?:OF\s+)?(?:(?:WIDE|SECURITY|SAFETY)\s+)*(?:BERTH|CLEARANCE|RECEIPT|ZONE)`;
+const AFTER = String.raw`(?:RADIUS|AROUND|(?:(?:ON|TO|FROM)\s+)?(?:THE\s+)?(?:EITHER|EACH|BOTH)\s+SIDES?|${BERTH}|CLEAR|AWAY|OFF|FROM\s+(?:(?:THE|BOTH|EITHER)\s+)?(?:STERN|BOW|SIDES?))\b|(?=OF\s+\d{1,2}[-°\s]?\d{2})`;
+/** A stop may part a distance from its berth, `10 NM. WIDE BERTH REQUESTED` (IHM NAVAREA III), but not
+ *  from one with a distance of its own, `300 METRES. SAFETY ZONE 500 METRES`. */
+const STOP = String.raw`\.\s+(?=${BERTH}\b(?!${GAP}${AMOUNT}(?:\s*-)?\s*${UNIT}))`;
 const DISTANCE = new RegExp(
-  String.raw`(?<before>${BEFORE})?(?<amount>${AMOUNT})(?:\s*-)?\s*(?<unit>${UNIT})(?:(?:\s+|\.\s+(?=WIDE\s+BERTH))(?<after>${AFTER}))?`,
+  String.raw`(?<before>${BEFORE})?(?<amount>${AMOUNT})(?:\s*-)?\s*(?<unit>${UNIT})(?:(?:\s+|${STOP})(?<after>${AFTER}))?`,
   "g"
 );
 

@@ -31,21 +31,39 @@ const FORMS: readonly (Form | undefined)[] = [
   (r) => [`AREA WITH APPROX. RADIUS: ${r} NM, PSN `, "", r]
 ];
 
-/** Each shape read from `text` as its radius in NM around the item's position, or its type. */
-function shapes(text: string): (number | string)[] {
-  return locateText(text, "en", AREA).geometry.map((g, i) => {
-    const ring = g.shape.type === "Polygon" ? g.shape.coordinates[0] : undefined;
-    const centre = POSITIONS[i]?.[1];
-    return ring?.length === 37 && ring[0] !== undefined && centre !== undefined
-      ? Math.round((haversineM(centre, ring[0]) / NM) * 10) / 10
-      : g.shape.type;
-  });
+/** The types of the shapes read from `text`. */
+const shapes = (text: string): string[] =>
+  locateText(text, "en", AREA).geometry.map((g) => g.shape.type);
+
+/** The number in POSITIONS of the item at `p`, or -1. */
+const itemAt = ([lon, lat]: Position): number =>
+  POSITIONS.findIndex(([, [x, y]]) => Math.abs(x - lon) < 1e-4 && Math.abs(y - lat) < 1e-4);
+
+/** What `text` is read as, by item: the radius in NM of the circle around it, `Point`, or `Corner`
+ *  of an area. A shape at no item or a second one at an item is `undefined`. */
+function byItem(text: string): (number | string | undefined)[] {
+  const items: (number | string | undefined)[] = [];
+  for (const { shape } of locateText(text, "en", AREA).geometry) {
+    const ring = shape.type === "Polygon" ? (shape.coordinates[0] ?? []) : [];
+    const [north, south] = [ring[0], ring[18]];
+    const circle = ring.length === 37 && north !== undefined && south !== undefined;
+    const radius = circle ? Math.round((haversineM(north, south) / 2 / NM) * 10) / 10 : undefined;
+    const places = circle
+      ? [[north[0], (north[1] + south[1]) / 2] as const]
+      : shape.type === "Point"
+        ? [shape.coordinates]
+        : ring.slice(0, -1);
+    for (const place of places) {
+      const item = itemAt(place);
+      const read = radius ?? (shape.type === "Point" ? "Point" : "Corner");
+      items[item === -1 ? POSITIONS.length : item] = items[item] === undefined ? read : undefined;
+    }
+  }
+  return items;
 }
 
-test("no numbered or lettered item takes another's radius, and one that is not drawn is named", () => {
+test("numbered or lettered items with a radius among them are each a shape of their own", () => {
   const wrong: string[] = [];
-  let whole = 0;
-  let cases = 0;
   for (const marks of MARKS) {
     for (let k = 2; k <= POSITIONS.length; k += 1) {
       for (let c = 0; c < FORMS.length ** k; c += 1) {
@@ -53,35 +71,30 @@ test("no numbered or lettered item takes another's radius, and one that is not d
           { length: k },
           (_, i) => FORMS[Math.floor(c / FORMS.length ** i) % FORMS.length]
         );
-        if (forms.every((f) => f === undefined)) {
+        const one = forms.findIndex((f) => f !== undefined);
+        if (one === -1) {
           continue;
         }
         const items = forms.map((form, i) => {
           const [before, after, nm] = form?.(i + 2) ?? ["", "", undefined];
-          return { text: `${marks[i]} ${before}${POSITIONS[i]?.[0]}${after}`, want: nm ?? "Point" };
+          const text = `${marks[i]} ${before}${POSITIONS[i]?.[0]}${after}`;
+          return { text, after, want: nm ?? "Point" };
         });
+        // Three or more in a row before the first radius are the corners of an area. A radius after
+        // the last of them is no corner's, and named. Two alone make no area, which is named.
+        const last = items[one]?.after === "" ? one - 1 : one;
+        const want = items.map((item, i) => (last >= 2 && i <= last ? "Corner" : item.want));
+        const named = last >= 2 ? last === one : last === 1 && last < one;
         const text = `IN AREAS ${items.map((item) => item.text).join(" ")}`;
-        const got = shapes(text);
-        cases += 1;
-        if (got.join() === items.map((item) => item.want).join()) {
-          whole += 1;
-          continue;
-        }
-        // Items with no radius between them may be read as the corners of one area, and a radius after
-        // one of them is then no shape's, and named.
-        const area = got.includes("Polygon");
-        const own = got.every((g, i) => g === "Point" || area || g === items[i]?.want);
-        const drawn = got.filter((g) => typeof g === "number").length;
-        const stated = items.filter((item) => item.want !== "Point").length;
-        const named = (locateText(text, "en", AREA).unlocatedReason ?? "").includes("not drawn");
-        if (!own || (drawn < stated && !named)) {
-          wrong.push(`${text} => ${JSON.stringify(got)}`);
+        const got = byItem(text);
+        const reason = locateText(text, "en", AREA).unlocatedReason;
+        if (got.join() !== want.join() || named !== (reason?.includes("not drawn") ?? false)) {
+          wrong.push(`${text} => ${JSON.stringify(got)} ${reason}`);
         }
       }
     }
   }
   expect(wrong).toEqual([]);
-  expect(whole / cases).toBeGreaterThan(0.4);
 });
 
 test("numbered or lettered items with no radius among them are the corners of one area", () => {

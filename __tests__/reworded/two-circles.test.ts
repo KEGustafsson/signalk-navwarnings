@@ -389,26 +389,25 @@ test("a radius written before the next item's number or letter is not that item'
       }
     }
   }
-  // Before the fix 224 of these 864 cases were wrong: past the 60 characters an area's own
-  // radius is looked for in, the next position took it.
+  // Before the fix 224 of these 864 cases were wrong: an area's own radius was looked for in 60
+  // characters, and past them the next position took it.
   expect(cases).toBe(864);
   expect(wrong).toEqual([]);
 });
 
-test("a radius after the last of lettered positions, the first a centre, is named", () => {
+test("a centre lettered alone after a circle described in words keeps its own circle", () => {
+  // Only B's letter stands right before its position; A's is before WITHIN, so the two
+  // positions are not numbered corners of one list. Before the fix: ["Point", "Point"].
   const text = "A. WITHIN 9 NM OF PSN 55-00.0N 020-00.0E B. 56-00.0N 021-00.0E 5 NM RADIUS";
   expect(
     read(text, [
       [20, 55],
       [21, 56]
     ])
-  ).toEqual(["circle 9.0 NM", "Point"]);
-  expect(locateText(text, "en", AREA).unlocatedReason).toContain(
-    '"5 NM RADIUS" is a distance that is not drawn'
-  );
+  ).toEqual(["circle 9.0 NM", "circle 5.0 NM"]);
 });
 
-test("lettered positions, the first a centre, are no corners of one area", () => {
+test("lettered centres with a radius written are each a shape, not corners of one area", () => {
   const a = "55-00.0N 020-00.0E";
   const b = "56-00.0N 021-00.0E";
   const c = "57-00.0N 020-00.0E";
@@ -421,7 +420,7 @@ test("lettered positions, the first a centre, are no corners of one area", () =>
   expect(read(`IN AREAS A. WITHIN 9 NM OF PSN ${a} B. ${b} C. ${c} 5 NM RADIUS`, centres)).toEqual([
     "circle 9.0 NM",
     "Point",
-    "Point"
+    "circle 5.0 NM"
   ]);
   // With no radius written they are the corners of one area, also when a radius follows
   // in a sentence of its own.
@@ -594,7 +593,12 @@ test("a radius in a clause after AND keeps to the centre that follows it", () =>
     [20, 55],
     [21, 56]
   ];
-  const firsts = [`WITHIN 9 NM OF PSN ${a}`, `PSN ${a} 9 NM RADIUS`, `RADIUS 9 NM PSN ${a}`];
+  const firsts = [
+    [`WITHIN 9 NM OF PSN ${a}`, "circle 9.0 NM"],
+    [`PSN ${a} 9 NM RADIUS`, "circle 9.0 NM"],
+    [`RADIUS 9 NM PSN ${a}`, "circle 9.0 NM"],
+    [`WRECK ${a}`, "Point"]
+  ];
   const radii = ["RADIUS 5 NM", "RADIUS OF 5 NM", "RADIUS: 5 NM", "AREA WITH RADIUS 5 NM"];
   const words = [
     "PSN",
@@ -609,7 +613,7 @@ test("a radius in a clause after AND keeps to the centre that follows it", () =>
     "POSN"
   ];
   const wrong: string[] = [];
-  for (const first of firsts) {
+  for (const [first, own] of firsts) {
     for (const radius of radii) {
       for (const word of words) {
         const text = `${first} AND ${radius}${word.startsWith(",") ? "" : " "}${word} ${b}`.replace(
@@ -617,7 +621,7 @@ test("a radius in a clause after AND keeps to the centre that follows it", () =>
           " "
         );
         const got = read(text, centres);
-        if (got.join() !== "circle 9.0 NM,circle 5.0 NM") {
+        if (got.join() !== `${own},circle 5.0 NM`) {
           wrong.push(`${text}: ${got.join()}`);
         }
       }

@@ -14,8 +14,9 @@ const PIECES = new RegExp(
     String.raw`(?<=\n[ \t]*)(?<alone>[A-Z])(?=[ \t]*\r?\n)`,
     String.raw`\b(?:AND|TO|THENCE|THEN|BACK|VIA|THROUGH|PSN|POSN?|POSITIONS?|WGS[ -]?84)\b`,
     String.raw`\([^()\d\0]{1,40}\)`,
-    // A letter alone is no word: it may be what is left of a coordinate.
-    String.raw`(?<unread>\0)|(?<figures>\w*\d\w*)|(?<word>\w{2,})`
+    // A letter alone is no word, nor are two of these: they may be what is left of a coordinate,
+    // `020-08 EE`, or name a corner, `SW`.
+    String.raw`(?<unread>\0)|(?<figures>\w*\d\w*)|(?<word>(?![NSEW]{2}\b)\w{2,})`
   ].join("|"),
   "g"
 );

@@ -952,9 +952,9 @@ white space, a comma, a `/` or a dash.
 
 **2. Positions with nothing but separators between them are one list** (`src/text/lists.ts`).
 Separators are punctuation, words that lead on (`AND`, `TO`, `THEN`, `THENCE`, `BACK`, `VIA`,
-`THROUGH`), position words (`PSN`), `WGS84`, a note in brackets with no figures (`(SE CORNER)`), and
-numbers and letters: `2.`, `3)`, `(4)`, `B.`, `A:`, `A-57-00S`, or a letter alone on its line. Any other
-word ends the list.
+`THROUGH`), position words (`PSN`), `WGS84`, a corner's name (`SW`), a note in brackets with no figures
+(`(SE CORNER)`), and numbers and letters: `2.`, `3)`, `(4)`, `B.`, `A:`, `A-57-00S`, or a letter alone on
+its line. Any other word ends the list.
 
 - A number or letter counts when it goes on with the one before it, `2` after `1`, `B` after `A`; others
   may be what is left of a coordinate. The first may be missing, as in the Polish warnings
@@ -977,8 +977,9 @@ word ends the list.
 - A line, of two positions or more: `LINE JOINING`, `TRACKLINE JOINING`, `CENTRELINE`, `CABLE`,
   `PIPELINE`, `CHANNEL WIDTH`, `TRACK WIDTH`, `ICE LIMIT`, and `LINE`, `BETWEEN` or `ALONG` right before
   the positions. `5 CABLES` is a distance and `110 METRES OF CABLE` a length.
-- With no such word, an item's number or letter after three words at most goes on with what the
-  list before is (`… AND COASTLINE B. …`, IHM NAVAREA III 0092/22). Any other list is points.
+- With no such word, the one of the list before counts for an item whose number or letter comes after
+  three words at most (`… AND COASTLINE B. …`, IHM NAVAREA III 0092/22). Any other list is points, and
+  so are positions whose letters go on from a circle's: `A. a 2 NM RADIUS B. b C. c D. d`.
 
 **4. A radius makes its position a circle** of 36 sides, stored as a polygon (`src/text/distance.ts`):
 `WITHIN n NM OF`, `RADIUS OF n NM`, `RADIUS: n NM`, `n NM RADIUS`, `n CABLES AROUND`, and `n MILES OF a`
@@ -987,11 +988,13 @@ word ends the list.
 - `n` is one number of at most five digits and two decimals (`0.7`, `1,5`, `2 500`) or one word, `ONE`
   to `TWENTY`, and the radius at most 50 NM. Any other amount (`1,000`, `TWENTY FIVE`, `1/5`, `5 TO 10`)
   is read whole and draws nothing. `MN` (IHM) and `MILES` are nautical miles.
-- The radius is that of the position it leads on to (`OF`, `FROM`, `AROUND`, `CENTRED ON`), else of the
-  one it stands right after (`a, RADIUS 2 NM, b`), else of the one right after it. It is no other's
-  when that one was not read.
+- The radius is that of the position it leads on to (`OF`, `FROM`, `AROUND`, `CENTRED ON`, or `AND` before
+  it: `a AND RADIUS 2 NM, b`), else of the one it stands right after (`a, RADIUS 2 NM, b`), else of the
+  one right after it. It is no other's when that one was not read.
 - Each lettered position of the list it leads on to is a centre (`IN AREAS WITHIN 15 MILES OF: A. a
-B. b`, HYDROPAC 3734/26). `OF a AND b` may mean the water between them too, and gives points.
+B. b`, HYDROPAC 3734/26), but in `A. WITHIN 2 NM OF a B. b` only `a` is. One right after the last of
+  them is that one's, unless they are an area or a line. `OF a AND b` may mean the water between
+  them too, and gives points.
 - A sector is drawn as its whole circle, which covers more (`WITHIN 6.3 MILES OF a BETWEEN 058 AND
 108 DEGREES`, JCG NAVTEX 2272/26).
 

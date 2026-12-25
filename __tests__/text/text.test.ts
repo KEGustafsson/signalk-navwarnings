@@ -568,7 +568,7 @@ describe("radius wordings", () => {
     ]);
   });
 
-  test("a unit cut at the end of the look is not read as a shorter one", () => {
+  test("a unit is read whole, never as a shorter one", () => {
     const far = (unit: string): string[] =>
       radii(`PSN ${C}${" ".repeat(48)}RADIUS: 5 ${unit}`).map((r) =>
         typeof r === "number" ? "circle" : r

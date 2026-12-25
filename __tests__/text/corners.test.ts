@@ -32,6 +32,7 @@ test("notes, brackets and words that lead on between the corners keep the area w
     ", THEN ",
     " (NW CORNER), ",
     " (NE), ",
+    " SE ",
     " (POINT OF ORIGIN) ",
     " WGS84, ",
     " (WGS 84), ",
@@ -57,6 +58,30 @@ test("notes, brackets and words that lead on between the corners keep the area w
     { numRuns: 3000 }
   );
   // Before the fix: `a, b, c (SE CORNER), d` was an area of three corners and a point.
+  expect(wrong).toEqual([]);
+});
+
+test("no area is drawn without a corner whose hemisphere letter is doubled or has another beside it", () => {
+  const wrong: string[] = [];
+  const pairs = [..."NSEW"].flatMap((a) => [..."NSEW"].map((b) => a + b));
+  for (const joint of [", ", "\n", "; "]) {
+    for (const mark of [" ", ".00 ", "-00 ", '-00.0" ']) {
+      const list = CORNERS.map((c) => c.replace(/\.0/g, mark));
+      for (const [i, corner] of list.entries()) {
+        for (const pair of pairs) {
+          for (const damaged of [corner.replace("N", pair), corner.replace("E", pair)]) {
+            const corners = list.map((c, k) => (k === i ? damaged : c));
+            const text = `AREA BOUNDED BY ${corners.join(joint)}`;
+            const reason = read(text).unlocatedReason ?? "";
+            if (sizes(text).join() !== "Point,Point,Point" || !reason.includes("was not read")) {
+              wrong.push(`${text}: ${sizes(text).join()} ${reason}`);
+            }
+          }
+        }
+      }
+    }
+  }
+  // Before the fix, `020-00 EE` in the first corner left an area of the other three.
   expect(wrong).toEqual([]);
 });
 

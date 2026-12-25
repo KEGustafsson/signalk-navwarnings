@@ -114,8 +114,8 @@ describe("a radius written before the first list's own number or letter", () => 
 
 describe("the next item's letter written on to a slash", () => {
   test("takes the radius after it to that item's centre", () => {
-    // `WITHIN 9 NM OF PSN a /B) RADIUS: 5 NM, b`: the lists read `/B)` as B's letter, so the
-    // radius after it is B's. Before the fix, the radius reader did not, and a took 5 NM.
+    // `WITHIN 9 NM OF PSN a /B) RADIUS: 5 NM, b`: `/B)` is B's letter, so the radius after it is
+    // B's. Before the fix a took 5 NM.
     const wrong: string[] = [];
     let cases = 0;
     for (const slash of [" /", "/", " / "]) {
