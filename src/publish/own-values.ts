@@ -23,14 +23,15 @@ function marked({ path, value }: PathValue): { path: string; value: Marked } {
 const SEND_AGAIN_MS = 1000;
 /** The longest such wait. */
 const SEND_AGAIN_AT_MOST_MS = 60_000;
-/** How long the plugin looks whether the server still shows an end. */
+/** How long after it was first sent the plugin looks whether the server shows an end. */
 const FORGET_ENDED_MS = HOUR_MS;
 
 /** What was last sent for a path. */
 interface Sent {
   readonly value: Marked;
-  readonly sentMs: number;
-  /** How long after `sentMs` it is sent again when the server does not show it. */
+  readonly firstMs: number;
+  readonly lastMs: number;
+  /** How long after `lastMs` it is sent again when the server does not show it. */
   readonly waitMs: number;
   /** It is an end that the server showed when all were removed. */
   removed: boolean;
@@ -54,7 +55,8 @@ export class OwnValues {
     private readonly app: unknown,
     private readonly send: (values: readonly PathValue[]) => void,
     private readonly onError: (error: unknown) => void,
-    private readonly now: () => number = Date.now
+    // A clock that nobody sets.
+    private readonly now: () => number = () => performance.now()
   ) {}
 
   /**
@@ -62,12 +64,11 @@ export class OwnValues {
    * first start values restored after a restart, and at a stop what a removal that failed has left.
    */
   removeAll(): void {
-    const all = [...this.sent];
-    if (!this.holds || all.some(([, { value }]) => value.state !== "normal")) {
+    if (!this.holds || [...this.sent.values()].some(({ value }) => value.state !== "normal")) {
       return;
     }
     // Before the removal, which would hide what the server showed instead.
-    for (const [path, sent] of all) {
+    for (const [path, sent] of this.sent) {
       sent.removed = this.shows(path, sent);
     }
     try {
@@ -85,23 +86,31 @@ export class OwnValues {
    * goes in a send each, so that what a filter drops takes nothing else with it.
    */
   update(values: readonly PathValue[]): void {
-    if (values.length > 0) {
-      this.sendNow(values.map(marked), SEND_AGAIN_MS);
+    const nowMs = this.now();
+    let sends = values.length > 0;
+    if (sends) {
+      this.sendNow(values.map(marked), nowMs, SEND_AGAIN_MS);
     }
-    for (const [path, sent] of [...this.sent]) {
-      const { value, sentMs, waitMs } = sent;
-      // `abs`: also when the clock was set back.
-      const waited = Math.abs(this.now() - sentMs);
-      if (waited >= waitMs && !this.shows(path, sent)) {
-        this.sendNow([{ path, value }], Math.min(2 * waitMs, SEND_AGAIN_AT_MOST_MS));
-      } else if (waited > FORGET_ENDED_MS && value.state === "normal") {
+    for (const [path, sent] of this.sent) {
+      const { value, firstMs, lastMs, waitMs } = sent;
+      if (value.state === "normal" && nowMs - firstMs > FORGET_ENDED_MS) {
         this.sent.delete(path);
+      } else if (nowMs - lastMs >= waitMs && !this.shows(path, sent)) {
+        this.sendNow([{ path, value }], firstMs, Math.min(2 * waitMs, SEND_AGAIN_AT_MOST_MS));
+        sends = true;
       }
+    }
+    if (sends) {
+      this.removeAll();
     }
   }
 
-  private sendNow(values: readonly { path: string; value: Marked }[], waitMs: number): void {
-    const sentMs = this.now();
+  private sendNow(
+    values: readonly { path: string; value: Marked }[],
+    firstMs: number,
+    waitMs: number
+  ): void {
+    const lastMs = this.now();
     this.holds = true;
     try {
       // A copy: the server and its filters change what they are given.
@@ -110,9 +119,8 @@ export class OwnValues {
       this.onError(e);
     }
     for (const { path, value } of values) {
-      this.sent.set(path, { value, sentMs, waitMs, removed: false });
+      this.sent.set(path, { value, firstMs, lastMs, waitMs, removed: false });
     }
-    this.removeAll();
   }
 
   /** Whether the server shows what was last sent for `path`, or nothing once that was removed. A
