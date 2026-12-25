@@ -1,5 +1,4 @@
 import fc from "fast-check";
-import { pathDistanceM } from "../../src/foundation/distance";
 import { locateText } from "../../src/text/warning-text";
 
 /**
@@ -31,7 +30,6 @@ test("notes, brackets and words that lead on between the corners keep the area w
     ", THEN ",
     " (NW CORNER), ",
     " (NE), ",
-    " SE CORNER, ",
     " (POINT OF ORIGIN) ",
     " WGS84, ",
     " (WGS 84), ",
@@ -61,19 +59,16 @@ test("notes, brackets and words that lead on between the corners keep the area w
 });
 
 test.each([
-  `AREA BOUNDED BY ${A}, ${B}, ${C} AND BY ${D}`,
-  `AREA BOUNDED BY ${A}, ${B}, ${C} AND POINT ${D}`,
+  // USCG MSI 6236/2024 goes on `THENCE NORTH ALONG THE SHORE TO`.
   `AREA BOUNDED BY ${A}, ${B}, ${C} THENCE ALONG THE COAST TO ${D}`,
-  `AREA BOUNDED BY ${A}, ${B}, ${C} NEAR THE PIER, ${D}`,
+  `AREA BOUNDED BY ${A}, ${B}, ${C} AND COASTLINE`,
   `AREA BOUNDED BY P1 ${A} P2 ${B} P3 ${C} P4 ${D}`,
-  `AREA BOUNDED BY I. ${A} II. ${B} III. ${C} IV. ${D}`,
   `AREA BOUNDED BY: A1. ${A} A2. ${B} A3. ${C}`,
-  `CABLE LAID FROM ${A} TO ${B} VIA ${C}`
-])("a list that other words part is not silent: %s", (text) => {
+  `AREA BOUNDED BY ${A}, ${B}`,
+  `AREA BOUNDED BY ${A}, ${B}, ${C} 10-00.0N`
+])("an area not drawn, or not drawn whole, is not silent: %s", (text) => {
   // Before the fix none of these gave a reason.
-  expect(read(text).unlocatedReason).toMatch(
-    /may be its corner|may go on with it|is an area that is not drawn/
-  );
+  expect(read(text).unlocatedReason).toMatch(/is not drawn|was not read/);
 });
 
 test.each([
@@ -87,14 +82,13 @@ test.each([
   expect(read(text).unlocatedReason).toBeUndefined();
 });
 
-test("a first corner that comes again closes its area, and the next is another", () => {
+test("a first corner that comes again before the last draws no area, and says so", () => {
+  // One ring through two areas drew a hole where they overlap.
   const e = "10-30.0N 020-30.0E 11-30.0N 020-30.0E 11-30.0N 021-30.0E 10-30.0N 020-30.0E";
   for (const joint of [" AND ", "; ", "\n", ", "]) {
     const text = `AREAS BOUNDED BY ${CORNERS.join(" ")} ${A}${joint}${e}`;
-    expect([joint, sizes(text)]).toEqual([joint, ["Polygon 4", "Polygon 3"]]);
-    // Water in both areas: before the fix one ring drew a hole there, 27 km from its edge.
-    const both = read(text).geometry.map((g) => pathDistanceM([[20.7, 10.9]], g.shape));
-    expect(both).toEqual([0, 0]);
+    expect([joint, new Set(sizes(text))]).toEqual([joint, new Set(["Point"])]);
+    expect(read(text).unlocatedReason).toContain("is an area that is not drawn");
   }
   // A line that crosses its start goes on.
   const track = `ALONG TRACKLINE JOINING ${CORNERS.join(" ")} ${A} 09-00.0N 020-00.0E`;

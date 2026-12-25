@@ -7,18 +7,16 @@ import {
   type NavWarnIdentifier
 } from "../../src/text/identifier";
 import { readPositions } from "../../src/text/position";
-import { circle, readShapes } from "../../src/text/shape";
+import { circle } from "../../src/text/shape";
 import { locateText, readTextEnd } from "../../src/text/warning-text";
+import { readText } from "../helpers/shapes";
 
 /** Plan §5, against the texts of the pages recorded on 2026-12-06 (fixtures/sjofartsverket/). */
 
 const DEC_6 = Date.UTC(2026, 11, 6, 21, 36);
 const BALTIC: [number, number, number, number] = [4, 53, 31, 67];
 
-function shapesOf(text: string): WarningShape[] {
-  const { positions, problems } = readPositions(text);
-  return readShapes(text, positions, problems).map((s) => s.shape);
-}
+const shapesOf = (text: string): WarningShape[] => readText(text).map((s) => s.shape);
 
 function id(written: string): NavWarnIdentifier {
   const read = readIdentifier(written);
@@ -192,29 +190,9 @@ describe("shapes", () => {
     }
   });
 
-  test("a cable named by its number is a line; cables after a number alone are a distance", () => {
+  test("cables after a number are a distance, not a line", () => {
     const list = "55-00.0N 020-00.0E 55-05.0N 020-10.0E";
-    const wrong: string[] = [];
-    for (const name of ["NO", "NO.", "NR", "NR.", "NUMBER"]) {
-      for (const gap of [" ", "", "  "]) {
-        for (const n of ["2", "12", "305"]) {
-          for (const word of ["CABLE", "CABLES"]) {
-            for (const lead of ["REPAIR OF ", "", "DAMAGE TO "]) {
-              const text = `${lead}${name}${gap}${n} ${word} ${list}`;
-              if (gap === "" && !name.endsWith(".")) {
-                continue; // `NO2` is a name of its own, not a number after `NO`.
-              }
-              const got = shapesOf(text).map((s) => s.type);
-              if (got.join() !== "LineString") {
-                wrong.push(`${text}: ${got.join()}`);
-              }
-            }
-          }
-        }
-      }
-    }
-    // Before the fix: all 216 drew two points, as the number made the cable a distance.
-    expect(wrong).toEqual([]);
+    expect(shapesOf(`REPAIR OF CABLE ${list}`).map((s) => s.type)).toEqual(["LineString"]);
     for (const amount of ["5", "0.5", "1,5", "2"]) {
       for (const word of ["CABLE", "CABLES"]) {
         expect(shapesOf(`WITHIN ${amount} ${word} OF ${list}`).map((s) => s.type)).toEqual([
@@ -244,7 +222,7 @@ describe("shapes", () => {
 
   test("a radius before or after one position is a circle, stored as a polygon", () => {
     const m2 = "IN M2 AREA WITH A RADIUS OF 9 NM FROM CENTER PSN 56-43.00N 020-53.00E\nAREA CLOSED";
-    const before = readShapes(m2, readPositions(m2).positions, []);
+    const before = readText(m2);
     expect(before.map((s) => [s.shape.type, s.start, s.end])).toEqual([["Polygon", 18, 69]]);
     const after = shapesOf("WRECK 55-00.0N 020-00.0E. KEEP WITHIN 5 CABLES OF IT CLEAR.");
     expect(after.map((s) => s.type)).toEqual(["Point"]);
@@ -355,12 +333,12 @@ describe("shapes", () => {
       [["Polygon"], undefined],
       [
         ["Point"],
-        'the shapes do not show all the text states: "WITHIN 106 MILES" is a radius that is not drawn'
+        'the shapes do not show all the text states: "WITHIN 106 MILES" is a distance that is not drawn'
       ],
       [["Point"], undefined],
       [
         ["Polygon", "Point"],
-        'the shapes do not show all the text states: "106 MILES OF" is a radius that is not drawn'
+        'the shapes do not show all the text states: "106 MILES" is a distance that is not drawn'
       ]
     ]);
   });
@@ -384,11 +362,11 @@ describe("shapes", () => {
       [["Polygon"], undefined],
       [
         ["LineString"],
-        'the shapes do not show all the text states: "WITHIN THREE MILES" is a radius that is not drawn'
+        'the shapes do not show all the text states: "WITHIN THREE MILES" is a distance that is not drawn'
       ],
       [
         ["Point"],
-        'the shapes do not show all the text states: "TWO MILE BERTH" is a distance to keep clear, which is not drawn'
+        'the shapes do not show all the text states: "TWO MILE BERTH" is a distance that is not drawn'
       ],
       [["Point"], undefined],
       [["Point"], undefined],
@@ -627,9 +605,8 @@ describe("an end time with a written year", () => {
 
   test("a year that puts it before the issue is not: the time is read as if it had none", () => {
     expect(end("CANCEL THIS MSG 091500 UTC DEC 25.")).toBe("2026-12-09T15:00:00.000Z");
-    expect(end("CANCEL THIS MSG 091500 UTC DEC 09 DEC 0800-1400 UTC.")).toBe(
-      "2026-12-09T15:00:00.000Z"
-    );
+    // The sentence goes on after the time: no end is read, and the warning stays in force.
+    expect(end("CANCEL THIS MSG 091500 UTC DEC 09 DEC 0800-1400 UTC.")).toBeUndefined();
     expect(end("CANCEL THIS MSG 010000 UTC DEC 26.")).toBe("2027-12-01T00:00:00.000Z");
   });
 

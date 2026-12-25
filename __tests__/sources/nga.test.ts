@@ -133,7 +133,7 @@ describe("NGA broadcast warnings on the recorded read", () => {
     const launch = warning(reads[0] as SourceRead, "NAVAREAIV-1194-2026");
     expect([launch.geometry.map((g) => g.shape.type), launch.unlocatedReason]).toEqual([
       ["Polygon", "Point", "Point", "Point"],
-      'the shapes do not show all the text states: "106 MILES OF" is a radius that is not drawn, and 2 more'
+      'the shapes do not show all the text states: "106 MILES" is a distance that is not drawn, and 2 more'
     ]);
     // `WITHIN ONE MILE OF`, a circle; the iceberg limit east of 35W; Antarctic icebergs at 108W.
     const xii = warning(reads[1] as SourceRead, "NAVAREAXII-843-2026");

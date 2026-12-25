@@ -188,53 +188,53 @@ describe("AMSA adapter on the recorded page", () => {
       ["NAVAREAX-126-2026", "the text gives no position"],
       [
         "NAVAREAX-129-2026",
-        'the shapes do not show all the text states: "2.0NM CLEARANCE" is a distance to keep clear, which is not drawn'
+        'the shapes do not show all the text states: "2.0NM CLEARANCE" is a distance that is not drawn'
       ],
       ["NAVAREAX-133-2026", "the text gives no position"],
       [
         "AUSCOASTWARNING-364-2026",
-        'the shapes do not show all the text states: "2.5 NM CLEARANCE" is a distance to keep clear, which is not drawn'
+        'the shapes do not show all the text states: "2.5 NM CLEARANCE" is a distance that is not drawn'
       ],
       [
         "AUSCOASTWARNING-387-2026",
-        'the shapes do not show all the text states: "1.0NM CLEARANCE" is a distance to keep clear, which is not drawn'
+        'the shapes do not show all the text states: "1.0NM CLEARANCE" is a distance that is not drawn'
       ],
       ["AUSCOASTWARNING-390-2026", "the text gives no position"],
       [
         "AUSCOASTWARNING-120-2026",
-        'the shapes do not show all the text states: "2.5NM CLEARANCE" is a distance to keep clear, which is not drawn'
+        'the shapes do not show all the text states: "2.5NM CLEARANCE" is a distance that is not drawn'
       ],
       [
         "AUSCOASTWARNING-267-2026",
-        'the shapes do not show all the text states: "2.5 NM CLEARANCE" is a distance to keep clear, which is not drawn'
+        'the shapes do not show all the text states: "2.5 NM CLEARANCE" is a distance that is not drawn'
       ],
       [
         "AUSCOASTWARNING-347-2026",
-        'the shapes do not show all the text states: "500M CLEARANCE" is a distance to keep clear, which is not drawn'
+        'the shapes do not show all the text states: "500M CLEARANCE" is a distance that is not drawn'
       ],
       [
         "AUSCOASTWARNING-352-2026",
-        'the shapes do not show all the text states: "1.0NM CLEARANCE" is a distance to keep clear, which is not drawn'
+        'the shapes do not show all the text states: "1.0NM CLEARANCE" is a distance that is not drawn'
       ],
       [
         "AUSCOASTWARNING-369-2026",
-        'the shapes do not show all the text states: "1.0NM CLEARANCE" is a distance to keep clear, which is not drawn'
+        'the shapes do not show all the text states: "1.0NM CLEARANCE" is a distance that is not drawn'
       ],
       [
         "AUSCOASTWARNING-384-2026",
-        'the shapes do not show all the text states: "5.0NM CLEARANCE" is a distance to keep clear, which is not drawn'
+        'the shapes do not show all the text states: "5.0NM CLEARANCE" is a distance that is not drawn'
       ],
       [
         "AUSCOASTWARNING-386-2026",
-        'the shapes do not show all the text states: "1.0NM CLEARANCE" is a distance to keep clear, which is not drawn'
+        'the shapes do not show all the text states: "1.0NM CLEARANCE" is a distance that is not drawn'
       ],
       [
         "AUSCOASTWARNING-371-2026",
-        'the shapes do not show all the text states: "1.0NM CLEARANCE" is a distance to keep clear, which is not drawn'
+        'the shapes do not show all the text states: "1.0NM CLEARANCE" is a distance that is not drawn'
       ],
       [
         "AUSCOASTWARNING-372-2026",
-        'the shapes do not show all the text states: "5NM EITHER SIDE OF CENTRE LINE" is a width that is not drawn, and 1 more'
+        'the shapes do not show all the text states: "5NM EITHER SIDE" is a distance that is not drawn, and 1 more'
       ]
     ]);
   });

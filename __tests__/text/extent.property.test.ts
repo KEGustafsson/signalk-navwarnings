@@ -1,32 +1,42 @@
 import fc from "fast-check";
-import { unshownExtents } from "../../src/text/extent";
-
-const UNIT = "RADIUS 2 NM. ";
+import { locateText } from "../../src/text/warning-text";
+import { circleRadiiNm } from "../helpers/circles";
 
 /**
- * A radius is named exactly when no one drawn span holds all of it, whatever the order, overlap
- * or length of the spans: the walk over spans sorted by start keeps the test of one span each.
+ * Plan §5: each distance a text states is drawn as a circle or is named, whatever stands before and
+ * after it, and none is counted twice.
  */
-test("a radius is named exactly when no drawn span covers it", () => {
-  const radii = fc.integer({ min: 1, max: 12 });
-  const span = (length: number): fc.Arbitrary<{ start: number; end: number }> =>
-    fc
-      .tuple(fc.integer({ min: 0, max: length }), fc.integer({ min: 0, max: length }))
-      .map(([a, b]) => ({ start: Math.min(a, b), end: Math.max(a, b) }));
+test("each distance is a circle or is named, once", () => {
+  const drawn = [
+    ["WITHIN 2 NM OF 10-00.0N 020-00.0E", 2],
+    ["RADIUS 3 NM, PSN 11-00.0N 020-00.0E", 3],
+    ["RIG 12-00.0N 020-00.0E 4 NM RADIUS", 4]
+  ] as const;
+  const named = [
+    "RIG 13-00.0N 020-00.0E. KEEP 2 NM CLEAR",
+    "SAFETY ZONE 500 METRES",
+    "RADIUS 60 NM, PSN 14-00.0N 020-00.0E",
+    "TOW LENGTH 300 METRES, WIDTH OF 40 METRES"
+  ];
+  const wrong: string[] = [];
   fc.assert(
     fc.property(
-      radii.chain((n) =>
-        fc.tuple(fc.constant(n), fc.array(span(n * UNIT.length), { maxLength: 8 }))
-      ),
-      ([n, drawn]) => {
-        const text = UNIT.repeat(n);
-        const named = unshownExtents(text, drawn).map((e) => e.start);
-        const expected = Array.from({ length: n }, (_, i) => i * UNIT.length).filter(
-          (start) => !drawn.some((s) => s.start <= start && start + 11 <= s.end)
-        );
-        expect(named).toEqual(expected);
+      fc.array(fc.constantFrom(...drawn.map(([text]) => text), ...named), { maxLength: 9 }),
+      (items) => {
+        const text = items.map((item) => `${item}. `).join("");
+        const located = locateText(text, "en", [-180, -90, 180, 90]);
+        const circles = circleRadiiNm(located).filter((r) => r !== undefined);
+        const want = items.flatMap((item) => drawn.find(([t]) => t === item)?.[1] ?? []);
+        const rest = items.length - want.length;
+        const reason = located.unlocatedReason ?? "";
+        const more = Number(/, and (\d+) more$/.exec(reason)?.[1] ?? 0);
+        const says = located.geometry.length === 0 ? rest : reason === "" ? 0 : more + 1;
+        if (circles.join() !== want.join() || says !== rest) {
+          wrong.push(`${text}=> ${circles.join()} ${reason}`);
+        }
       }
     ),
     { numRuns: 2000 }
   );
+  expect(wrong).toEqual([]);
 });

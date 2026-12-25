@@ -15,7 +15,7 @@ const read = (text: string): [(number | undefined)[], string | undefined] => {
   return [circleRadiiNm(located), located.unlocatedReason];
 };
 
-test("a lettered or numbered list after the radius, or words that name several centres", () => {
+test("a lettered or numbered list after the radius: a circle around each centre", () => {
   const wrong: string[] = [];
   const marks: readonly ((i: number) => string)[] = [
     (i) => `${String.fromCharCode(65 + i)}. `,
@@ -32,11 +32,9 @@ test("a lettered or numbered list after the radius, or words that name several c
       fc.constantFrom("", " EACH OF", " THE FOLLOWING POSITIONS"),
       fc.constantFrom(": ", ":\n   ", " "),
       fc.constantFrom(".\n   ", ", ", "; ", " "),
-      fc.boolean(),
-      (list, nm, mark, wording, several, colon, joint, marked) => {
-        const words = several === "" && !marked ? " THE FOLLOWING POSITIONS" : several;
-        const items = list.map((c, i) => (marked ? mark(i) : "") + c);
-        const text = `EXERCISES IN AREAS ${wording.replace("#", String(nm))}${words}${colon}${items.join(joint)}.\n   2. CANCEL THIS MSG 231400Z DEC 26.`;
+      (list, nm, mark, wording, several, colon, joint) => {
+        const items = list.map((c, i) => mark(i) + c);
+        const text = `EXERCISES IN AREAS ${wording.replace("#", String(nm))}${several}${colon}${items.join(joint)}.\n   2. CANCEL THIS MSG 231400Z DEC 26.`;
         const [radii, reason] = read(text);
         // A drawn circle has 36 sides on a sphere: its radius to a hundredth of a mile.
         if (radii.length !== list.length || radii.some((r) => r !== nm) || reason !== undefined) {
@@ -62,19 +60,16 @@ const [A, B, C] = ["10-00.0N 020-00.0E", "11-00.0N 020-00.0E", "11-00.0N 021-00.
 test.each([
   // The water between the two may be meant.
   [`WITHIN 5 NM OF ${A} AND ${B}`, [undefined, undefined]],
-  [`WITHIN 5 NM OF ${A}, ${B}, ${C}`, [undefined, undefined, undefined]],
+  [`WITHIN 5 NM OF THE FOLLOWING POSITIONS: ${A}, ${B}, ${C}`, [undefined, undefined, undefined]],
   // The radius is A's own.
   [`IN AREAS A. WITHIN 5 NM OF PSN ${A} B. ${B}`, [5, undefined]],
-  // Over 50 NM; a member not read; an item whose position is not beside its letter.
+  // Over 50 NM; a member not read.
   [`WITHIN 60 NM OF: A. ${A} B. ${B}`, [undefined, undefined]],
-  [`WITHIN 5 NM OF: A. ${A} B. 11-00.0N C. ${C}`, [undefined, undefined]],
-  [`WITHIN 5 NM OF: A. ${A} B. ${B} C. RIG ALPHA ${C}`, [undefined, undefined, undefined]],
-  // Another radius in the list.
-  [`WITHIN 5 NM OF: A. ${A} B. ${B} 3 NM RADIUS`, [undefined, 3]]
+  [`WITHIN 5 NM OF: A. ${A} 11-00.0N B. ${C}`, [undefined, undefined]]
 ])("a radius that may not be each centre's is not shared, and is named: %s", (text, radii) => {
   const [got, reason] = read(text);
   expect(got).toEqual(radii);
-  if (radii.every((r) => r === undefined)) {
+  if (radii[0] === undefined) {
     expect(reason).toMatch(/not drawn|not read/);
   }
 });

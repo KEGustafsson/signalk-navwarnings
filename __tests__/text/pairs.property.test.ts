@@ -73,8 +73,7 @@ test.each([
   // A latitude that was not read before the first longitude: the rest is latitude first.
   "BUOYS 55-2O.0N 020-08.0E 55-20.0N 020-25.0E",
   "BUOYS 30-50.308N / W 077-14.313W\n30-49.309N / 077-17.466W",
-  // One longitude for the second of two latitudes, and one latitude for two longitudes.
-  "FROM 10-00N TO 11-00N 020-00E",
+  // One latitude for two longitudes.
   "AT 10-00N 020-00E TO 021-00E"
 ])("a position beside a coordinate without its own is still read: %s", (text) => {
   expect(read(text)[0]).toEqual(["Point"]);

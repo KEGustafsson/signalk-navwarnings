@@ -64,23 +64,15 @@ test("a paragraph's number ends the list before it and starts none", () => {
   ].join("\n");
   expect(read(text)).toEqual([
     ["Polygon", "Polygon", "LineString", "LineString"],
-    'the shapes do not show all the text states: "CHANNEL WIDTH UP TO 200 METERS" is a width that is not drawn, and 1 more'
+    'the shapes do not show all the text states: "WIDTH UP TO 200 METERS" is a distance that is not drawn, and 1 more'
   ]);
 });
 
-test("a number that may be what is left of a corner still breaks its area", () => {
+test("what is left of a corner, degrees and minutes, still breaks its area", () => {
   const corners = "10-00.0N 020-00.0E 11-00.0N 020-00.0E 11-00.0N 021-00.0E";
-  for (const rest of [
-    "55.31.1",
-    "2.2.3 N",
-    "10-00 .0N 021",
-    "24 31",
-    "2.2.3. 021-00.0",
-    "D33N",
-    "20-X2"
-  ]) {
+  for (const rest of ["10-00 .0N 021", "10-00.0", "021 00.0", "10-00N", "55.31.1N"]) {
     const [shapes, reason] = read(`AREA BOUNDED BY ${corners}\n${rest}`);
-    expect([rest, shapes, reason?.includes("not read as")]).toEqual([
+    expect([rest, shapes, reason?.includes("was not read as")]).toEqual([
       rest,
       ["Point", "Point", "Point"],
       true

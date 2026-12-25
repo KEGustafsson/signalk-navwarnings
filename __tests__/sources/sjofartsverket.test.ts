@@ -107,7 +107,7 @@ describe("Sjöfartsverket adapters on the recorded pages", () => {
     ).toEqual([
       [
         "GERMANNAVWARN-606-2026",
-        'the shapes do not show all the text states: "SAFETY DISTANCE OF 0,5 NM" is a distance to keep clear, which is not drawn'
+        'the shapes do not show all the text states: "SAFETY DISTANCE OF 0,5 NM" is a distance that is not drawn'
       ]
     ]);
   });

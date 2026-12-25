@@ -217,10 +217,11 @@ describe("SHN Argentina adapters on the recorded pages", () => {
       ["SHNCOSTERO-N-13-2026", 25, true],
       ["SHNCOSTERO-O-64-2026", 1, false],
       ["SHNCOSTERO-O-61-2026", 12, false],
-      ["SHNCOSTERO-P-146-2026", 16, true],
+      ["SHNCOSTERO-P-146-2026", 16, false],
       ["SHNCOSTERO-P-96-2026", 1, false],
       ["SHNCOSTERO-P-83-2026", 3, false],
-      ["SHNCOSTERO-P-57-2026", 2, true],
+      // Two circles, `OF A 450-METRE RADIUS EACH`.
+      ["SHNCOSTERO-P-57-2026", 2, false],
       ["SHNCOSTERO-P-14-2026", 1, false],
       ["SHNCOSTERO-Q-172-2026", 1, true],
       ["SHNCOSTERO-Q-166-2026", 7, false],
@@ -236,6 +237,7 @@ describe("SHN Argentina adapters on the recorded pages", () => {
       ...(await readPage(shnCoastal, COASTAL)).warnings
     ];
     const mismatched: string[] = [];
+    const circles: string[] = [];
     let shapes = 0;
     for (const w of all) {
       for (const g of w.geometry) {
@@ -247,6 +249,10 @@ describe("SHN Argentina adapters on the recorded pages", () => {
         const spanText = (w.text.en ?? "").slice(g.span.start, g.span.end);
         const read = readPositions(plainText(spanText)).positions.map((p) => p.position);
         const ring = shapePositions(g.shape);
+        if (ring.length === 37) {
+          circles.push(`${w.key}: ${spanText.replace(/\s+/g, " ")}`);
+          continue;
+        }
         const positions = g.shape.type === "Polygon" ? ring.slice(0, -1) : ring;
         if (read.length !== positions.length || !read.every((p, i) => same(p, positions[i]!))) {
           mismatched.push(`${w.key}: ${JSON.stringify(spanText)}`);
@@ -254,6 +260,13 @@ describe("SHN Argentina adapters on the recorded pages", () => {
       }
     }
     expect(mismatched).toEqual([]);
+    // Each circle spans the words of its radius and its centre.
+    const radius =
+      "450-METRE RADIUS EACH, CENTRED IN THE FOLLOWING POSITIONS: A- 41-37.82 S 064-57.04 W";
+    expect(circles).toEqual([
+      `SHNCOSTERO-P-57-2026: ${radius}`,
+      `SHNCOSTERO-P-57-2026: ${radius} B- 41-37.90 S 064-55.47 W`
+    ]);
     expect(shapes).toBe(156);
   });
 });

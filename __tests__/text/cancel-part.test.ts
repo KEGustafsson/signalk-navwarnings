@@ -71,9 +71,10 @@ test("a whole warning is still cancelled", () => {
   const key = "GERMANNAVWARN-516-2026";
   for (const text of [
     "CANCEL NAV WARN 516/26 AND THIS PARAGRAPH.",
-    "WORKS UNTIL 24 MAY CANCEL NAV WARN 516/26.",
+    "BUOY RED UNLIT. CANCEL NAV WARN 516/26",
     "2. CANCEL NAV WARN 516/26.\n3. PARA 1 REFERS.",
-    "CANCEL NAV WARN 516/26\nBUOY RED UNLIT"
+    "CANCEL NAV WARN 516/26\n3. PARA 1 REFERS",
+    "CANCEL NAV WARN 516/26\nNNNN"
   ]) {
     expect([text, readCancelledWarnings(text, own)]).toEqual([text, [key]]);
   }

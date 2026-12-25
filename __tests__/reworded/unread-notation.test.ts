@@ -59,7 +59,7 @@ describe("a position written another way", () => {
       geometry: [],
       unlocatedReason:
         'no position could be read from the text: "N55-57.4 E010-59.5" is a position ' +
-        "written hemisphere first, which is not read"
+        "in a notation that is not read"
     });
   });
 });

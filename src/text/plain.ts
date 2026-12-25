@@ -14,6 +14,8 @@ const AS_WRITTEN: Readonly<Record<string, string>> = {
   "\u2013": "-",
   "\u2014": "-",
   "\u2212": "-",
+  "\u2044": "/",
+  "\u2215": "/",
   "\u00ba": "\u00b0",
   "\u02da": "\u00b0",
   "\u2019": "'",
@@ -28,7 +30,7 @@ const AS_WRITTEN: Readonly<Record<string, string>> = {
 };
 
 const NOT_PLAIN =
-  /[a-z\u00a0\u2007\u202f\u2010-\u2014\u2212\u00ba\u02da\u2019\u02b9`\u00b4\u0092-\u0094\u201c\u201d]/g;
+  /[a-z\u00a0\u2007\u202f\u2010-\u2014\u2212\u2044\u2215\u00ba\u02da\u2019\u02b9`\u00b4\u0092-\u0094\u201c\u201d]/g;
 
 /**
  * `text` as the grammar of plan §5 reads it: the letters a to z in upper case,

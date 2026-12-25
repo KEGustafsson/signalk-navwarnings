@@ -78,7 +78,7 @@ describe("LATVIAN NAV WARN 029/26, its radius written other ways", () => {
 });
 
 test("the end of a number written with spaces or a tab in it is not an amount of its own", () => {
-  // `1  005 NAUTICAL MILES RADIUS` is one number, as residue.ts reads it, of 1005 NM, over
+  // `1  005 NAUTICAL MILES RADIUS` is one number, of 1005 NM, over
   // what a circle may be: the position stays a point. Before the fix, 96 of these 120 gave
   // a circle of the last three digits alone.
   const psn = "PSN 56-43.00N 020-53.00E";
@@ -101,7 +101,7 @@ test("the end of a number written with spaces or a tab in it is not an amount of
   expect(wrong).toEqual([]);
 });
 
-test("three figures on the line after a number of one or two figures are no amount of their own", () => {
+test("three figures on the line after a number are no amount of their own", () => {
   // `2\n005 NAUTICAL MILES RADIUS PSN a` may be 2 005 NM or a stray `2` and 5 NM: the
   // centre stays a point, as it does with a space for the line break.
   const psn = "PSN 56-43.00N 020-53.00E";
@@ -129,25 +129,23 @@ test("three figures on the line after a number of one or two figures are no amou
         `${head}${wrap}${amount} ${unit} AROUND ${psn}`,
         `${psn} ${head}${wrap}${amount} ${unit} RADIUS`
       ];
-      for (const head of ["2", "12", "DEPTH 7"]) {
+      for (const head of ["2", "12", "DEPTH 7", "DEC 2026"]) {
         for (const text of forms(head)) {
           check(text, "point");
         }
       }
-      // A number of more figures is no thousands, nor is a word; the amount is the radius.
-      for (const head of ["DEC 2026", "BUOY"]) {
-        for (const text of forms(head).slice(0, 2)) {
-          check(text, String(nm));
-        }
+      // A word is no number: the amount is the radius.
+      for (const text of forms("BUOY").slice(0, 2)) {
+        check(text, String(nm));
       }
     }
     // With nothing before it, or the unit wrapped after its amount, the amount is the radius.
     check(`${amount} ${unit} RADIUS ${psn}`, String(nm));
     check(`${psn} ${amount}\n${unit} RADIUS`, String(nm));
   }
-  // Before the fix 210 of the 402 with `\n` gave a circle of the three figures alone, and
-  // after that, 42 of the 234 with `\r` (Niord text keeps one inside a line).
-  expect(cases).toBe(636);
+  // Before the fix 210 of 402 with `\n` gave a circle of the three figures alone, and after
+  // that, 42 of 234 with `\r` (Niord text keeps one inside a line).
+  expect(cases).toBe(684);
   expect(wrong).toEqual([]);
 });
 

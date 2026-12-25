@@ -136,12 +136,7 @@ describe("UKHO adapter on the recorded page", () => {
       [
         "NAVAREAI-259-2026",
         41,
-        'the shapes do not show all the text states: "500 METRE SAFETY ZONE" is a distance to keep clear, which is not drawn'
-      ],
-      [
-        "WZ-762-2026",
-        2,
-        'part of the text was not read as a position: "N1" is text next to a position that was not read as one, and 1 more'
+        'the shapes do not show all the text states: "500 METRE SAFETY ZONE" is a distance that is not drawn'
       ]
     ]);
     const unspanned = read.warnings.flatMap((w) =>
@@ -187,7 +182,7 @@ describe("UKHO adapter on the page of 2026-12-17", () => {
     ]).toEqual([
       "complete",
       41,
-      'the shapes do not show all the text states: "500 METRE SAFETY ZONE" is a distance to keep clear, which is not drawn',
+      'the shapes do not show all the text states: "500 METRE SAFETY ZONE" is a distance that is not drawn',
       undefined,
       undefined
     ]);

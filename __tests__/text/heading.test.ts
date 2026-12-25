@@ -56,7 +56,10 @@ test("a line that bounds nothing is still a line", () => {
     "BETWEEN ",
     "BETWEEN THE FOLLOWING POSITIONS: ",
     "BETWEEN APPROXIMATE POSITIONS\n",
-    "ICE BOOM DEPLOYED BETWEEN:\nA. "
+    "ICE BOOM DEPLOYED BETWEEN:\nA. ",
+    // AMSA NAVAREA X 137/26 and HHI, recorded.
+    "DANGER AREA 90NM EITHER SIDE OF\nCENTRELINE, INCLUDING 90NM RADIUS AROUND ENDPOINTS:\nA. ",
+    "BREAKWATER CONSTRUCTED BETWEEN THE COORDINATES (WGS 84):\nA) "
   ]) {
     expect([words, types(`${words}${CORNERS[0]} AND ${CORNERS[1]}`)]).toEqual([
       words,
@@ -80,7 +83,7 @@ test("a distance after WITHIN makes the positions centres, not the corners of an
   for (const words of ["WITHIN 5 NM OF ", "WITHIN ABOUT 5 NM OF ", "WITHIN FIVE MILES OF "]) {
     const text = words + CORNERS.slice(0, 3).join(", ");
     expect([words, types(text)]).toEqual([words, ["Point", "Point", "Point"]]);
-    expect(read(text).unlocatedReason).toContain("is a radius that is not drawn");
+    expect(read(text).unlocatedReason).toContain("is a distance that is not drawn");
   }
   expect(types(`WITHIN ${CORNERS.join(", ")}`)).toEqual(["Polygon"]);
 });

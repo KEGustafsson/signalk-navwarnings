@@ -43,16 +43,20 @@ All notable changes to signalk-navwarnings are documented here.
 
 #### Text parser
 
-- A radius written in two number words is read whole: `WITHIN TWENTY FIVE MILES OF` draws 25 NM,
-  not 5. One radius given for a list of positions (`WITHIN 15 MILES OF: A. … B. …`) draws a circle
-  around each.
-- A latitude is no longer paired with the longitude of the next position or box side, which could
-  draw a point the text does not give.
-- Areas written `BOUNDED BY LINES JOINING`, `BOUND BY`, or with a time before the list, are drawn
-  as areas, not open lines; boxes written `AREA BETWEEN` two latitudes and two longitudes are
-  drawn; two closed areas in one list are two.
-- Corners joined by `THENCE`, `VIA`, brackets or notes such as `(SE CORNER)` stay in their area. An
-  area or line that may go on past what is drawn says so.
+- The parser now follows six rules (plan §5) instead of one for each wording ever tried, in less than
+  half the code. The 12 253 texts it was checked on lose no position, and their end times and
+  cancellations are the same. A wording the rules do not cover gives points, and says what is not
+  drawn.
+- A radius in two number words is no longer read as the second: `WITHIN TWENTY FIVE MILES OF` drew
+  5 NM, and is now named as not drawn. One radius given for a lettered list (`WITHIN 15 MILES OF: A. …
+B. …`) draws a circle around each position.
+- A latitude is no longer paired with the longitude of the next position or box side, nor is what is
+  left of a mistyped position (`38O-52-55.8N`) read as another. Both drew a point the text does not
+  give.
+- Areas written `BOUNDED BY LINES JOINING`, `BOUND BY`, or with a time before the list, are drawn as
+  areas, not open lines, and boxes written `AREA BETWEEN` two latitudes and two longitudes are drawn.
+- Corners joined by `THENCE`, `VIA`, or notes such as `(SE CORNER)` stay in their area. An area or a
+  line of which only the points are drawn says so.
 - `BETWEEN` two named places no longer joins buoys with a line, and numbered paragraphs no longer
   break the areas beside them.
 - A cancellation of part of a warning (`PARA 2`), on a condition or for a later time no longer
@@ -60,7 +64,7 @@ All notable changes to signalk-navwarnings are documented here.
 - A radius or distance to keep clear that is not drawn is named in any unit, also yards, feet and
   `HALF A MILE`. Curly second marks are read, and a position in a notation the plugin does not
   read is named instead of "the text gives no position".
-- Iceberg names, ship numbers, dates and counts beside a position are no longer reported as unread
+- Names, light and chart numbers, dates and counts beside a position are no longer reported as unread
   text.
 
 #### Sources

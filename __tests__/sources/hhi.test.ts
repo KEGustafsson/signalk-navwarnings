@@ -144,14 +144,6 @@ describe("HHI adapter on the recorded pages", () => {
       .filter((w) => w.unlocatedReason !== undefined)
       .map((w) => [w.key, w.unlocatedReason]);
     expect(reasons).toEqual([
-      [
-        "HHI-455-2026",
-        'part of the text was not read as a position: "264,6 / E3042,5 IN" is text next to a position that was not read as one'
-      ],
-      [
-        "HHI-453-2026",
-        'part of the text was not read as a position: "616,6 / E3405,5 IN" is text next to a position that was not read as one'
-      ],
       ["HHI-450-2026", "the text gives no position"],
       ["HHI-393-2026", "the text gives no position"],
       ["HHI-384-2026", "the text gives no position"]

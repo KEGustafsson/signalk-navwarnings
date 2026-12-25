@@ -64,14 +64,3 @@ function sorted(values: readonly (number | undefined)[]): [number?, number?] {
   const [a, b] = values;
   return a === undefined || b === undefined ? [] : [Math.min(a, b), Math.max(a, b)];
 }
-
-/** `text` with each box blanked, line breaks kept, so the offsets stay those of `text`. */
-export function withoutBoxes(text: string, boxes: readonly ReadBox[]): string {
-  let out = "";
-  let at = 0;
-  for (const b of boxes) {
-    out += text.slice(at, b.start) + text.slice(b.start, b.end).replace(/[^\n]/g, " ");
-    at = b.end;
-  }
-  return out + text.slice(at);
-}

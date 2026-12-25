@@ -19,8 +19,8 @@ function kinds(text: string): string {
 // The words a centre's radius is written with, before the centre.
 const WORDINGS = [
   "WITHIN 9 NM OF PSN",
-  "AREA WITH RADIUS 9 NM, PSN",
-  "AREA WITH RADIUS 51.5 NM, PSN",
+  "RADIUS 9 NM, PSN",
+  "RADIUS 51.5 NM, PSN",
   "RADIUS OF 9 NM FROM PSN",
   "WITHIN 2 CABLES OF"
 ];
@@ -55,7 +55,7 @@ describe("the radius words of a centre not read", () => {
         }
       }
     }
-    // Before the fix 32 of these 60 cases were wrong: A's WITHIN or AREA made B an area,
+    // Before the fix 32 of 60 cases were wrong: A's WITHIN made B an area,
     // also after a heading of lines before A.
     expect(cases).toBe(60);
     expect(wrong).toEqual([]);

@@ -53,47 +53,28 @@ const CANCEL_WARNINGS = new RegExp(
 );
 const NUMBERS = new RegExp(NUMBER, "g");
 
-/**
- * Words before `CANCEL` that say it is to come, may come or does not: `WILL CANCEL`, `DO NOT YET
- * CANCEL`, `CANNOT CANCEL`, `ASKED TO CANCEL`. `MAY` after a day is a month's.
- */
-const NOT_NOW_BEFORE =
-  /\b(?:WILL|SHALL|SHOULD|COULD|NOT(?:\s+YET)?|CANNOT|NEVER|TO|(?<!\d\s{1,3})MAY)\s+$/;
-const MONTH = "(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)";
-/**
- * A time after the warnings named: with a word before it (`AT 121200 UTC`, `BY 010000 UTC`), alone
- * (`121200 UTC`, `01 JAN 2027`), or a number of hours or days (`IN 2 DAYS`). No full stop before
- * it: a date in the next sentence is not the cancellation's.
- */
-const TIMED_AFTER = new RegExp(
-  String.raw`^[\s,(:-]*(?:(?:AT|ON|FROM|AFTER|BY|BEFORE|UNTIL|IN|WITHIN|WEF|W\.E\.F\.|EFFECTIVE(?:\s+FROM)?|WITH\s+EFFECT\s+FROM)\s+(?:[A-Z]+\s+){0,2}\d|\d{4,6}\s*(?:UTC|Z|LT)\b|\d{1,2}\s*${MONTH}[A-Z]*\b)`
-);
-/** A condition after them: `ON COMPLETION OF WORKS`, `WHEN COMPLETED`, `IF NOT RENEWED`. */
-const CONDITION_AFTER =
-  /^[\s,(:-]*(?:WHEN|ONCE|UPON|IF|UNLESS|PROVIDED|AFTER|ON|SUBJECT\s+TO)\s+[A-Z]/;
-/** A part of the warning, which is then not cancelled whole: `PARA 2`, `(PART B)`, `ITEM 3 ONLY`. */
-const PART_AFTER =
-  /^[\s,(:-]*(?:(?:SUB-?)?PARA(?:GRAPH)?S?\b|(?:PARTS?|ITEMS?|POINTS?|SECTIONS?|SERIALS?|LINES?)\s+(?:NO\.?\s*)?(?:\d{1,2}|[A-Z])\b|ONLY\b|IN\s+PART\b)/;
-/** How much of the text after a cancellation is read for these. */
-const AFTER_SPAN = 64;
-
-/** Whether the words at `end` name a part of what is cancelled before them. */
-const namesPart = (text: string, end: number): boolean =>
-  PART_AFTER.test(text.slice(end, end + AFTER_SPAN));
+/** What stands before a sentence: nothing, or the stop of the one before or of its own number,
+ *  `REQUESTED. CANCEL`, `2. CANCEL`, `3.- CANCEL`. */
+const SENTENCE_START = /(?:^|[.:;)-])\s*$/;
+/** What stands after what a sentence cancels: its end, `AND THIS MSG`, `BY TEST IN THE SYSTEM AND
+ *  THIS PARAGRAPH` (IHM NAVAREA III), another warning (`, HYDROPAC 3790/26`), or a new line with the
+ *  next number, the next field (`AIDS: PITT ISLAND RACON`) or `NNNN`. */
+const SENTENCE_END =
+  /^\s*(?:$|\.|,?\s*AND\b|BY\s+TEST\b|,\s*[A-Z ]+\d{1,4}\/|(?<=\n\s*)(?:[A-Z]+:|\d{1,2}[.)]|NNNN))/;
+const endsAt = (text: string, end: number): boolean => SENTENCE_END.test(text.slice(end, end + 64));
 
 /**
  * Whether the cancel wording of `text` at `start` to `end` cancels the whole of each warning it
- * names when the message is read. A cancellation said to come (`WILL CANCEL`), refused (`DO NOT
- * CANCEL`), set for a time or on a condition, or of a part of a warning (`CANCEL NAVAREA I 258/26
- * PARA 2`) is not taken: the warnings it names end as any warning does, never early (plan §5).
+ * names when the message is read (plan §5): only as a sentence of its own. `WILL CANCEL` and `DO
+ * NOT CANCEL` are none, nor is one that goes on with a time, a condition or a part (`AT 121200
+ * UTC`, `ON COMPLETION`, `PARA 2`). Those leave the warnings in force (invariant 1).
  */
 export function cancelsNow(text: string, start: number, end: number): boolean {
-  const after = text.slice(end, end + AFTER_SPAN);
+  // The wording may hold the `AND` or comma after its last number.
+  const wording = text.slice(start, end).replace(/(?:[\s,&]|\bAND)+$/, "");
   return (
-    !NOT_NOW_BEFORE.test(text.slice(Math.max(0, start - 16), start)) &&
-    !TIMED_AFTER.test(after) &&
-    !CONDITION_AFTER.test(after) &&
-    !namesPart(text, end)
+    SENTENCE_START.test(text.slice(Math.max(0, start - 16), start)) &&
+    endsAt(text, start + wording.length)
   );
 }
 
@@ -127,9 +108,7 @@ const CANCEL_AT = new RegExp(
 
 /** The times at which `text` says it ends, in order; not one at which a part of it does. */
 export function readCancelTimes(text: string): DateTimeGroup[] {
-  const whole = [...text.matchAll(CANCEL_AT)].filter(
-    (m) => !namesPart(text, m.index + m[0].length)
-  );
+  const whole = [...text.matchAll(CANCEL_AT)].filter((m) => endsAt(text, m.index + m[0].length));
   return whole.map((m) => {
     const group = endGroupFrom(m, 1, m.index);
     const offset = m[0].search(/\d{6}/);

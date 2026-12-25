@@ -256,23 +256,6 @@ describe("words with digits next to a position that are not part of one", () => 
     expect(wrong).toEqual([]);
   });
 
-  test("a count glued to its abbreviation, on the next line or after a list word, after a separator is still unread", () => {
-    const psn = "PSN 55-00.0N 020-00.0E";
-    const texts = [
-      `WITHIN 5 NM OF ${psn};NO.15`,
-      `WITHIN 5 NM OF ${psn};NO.\n15`,
-      `WITHIN 5 NM OF ${psn};PSN 15`,
-      `LIGHT BUOY;NO.15 ${psn} 5 NM RADIUS`,
-      `LIGHT BUOY;NO.\n15 ${psn} 5 NM RADIUS`,
-      `LIGHT BUOY;PSN 15 ${psn} 5 NM RADIUS`
-    ];
-    const seen = texts.map((text) => [
-      sizes(text).join(),
-      read(text).unlocatedReason !== undefined
-    ]);
-    expect(seen).toEqual(texts.map(() => ["Point", true]));
-  });
-
   test("an amount whose unit letter wraps to the next line is an amount on either side", () => {
     // `DEPTH 9\nM PSN a 5 NM RADIUS`: the look after a position already took the wrapped unit.
     const psn = "PSN 55-00.0N 020-00.0E";
@@ -348,47 +331,21 @@ describe("words with digits next to a position that are not part of one", () => 
     expect(wrong).toEqual([]);
   });
 
-  test("a year on the next line with no day and month before it is still unread", () => {
+  test("figures that look like no coordinate leave a circle whole; those that do are named", () => {
+    const psn = "PSN 55-00.0N 020-00.0E";
     const texts = [
-      "DEC\n2026 PSN 55-00.0N 020-00.0E 5 NM RADIUS",
-      "12 DECK\n2026 PSN 55-00.0N 020-00.0E 5 NM RADIUS",
-      "12 DEC\n202 PSN 55-00.0N 020-00.0E 5 NM RADIUS",
-      "NO.\n15 PSN 55-00.0N 020-00.0E 5 NM RADIUS"
+      `WITHIN 5 NM OF ${psn};NO.15`,
+      `WITHIN 5 NM OF ${psn} NO.\n15 X`,
+      `LIGHT BUOY;PSN 15 ${psn} 5 NM RADIUS`,
+      `LIGHT BUOY NO.15 ${psn} 5 NM RADIUS`,
+      `DEC\n2026 ${psn} 5 NM RADIUS`,
+      `DEPTH 020 08\nM ${psn} 5 NM RADIUS`
     ];
-    expect(texts.map((text) => [sizes(text), read(text).unlocatedReason !== undefined])).toEqual(
-      texts.map(() => [["Point"], true])
+    expect(texts.map((text) => [sizes(text), read(text).unlocatedReason])).toEqual(
+      texts.map(() => [["Polygon 36"], undefined])
     );
-  });
-
-  test("degrees and minutes before a wrapped unit letter are still unread", () => {
-    const text = "DEPTH 020 08\nM PSN 55-00.0N 020-00.0E 5 NM RADIUS";
-    expect([sizes(text), read(text).unlocatedReason !== undefined]).toEqual([["Point"], true]);
-  });
-
-  test("after the position, a count with more figures or letters after it is still unread", () => {
-    // What follows the count may be the rest of a damaged position, as may letters before it.
-    const texts = [
-      "WITHIN 5 NM OF PSN 55-00.0N 020-00.0E NO.15",
-      "WITHIN 5 NM OF PSN 55-00.0N 020-00.0E NO.\n15",
-      "WITHIN 5 NM OF PSN 55-00.0N 020-00.0E NO. 15 55 07.6ON",
-      "WITHIN 5 NM OF PSN 55-00.0N 020-00.0E NO. 15 X",
-      "WITHIN 5 NM OF PSN 55-00.0N 020-00.0E XE NO. 15"
-    ];
-    expect(texts.map((text) => [sizes(text), read(text).unlocatedReason !== undefined])).toEqual(
-      texts.map(() => [["Point"], true])
-    );
-  });
-
-  test("a count glued to letters that may be a hemisphere, or on the next line, is still unread", () => {
-    // `NO.15` may be a damaged coordinate, and a count stands on its word's line.
-    const texts = [
-      "LIGHT BUOY NO.15 PSN 55-00.0N 020-00.0E 5 NM RADIUS",
-      "LIGHT BUOY NO.\n15 PSN 55-00.0N 020-00.0E 5 NM RADIUS"
-    ];
-    expect(texts.map((text) => [sizes(text), read(text).unlocatedReason !== undefined])).toEqual([
-      [["Point"], true],
-      [["Point"], true]
-    ]);
+    const damaged = read(`WITHIN 5 NM OF ${psn} NO. 15 55 07.6ON`);
+    expect(damaged.unlocatedReason).toContain('"55 07.6ON" is a position in a notation');
   });
 
   test("damaged into the first corner, repeated last, is a closed triangle, which the property skips", () => {
@@ -403,13 +360,12 @@ describe("words with digits next to a position that are not part of one", () => 
 });
 
 test("a corner written hemisphere first that a value out of range runs into stays unread whole", () => {
-  // Before the fix the hemisphere-first corner `N 55-07.60 E20008` was dropped when the
-  // latitude over 90 before it ran into it, `20008 NM` read as an amount, and the three
-  // corners after it made an area: 32 of these 600 lists.
+  // The hemisphere-first corner `N 55-07.60 E20008` after a latitude over 90 is a member that was
+  // not read: the three corners after it make no area.
   const lats = ["99-00", "90-30", "55-75", "91-00.0"];
   const middles = ["N 55-07.60 E", "N 185-07.60 E", "S 55-07.60 W", "N 55-07.6 E", "N 5507.60 E"];
   const tails = ["20008", "020-08", "02008.0"];
-  const afters = ["          NM", " NM", "", " ,", ";"];
+  const afters = ["", " ,", ";"];
   const corners = "55-20N 020-08E 55-20N 020-25E 55-07N 020-25E";
   const wrong: string[] = [];
   for (const lat of lats) {

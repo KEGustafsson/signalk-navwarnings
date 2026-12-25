@@ -29,19 +29,40 @@ test("curly second marks, and those of Windows-1252 text read as Latin-1, are se
 });
 
 test.each([
-  ["WRECK IN 55-31.1 NORTH 012-44.7 EAST", "55-31.1 NORTH 012-44.7 EAST"],
-  ["WRECK IN 55.5167N 012.7450E", "55.5167N 012.7450E"],
-  ["WRECK IN 55.5167° N, 12.7450° E", "55.5167° N, 12.7450° E"],
-  ["WRECK IN 553106N 0124442E", "553106N 0124442E"],
-  ["WRECK IN 55 - 31.1 N 012 - 44.7 E", "55 - 31.1 N 012 - 44.7 E"],
+  ["WRECK IN 55-31.1 NORTH 012-44.7 EAST", "55-31.1 NORTH"],
+  ["WRECK IN 55.5167N 012.7450E", "55.5167N"],
+  ["WRECK IN 55.5167° N, 12.7450° E", "55.5167° N"],
+  ["WRECK IN 553106N 0124442E", "553106N"],
+  ["WRECK IN 55 - 31.1 N 012 - 44.7 E", "55 - 31.1 N"],
   ["BOUNDED BY 40 DEGREES 21 MINUTES NORTH, 39 DEGREES", "40 DEGREES 21 MINUTES NORTH"],
-  ["OBSTRUCTION 45 15 619N 066 05 285W", "45 15 619N 066 05 285W"]
+  ["OBSTRUCTION 45 15 619N 066 05 285W", "45 15 619N"]
 ])("%s: the position is named, not denied", (text, named) => {
   // Before: "the text gives no position".
-  expect(read(text)).toEqual({
-    geometry: [],
-    unlocatedReason: `no position could be read from the text: "${named}" is a position in a notation that is not read`
-  });
+  const { geometry, unlocatedReason } = read(text);
+  expect(geometry).toEqual([]);
+  expect(unlocatedReason).toContain(
+    `no position could be read from the text: "${named}" is a position in a notation that is not read`
+  );
+});
+
+test.each([
+  "38O-52-55.884N/077-01-54.876W",
+  "4S-49-23.160N/074-02-03.552W",
+  "41'-39-18.108N/070-06-56.808W",
+  "3--48-53.280N 122-24-16.320W",
+  "29\n-10-00.012N/079-49-59.988W",
+  "49:29.763N 000°31.601W"
+])("figures that run into a coordinate make it none, and it is named: %s", (written) => {
+  // Before the fix each but the last was a position at what is left of it, 52-55.884N for the first.
+  const { geometry, unlocatedReason } = read(`WRECK IN ${written}`);
+  expect(geometry).toEqual([]);
+  expect(unlocatedReason).toMatch(/^no position could be read from the text: /);
+});
+
+test("a name and its colon may be written on to a position", () => {
+  // PING AVINAV CHERBOURG 200/2025.
+  const { geometry, unlocatedReason } = read("O10:49°29.763N - 000°31.601W");
+  expect([geometry.length, unlocatedReason]).toEqual([1, undefined]);
 });
 
 test.each([

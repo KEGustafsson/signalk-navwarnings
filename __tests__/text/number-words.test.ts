@@ -22,7 +22,7 @@ const numbers = (joint: string): [string, number][] => [
   ])
 ];
 
-test("every number in words up to 50 is that radius, and one over 50 is named, not drawn", () => {
+test("a number in one word up to TWENTY is that radius, and any other in words is named", () => {
   const wrong: string[] = [];
   for (const joint of [" ", "-", "\n"]) {
     for (const [words, n] of numbers(joint)) {
@@ -34,7 +34,7 @@ test("every number in words up to 50 is that radius, and one over 50 is named, n
         const located = locateText(text, "en", WORLD);
         const [r] = circleRadiiNm(located);
         const right =
-          n <= 50 ? r === n : r === undefined && located.unlocatedReason?.includes("not drawn");
+          n <= 20 ? r === n : r === undefined && located.unlocatedReason?.includes("not drawn");
         if (right !== true) {
           wrong.push(`${text}: ${String(r)}, ${located.unlocatedReason ?? "no reason"}`);
         }
@@ -53,7 +53,7 @@ test.each([
 ])("the end of a longer number in words is no radius: %s", (text) => {
   const located = locateText(text, "en", WORLD);
   expect(located.geometry.map((g) => g.shape.type)).toEqual(["Point"]);
-  expect(located.unlocatedReason).toContain("is a radius that is not drawn");
+  expect(located.unlocatedReason).toContain("is a distance that is not drawn");
 });
 
 test("a number word after another clause's `AND` is a number of its own", () => {

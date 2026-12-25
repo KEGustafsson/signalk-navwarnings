@@ -61,16 +61,16 @@ describe("a radius after a number or letter with no position after it", () => {
     expect(wrong).toEqual([]);
   });
 
-  test("keeps a radius stated with the last position, and gives a readable next item its own", () => {
+  test("of an area is named, and a readable next item keeps its own", () => {
     const corners = "IN AREA A) 5500N 02000E B) 5501N 02001E C) 5501N 02000E";
-    // No number or letter before the radius: C's own.
-    expect(kinds(`${corners} 5 NM RADIUS`)).toBe("Point,Point,Circle 5");
-    expect(kinds(`${corners} RADIUS: 5 NM`)).toBe("Point,Point,Circle 5");
-    // D is read: the radius is D's, and C keeps none.
-    expect(kinds(`${corners} D) RADIUS: 5 NM, 5600N 02100E`)).toBe("Point,Point,Point,Circle 5");
-    expect(kinds(`${corners} D) WITHIN 5 NM OF PSN 5600N 02100E`)).toBe(
-      "Point,Point,Point,Circle 5"
-    );
+    for (const radius of ["5 NM RADIUS", "RADIUS: 5 NM"]) {
+      expect(kinds(`${corners} ${radius}`)).toBe("Polygon");
+      expect(locateText(`${corners} ${radius}`, "en", AREA).unlocatedReason).toContain(
+        `"${radius}" is a distance that is not drawn`
+      );
+    }
+    expect(kinds(`${corners} D) RADIUS: 5 NM, 5600N 02100E`)).toBe("Polygon,Circle 5");
+    expect(kinds(`${corners} D) WITHIN 5 NM OF PSN 5600N 02100E`)).toBe("Polygon,Circle 5");
   });
 });
 

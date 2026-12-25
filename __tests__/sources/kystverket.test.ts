@@ -189,7 +189,7 @@ describe("Kystverket adapters on the pages recorded on 2026-12-12", () => {
       [
         "NAVAREAXIX-142-2026",
         ["Point", "Point", "Point", "Point", "Point"],
-        'the shapes do not show all the text states: "500 METRE SAFETY ZONE" is a distance to keep clear, which is not drawn'
+        'the shapes do not show all the text states: "500 METRE SAFETY ZONE" is a distance that is not drawn'
       ],
       ["NAVAREAXIX-114-2026", [], "the text gives no position"]
     ]);

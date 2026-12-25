@@ -2,14 +2,14 @@ import { haversineM } from "../../src/foundation/distance";
 import type { Position } from "../../src/foundation/geometry";
 import { sjofartsverketNavtex } from "../../src/sources/sjofartsverket";
 import { locateText } from "../../src/text/warning-text";
-import { lastMarker } from "../../src/text/lists";
+import { readGap } from "../../src/text/lists";
 
 const AREA = sjofartsverketNavtex.descriptor.serviceArea;
 const C = "55-00.0N 020-00.0E";
 const CENTRE: Position = [20, 55];
 const NM = 1852;
 
-// Every amount, unit and spacing the radius grammar (src/text/radius.ts) reads, in each
+// Every amount, unit and spacing the radius grammar (src/text/distance.ts) reads, in each
 // wording it reads, before and after the centre.
 const AMOUNTS = ["5", "05", "005", "0.5", "1,5", "12.25", "1500", "1500.5", "2 500", "09"];
 const UNITS = ["NM", "NAUTICAL MILES", "NAUTICAL MILE", "CABLES", "CABLE", "CBLS", "CBL"];
@@ -66,27 +66,15 @@ test("each radius the grammar reads makes a circle of that radius, not a point b
 test("a list number or letter before a stop is none when a digit follows the stop", () => {
   // `51.` of `WITHIN 51.5 NM` was taken for a list number, so the words cut there kept
   // `WITHIN` for the next list. Before the fix 49 of these 50 texts were read wrong.
-  const wrong: string[] = [];
-  for (const n of ["1", "5", "51", "A", "B"]) {
-    for (const decimal of ["5", "05", "50"]) {
-      for (const lead of ["", "WITHIN ", "ALONG LINES "]) {
-        const text = `${lead}${n}.${decimal} NM`;
-        if (lastMarker(text, 0, text.length) !== undefined) {
-          wrong.push(text);
-        }
-      }
-    }
-  }
-  for (const [text, at] of [
-    ["A. WITHIN 51.5 NM", 0],
-    ["2)55-05.0N", 0],
-    ["1. a 2. b 3.5 NM", 5],
-    ["(B) 51.5 NM", 0],
-    ["X 1) 0.5 NM", 2]
-  ] as const) {
-    if (lastMarker(text, 0, text.length) !== at) {
-      wrong.push(text);
-    }
-  }
-  expect(wrong).toEqual([]);
+  const labels = (texts: readonly string[]): (string | undefined)[] =>
+    texts.map((text) => readGap(text).label);
+  const amounts = ["1", "5", "51", "A", "B"].flatMap((n) =>
+    ["5", "05", "50"].flatMap((decimal) =>
+      ["", "WITHIN ", "ALONG LINES "].map((lead) => `${lead}${n}.${decimal} NM`)
+    )
+  );
+  expect(labels(amounts)).toEqual(amounts.map(() => undefined));
+  expect(
+    labels(["A. WITHIN 51.5 NM", "2)", "1. WRECK 2. BUOY 3.5 NM", "(B) 51.5 NM", "X 1) 0.5 NM"])
+  ).toEqual(["A", "2", "2", "B", "1"]);
 });
