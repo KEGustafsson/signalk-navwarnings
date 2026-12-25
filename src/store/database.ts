@@ -49,16 +49,14 @@ export class StateDatabase {
         return undefined;
       }
     };
-    // Each save renames `json`, so one that is there is newer: version 0.1 wrote it.
-    const newer = use(this.json, () => decoded(JSON.parse(fs.readFileSync(this.json, "utf8"))));
-    if (newer === undefined) {
-      this.stored = use(this.file, () => this.rows());
-      this.unused = this.stored === undefined;
-    } else if (isThere(this.file)) {
-      problem = "stored warnings not used: version 0.1 wrote warnings.json after the database";
-    }
+    const rows = use(this.file, () => this.rows());
+    // Each save renames `json`. It is beside a database when the first save was cut before that, or
+    // when version 0.1 ran again.
+    const json = use(this.json, () => decoded(JSON.parse(fs.readFileSync(this.json, "utf8"))));
+    this.stored = json === undefined ? rows : undefined;
+    this.unused = rows === undefined;
     return {
-      state: newer ?? this.stored ?? emptyState(),
+      state: joined(rows ?? emptyState(), json ?? emptyState()),
       ...(problem !== undefined && { problem })
     };
   }
@@ -108,8 +106,9 @@ export class StateDatabase {
     // One that a save left: SQLite would write the old pages in it into the new database.
     fs.rmSync(`${this.file}-journal`, { force: true });
     fs.renameSync(made, this.file);
-    // It stays open: a save then fails when another file has taken its place.
-    this.open(this.file);
+    // It stays open: a save then fails when another file has taken its place. With this write SQLite
+    // syncs the folder too, so that the new name is on the disk.
+    this.open(this.file).exec(`PRAGMA user_version = ${STATE_VERSION}`);
   }
 
   private open(file: string): DatabaseSync {
@@ -138,11 +137,32 @@ function isThere(file: string): boolean {
   return fs.statSync(file, { throwIfNoEntry: false }) !== undefined;
 }
 
-/** Keeps a file that is no longer used. */
+/** Keeps a file that is no longer used, a database with the journal that a cut save left: it holds
+ *  the pages as they were before. */
 function putAway(file: string): void {
   if (isThere(file)) {
     fs.renameSync(file, `${file}.old`);
+    fs.rmSync(`${file}.old-journal`, { force: true });
+    if (isThere(`${file}-journal`)) {
+      fs.renameSync(`${file}-journal`, `${file}.old-journal`);
+    }
   }
+}
+
+/** The warnings and sources of both. What both have is as in the one with the later read, and as in
+ *  the database when neither has. */
+function joined(rows: StoreState, json: StoreState): StoreState {
+  const [older, newer] = lastRead(json) > lastRead(rows) ? [rows, json] : [json, rows];
+  return {
+    warnings: new Map([...older.warnings, ...newer.warnings]),
+    sources: new Map([...older.sources, ...newer.sources])
+  };
+}
+
+/** When a source was last read whole; empty when none was. */
+function lastRead(state: StoreState): string {
+  const reads = [...state.sources.values()].map((health) => health.lastCompleteRead ?? "");
+  return reads.sort().at(-1) ?? "";
 }
 
 function decoded(value: unknown): StoreState {

@@ -316,7 +316,6 @@ describe("StateDatabase (plan §6.4)", () => {
       cancels: fc.constantFrom([], [], [key(1)])
     });
     let n = 0;
-    /** What loads from the files as they are now. */
     const loadedFrom = (files: string): unknown => {
       const copy = at(`copy${(n += 1)}`);
       fs.cpSync(files, copy, { recursive: true });
@@ -400,23 +399,35 @@ describe("StateDatabase (plan §6.4)", () => {
     expect(said(reload().state)).toEqual(said(state));
   });
 
-  test("one that version 0.1 wrote after the database is used, and the database is kept", () => {
-    const older = applyRead(emptyState(), complete("a", T0, [observation(key(7))]), source("a"));
+  test("one that version 0.1 wrote after the database: no warning of either is left out", () => {
+    const listed = [observation(key(1), { text: { en: "BEFORE" } }), observation(key(7))];
+    const before = applyRead(emptyState(), complete("a", T0 - HOUR_MS, listed), source("a"));
     const first = open();
-    first.save(older);
+    first.save(before);
     first.close();
     fs.writeFileSync(at("warnings.json"), jsonOf(sampleState()));
     const db = open();
     const { state, problem } = db.load();
-    expect(said(state)).toEqual(said(sampleState()));
-    expect(problem).toBe(
-      "stored warnings not used: version 0.1 wrote warnings.json after the database"
-    );
-    expect(db.save(sampleState())).toBeUndefined();
+    expect(problem).toBeUndefined();
+    expect(state.warnings.get(key(7))).toEqual(before.warnings.get(key(7)));
+    const others = new Map([...state.warnings].filter(([k]) => k !== key(7)));
+    expect(said({ ...state, warnings: others })).toEqual(said(sampleState()));
+    expect(db.save(state)).toBeUndefined();
     db.close();
-    expect(said(reload().state)).toEqual(said(sampleState()));
-    fs.renameSync(at("warnings.sqlite.old"), at("warnings.sqlite"));
-    expect(said(reload().state)).toEqual(said(older));
+    expect(fs.readdirSync(dir)).toEqual(["warnings.json.old", "warnings.sqlite"]);
+    expect(said(reload().state)).toEqual(said(state));
+  });
+
+  test.each([
+    ["whole", complete("a", T0 + HOUR_MS, [observation(key(5))])],
+    ["in part", incompleteRead("a", T0 + HOUR_MS, [observation(key(5), { cancels: [key(1)] })])]
+  ])("one that is still there does not undo what was saved since, a read %s", (_, read) => {
+    fs.writeFileSync(at("warnings.json"), jsonOf(sampleState()));
+    fs.mkdirSync(at("warnings.json.old"));
+    const db = open();
+    const next = applyRead(db.load().state, read, source("a"));
+    expect(db.save(next)).toMatch(/^warnings not stored: .*rename/);
+    expect(said(reload().state)).toEqual(said(next));
   });
 
   test.each([
@@ -547,20 +558,48 @@ describe("StateDatabase (plan §6.4)", () => {
     expect(said(reload().state)).toEqual(said(state));
   });
 
-  test("a journal that a failed save left is not written into the new database", () => {
+  describe("a journal that a cut save left", () => {
     const listed = Array.from({ length: 50 }, (_, n) => observation(key(n + 1)));
     const first = applyRead(emptyState(), complete("a", T0, listed), source("a"));
-    const db = open();
-    db.save(first);
-    db.close();
-    const other = new DatabaseSync(at("warnings.sqlite"));
-    other.exec("PRAGMA cache_size = 1; BEGIN; UPDATE warning SET json = json || ' '");
-    const journal = fs.readFileSync(at("warnings.sqlite-journal"));
-    other.exec("ROLLBACK");
-    other.close();
-    fs.writeFileSync(at("warnings.sqlite-journal"), journal);
     const next = applyRead(first, complete("a", T0 + HOUR_MS, listed.slice(9)), source("a"));
-    expect(db.save(next)).toBeUndefined();
-    expect(said(reload().state)).toEqual(said(next));
+
+    /** Stores `first`, and gives the files as they are while all rows are written over. */
+    const cut = (db = open()): { readonly database: Buffer; readonly journal: Buffer } => {
+      db.save(first);
+      db.close();
+      const other = new DatabaseSync(at("warnings.sqlite"));
+      other.exec("PRAGMA cache_size = 1; BEGIN; UPDATE warning SET json = 'x'");
+      const files = {
+        database: fs.readFileSync(at("warnings.sqlite")),
+        journal: fs.readFileSync(at("warnings.sqlite-journal"))
+      };
+      other.exec("ROLLBACK");
+      other.close();
+      return files;
+    };
+
+    test("is not written into the new database", () => {
+      const db = open();
+      const { journal } = cut(db);
+      fs.writeFileSync(at("warnings.sqlite-journal"), journal);
+      expect(db.save(next)).toBeUndefined();
+      expect(said(reload().state)).toEqual(said(next));
+    });
+
+    test("is kept with a database that was not used", () => {
+      const { database, journal } = cut();
+      fs.writeFileSync(at("warnings.sqlite"), database);
+      fs.writeFileSync(at("warnings.sqlite-journal"), journal);
+      const db = open();
+      const spy = inPlaceOf(/^PRAGMA/, full);
+      expect(db.load().problem).toBe("stored warnings not used: disk full");
+      spy.mockRestore();
+      expect(db.save(next)).toBeUndefined();
+      db.close();
+      expect(said(reload().state)).toEqual(said(next));
+      const kept = new StateDatabase(at("warnings.sqlite.old"), at("none"));
+      opened.push(kept);
+      expect(said(kept.load().state)).toEqual(said(first));
+    });
   });
 });

@@ -1203,9 +1203,9 @@ their fields in another order.
 
 After each read the rows that changed are written in one transaction, which is on the disk when the
 save returns (`synchronous = EXTRA`), so a power cut leaves the last save, or all of one that was
-under way. The server waits for the disk meanwhile. The database keeps SQLite's default journal and
-has no log beside it (`journal_mode = WAL`): its one file holds all that was saved, and is read whole
-also on a disk that is full or cannot be written.
+under way. The server waits for the disk meanwhile. The database keeps SQLite's default journal, not
+a write-ahead log: its one file holds all that was saved, and is read whole also on a disk that is
+full or cannot be written.
 
 On 2026-12-25, on the development container, with the warnings of 2026-12-22 and reads that found
 nothing new, a save took about 2 ms. With what the file system adds, 18 MB a day went to the disk for
@@ -1219,13 +1219,16 @@ a plugin that is stopped shows no status of its own. The stop closes the databas
 
 The database carries a version (`user_version`). When it cannot be used at the start, since it is
 damaged, of another version or cannot be opened, the store starts empty and the plugin status says
-so. The next save makes a new one in the same way and keeps that one as `warnings.sqlite.old`, in
-place of an earlier one with that name. While it cannot be renamed, saves fail and say so.
+so. The next save makes a new one in the same way and keeps that one as `warnings.sqlite.old`, with
+its journal and in place of an earlier one with that name. While it cannot be renamed, saves fail and
+say so.
 
-`warnings.json` held the store up to 0.1.1. Each save renames it to `warnings.json.old`, so one that
-is there was written after the database, by that version. It is read then, and the database, if there
-is one, is kept as `warnings.sqlite.old` and the status says so. A version of the plugin before this
-one does not read the database.
+`warnings.json` held the store up to 0.1.1. Each save renames it to `warnings.json.old`. One can be
+there beside a database, when the first save was cut before that or when version 0.1 ran again. The
+store then starts with the warnings of both, so none is left out. What both have is as in the one
+with the later complete read, or in the database when neither has a later one. The next complete read
+of a source withdraws what it no longer lists. A version of the plugin before this one does not read
+the database.
 
 At start each stored report takes the attribution and licence its source's descriptor now gives
 (invariant 6), so a report no read updates, one the source has withdrawn, does not keep those of the
