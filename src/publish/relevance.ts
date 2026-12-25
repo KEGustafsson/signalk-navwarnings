@@ -43,8 +43,8 @@ export const KEEP_FACTOR = 1.1;
 export const INSIDE = "the boat is inside it";
 /**
  * A notice that said the boat is inside goes on saying so while the boat is
- * within this of the area, metres: a boat lying on the edge would otherwise
- * change the message, and sound it again, at each fix that crosses it.
+ * within this of an area of the warning, metres: a boat lying on the edge would
+ * otherwise change the message, and sound it again, at each fix that crosses it.
  */
 export const INSIDE_KEEP_M = 100;
 /** Below this speed, m/s, there is no look-ahead: COG means little when the boat is hardly moving. */

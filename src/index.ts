@@ -48,7 +48,7 @@ interface Held {
 
 interface Runtime {
   answer(): WarningsAnswer;
-  /** Reads with these settings' sources from now on; the other sources go on as they are. */
+  /** Starts and stops only the sources that these settings switch. */
   setSources(config: unknown): void;
   stop(): void;
 }

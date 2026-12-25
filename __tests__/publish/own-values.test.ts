@@ -3,7 +3,7 @@ import { PLUGIN_ID } from "../../src/foundation/ids";
 import type { NotificationValue, PathValue } from "../../src/publish/notifications";
 import { OwnValues } from "../../src/publish/own-values";
 
-/** Plan §7.2: what is sent is sent again until the server shows it. */
+/** Plan §7.2: what is sent is sent again until the server shows it, an end for an hour. */
 
 const T0 = Date.UTC(2026, 11, 24, 12);
 
@@ -183,7 +183,6 @@ describe("what has not arrived", () => {
   });
 
   test("many are sent again in time that grows with their number alone", () => {
-    // A copy of all at each send made this quadratic.
     const s = server();
     let looks = 0;
     s.is.loses = () => true;
@@ -230,6 +229,25 @@ describe("what has not arrived", () => {
     s.lost.slice(-1).forEach(s.give);
     expect(s.evaluate(100)).toEqual([]);
     expect(s.sent).toHaveLength(2);
+  });
+
+  test("one sent from inside the send of an earlier one is the last", () => {
+    for (const [earlier, later] of [
+      [normal, warn(2)],
+      [warn(2), normal]
+    ] as const) {
+      const s = server();
+      s.own.update([1, 9].map((n) => ({ path: path(n), value: warn(n) })));
+      // As when a listener of the server has the plugin evaluate again.
+      s.is.makes = (value) => {
+        s.is.makes = (of) => of;
+        s.own.update([{ path: path(1), value: later }]);
+        return value;
+      };
+      s.own.update([{ path: path(1), value: earlier }]);
+      s.evaluate(100);
+      expect(s.shown()[0]).toEqual({ path: path(1), value: later });
+    }
   });
 
   test("one that a filter held back and lets go after a later one gives way to that again", () => {

@@ -165,7 +165,7 @@ describe("the list filter", () => {
   });
 
   test("an area across 180° is listed for a box or a boat inside it on either side", () => {
-    // Four corners at the crossing of 180°, as HYDROPAC 3711/26 of 2026-12-22 crosses it. Before: not listed at 179°E.
+    // Four corners at the crossing of 180°, as HYDROPAC 3711/26 of 2026-12-22 crosses it.
     const ring: Position[] = [
       [178, 31.3533],
       [-179.9667, 30.5],

@@ -395,7 +395,7 @@ function shapeResources(
   }
 }
 
-/** What a request asks for; only that is made. Everything when a field is absent. */
+/** What a request asks for; only that is made. An absent field restricts nothing. */
 export interface ResourcesWanted {
   readonly type?: WarningResourceType;
   /** The id of one resource. */

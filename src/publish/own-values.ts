@@ -40,9 +40,9 @@ interface Sent {
 /**
  * Delivers this plugin's notifications to the server (plan §7.2). The server logs what goes wrong
  * with a value and returns, and another plugin's filter can drop one or hold it back, so the last
- * one of each path is sent again while the server does not show it. The server keeps the path of an
- * ended one too, and can only remove all of a plugin's values at once: they are removed when none
- * is raised any more.
+ * one of each path is sent again while the server does not show it, an end for an hour. The server
+ * keeps the path of an ended one too, and can only remove all of a plugin's values at once: they
+ * are removed when none is raised any more.
  */
 export class OwnValues {
   /** By path. */
@@ -59,10 +59,8 @@ export class OwnValues {
     private readonly now: () => number = () => performance.now()
   ) {}
 
-  /**
-   * Removes whatever the server may hold from this plugin, unless a notification is raised: at the
-   * first start values restored after a restart, and at a stop what a removal that failed has left.
-   */
+  /** Removes whatever the server may hold from this plugin, unless a notification is raised. At the
+   *  first start that is what it restored after a restart. */
   removeAll(): void {
     if (!this.holds || [...this.sent.values()].some(({ value }) => value.state !== "normal")) {
       return;
@@ -82,8 +80,8 @@ export class OwnValues {
   }
 
   /**
-   * Called at each evaluation: sends `values`, if any, and again what the server does not show. That
-   * goes in a send each, so that what a filter drops takes nothing else with it.
+   * Called at each evaluation and at a stop: sends `values`, if any, and again what the server does
+   * not show. That goes in a send each, so that what a filter drops takes nothing else with it.
    */
   update(values: readonly PathValue[]): void {
     const nowMs = this.now();
@@ -112,14 +110,15 @@ export class OwnValues {
   ): void {
     const lastMs = this.now();
     this.holds = true;
+    // Before the send, in which a listener could have the plugin send a newer one.
+    for (const { path, value } of values) {
+      this.sent.set(path, { value, firstMs, lastMs, waitMs, removed: false });
+    }
     try {
       // A copy: the server and its filters change what they are given.
       this.send(structuredClone(values));
     } catch (e) {
       this.onError(e);
-    }
-    for (const { path, value } of values) {
-      this.sent.set(path, { value, firstMs, lastMs, waitMs, removed: false });
     }
   }
 
