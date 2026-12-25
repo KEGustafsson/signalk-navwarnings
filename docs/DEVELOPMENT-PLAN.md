@@ -1485,12 +1485,12 @@ what has ended, as `normal` with the reason.
 - The server can refuse a send, log what goes wrong with a value and return, or pass it to the delta
   filter of another plugin, which can drop it, change it or hold it back (signalk-server 2.38.2). So
   each value has an id of its own, `data.sendId`, and at each evaluation the plugin looks whether
-  the data tree shows the last one it sent for each path, for an end during an hour. A filter may
-  change the rest of it.
+  the data tree shows the last one it sent for each path. A filter may change the rest of it.
 - One that the tree does not show is sent again after 1 s, then after twice as long each time and at
-  most every 60 s, each in a send of its own, also after a stop and start. A `warn` asks for its
-  sound each time, also when a filter takes out the id, moves it to another path or holds it back
-  for over a second, or when the tree cannot be read: nothing shows that anybody heard it.
+  most every 60 s, each in a send of its own: a raised one as long as the plugin runs, an end during
+  an hour. A `warn` asks for its sound each time, also when a filter takes out the id, moves it to
+  another path or holds it back for over a second, or when the tree cannot be read: nothing shows
+  that anybody heard it.
 - The server keeps the path of an ended one too, and can only remove all of a plugin's values at
   once (`deltaCache.removeSource`), so the plugin removes its values (§7.1) when none of its
   notifications is raised any more, and again at stop when that failed. Until then an ended one
@@ -1499,8 +1499,10 @@ what has ended, as `normal` with the reason.
   Sending those again, as 0.1.1 did, could sound them again, and what lost the end could lose them
   as well.
 - At a stop each one that is raised ends with a `normal`, not a `null` as up to 0.1.1, which has no
-  id to look for. When the server loses that, a client that listened shows the notification until
-  the plugin starts again, and so does the server when it cannot remove the values.
+  id to look for. When that is lost, a client that listened goes on showing the notification, and so
+  does a server that cannot remove the values, until the plugin runs again and an end gets through.
+  What a filter holds back and lets go after the stop, or over an hour after the end, stays as it
+  comes.
 
 The message names why (`near the boat`, `the boat is inside it`, `ahead on the boat's course within
 30 min`, `on the active route`), the identifier and the first line of the text that says something

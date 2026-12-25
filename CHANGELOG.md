@@ -36,9 +36,10 @@ All notable changes to signalk-navwarnings are documented here.
   corner and 180°, in the resources, `/v1/warnings` and the panel's range.
 - `warnings.json` is flushed to the disk before it replaces the last one. At a shutdown the plugin
   waits for its last write, and the server logs one that failed.
-- A notification, or its end, that the server loses without an error or that another plugin's filter
-  drops is sent again until the server shows it. Each value has an id for that, `data.sendId` (plan
-  §7.2). One that a filter changes is no longer sent again every second.
+- While the plugin runs, a notification that the server loses without an error or that another
+  plugin's filter drops is sent again until the server shows it, and an end during an hour. Each
+  value has an id for that, `data.sendId` (plan §7.2). One that a filter changes is no longer sent
+  again every second.
 
 #### Text parser
 
