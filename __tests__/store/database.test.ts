@@ -268,17 +268,18 @@ describe("StateDatabase (plan §6.4)", () => {
     throw Object.assign(new Error("disk full"), { errcode: 13 });
   };
 
-  /** Runs `act` in place of each end of a save, until `mockRestore`. */
-  const atCommit = (act: (commit: () => void) => void) => {
+  /** Runs `act` in place of each SQL text that `which` matches, until `mockRestore`. */
+  const inPlaceOf = (which: RegExp, act: (run: () => void) => void) => {
     const { exec } = DatabaseSync.prototype;
     return jest.spyOn(DatabaseSync.prototype, "exec").mockImplementation(function (
       this: DatabaseSync,
       text: string
     ) {
-      if (text === "COMMIT") {
-        act(() => exec.call(this, text));
+      const run = (): void => exec.call(this, text);
+      if (which.test(text)) {
+        act(run);
       } else {
-        exec.call(this, text);
+        run();
       }
     });
   };
@@ -328,9 +329,9 @@ describe("StateDatabase (plan §6.4)", () => {
         fs.mkdirSync(files);
         const db = open(files);
         let { state } = db.load();
-        const saved: unknown[] = ["stored warnings not used: the database is empty"];
+        const saved: unknown[] = [said(state)];
         const loaded: unknown[] = [];
-        const spy = atCommit((commit) => {
+        const spy = inPlaceOf(/^COMMIT/, (commit) => {
           // The power goes before the end of the save.
           loaded.push(loadedFrom(files));
           commit();
@@ -389,7 +390,7 @@ describe("StateDatabase (plan §6.4)", () => {
     fs.writeFileSync(at("warnings.json"), jsonOf(state));
     const db = open();
     expect(said(db.load().state)).toEqual(said(state));
-    const spy = atCommit(full);
+    const spy = inPlaceOf(/^COMMIT/, full);
     expect(db.save(state)).toBe("warnings not stored: disk full");
     spy.mockRestore();
     expect(said(reload().state)).toEqual(said(state));
@@ -406,7 +407,11 @@ describe("StateDatabase (plan §6.4)", () => {
     first.close();
     fs.writeFileSync(at("warnings.json"), jsonOf(sampleState()));
     const db = open();
-    expect(said(db.load().state)).toEqual(said(sampleState()));
+    const { state, problem } = db.load();
+    expect(said(state)).toEqual(said(sampleState()));
+    expect(problem).toBe(
+      "stored warnings not used: version 0.1 wrote warnings.json after the database"
+    );
     expect(db.save(sampleState())).toBeUndefined();
     db.close();
     expect(said(reload().state)).toEqual(said(sampleState()));
@@ -494,11 +499,11 @@ describe("StateDatabase (plan §6.4)", () => {
   test.each([
     ["was not stored", (_: () => void) => full()],
     ["was stored all the same", (commit: () => void) => (commit(), full())]
-  ])("after a save that failed and %s the next one stores the rest", (_, act) => {
+  ])("after a save that failed and %s the next one stores all", (_, act) => {
     const db = open();
     let state = applyRead(emptyState(), complete("a", T0, [observation(key(1))]), source("a"));
     db.save(state);
-    const spy = atCommit(act);
+    const spy = inPlaceOf(/^COMMIT/, act);
     // The failed save has warning 1 withdrawn, and the next one has it back.
     expect(
       db.save(applyRead(state, complete("a", T0 + 1, [observation(key(2))]), source("a")))
@@ -509,15 +514,53 @@ describe("StateDatabase (plan §6.4)", () => {
     expect(said(reload().state)).toEqual(said(state));
   });
 
-  test("one that was removed while the plugin was stopped is reported, and the next save stores all", () => {
+  test("saves that fail one after the other leave the database as it was last saved", () => {
+    const db = open();
+    db.save(sampleState());
+    const read = complete("a", T0 + HOUR_MS, [observation(key(5))]);
+    const next = applyRead(sampleState(), read, source("a"));
+    // As when no more files can be opened.
+    const spy = inPlaceOf(/^(COMMIT|PRAGMA)/, full);
+    for (let i = 0; i < 3; i += 1) {
+      expect(db.save(next)).toBe("warnings not stored: disk full");
+    }
+    spy.mockRestore();
+    expect(fs.readdirSync(dir)).toEqual(["warnings.sqlite"]);
+    expect(said(reload().state)).toEqual(said(sampleState()));
+    expect(db.save(next)).toBeUndefined();
+    expect(said(reload().state)).toEqual(said(next));
+  });
+
+  test("one that is damaged or removed while the server runs is made again from the store", () => {
     const db = open();
     const state = sampleState();
     db.save(state);
+    fs.writeFileSync(at("warnings.sqlite"), "no database ".repeat(1_000));
+    expect(db.save(applyRead(state, incompleteRead("a", T0 + HOUR_MS), source("a")))).toMatch(
+      /^warnings not stored: .*file is not a database$/
+    );
+    expect(db.save(state)).toBeUndefined();
+    expect(said(reload().state)).toEqual(said(state));
     db.close();
     fs.rmSync(at("warnings.sqlite"));
-    const next = applyRead(state, complete("a", T0 + HOUR_MS, []), source("a"));
-    expect(db.save(next)).toMatch(/^warnings not stored: .*no such table/);
+    expect(db.save(state)).toBeUndefined();
+    expect(said(reload().state)).toEqual(said(state));
+  });
+
+  test("a journal that a failed save left is not written into the new database", () => {
+    const listed = Array.from({ length: 50 }, (_, n) => observation(key(n + 1)));
+    const first = applyRead(emptyState(), complete("a", T0, listed), source("a"));
+    const db = open();
+    db.save(first);
+    db.close();
+    const other = new DatabaseSync(at("warnings.sqlite"));
+    other.exec("PRAGMA cache_size = 1; BEGIN; UPDATE warning SET json = json || ' '");
+    const journal = fs.readFileSync(at("warnings.sqlite-journal"));
+    other.exec("ROLLBACK");
+    other.close();
+    fs.writeFileSync(at("warnings.sqlite-journal"), journal);
+    const next = applyRead(first, complete("a", T0 + HOUR_MS, listed.slice(9)), source("a"));
     expect(db.save(next)).toBeUndefined();
-    expect(reload().state.warnings.size).toBe(3);
+    expect(said(reload().state)).toEqual(said(next));
   });
 });

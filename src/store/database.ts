@@ -16,19 +16,21 @@ const LOCK_WAIT_MS = 2000;
 const TABLES = ["source", "warning"]
   .map(
     (table) =>
-      `CREATE TABLE IF NOT EXISTS ${table} (id TEXT PRIMARY KEY, json TEXT NOT NULL) STRICT, WITHOUT ROWID;`
+      `CREATE TABLE ${table} (id TEXT PRIMARY KEY, json TEXT NOT NULL) STRICT, WITHOUT ROWID;`
   )
   .join("");
 
 /**
  * The store on disk (plan §6.4): a SQLite database in the plugin's data directory, with a row for
  * each warning and each source. A save writes the rows that changed, all or none, and is on the
- * disk when it returns. Nothing is overwritten that was not read: the next save renames it.
+ * disk when it returns.
  */
 export class StateDatabase {
   private db: DatabaseSync | undefined;
-  /** What the rows say; `undefined` when the next save has to make a new database. */
+  /** What the database holds; `undefined` when the next save has to make a new one. */
   private stored: StoreState | undefined;
+  /** Whether a database that is there was not used. It is kept when a new one takes its place. */
+  private unused = true;
 
   /** `file` is the database, and `json` the file that held the store up to version 0.1. */
   constructor(
@@ -41,90 +43,104 @@ export class StateDatabase {
     let problem: string | undefined;
     const use = (file: string, read: () => StoreState): StoreState | undefined => {
       try {
-        return fs.existsSync(file) ? read() : undefined;
+        return isThere(file) ? read() : undefined;
       } catch (error) {
         problem ??= `stored warnings not used: ${message(error)}`;
         return undefined;
       }
     };
     // Each save renames `json`, so one that is there is newer: version 0.1 wrote it.
-    let state = use(this.json, () => decoded(JSON.parse(fs.readFileSync(this.json, "utf8"))));
-    if (state === undefined) {
-      state = this.stored = use(this.file, () => this.rows());
-      if (state?.sources.size === 0) {
-        problem ??= "stored warnings not used: the database is empty";
-      }
+    const newer = use(this.json, () => decoded(JSON.parse(fs.readFileSync(this.json, "utf8"))));
+    if (newer === undefined) {
+      this.stored = use(this.file, () => this.rows());
+      this.unused = this.stored === undefined;
+    } else if (isThere(this.file)) {
+      problem = "stored warnings not used: version 0.1 wrote warnings.json after the database";
     }
-    return { state: state ?? emptyState(), ...(problem !== undefined && { problem }) };
+    return {
+      state: newer ?? this.stored ?? emptyState(),
+      ...(problem !== undefined && { problem })
+    };
   }
 
   /** Stores `state`; returns why it could not. */
   save(state: StoreState): string | undefined {
     try {
-      if (this.stored === undefined) {
-        this.close();
-        putAway(this.file);
+      if (this.db === undefined || this.stored === undefined) {
+        this.replace(state);
+      } else {
+        write(this.db, "BEGIN IMMEDIATE", this.stored, state);
       }
-      const old = this.stored ?? emptyState();
-      const db = this.open();
-      db.exec("BEGIN IMMEDIATE");
-      // Every save stores a source, so a database without one is new.
-      if (old.sources.size === 0) {
-        db.exec(`${TABLES} PRAGMA user_version = ${STATE_VERSION}`);
-      }
-      writeRows(db, "source", old.sources, state.sources, healthRow, old, state);
-      writeRows(db, "warning", old.warnings, state.warnings, recordRow, old, state);
-      db.exec("COMMIT");
       putAway(this.json);
     } catch (error) {
-      this.close();
       // What it wrote may be there all the same.
-      this.stored = this.readAgain();
+      this.close();
       return `warnings not stored: ${message(error)}`;
     }
     this.stored = state;
     return undefined;
   }
 
-  /** At plugin stop. The next save opens it again. */
+  /** At plugin stop. The next save then writes a new database. */
   close(): void {
     this.db?.close();
-    this.db = undefined;
+    this.db = this.stored = undefined;
   }
 
-  private open(): DatabaseSync {
-    if (this.db === undefined) {
-      this.db = new DatabaseSync(this.file, { timeout: LOCK_WAIT_MS });
-      // A save is on the disk before it returns, and so is the end of its journal.
-      this.db.exec("PRAGMA synchronous = EXTRA");
+  /** Writes all into a new database, which takes the place of the old one when it is complete. */
+  private replace(state: StoreState): void {
+    const made = `${this.file}.new`;
+    fs.rmSync(made, { force: true });
+    try {
+      const begin = `BEGIN IMMEDIATE; ${TABLES} PRAGMA user_version = ${STATE_VERSION}`;
+      write(this.open(made), begin, emptyState(), state);
+      this.close();
+    } catch (error) {
+      // A part of it would keep a full disk full.
+      this.close();
+      fs.rmSync(made, { force: true });
+      throw error;
     }
+    if (this.unused) {
+      putAway(this.file);
+      this.unused = false;
+    }
+    // One that a save left: SQLite would write the old pages in it into the new database.
+    fs.rmSync(`${this.file}-journal`, { force: true });
+    fs.renameSync(made, this.file);
+    // It stays open: a save then fails when another file has taken its place.
+    this.open(this.file);
+  }
+
+  private open(file: string): DatabaseSync {
+    this.close();
+    this.db = new DatabaseSync(file, { timeout: LOCK_WAIT_MS });
+    // A save is on the disk before it returns, and so is the end of its journal.
+    this.db.exec("PRAGMA synchronous = EXTRA");
     return this.db;
   }
 
   private rows(): StoreState {
-    const db = this.open();
+    const db = this.open(this.file);
     const version = db.prepare("PRAGMA user_version").get()?.user_version;
     if (version === 0) {
-      return emptyState();
+      throw new Error("the database is empty");
     }
     const [sources, warnings] = ["source", "warning"].map((table) =>
       version === STATE_VERSION ? jsonOf(db, table) : []
     );
     return decoded({ version, sources, warnings });
   }
+}
 
-  private readAgain(): StoreState | undefined {
-    try {
-      return this.rows();
-    } catch {
-      return undefined;
-    }
-  }
+/** Throws when it cannot be told, as `existsSync` does not. */
+function isThere(file: string): boolean {
+  return fs.statSync(file, { throwIfNoEntry: false }) !== undefined;
 }
 
 /** Keeps a file that is no longer used. */
 function putAway(file: string): void {
-  if (fs.existsSync(file)) {
+  if (isThere(file)) {
     fs.renameSync(file, `${file}.old`);
   }
 }
@@ -142,6 +158,14 @@ function jsonOf(db: DatabaseSync, table: string): unknown[] {
     .prepare(`SELECT json FROM ${table} ORDER BY id`)
     .all()
     .map((row) => JSON.parse(String(row.json)) as unknown);
+}
+
+/** Writes what `old` does not have as `state` has it, all or none. */
+function write(db: DatabaseSync, begin: string, old: StoreState, state: StoreState): void {
+  db.exec(begin);
+  writeRows(db, "source", old.sources, state.sources, healthRow, old, state);
+  writeRows(db, "warning", old.warnings, state.warnings, recordRow, old, state);
+  db.exec("COMMIT");
 }
 
 /** Writes the rows of `after` that are not the same in `before`, and removes those it lacks. */
