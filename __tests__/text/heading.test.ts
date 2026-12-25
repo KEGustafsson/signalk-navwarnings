@@ -81,7 +81,8 @@ test("WITHIN, ALONG and BETWEEN count in their clause, whatever words follow the
     ["LineString", ["ALONG THE COAST FROM", "BETWEEN BUOYS IN", "REPAIR OF CABLE BETWEEN"]],
     ["LineString", ["DOTTED LINE THROUGH", "CENTRE LINES IN", "ALONG COORDINATES (WGS84)"]],
     ["Polygon", ["WITHIN SECTOR 5", "WITHIN LIMITS (CHART 1234):", "WITHIN LIMITS UNTIL 12 DEC:"]],
-    ["LineString", ["ALONG ROUTE 5", "ALONG THE CHANNEL UNTIL 12 DEC:", "ALONG 3 TRACKS:"]]
+    ["LineString", ["ALONG ROUTE 5", "ALONG THE CHANNEL UNTIL 12 DEC:", "ALONG 3 TRACKS:"]],
+    ["Polygon", ["WITHIN SECTOR 5 A. LIMITS", "DEPTH 20 M. WITHIN SECTOR 5 A. LIMITS"]]
   ] as const) {
     for (const heading of headings) {
       for (const list of want === "Polygon" ? LISTS : LISTS.slice(0, 4)) {

@@ -89,10 +89,10 @@ const HEADING = new RegExp(
 );
 type Kind = "area" | "line" | undefined;
 
-/** Numbers and letters of items, but no unit (`DEPTH 20 M.`), and `WGS 84`: they part no heading from its
- *  positions. */
+/** Numbers and letters of items, but not the metres of `DEPTH 20 M.`, and `WGS 84`: they part no heading
+ *  from its positions. */
 const LABELS =
-  /(?<!\w)(?:(?:\d{1,2}|[A-Z](?<!\d\s*[A-Z]))(?:[.):]|-(?![A-Z]))|[A-Z](?=\s*$))(?!\d)|\bWGS[\s-]?84\b/g;
+  /(?<!\w)(?:(?:\d{1,2}|[A-Z](?<!\d\s*M))(?:[.):]|-(?![A-Z]))|[A-Z](?=\s*$))(?!\d)|\bWGS[\s-]?84\b/g;
 /** Words of a circle right before its radius, which head no list. */
 const AREA_WITH = /\bAREAS?\s+WITH\s+(?:AN?\s+)?(?:APPROX\.?\s+)?$/;
 /** The number or letter of a list right before it. */
