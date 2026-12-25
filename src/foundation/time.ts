@@ -4,10 +4,6 @@ export type IsoTime = string;
 export const HOUR_MS = 3_600_000;
 export const MINUTE_MS = 60_000;
 
-export function toIso(ms: number): IsoTime {
-  return new Date(ms).toISOString();
-}
-
 const ISO =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-](\d{2}):(\d{2}))$/;
 
@@ -18,9 +14,15 @@ function daysIn(year: number, month: number): number {
   return [4, 6, 9, 11].includes(month) ? 30 : 31;
 }
 
-/** The first and last instants `toIso` writes with a four-digit year. */
+/** The first and last instants that are written with a four-digit year. */
 const FIRST_MS = Date.parse("0000-01-01T00:00:00.000Z");
 const LAST_MS = Date.parse("9999-12-31T23:59:59.999Z");
+
+/** A time after the year 9999 is written as its end: `parseIso` would not read it back, and one such
+ *  time makes the store refuse all that it holds (plan §6.4). */
+export function toIso(ms: number): IsoTime {
+  return new Date(Math.min(ms, LAST_MS)).toISOString();
+}
 
 /**
  * Milliseconds since the epoch for an ISO 8601 time that states its offset, or

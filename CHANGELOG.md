@@ -38,6 +38,8 @@ All notable changes to signalk-navwarnings are documented here.
   every second, and the server answered late. It now takes a few milliseconds (plan §10).
 - A warning whose area crosses 180° was left out of requests for the waters between its last
   corner and 180°, in the resources, `/v1/warnings` and the panel's range.
+- A Lithuanian or Estonian warning that ends on 9999-12-31 was stored with a time that is not read
+  back, and each start then refused all that was stored. No recorded warning has such an end.
 - While the plugin runs, a notification that the server loses without an error or that another
   plugin's filter drops is sent again until the server shows it, and its end for an hour. Each value
   has an id for that, `data.sendId` (plan §7.2). One that a filter changes in place is no longer

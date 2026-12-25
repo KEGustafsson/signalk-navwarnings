@@ -236,6 +236,13 @@ describe("LTSA on the recorded read", () => {
     expect(byKey(r, "LITHUANIANNAVWARN-95-2026").cancels).toEqual(["LITHUANIANNAVWARN-T-76-2026"]);
     expect(byKey(r, "LITHUANIANNAVWARN-T-94-2026").validUntil).toBe("2026-12-09T15:00:00.000Z");
   });
+
+  test("an end on 9999-12-31 is one that the store reads back", async () => {
+    // Before the fix `+010000-01-01`, for which each start refused all that was stored.
+    const change = (rows: Json[]) => withRow(rows, 95, { date_to: Date.UTC(9999, 11, 31) });
+    const r = await read(ltsaLt, LT_DIR, patchedTable(LT_DIR, "3", change));
+    expect(byKey(r, "LITHUANIANNAVWARN-95-2026").validUntil).toBe("9999-12-31T23:59:59.999Z");
+  });
 });
 
 describe("Transpordiamet on the recorded read", () => {
