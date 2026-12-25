@@ -1485,7 +1485,8 @@ what has ended, as `normal` with the reason.
 - The server can refuse a send, log what goes wrong with a value and return, or pass it to the delta
   filter of another plugin, which can drop it, change it or hold it back (signalk-server 2.38.2). So
   each value has an id of its own, `data.sendId`, and at each evaluation the plugin looks whether
-  the data tree shows the last one it sent for each path. A filter may change the rest of it.
+  the data tree shows the last one it sent for each path, for an end during an hour. A filter may
+  change the rest of it.
 - One that the tree does not show is sent again after 1 s, then after twice as long each time and at
   most every 60 s, each in a send of its own, also after a stop and start. A `warn` asks for its
   sound each time, also when a filter takes out the id, moves it to another path or holds it back
@@ -1498,8 +1499,8 @@ what has ended, as `normal` with the reason.
   Sending those again, as 0.1.1 did, could sound them again, and what lost the end could lose them
   as well.
 - At a stop each one that is raised ends with a `normal`, not a `null` as up to 0.1.1, which has no
-  id to look for. When the server loses that and cannot remove the values either, it shows the
-  notification until the plugin starts again or the server does.
+  id to look for. When the server loses that, a client that listened shows the notification until
+  the plugin starts again, and so does the server when it cannot remove the values.
 
 The message names why (`near the boat`, `the boat is inside it`, `ahead on the boat's course within
 30 min`, `on the active route`), the identifier and the first line of the text that says something
