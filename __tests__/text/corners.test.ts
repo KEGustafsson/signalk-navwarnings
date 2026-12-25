@@ -129,6 +129,39 @@ test("a letter with no mark right before a position numbers a corner or starts a
   expect(sizes(`WRECK ${A} AND\nA RADIUS OF 2 NM`)).toEqual(["Polygon 36"]);
 });
 
+test("positions side by side are never points in silence when the text has a word for an area or a line", () => {
+  // One rule for each heading that no other rule knows.
+  const words =
+    "AREA AREAS ZONE SECTOR POLYGON BOUNDED LIMITS LINE LINES TRACK TRACKLINE ROUTE CABLE PIPELINE CHANNEL CORRIDOR ALONG BETWEEN";
+  const others =
+    "SURVEY WORKS PROGRESS. VIA THROUGH GEAR MARKED BY THE OLD NEW NORTHERN OF FROM PIER, NAMED 5 UNTIL 12 DEC: POSITIONS";
+  const phrase = fc.array(fc.constantFrom(...others.split(" ")), { maxLength: 5 });
+  fc.assert(
+    fc.property(
+      fc.constantFrom(...words.split(" ")),
+      phrase,
+      phrase,
+      fc.constantFrom(", ", " ", "\n", "; "),
+      fc.integer({ min: 2, max: 4 }),
+      (word, before, after, joint, n) => {
+        const text = `${[...before, word, ...after].join(" ")} ${CORNERS.slice(0, n).join(joint)}`;
+        const { geometry, unlocatedReason } = read(text);
+        if (geometry.every((g) => g.shape.type === "Point") && unlocatedReason === undefined) {
+          throw new Error(text);
+        }
+      }
+    ),
+    { numRuns: 3000 }
+  );
+  // HHI, June 2026: before the fix the second line was two points, and nothing was said.
+  const hhi = `GEOPHYSICAL WORKS BETWEEN POSITIONS:\n1) LUKORAN ${A}; ${B}\n2) UGLJAN ${C}; ${D}`;
+  expect([sizes(hhi), read(hhi).unlocatedReason]).toEqual([
+    ["LineString 2", "Point", "Point"],
+    `the shapes do not show all the text states: "${C}; ${D}" may be an area or a line, which is not drawn`
+  ]);
+  expect(read(`WRECKS IN ${CORNERS.join(", ")}`).unlocatedReason).toBeUndefined();
+});
+
 test("no area is drawn without a corner whose hemisphere letter is doubled or has another beside it", () => {
   const wrong: string[] = [];
   const pairs = [..."NSEW"].flatMap((a) => [..."NSEW"].map((b) => a + b));

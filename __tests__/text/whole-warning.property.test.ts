@@ -257,6 +257,8 @@ test("areas, lines, boxes, circles, points and distances stand beside each other
         minLength: 4
       }),
       (items, joints) => {
+        // Beside a word for an area or a line, positions side by side may be one: that is said.
+        const unsure = items.some(({ what }) => [...kinds, ...lines, "CIRCLES"].includes(what));
         const parts = items.map(({ what, corners, label, separator, damage }, i): Part => {
           const list = places(i, corners);
           const [first] = list as [Place];
@@ -294,7 +296,7 @@ test("areas, lines, boxes, circles, points and distances stand beside each other
           }
           const area = kinds.includes(what);
           if (!area && !lines.includes(what)) {
-            return { text: what + write(list), shapes: points(list) };
+            return { text: what + write(list), shapes: points(list), more: unsure };
           }
           if (damage === undefined) {
             const all = list.map((p) => p.at);

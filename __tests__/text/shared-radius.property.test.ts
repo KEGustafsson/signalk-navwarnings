@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { locateText } from "../../src/text/warning-text";
-import { circleRadiiNm } from "../helpers/circles";
+import { circleCentres, circleRadiiNm } from "../helpers/circles";
 
 /** Plan §5: one radius stated for several centres draws a circle around each of them. */
 
@@ -8,11 +8,14 @@ const WORLD: [number, number, number, number] = [-180, -90, 180, 90];
 const two = (n: number): string => String(n).padStart(2, "0");
 const centre = fc
   .tuple(fc.integer({ min: 0, max: 80 }), fc.integer({ min: 0, max: 59 }), fc.nat({ max: 170 }))
-  .map(([d, m, e]) => `${two(d)}-${two(m)}.50N ${String(e).padStart(3, "0")}-${two(m)}.50E`);
+  .map(([d, m, e]) => ({
+    written: `${two(d)}-${two(m)}.50N ${String(e).padStart(3, "0")}-${two(m)}.50E`,
+    at: `${(e + (m + 0.5) / 60).toFixed(3)} ${(d + (m + 0.5) / 60).toFixed(3)}`
+  }));
 const centres = fc.array(centre, { minLength: 2, maxLength: 8 });
-const read = (text: string): [(number | undefined)[], string | undefined] => {
+const read = (text: string): [(number | undefined)[], string | undefined, string[]] => {
   const located = locateText(text, "en", WORLD);
-  return [circleRadiiNm(located), located.unlocatedReason];
+  return [circleRadiiNm(located), located.unlocatedReason, circleCentres(located)];
 };
 
 test("a lettered or numbered list after the radius: a circle around each centre", () => {
@@ -35,11 +38,17 @@ test("a lettered or numbered list after the radius: a circle around each centre"
       // As HYDROPAC 3734/26, with words after its positions.
       fc.constantFrom("", "", ", 22 DEC", " UNLIT", ". WIDE BERTH REQUESTED", " (BUOY NO 7)"),
       (list, nm, mark, wording, several, colon, joint, words) => {
-        const items = list.map((c, i) => mark(i) + c + words);
+        const items = list.map((c, i) => mark(i) + c.written + words);
         const text = `EXERCISES IN AREAS ${wording.replace("#", String(nm))}${several}${colon}${items.join(joint)}.\n   2. CANCEL THIS MSG 231400Z DEC 26.`;
-        const [radii, reason] = read(text);
+        const [radii, reason, at] = read(text);
+        const placed =
+          at.sort().join() ===
+          list
+            .map((c) => c.at)
+            .sort()
+            .join();
         // A drawn circle has 36 sides on a sphere: its radius to a hundredth of a mile.
-        if (radii.length !== list.length || radii.some((r) => r !== nm) || reason !== undefined) {
+        if (!placed || radii.some((r) => r !== nm) || reason !== undefined) {
           wrong.push(`${text}: ${radii.join()} ${reason ?? ""}`);
         }
       }

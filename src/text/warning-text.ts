@@ -95,7 +95,7 @@ export function locateText(text: string, lang: string, serviceArea: BBox): TextL
     ...told(
       text,
       "the shapes do not show all the text states",
-      none ? [] : notShown(plain, shapes, read, stated)
+      none && outside.length === 0 ? [] : notShown(plain, shapes, read, stated)
     )
   ];
   if (none && parts.length === 0) {

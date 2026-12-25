@@ -89,6 +89,15 @@ const HEADING = new RegExp(
 );
 type Kind = "area" | "line" | undefined;
 
+/** Words for an area or a line, wherever they stand. In a text with one of them, positions side by side
+ *  that no heading makes an area or a line may be one all the same. */
+const AREA_OR_LINE =
+  /\b(?:AREAS?|ZONES?|SECTORS?|POLYGON|BOUND(?:ED)?|LIMITS?|LINES?|TRACK(?:LINE)?S?|ROUTES?|CABLE|PIPELINES?|CHANNELS?|CORRIDORS?|ALONG|BETWEEN)\b/;
+const NOT_DRAWN = {
+  area: "is an area that is not drawn",
+  line: "is a line that is not drawn"
+};
+
 /** Numbers and letters of items, but not the metres of `DEPTH 20 M.`, and `WGS 84`: they part no heading
  *  from its positions. */
 const LABELS =
@@ -482,6 +491,9 @@ export function readShapes(
   const parts = lists(words, places).map(items);
   const heads = new Set(parts.map(([first]) => first));
   const all = circlesIn(text, inOrder(parts.flat(), stated));
+  const other = AREA_OR_LINE.test(text)
+    ? "may be an area or a line, which is not drawn"
+    : undefined;
   let kind: Kind;
   let last = 0;
   all.forEach(({ list, start, end, own, led }, i) => {
@@ -496,9 +508,9 @@ export function readShapes(
     }
     // One position may be `IN AREA` or of a `CABLE`.
     const points = drawn.filter(({ shape }) => shape.type === "Point").length;
-    if (one === undefined && kind !== undefined && points > 1) {
-      const what = kind === "line" ? "a line" : "an area";
-      unshown.push({ start, end, what: `is ${what} that is not drawn` });
+    const what = kind === undefined ? other : NOT_DRAWN[kind];
+    if (one === undefined && what !== undefined && points > 1) {
+      unshown.push({ start, end, what });
     }
   });
   return { shapes, unshown, lost: new Set(all.map((x) => x.lost)) };

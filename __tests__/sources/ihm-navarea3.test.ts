@@ -193,7 +193,7 @@ describe("IHM NAVAREA III on the recorded file", () => {
         "0034/24",
         "Point,Polygon,LineString",
         27,
-        'the shapes do not show all the text states: "WIDTH OF THE DOUBLE TRACK IS 3 NM" is a distance that is not drawn, and 6 more'
+        'the shapes do not show all the text states: "WIDTH OF THE DOUBLE TRACK IS 3 NM" is a distance that is not drawn, and 10 more'
       ],
       [
         "0124/22",

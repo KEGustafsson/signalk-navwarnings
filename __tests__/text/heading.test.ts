@@ -193,12 +193,16 @@ test("any marks, and a number or letter, may part such a word from the positions
   expect(wrong).toEqual([]);
 });
 
-test("BETWEEN before a time, a date or two places says nothing of the list", () => {
+test("BETWEEN before a time, a date or two places makes no line of the list", () => {
   // HHI 423/26: two buoys, before the fix a line between them.
   const hhi =
     "PASSAGE BETWEEN GONAR POINT AND MAMAN ISLAND, TWO LIGHTED BUOYS, SPECIAL MARK, ESTABLISHED IN:\n" +
     "A) 44-48,580N 014-41,970E,\nB) 44-48,560N 014-41,900E.";
-  expect([types(hhi), read(hhi).unlocatedReason]).toEqual([["Point", "Point"], undefined]);
+  expect([types(hhi), read(hhi).unlocatedReason]).toEqual([
+    ["Point", "Point"],
+    'the shapes do not show all the text states: "44-48,580N 014-41,970E, B) 44-48,560N 014-41,900E" ' +
+      "may be an area or a line, which is not drawn"
+  ]);
   const buoys = `BUOYS ESTABLISHED BETWEEN 01 DEC AND 05 DEC IN: A. ${CORNERS[0]} B. ${CORNERS[1]}`;
   expect(types(buoys)).toEqual(["Point", "Point"]);
 });

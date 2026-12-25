@@ -94,6 +94,19 @@ test.each([
   ]);
 });
 
+test("a distance is named also when no position of the text is used", () => {
+  const { geometry, unlocatedReason } = locateText(
+    `RIG ${A}. KEEP 5 NM CLEAR.`,
+    "en",
+    [0, 0, 1, 1]
+  );
+  expect([geometry, unlocatedReason]).toEqual([
+    [],
+    `a position in the text is not used: "${A}" lies outside the source's service area; ` +
+      'the shapes do not show all the text states: "KEEP 5 NM CLEAR" is a distance that is not drawn'
+  ]);
+});
+
 test("a distance is read after any mark, and one with a sign is no radius", () => {
   for (const mark of [",", ".", "-", "/", ":", "(", '"', "\n", " -", " +"]) {
     const [, reason] = answer(`RIG ${A}. CAUTION${mark}3 NM FROM EITHER SIDE`);

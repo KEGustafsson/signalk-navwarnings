@@ -145,6 +145,11 @@ describe("HHI adapter on the recorded pages", () => {
       .map((w) => [w.key, w.unlocatedReason]);
     expect(reasons).toEqual([
       ["HHI-450-2026", "the text gives no position"],
+      [
+        "HHI-423-2026",
+        'the shapes do not show all the text states: "44-48,580N 014-41,970E, B) 44-48,560N 014-41,900E" ' +
+          "may be an area or a line, which is not drawn"
+      ],
       ["HHI-393-2026", "the text gives no position"],
       ["HHI-384-2026", "the text gives no position"]
     ]);

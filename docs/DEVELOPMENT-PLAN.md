@@ -1032,6 +1032,10 @@ b`, unless that one has its own or a stop parts them too. Then it is still that 
   thing is none (`LOG, 7 METRE LONG`);
 - an area or a line of which only the points are drawn, as one given by two corners (SHN R-0214/26), or
   by letters that go on to a circle's and may number corners all the same;
+- positions side by side that rule 3 leaves points, when a word for an area or a line stands anywhere in
+  the text (`LINE`, `ROUTE`, `BETWEEN`): they may be one all the same, as in
+  `BETWEEN POSITIONS: 1) LUKORAN a; b 2) UGLJAN c; d` (HHI, June 2026). So a heading that no rule knows
+  is named, not lost (decided on 2026-12-25). Two buoys are named so too (HHI 423/26);
 - the sea on one side of a line (`TO NORTHERN OF LINE`, `ICE LIMIT`), drawn as the line, and a coast
   that bounds an area (`AND COASTLINE`, `THENCE NORTH ALONG THE SHORE`, USCG MSI 6236/2024, `AND NORTH
 ALONG THE SHORELINE`, 58040/2026).
@@ -1067,7 +1071,7 @@ latitudes and then two longitudes, equal sides, boxes over 180° of longitude an
 **Failure.** A warning whose positions cannot be read keeps its text and area and is unlocated
 (invariant 4) with the reason: "the text gives no position", or the first piece of text not read and
 why. A shape with a position outside the source's service area is not used, and the reason names the
-first. A warning with some shapes read and some text not read keeps the shapes and says what was not
+first, with what else the text states. A warning with some shapes read and some text not read keeps the shapes and says what was not
 read. The status counts unlocated warnings per source.
 
 **Not read.** Start times and time windows in the text (`08-09 DEC 09:00-11:00 UTC`); the warning is in
