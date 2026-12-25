@@ -260,6 +260,21 @@ describe("what has not arrived", () => {
     }
   });
 
+  test("an end is looked for until an hour after it was sent, and a raised one always", () => {
+    for (const [last, seconds] of [
+      [normal, []],
+      [warn(1), [1]]
+    ] as const) {
+      const s = server(false);
+      s.own.update([{ path: path(1), value: alert }]);
+      const old = new Map(s.tree);
+      s.own.update([{ path: path(1), value: last }]);
+      expect(s.evaluate(3_601)).toEqual([]);
+      old.forEach((value, p) => s.give({ path: p, value }));
+      expect(s.evaluate(100)).toEqual(seconds);
+    }
+  });
+
   test("an earlier one is not taken for the one that was lost, whatever the clock says", () => {
     // Before: told by the time the server gave, so not within a millisecond or after a clock was set back.
     for (const ms of [1000, 0, -3_600_000]) {

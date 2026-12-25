@@ -1,25 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { PLUGIN_ID } from "../foundation/ids";
+import { HOUR_MS } from "../foundation/time";
 import type { NotificationValue, PathValue } from "./notifications";
-
-/**
- * The server's cache of the last value of every path and source, as a server that keeps one
- * offers it: the Data Browser, the REST tree and the restore after a restart all read it.
- * `removeSource` drops every value of one source from it and from the full tree, and tells the
- * Admin UI to drop them too (`SOURCEEVICTED`).
- */
-interface DeltaCache {
-  removeSource(sourceRef: string): void;
-}
-
-function deltaCacheOf(app: unknown): DeltaCache | undefined {
-  const cache = (app as { deltaCache?: unknown } | undefined)?.deltaCache;
-  return typeof cache === "object" &&
-    cache !== null &&
-    typeof (cache as Partial<DeltaCache>).removeSource === "function"
-    ? (cache as DeltaCache)
-    : undefined;
-}
 
 /** What the server holds at a path: the value last written there and, when several sources have
  *  written there, each one's own. */
@@ -41,6 +23,8 @@ function marked({ path, value }: PathValue): { path: string; value: Marked } {
 const SEND_AGAIN_MS = 1000;
 /** The longest such wait. */
 const SEND_AGAIN_AT_MOST_MS = 60_000;
+/** How long the plugin looks whether the server still shows an end. */
+const FORGET_ENDED_MS = HOUR_MS;
 
 /** What was last sent for a path. */
 interface Sent {
@@ -60,7 +44,7 @@ interface Sent {
  * is raised any more.
  */
 export class OwnValues {
-  /** By path: one for each warning that has had a notification. */
+  /** By path. */
   private readonly sent = new Map<string, Sent>();
   /** Whether there may be values to remove: at first, and from each send until a removal that does
    *  not throw. */
@@ -87,7 +71,9 @@ export class OwnValues {
       sent.removed = this.shows(path, sent);
     }
     try {
-      deltaCacheOf(this.app)?.removeSource(PLUGIN_ID);
+      // Where the server has it: takes every value of a source from the data tree and its cache.
+      const { deltaCache } = this.app as { deltaCache?: { removeSource?(source: string): void } };
+      deltaCache?.removeSource?.(PLUGIN_ID);
       this.holds = false;
     } catch (e) {
       this.onError(e);
@@ -105,8 +91,11 @@ export class OwnValues {
     for (const [path, sent] of [...this.sent]) {
       const { value, sentMs, waitMs } = sent;
       // `abs`: also when the clock was set back.
-      if (Math.abs(this.now() - sentMs) >= waitMs && !this.shows(path, sent)) {
+      const waited = Math.abs(this.now() - sentMs);
+      if (waited >= waitMs && !this.shows(path, sent)) {
         this.sendNow([{ path, value }], Math.min(2 * waitMs, SEND_AGAIN_AT_MOST_MS));
+      } else if (waited > FORGET_ENDED_MS && value.state === "normal") {
+        this.sent.delete(path);
       }
     }
   }
