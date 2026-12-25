@@ -1425,27 +1425,26 @@ change, and sends what is new, what says something else (its state, text or repo
 what has ended, as `normal` with the reason.
 
 - The server can refuse a send, log what goes wrong with a value and return, or pass it to the delta
-  filter of another plugin, which can drop it, change it or hold it back (signalk-server 2.38.2). So
-  each value has an id of its own, `data.sendId`, and the plugin looks whether the data tree shows
-  the last one it sent for each path. A filter may change the rest of it.
+  filter of another plugin that drops it (signalk-server 2.38.2). So each value has an id of its
+  own, `data.sendId`, and the plugin looks whether the data tree shows the last one it sent for each
+  path.
 - One that the tree does not show is sent again after 1 s, then after twice as long each time, up to
   60 s, each in a send of its own: a raised one as long as the plugin runs, an end for an hour after
-  it was first sent. A `warn` asks for its sound each time, also when a filter takes out the id,
-  moves it to another path or holds it back for over a second, or when the tree cannot be read:
-  nothing shows that anybody heard it.
+  it was first sent. A `warn` asks for its sound each time: nothing shows that anybody heard it.
 - The server keeps the path of an ended one too, and can only remove all of a plugin's values at
   once (`deltaCache.removeSource`), so the plugin removes its values (§7.1) when none of its
   notifications is raised any more, and again at stop when that failed. Until then an ended one
-  stays as it ended, as does one whose end a filter holds back until after the removal, and one
-  whose end was lost stays raised until that arrives: removing it would take the raised ones too.
-  Sending those again, as 0.1.1 did, could sound them again, and what lost the end could lose them
-  as well.
+  stays as it ended, and one whose end was lost stays raised until that arrives: removing it would
+  take the raised ones too. Sending those again, as 0.1.1 did, could sound them again, and what lost
+  the end could lose them as well.
 - At a stop each one that is raised ends with a `normal`, not a `null` as up to 0.1.1, which has no
-  id to look for, and what the server does not show then is sent again, without a wait. When an end
-  is lost all the same, a client that listened goes on showing the notification, and so does a
-  server that cannot remove the values, until the plugin runs again within the hour and an end gets
-  through. The same holds for one that a filter lets go after the stop. What it lets go over an hour
-  after the end stays as it comes when the plugin has sent nothing newer there.
+  id to look for, and each end that the tree does not show is sent again at once. Nothing is sent
+  then until the next start. An end that is lost here too leaves the notification up in a client
+  that listened, and in a server that cannot remove the values, until a start within the hour.
+- Not covered: a filter that holds values back, changes them, gives them another source or takes out
+  their id. The plugin repairs what it can still tell by the id when it looks next. Until then such
+  a filter can clear a raised notification, sound a `warn` again or bring an ended one back, and
+  what it lets go after a stop, over an hour after the end or without the id can stay.
 
 The message names why (`near the boat`, `the boat is inside it`, `ahead on the boat's course within
 30 min`, `on the active route`), the identifier and the first line of the text that says something

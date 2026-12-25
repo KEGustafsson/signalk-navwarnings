@@ -309,15 +309,21 @@ describe("what has not arrived", () => {
     expect(s.sent.at(-1)).toEqual([{ path: path(1), value: normal }]);
   });
 
-  test("an end is looked for and sent again during an hour, and a raised one always", () => {
-    const lastAt = (value: NotificationValue): number | undefined => {
+  test("an end is sent again for an hour and at a stop, and a raised one always", () => {
+    const last = (value: NotificationValue): unknown => {
       const s = server(false);
       s.own.update([{ path: path(1), value: alert }]);
       s.is.loses = () => true;
       s.own.update([{ path: path(1), value }]);
-      return s.evaluate(7_300).at(-1);
+      const lastAt = s.evaluate(7_300).at(-1);
+      const before = s.sent.length;
+      s.own.stop();
+      return [lastAt, s.sent.length - before];
     };
-    expect([lastAt(normal), lastAt(warn(1))]).toEqual([3_543, 7_263]);
+    expect([last(normal), last(warn(1))]).toEqual([
+      [3_543, 1],
+      [7_263, 1]
+    ]);
   });
 
   test("an earlier one is not taken for the one that was lost, also when both were sent at once", () => {
