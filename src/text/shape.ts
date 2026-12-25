@@ -9,14 +9,14 @@ export interface ReadShape extends Span {
   readonly shape: WarningShape;
 }
 
-/** A stretch of the text that states more than the shapes show, and what it is. */
-export interface Unshown extends Span {
+/** A stretch of the text, and what is said of it: `is an area that is not drawn`. */
+export interface Remark extends Span {
   readonly what: string;
 }
 
 export interface ShapesRead {
   readonly shapes: readonly ReadShape[];
-  readonly unshown: readonly Unshown[];
+  readonly unshown: readonly Remark[];
 }
 
 /** A circle as a closed ring of 36 positions on the sphere. */
@@ -82,7 +82,7 @@ function kindOf(before: string, previous: Kind): Kind {
 /** Whether the letters of `list` go on from an item before it, one position each. After a circle, `A. a
  *  2 NM RADIUS B. b C. c D. d`, they number positions and not corners. */
 const continues = ({ members }: Item): boolean =>
-  members.length > 1 && members.every(({ label = "1" }) => !/^(?:0?1|A)$/.test(label));
+  members.length > 1 && members.every(({ label = "1" }) => label !== "1" && label !== "A");
 
 /** Nothing but words that may stand between a radius and the centre after it: `OF PSN`. */
 const TO_CENTRE =
@@ -236,7 +236,7 @@ export function readShapes(
   stated: readonly Distance[]
 ): ShapesRead {
   const shapes: ReadShape[] = [];
-  const unshown: Unshown[] = [];
+  const unshown: Remark[] = [];
   const plain = marked(text, problems);
   const parts = lists(plain, positions).map(items);
   const heads = new Set(parts.map(([first]) => first));
@@ -265,7 +265,7 @@ export function readShapes(
     // One position may be `IN AREA` or of a `CABLE`.
     if (one === undefined && !circles && kind !== undefined && list.members.length > 1) {
       const what = kind === "line" ? "a line" : "an area";
-      unshown.push({ start, end, what: `${what} that is not drawn` });
+      unshown.push({ start, end, what: `is ${what} that is not drawn` });
     }
     last = end;
   });

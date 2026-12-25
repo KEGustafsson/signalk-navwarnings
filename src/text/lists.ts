@@ -7,10 +7,10 @@ import type { PositionProblem, ReadPosition } from "./position";
  */
 const PIECES = new RegExp(
   [
-    // `2.`, `3)`, `(4)`, `B.`; a letter also with a colon or a hyphen (`A:`, Kystverket NAVAREA XIX
+    // `2.`, `3)`, `(4)`, `05.`, `B.`; a letter also with a colon or a hyphen (`A:`, Kystverket NAVAREA XIX
     // 144/26; `A-`, SHN NAVAREA VI 0425/26) or alone on its line (IHM NAVAREA III 0092/22). It may
     // be written on to the longitude before it, `014-27.88E2.` (Polish warnings).
-    String.raw`(?:^|(?<=[\s,;/.:]))\(?(?:(?<number>\d{1,2}|[A-Z])[.)](?![A-Z]?\d)|(?<letter>[A-Z])(?::|[ \t]?-(?![A-Z])))`,
+    String.raw`(?:^|(?<=[\s,;/.:]))\(?(?:(?:0(?=\d[.)]))?(?<number>\d{1,2}|[A-Z])[.)](?![A-Z]?\d)|(?<letter>[A-Z])(?::|[ \t]?-(?![A-Z])))`,
     String.raw`(?<=\n[ \t]*)(?<alone>[A-Z])(?=[ \t]*\r?\n)`,
     String.raw`\b(?:AND|TO|THENCE|THEN|BACK|VIA|THROUGH|PSN|POSN?|POSITIONS?|WGS[ -]?84)\b`,
     String.raw`\([^()\d\0]{1,40}\)`,
@@ -33,9 +33,7 @@ function goesOn(last: string | undefined, label: string): boolean {
   const next = /\d/.test(last ?? "")
     ? String(Number(last) + 1)
     : String.fromCharCode((last ?? "").charCodeAt(0) + 1);
-  return [next, "1", "A", ...(last === undefined ? ["2", "B"] : [])].includes(
-    label.replace(/^0(?=\d)/, "")
-  );
+  return [next, "1", "A", ...(last === undefined ? ["2", "B"] : [])].includes(label);
 }
 
 /**

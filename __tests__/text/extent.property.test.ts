@@ -30,7 +30,6 @@ test("each distance is a circle or is named, once", () => {
         const rest = items.length - want.length;
         const reason = located.unlocatedReason ?? "";
         const more = Number(/, and (\d+) more$/.exec(reason)?.[1] ?? 0);
-        // Without a position the warning is unlocated, and the reason says only that.
         const right =
           located.geometry.length === 0
             ? reason === "the text gives no position" && !items.some((item) => /\dN /.test(item))

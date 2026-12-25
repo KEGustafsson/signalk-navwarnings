@@ -40,14 +40,15 @@ const itemAt = ([lon, lat]: Position): number =>
   POSITIONS.findIndex(([, [x, y]]) => Math.abs(x - lon) < 1e-4 && Math.abs(y - lat) < 1e-4);
 
 /** What `text` is read as, by item: the radius in NM of the circle around it, `Point`, or `Corner`
- *  of an area. A shape at no item or a second one at an item is `undefined`. */
-function byItem(text: string): (number | string | undefined)[] {
-  const items: (number | string | undefined)[] = [];
+ *  of an area. An item read twice has both, and what is read at no item stands after the last. */
+function byItem(text: string): string[] {
+  const items: string[] = [];
   for (const { shape } of locateText(text, "en", AREA).geometry) {
     const ring = shape.type === "Polygon" ? (shape.coordinates[0] ?? []) : [];
     const [north, south] = [ring[0], ring[18]];
     const circle = ring.length === 37 && north !== undefined && south !== undefined;
     const radius = circle ? Math.round((haversineM(north, south) / 2 / NM) * 10) / 10 : undefined;
+    const read = String(radius ?? (shape.type === "Point" ? "Point" : "Corner"));
     const places = circle
       ? [[north[0], (north[1] + south[1]) / 2] as const]
       : shape.type === "Point"
@@ -55,8 +56,8 @@ function byItem(text: string): (number | string | undefined)[] {
         : ring.slice(0, -1);
     for (const place of places) {
       const item = itemAt(place);
-      const read = radius ?? (shape.type === "Point" ? "Point" : "Corner");
-      items[item === -1 ? POSITIONS.length : item] = items[item] === undefined ? read : undefined;
+      const at = item === -1 ? POSITIONS.length : item;
+      items[at] = items[at] === undefined ? read : `${items[at]} and ${read}`;
     }
   }
   return items;

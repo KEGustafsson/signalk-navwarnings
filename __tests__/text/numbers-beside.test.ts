@@ -68,6 +68,25 @@ test("a paragraph's number ends the list before it and starts none", () => {
   ]);
 });
 
+test("corners numbered from the first number again are another area", () => {
+  const corners = [10, 11, 30, 31].map((lat) => [
+    `${lat}-00.0N 020-00.0E`,
+    `${lat}-00.0N 021-00.0E`
+  ]);
+  const labels = [
+    (i: number) => `${i + 1}.`,
+    (i: number) => `0${i + 1}.`,
+    (i: number) => `(0${i + 1})`,
+    (i: number) => `${"ABCD"[i]}.`
+  ];
+  for (const label of labels) {
+    const list = corners.flat().map((c, i) => `${label(i % 4)} ${c}`);
+    const text = `AREAS BOUNDED BY ${list.join(" ")}`;
+    // Before the fix `01.` to `04.` twice was one area of eight corners.
+    expect([text, read(text)]).toEqual([text, [["Polygon", "Polygon"], undefined]]);
+  }
+});
+
 test("what is left of a corner, degrees and minutes, still breaks its area", () => {
   const corners = "10-00.0N 020-00.0E 11-00.0N 020-00.0E 11-00.0N 021-00.0E";
   for (const rest of ["10-00 .0N 021", "10-00.0", "021 00.0", "10-00N", "55.31.1N"]) {

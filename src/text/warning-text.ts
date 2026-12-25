@@ -13,7 +13,7 @@ import { dateTimeGroupIn, dateTimeGroupMs, UNZONED_LATE_MS } from "./dtg";
 import { readCancelledWarnings, readCancelTimes, type NavWarnIdentifier } from "./identifier";
 import { plainText } from "./plain";
 import { readPositions, without, type Span } from "./position";
-import { readShapes, type ReadShape, type Unshown } from "./shape";
+import { readShapes, type ReadShape, type Remark } from "./shape";
 
 export interface TextLocation {
   /** Parsed shapes, each with the span of text it was read from. */
@@ -27,11 +27,11 @@ export interface TextLocation {
 const EXTENTS: readonly (readonly [pattern: RegExp, what: string])[] = [
   [
     /\b(?:TO\s+(?:THE\s+)?)?(?:(?:NORTH|SOUTH)[ -]?(?:EAST|WEST)|NORTH|SOUTH|EAST|WEST)(?:ERN|ERLY|WARDS?)?(?:\s+SIDE)?(?:\s+OF)?\s+(?:THE\s+|A\s+)?LINES?\b|\b(?:(?:SEA\s+)?ICE|ICEBERG)\s+(?:EDGE|LIMIT)\b/g,
-    "the sea on one side of a line, which is not drawn"
+    "is the sea on one side of a line, which is not drawn"
   ],
   [
     /\b(?:(?:AND|BY)\s+(?:THE\s+)?COAST(?:LINE)?\b(?!\s+GUARD)|THENCE\b[^.\d]{0,30}\b(?:COAST|SHORE)(?:LINE)?\b)/g,
-    "a coast that bounds the area, which is not drawn"
+    "is a coast that bounds the area, which is not drawn"
   ]
 ];
 
@@ -39,9 +39,9 @@ const EXTENTS: readonly (readonly [pattern: RegExp, what: string])[] = [
 function notShown(
   text: string,
   shapes: readonly ReadShape[],
-  lists: readonly Unshown[],
+  lists: readonly Remark[],
   stated: readonly Span[]
-): Unshown[] {
+): Remark[] {
   const extents = EXTENTS.flatMap(([pattern, what]) =>
     [...text.matchAll(pattern)].map((m) => ({ start: m.index, end: m.index + m[0].length, what }))
   );
@@ -57,7 +57,7 @@ function notShown(
   const far = rest.map((d) => ({
     start: d.start,
     end: d.end,
-    what: "a distance that is not drawn"
+    what: "is a distance that is not drawn"
   }));
   return [...lists, ...extents, ...far].sort((a, b) => a.start - b.start);
 }
@@ -76,15 +76,18 @@ export function locateText(text: string, lang: string, serviceArea: BBox): TextL
   const { positions, problems } = readPositions(plain);
   const stated = distances(plain);
   const read = readShapes(plain, positions, problems, stated);
-  const quoted = (s: Span): string => `"${text.slice(s.start, s.end).replace(/\s+/g, " ").trim()}"`;
-  const unread = problems.map((p) => `${quoted(p)} is ${p.reason}`);
+  const unread: Remark[] = problems.map(({ start, end, reason }) => ({
+    start,
+    end,
+    what: `is ${reason}`
+  }));
   const shapes: ReadShape[] = [];
   for (const r of [...boxes, ...read.shapes].sort((a, b) => a.start - b.start)) {
     const inside = shapePositions(r.shape).every((p) => withinBBox(p, serviceArea));
     if (inside && isWellFormedShape(r.shape)) {
       shapes.push(r);
     } else {
-      unread.push(`${quoted(r)} lies outside the source's service area`);
+      unread.push({ start: r.start, end: r.end, what: "lies outside the source's service area" });
     }
   }
   const geometry = shapes.map((r) => ({
@@ -92,30 +95,32 @@ export function locateText(text: string, lang: string, serviceArea: BBox): TextL
     shape: r.shape,
     span: { lang, start: r.start, end: r.end }
   }));
+  const lost = firstOf(text, unread);
   if (geometry.length === 0) {
-    const why = unread.length === 0 ? "the text gives no position" : undefined;
+    const reason = `no position could be read from the text: ${lost}`;
     return {
       geometry,
-      unlocatedReason: why ?? `no position could be read from the text: ${firstOf(unread)}`
+      unlocatedReason: lost === undefined ? "the text gives no position" : reason
     };
   }
-  const unshown = notShown(plain, shapes, read.unshown, stated).map(
-    (u) => `${quoted(u)} is ${u.what}`
-  );
+  const rest = firstOf(text, notShown(plain, shapes, read.unshown, stated));
   const parts = [
-    ...(unread.length === 0
-      ? []
-      : [`part of the text was not read as a position: ${firstOf(unread)}`]),
-    ...(unshown.length === 0
-      ? []
-      : [`the shapes do not show all the text states: ${firstOf(unshown)}`])
+    ...(lost === undefined ? [] : [`part of the text was not read as a position: ${lost}`]),
+    ...(rest === undefined ? [] : [`the shapes do not show all the text states: ${rest}`])
   ];
   return parts.length === 0 ? { geometry } : { geometry, unlocatedReason: parts.join("; ") };
 }
 
-/** The first of `reasons`, and how many more there are. */
-function firstOf([first = "", ...more]: readonly string[]): string {
-  return more.length === 0 ? first : `${first}, and ${more.length} more`;
+/** The first of `remarks`, with its piece of `text`, and how many more there are. The pieces may
+ *  overlap, so all of them together may be much longer than the text. */
+function firstOf(text: string, remarks: readonly Remark[]): string | undefined {
+  const [first] = remarks;
+  if (first === undefined) {
+    return undefined;
+  }
+  const piece = text.slice(first.start, first.end).replace(/\s+/g, " ").trim();
+  const more = remarks.length === 1 ? "" : `, and ${remarks.length - 1} more`;
+  return `"${piece}" ${first.what}${more}`;
 }
 
 export interface TextEnd {

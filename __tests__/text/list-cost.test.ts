@@ -77,6 +77,15 @@ test.each<[string, (n: number) => string]>([
   expect(await growth(run, 20_000, 80_000)).toBeLessThan(8);
 });
 
+test("circles outside the service area are counted in time linear in the text", async () => {
+  // Before the fix each was quoted from the radius on, which all of them have in common.
+  const text = (n: number): string => `WITHIN 2 NM OF ${fill(`01. ${A} `, n)}`;
+  const run = async (n: number): Promise<number> =>
+    locateText(text(n), "en", [0, 0, 1, 1]).geometry.length;
+  expect(await run(20_000)).toBe(0);
+  expect(await growth(run, 20_000, 80_000)).toBeLessThan(8);
+});
+
 test("a long run of any one character in a word is read in time linear in its length", async () => {
   // Each printable character and the marks the text is normalised from. A run over 200 ms is timed
   // again at two lengths: it is slow only when its time grows faster than its length, so that a
