@@ -1,5 +1,10 @@
 import { warningKey } from "../../src/foundation/key";
-import { readCancelTimes, readSeriesCancellations } from "../../src/text/identifier";
+import {
+  readCancelledWarnings,
+  readCancelTimes,
+  readIdentifier,
+  readSeriesCancellations
+} from "../../src/text/identifier";
 import { plainText } from "../../src/text/plain";
 import { locateText } from "../../src/text/warning-text";
 import { growth } from "../helpers/growth";
@@ -14,11 +19,13 @@ import { growth } from "../helpers/growth";
 const WORLD: [number, number, number, number] = [-180, -90, 180, 90];
 const A = "10-00.0N 020-00.0E";
 const OWN = warningKey({ authority: "WZ", number: 1, year: 1999 })!;
+const DANISH = readIdentifier("DANISH NAV WARN 1/99")!;
 
 function readAll(text: string): number {
   const located = locateText(text, "en", WORLD);
   readCancelTimes(plainText(text));
   readSeriesCancellations(text, OWN);
+  readCancelledWarnings(plainText(text), DANISH);
   return located.geometry.length;
 }
 
@@ -80,6 +87,14 @@ test.each<[string, (n: number) => string]>([
 ])("%s", async (_name, text) => {
   const run = async (n: number): Promise<number> => readAll(text(n));
   expect(await growth(run, 20_000, 80_000)).toBeLessThan(8);
+});
+
+test("the time of a cancellation grows with its numbers, not with their combinations", async () => {
+  // `AND` was read as what parts two warnings and as a word of an authority's name. Before the fix
+  // each number doubled the time: 0.2 s for 20 of them.
+  const text = (k: number): string => `CANCEL NAV WARN 2/26${", AND NAV WARN 1/26".repeat(k)}! `;
+  const run = async (k: number): Promise<number> => readAll(fill(text(k), 4000));
+  expect(await growth(run, 5, 20)).toBeLessThan(8);
 });
 
 test("shapes outside the service area are counted in time linear in the text", async () => {

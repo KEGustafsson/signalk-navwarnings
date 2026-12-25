@@ -79,7 +79,7 @@ const SERIES: readonly (readonly [written: string, authority: (m: RegExpMatchArr
     [String.raw`HYDRO(LANT|PAC|ARC)`, (m) => `HYDRO${m[1] ?? ""}`]
   ];
 /** What stands before the number of a warning: the name of its series, not the `FROM` of `FROM 24/12`. */
-const NAMES = String.raw`(?:(?:[A-Z][A-Z'-]*\s+){0,3}?NAV\s+WARN(?:INGS?|S)?|${SERIES.map(([written]) => written).join("|")})`;
+const NAMES = String.raw`(?:(?:(?!AND\b)[A-Z][A-Z'-]*\s+){0,3}?NAV\s+WARN(?:INGS?|S)?|${SERIES.map(([written]) => written).join("|")})`;
 
 /**
  * What may follow what a sentence cancels: `BY TEST IN THE SYSTEM` (IHM NAVAREA III), other things it

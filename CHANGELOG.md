@@ -55,7 +55,8 @@ B. …`) draws a circle around each position.
   areas, not open lines, and boxes written `AREA BETWEEN` two latitudes and two longitudes are drawn.
   Four corners listed crosswise (`NW, NE, SW, SE`) are the whole area they bound, not half of it.
 - Corners joined by `THENCE`, `VIA`, or notes such as `(SE CORNER)` stay in their area. An area or a
-  line of which only the points are drawn says so.
+  line of which only the points are drawn says so. A width `EITHER SIDE OF THE LINE` is that of a line,
+  not of an area closed across the sea (AMSA NAVAREA X 140/26).
 - `BETWEEN` two named places no longer joins buoys with a line, positions listed after a box are no
   longer an area, and numbered paragraphs no longer break the areas beside them.
 - A cancellation of part of a warning (`PARA 2`), on a condition or for a later time no longer

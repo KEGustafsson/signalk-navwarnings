@@ -108,6 +108,27 @@ test("numbers and letters may stand after the corners, or start over at each", (
   expect(read(`AREA BOUNDED BY 1. ${A} 1. ${B} 1. ${C}`).unlocatedReason).toContain("is an area");
 });
 
+test("a letter with no mark right before a position numbers a corner or starts an area", () => {
+  // NAVAREA III 0092/22 writes its letters alone on their lines.
+  for (const [a, b] of [
+    ["A ", "B "],
+    ["1. A ", "2. A "],
+    ["A\n", "B\n"]
+  ] as const) {
+    for (const joint of [".\n", "\n"]) {
+      const text = `AREAS BOUNDED BY:\n${a}${CORNERS.join(", ")}${joint}${b}${CORNERS.join(", ")}`;
+      expect([text, sizes(text), read(text).unlocatedReason]).toEqual([
+        text,
+        ["Polygon 4", "Polygon 4"],
+        undefined
+      ]);
+    }
+  }
+  // Before the fix: one area of eight corners, and no word of it.
+  expect(sizes(`AREA BOUNDED BY\nA ${A}\nB ${B}\nC ${C}`)).toEqual(["Polygon 3"]);
+  expect(sizes(`WRECK ${A} AND\nA RADIUS OF 2 NM`)).toEqual(["Polygon 36"]);
+});
+
 test("no area is drawn without a corner whose hemisphere letter is doubled or has another beside it", () => {
   const wrong: string[] = [];
   const pairs = [..."NSEW"].flatMap((a) => [..."NSEW"].map((b) => a + b));

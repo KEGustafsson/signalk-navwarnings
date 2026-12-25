@@ -20,6 +20,9 @@ const PIECES = new RegExp(
     // be written on to the longitude before it, `014-27.88E2.` (Polish warnings).
     String.raw`(?:^|(?<=[\s,;/.:]))\(?(?:(?:0(?=\d[.)]))?(?<number>\d{1,2}|[A-Z])[.)](?![A-Z]?\d)|(?<letter>[A-Z])(?::|[ \t]?-(?![A-Z])))`,
     String.raw`(?<=\n[ \t]*)(?<alone>[A-Z])(?=[ \t]*\r?\n)`,
+    // Or with no mark right before its position, `A 55-31.1N`, when it goes on or is the first, but
+    // not the article of `WITH A RADIUS`.
+    String.raw`(?<bare>[A-Z])(?<=(?:^|[\n.,;:])[ \t]*[A-Z])(?=[ \t]*$)`,
     String.raw`\b(?:AND|TO|THENCE|THEN|BACK|VIA|THROUGH|PSN|POSN?|POSITIONS?|WGS[ -]?84)\b`,
     // A note, `(SE CORNER)`, `(BUOY NO 7)`.
     String.raw`\((?:[^()\d\x01]{1,40}|(?=[^()]*[A-Z]{2})[^()\x01]{1,40})\)`,
@@ -48,15 +51,16 @@ export const isNext = (last: string | undefined, label: string): boolean =>
       (/\d/.test(last) ? String(Number(last) + 1) : String.fromCharCode(last.charCodeAt(0) + 1));
 
 /** Whether `label` is the first number or letter of a list. */
-const isFirst = (label: string | undefined): boolean => label === "1" || label === "A";
-const labelIn = (g: Readonly<Record<string, string | undefined>>): string | undefined =>
-  g.number ?? g.letter ?? g.alone;
+export const isFirst = (label: string | undefined): boolean => label === "1" || label === "A";
+type Groups = Readonly<Record<string, string | undefined>>;
+const labelIn = (g: Groups): string | undefined => g.number ?? g.letter ?? g.alone ?? g.bare;
 const CODES = [
   ["radius", "r"],
   ["word", "w"],
   ["light", "w"],
   ["figures", "9"]
 ] as const;
+const codeOf = (g: Groups): string => CODES.find(([k]) => g[k] !== undefined)?.[1] ?? "";
 
 /**
  * The text of a gap as a code. In a `list`, up to the first word, only a number or letter that goes
@@ -71,18 +75,19 @@ export function readGap(gap: string, list?: { last: string | undefined }): Gap {
   for (const { groups: g = {} } of gap.matchAll(PIECES)) {
     const name = labelIn(g);
     if (name === undefined) {
-      const piece = CODES.find(([k]) => g[k] !== undefined)?.[1] ?? "";
+      const piece = codeOf(g);
       free ||= piece === "r" || piece === "w";
       code += piece;
       continue;
     }
     const next = isNext(label ?? list?.last, name);
-    if (free || next || isFirst(name)) {
+    const bare = g.bare !== undefined;
+    if (next || isFirst(name) || (free && !bare)) {
       label = name;
       goesOn &&= next;
       code += "L";
     } else {
-      code += "9";
+      code += bare ? "" : "9";
     }
   }
   return { code, label, goesOn: goesOn && label !== undefined };

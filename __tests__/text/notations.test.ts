@@ -36,6 +36,11 @@ test.each([
   ["WRECK IN 55 - 31.1 N 012 - 44.7 E", "55 - 31.1 N"],
   ["BOUNDED BY 40 DEGREES 21 MINUTES NORTH, 39 DEGREES", "40 DEGREES 21 MINUTES NORTH"],
   ["OBSTRUCTION 45 15 619N 066 05 285W", "45 15 619N"],
+  // USCG MSI 57898/2026.
+  ["DREDGING IN 29.22316, -81.0176", "29.22316, -81.0176"],
+  ["WRECK IN -29.22316 151.0176", "-29.22316 151.0176"],
+  // USCG MSI 50655/2026.
+  ["VESSEL IN 70.5676°,-149.9409°", "70.5676°,-149.9409"],
   // A latitude that lost a digit: before, a point at 5-31.1N.
   ["WRECK IN *5-31.1N 012-44.7E", "5-31.1N"],
   ["WRECK IN 5 5-31.1N 012-44.7E", "5-31.1N"]
@@ -46,6 +51,11 @@ test.each([
   expect(unlocatedReason).toContain(
     `no position could be read from the text: "${named}" is a position in a notation that is not read`
   );
+});
+
+test("a time before a word that starts with a hemisphere letter or an O is no position", () => {
+  const { geometry, unlocatedReason } = read("ENDED AT 11:59 ON 12 DEC. WRECK 55-31.1N 012-44.7E");
+  expect([geometry.length, unlocatedReason]).toEqual([1, undefined]);
 });
 
 test.each([

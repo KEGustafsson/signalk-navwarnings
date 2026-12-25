@@ -64,6 +64,19 @@ test("a width, a berth and a distance to keep clear are named in each of their w
   expect(silent).toEqual([]);
 });
 
+test.each([
+  // AVINAV BREST 243/2023, and two of IHM's own translations.
+  ["AVOID TRAWLING AT LEAST 500 M FROM THIS POSITION.", "500 M FROM"],
+  ["10 NM. AMPLE BERTHING SPACE IS REQUESTED.", "10 NM. AMPLE BERTHING"],
+  ["10 MN OF REQUIRED BACKUP.", "10 MN OF REQUIRED BACKUP"]
+])("a distance to keep is named: %s", (words, named) => {
+  // Before the fix: a point, and no word of the distance.
+  expect(answer(`WORKS IN ${A}. ${words}`)).toEqual([
+    undefined,
+    `the shapes do not show all the text states: "${named}" is a distance that is not drawn`
+  ]);
+});
+
 test("a distance is read after any mark, and one with a sign is no radius", () => {
   for (const mark of [",", ".", "-", "/", ":", "(", '"', "\n", " -", " +"]) {
     const [, reason] = answer(`RIG ${A}. CAUTION${mark}3 NM FROM EITHER SIDE`);

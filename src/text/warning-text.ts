@@ -42,14 +42,16 @@ function notShown(
   const extents = EXTENTS.flatMap(([pattern, what]) =>
     [...text.matchAll(pattern)].map((m) => ({ start: m.index, end: m.index + m[0].length, what }))
   );
-  // Both in text order: the furthest end of the shapes that start before a distance covers it.
+  // Both in text order: the furthest end of the shapes that start before a distance covers it. That of
+  // several items, one of which has no circle, is in `lists`.
+  const named = new Set(lists.map(({ start }) => start));
   let next = 0;
   let reach = 0;
   const rest = stated.filter((d) => {
     for (let s = shapes[next]; s !== undefined && s.start <= d.start; s = shapes[++next]) {
       reach = Math.max(reach, s.end);
     }
-    return d.end > reach;
+    return d.end > reach && !named.has(d.start);
   });
   const far = rest.map((d) => ({
     start: d.start,

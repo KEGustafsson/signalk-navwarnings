@@ -61,6 +61,8 @@ test("a line that bounds nothing is still a line", () => {
     "ICE BOOM DEPLOYED BETWEEN:\nA. ",
     // AMSA NAVAREA X 137/26 and HHI, recorded.
     "DANGER AREA 90NM EITHER SIDE OF\nCENTRELINE, INCLUDING 90NM RADIUS AROUND ENDPOINTS:\nA. ",
+    // AMSA NAVAREA X 140/26, recorded: before the fix an area, closed by a side of 1 661 NM.
+    "SPACE DEBRIS DANGER AREA 85NM EITHER SIDE OF THE LINE:\n",
     "BREAKWATER CONSTRUCTED BETWEEN THE COORDINATES (WGS 84):\nA) "
   ]) {
     expect([words, types(`${words}${CORNERS[0]} AND ${CORNERS[1]}`)]).toEqual([
@@ -106,6 +108,26 @@ test("WITHIN, ALONG and BETWEEN count in their clause, whatever words follow the
       ["Point", "Point"]
     ]);
   }
+});
+
+test("any white space may stand between the words of a heading", () => {
+  const wrong: string[] = [];
+  for (const [want, headings] of [
+    ["LineString", ["CENTRE LINE", "DOTTED LINE", "NORTH OF THE LINE", "TRACKLINE JOINING"]],
+    ["LineString", ["NO. 2 CABLE", "NR 12 CABLES", "ICE LIMIT", "TRACK WIDTH", "SIDE OF THE LINE"]],
+    ["Polygon", ["BOUNDED BY", "BOUNDED BY RHUMB LINES JOINING", "WITHIN THE LIMITS"]]
+  ] as const) {
+    for (const heading of headings) {
+      for (const space of [" ", "  ", "\n", "\n    ", " ".repeat(12)]) {
+        const text = `${heading.replace(/ /g, space)} ${CORNERS.join(", ")}`;
+        if (types(text).join() !== want) {
+          wrong.push(`${text}: ${types(text).join()}`);
+        }
+      }
+    }
+  }
+  // Before the fix `CENTRE  LINE` made no line, and nothing was said.
+  expect(wrong).toEqual([]);
 });
 
 test("a length of cable and a distance in cables make no line, unlike a cable's own number", () => {

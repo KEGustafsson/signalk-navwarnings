@@ -1,5 +1,5 @@
 import { haversineM } from "../../src/foundation/distance";
-import type { Position } from "../../src/foundation/geometry";
+import { shapePositions, type Position, type WarningGeometry } from "../../src/foundation/geometry";
 import { sjofartsverketNavtex } from "../../src/sources/sjofartsverket";
 import { locateText } from "../../src/text/warning-text";
 import { readGap } from "../../src/text/lists";
@@ -66,8 +66,11 @@ test("each radius the grammar reads makes a circle of that radius, not a point b
 /** The radii in NM of the circles around C, NEXT and LAST, in that order; `-` for a point. */
 const [NEXT, LAST] = ["56-00.0N 021-00.0E", "57-00.0N 022-00.0E"];
 function radii(text: string): string {
-  return locateText(text, "en", AREA)
-    .geometry.map(({ shape }, i) => {
+  // A circle starts where its radius does, so one of several items may come before the others.
+  const south = (g: WarningGeometry): number => shapePositions(g.shape)[0]?.[1] ?? 0;
+  return [...locateText(text, "en", AREA).geometry]
+    .sort((a, b) => south(a) - south(b))
+    .map(({ shape }, i) => {
       const top = shape.type === "Polygon" ? shape.coordinates[0]?.[0] : undefined;
       return top === undefined ? "-" : (haversineM([20 + i, 55 + i], top) / NM).toFixed(2);
     })
@@ -153,7 +156,78 @@ test("each radius of a series is that of its own position, whatever words the it
   expect(wrong).toEqual([]);
 });
 
+test("a radius is that of the position after the words for what it is around", () => {
+  const wrong: string[] = [];
+  const check = (text: string, want: string): void => {
+    const { unlocatedReason = "" } = locateText(text, "en", AREA);
+    // One that is not drawn is named.
+    if (radii(text) !== want || unlocatedReason.includes("NM") === want.includes("2.00")) {
+      wrong.push(`${text}: ${radii(text)} ${unlocatedReason}`);
+    }
+  };
+  for (const thing of ["THE WRECK", "M/V SHARK", "PLATFORM X-1", "BUOY NO. 5", "BUOY NO.5"]) {
+    for (const words of [
+      `KEEP CLEAR WITHIN 2 NM OF ${thing}`,
+      `RADIUS OF 2 NM AROUND ${thing}`,
+      `2 NM RADIUS SAFETY ZONE AROUND ${thing}`,
+      `2 NM RADIUS EXCLUSION ZONE CENTRED ON ${thing}`
+    ]) {
+      for (const lead of [" ", " IN ", " IN POSITION ", "\n"]) {
+        check(`${words}${lead}${C}`, "2.00");
+        for (const joint of JOINTS) {
+          check(`BUOY ${C} UNLIT${joint}${words}${lead}${NEXT}`, "-,2.00");
+        }
+      }
+      if (!/\d$/.test(thing)) {
+        check(`${words}: A. ${C} B. ${NEXT}`, "2.00,2.00");
+      }
+      // The number or letter of the next item parts them.
+      for (const label of ["B. ", "(B) ", "2) "]) {
+        check(`BUOY ${C} UNLIT. ${words}\n${label}${NEXT}`, "-,-");
+      }
+    }
+  }
+  // Before the fix the first of the two had the circle, or it was only named.
+  expect(wrong).toEqual([]);
+});
+
+test("a radius before the first number or letter is that of each item, whatever its words", () => {
+  const lead = "IN AREAS WITHIN 2 NM OF: ";
+  // As HYDROPAC 3734/26, with words after its positions.
+  for (const words of ["", ", 22 DEC", ". WIDE BERTH REQUESTED", ", UNLIT", ", SITE NORTH"]) {
+    expect([words, radii(`${lead}A. ${C}${words}. B. ${NEXT}${words}.`)]).toEqual([
+      words,
+      "2.00,2.00"
+    ]);
+    expect(radii(`${lead}1) ${C}${words}\n2) WRECK ${NEXT}\n3) ${LAST}`)).toBe("2.00,2.00,2.00");
+  }
+  expect(radii(`${lead}A. ${C}, 22 DEC. B. ${NEXT}, RADIUS 3 NM. C. ${LAST}`)).toBe(
+    "2.00,3.00,2.00"
+  );
+  expect(radii(`A. WITHIN 2 NM OF ${C}, UNLIT. B. ${NEXT}`)).toBe("2.00,-");
+  // One that an item cannot have, as it has two positions or one that was not read, is named.
+  for (const items of [
+    `A. ${C}, 22 DEC. B. ${NEXT} AND ${LAST}`,
+    `A. ${C} B. 5X-00.0N 021-00.0E, 22 DEC. C. ${LAST}`,
+    `A. ${C}, UNLIT. B. AREA BOUNDED BY ${C}, ${NEXT}, ${LAST}`,
+    `PLATFORMS A ${C}, B ${NEXT}`
+  ]) {
+    // Before the fix the first item had the circle, and nothing was said of the others.
+    expect([items, locateText(lead + items, "en", AREA).unlocatedReason]).toEqual([
+      items,
+      expect.stringContaining('"WITHIN 2 NM" is a distance that is not drawn')
+    ]);
+  }
+});
+
 test.each([
+  [`WRECK IN ${C}. 500 METRES RADIUS EXCLUSION ZONE CENTRED ON ${NEXT}`, "-,0.27"],
+  [`EXERCISES IN ${C}. WITHIN A 3 NM RADIUS CIRCLE CENTRED ON ${NEXT}`, "-,3.00"],
+  [`WRECK IN ${C}. IN A CIRCLE, RADIUS 3 NM, WITH ITS CENTRE IN ${NEXT}`, "-,3.00"],
+  [`BUOY UNLIT IN ${C}.\n2 NM RADIUS EXCLUSION ZONE ESTABLISHED IN ${NEXT}.`, "-,2.00"],
+  [`BUOY ${C} MISSING, 2 NM RADIUS SAFETY ZONE AROUND PLATFORM ${NEXT}`, "-,2.00"],
+  [`WRECK IN ${C}. RADIUS 2 NM EXCLUSION ZONE CENTRED ON 5X-00.0N 021-00.0E`, "-"],
+  [`BUOY ${C} UNLIT, KEEP CLEAR WITHIN 2 NM OF PLATFORM ALPHA`, "-"],
   [`WRECK IN ${C}. CIRCLE WITH RADIUS 5 NM AND CENTRE IN ${NEXT}`, "-,5.00"],
   [`WRECK IN ${C}. RADIUS 2 NM APPROXIMATE POSITION ${NEXT}`, "-,2.00"],
   [`KEEP CLEAR WITHIN 2 NM OF APPROXIMATE POSITION ${C}`, "2.00"],
