@@ -309,7 +309,7 @@ describe("what has not arrived", () => {
     expect(s.sent.at(-1)).toEqual([{ path: path(1), value: normal }]);
   });
 
-  test("an end is looked for and sent again for an hour and at a stop, and a raised one always", () => {
+  test("an end is looked for and sent again for an hour, and a raised one always", () => {
     const later = (value: NotificationValue, loses: boolean): unknown => {
       const s = server(false);
       s.own.update([{ path: path(1), value: alert }]);
@@ -327,7 +327,7 @@ describe("what has not arrived", () => {
       return [lastAt, looksThen, s.sent.length - before];
     };
     expect([later(normal, true), later(normal, false), later(warn(1), true)]).toEqual([
-      [3_603, 0, 1],
+      [3_543, 0, 0],
       [undefined, 0, 0],
       [7_263, 2, 1]
     ]);

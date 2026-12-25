@@ -27,8 +27,8 @@ function marked({ path, value }: PathValue): { path: string; value: Marked } {
 const SEND_AGAIN_MS = 1000;
 /** The longest such wait. */
 const SEND_AGAIN_AT_MOST_MS = 60_000;
-/** How long after it was first sent an end is sent again, but for a stop. */
-const GIVE_UP_END_MS = HOUR_MS;
+/** How long after it was first sent the plugin looks whether the server shows an end. */
+const FORGET_ENDED_MS = HOUR_MS;
 
 /** What was last sent for a path. */
 interface Sent {
@@ -110,17 +110,11 @@ export class OwnValues {
     let sends = false;
     for (const [path, sent] of this.sent) {
       const { value, firstMs, lastMs, waitMs } = sent;
-      if (!all && nowMs - lastMs < waitMs) {
-        continue;
-      }
-      const old = value.state === "normal" && nowMs - firstMs > GIVE_UP_END_MS;
-      if (!this.shows(path, sent)) {
-        // An old end then waits for a stop.
-        const nextMs = old ? Infinity : Math.min(2 * waitMs, SEND_AGAIN_AT_MOST_MS);
-        this.sendNow([{ path, value }], firstMs, nextMs);
-        sends = true;
-      } else if (old) {
+      if (value.state === "normal" && nowMs - firstMs > FORGET_ENDED_MS) {
         this.sent.delete(path);
+      } else if ((all || nowMs - lastMs >= waitMs) && !this.shows(path, sent)) {
+        this.sendNow([{ path, value }], firstMs, Math.min(2 * waitMs, SEND_AGAIN_AT_MOST_MS));
+        sends = true;
       }
     }
     return sends;

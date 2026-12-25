@@ -1312,11 +1312,11 @@ plugin again only after it, and the next start goes on with the same store and w
 then logs a write that fails, having no status to show it in. The file carries a version. A file
 that is damaged or of another version is renamed to `warnings.json.unreadable`, the store starts
 empty and the plugin status says so. With one that cannot be read the store starts empty too, and
-the status says so; it stays in its place until the next save replaces it. At start each stored
-report takes the attribution and licence its source's descriptor now gives (invariant 6), so a
-report no read updates, one the source has withdrawn, does not keep those of the version that stored
-it. This holds for a disabled source too, as its descriptor is known; only a report from a source
-this version does not know keeps its own.
+the status says so; it stays in its place until the next save replaces it, as does one that cannot
+be renamed. At start each stored report takes the attribution and licence its source's descriptor
+now gives (invariant 6), so a report no read updates, one the source has withdrawn, does not keep
+those of the version that stored it. This holds for a disabled source too, as its descriptor is
+known; only a report from a source this version does not know keeps its own.
 
 ### 6.5 Sources that are not read
 
@@ -1487,18 +1487,20 @@ what has ended, as `normal` with the reason.
   path.
 - One that the tree does not show is sent again after 1 s, then after twice as long each time, up to
   60 s, each in a send of its own: a raised one as long as the plugin runs, an end for an hour after
-  it was first sent. A `warn` asks for its sound each time: nothing shows that anybody heard it.
+  it was first sent. A `warn` asks for its sound each time: nothing shows that anybody heard it. An
+  end that has not arrived within the hour is given up and not sent at a stop either, so a client
+  that listened can go on showing the notification.
 - The server keeps the path of an ended one too, and can only remove all of a plugin's values at
   once (`deltaCache.removeSource`), so the plugin removes its values (§7.1) when none of its
   notifications is raised any more, and again at stop when that failed. Until then an ended one
-  stays as it ended, and one whose end was lost stays raised until that arrives: removing it would
-  take the raised ones too. Sending those again, as 0.1.1 did, could sound them again, and what lost
-  the end could lose them as well.
+  stays as it ended, and one whose end is lost stays raised: removing it would take the raised ones
+  too. Sending those again, as 0.1.1 did, could sound them again, and what lost the end could lose
+  them as well.
 - At a stop each one that is raised ends with a `normal`, not a `null` as up to 0.1.1, which has no
-  id to look for, and each end that the tree does not show is sent again at once. Nothing is sent
-  then until the next start. An end that is lost here too leaves the notification up in a client
-  that listened, and in a server that cannot remove the values, until the plugin runs again and an
-  end arrives.
+  id to look for, and each end of the last hour that the tree does not show is sent again at once.
+  Nothing is sent then until the next start. An end that is lost here too leaves the notification up
+  in a client that listened, and in a server that cannot remove the values, until the plugin runs
+  again within the hour and an end arrives.
 - Not covered: a filter that does more than drop a value. The plugin knows the last one it sent by
   its id alone. What a filter changes in that one is left so, also an end turned into a raised one,
   and without the id it is sent again, a `warn` with its sound. An older one that a filter lets go
