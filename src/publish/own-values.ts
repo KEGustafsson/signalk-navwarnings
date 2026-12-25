@@ -84,7 +84,7 @@ export class OwnValues {
   }
 
   /** Called at each evaluation and at a stop: sends `values`, if any, and again what the server does
-   *  not show. */
+   *  not show and has waited. */
   update(values: readonly PathValue[]): void {
     if (values.length > 0) {
       this.sendNow(values.map(marked), this.now(), SEND_AGAIN_MS);
@@ -94,8 +94,8 @@ export class OwnValues {
     }
   }
 
-  /** At a stop, after the last `update`: nothing is sent later, so what the server does not show is
-   *  sent again now. */
+  /** At a stop, after the last `update`: nothing is sent until the next start, so what the server
+   *  does not show is sent again now. */
   stop(): void {
     this.sendAgain(true);
     this.removeAll();
@@ -144,10 +144,11 @@ export class OwnValues {
   private shows(path: string, { value, removed }: Sent): boolean {
     try {
       const at = (this.app as { getSelfPath(path: string): Held | undefined }).getSelfPath(path);
-      const own = (at?.$source === PLUGIN_ID ? at : at?.values?.[PLUGIN_ID])?.value;
+      const own = at?.$source === PLUGIN_ID ? at : at?.values?.[PLUGIN_ID];
       return (
-        own?.data?.sendId === value.data.sendId ||
-        (removed && (own?.state ?? "normal") === "normal")
+        // A filter can give it another source.
+        [at, own].some((held) => held?.value?.data?.sendId === value.data.sendId) ||
+        (removed && (own?.value?.state ?? "normal") === "normal")
       );
     } catch (e) {
       this.onError(e);
