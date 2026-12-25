@@ -110,14 +110,17 @@ export class OwnValues {
     let sends = false;
     for (const [path, sent] of this.sent) {
       const { value, firstMs, lastMs, waitMs } = sent;
-      const givenUp = value.state === "normal" && nowMs - firstMs > GIVE_UP_END_MS;
-      if (this.shows(path, sent)) {
-        if (givenUp) {
-          this.sent.delete(path);
-        }
-      } else if (all || (!givenUp && nowMs - lastMs >= waitMs)) {
-        this.sendNow([{ path, value }], firstMs, Math.min(2 * waitMs, SEND_AGAIN_AT_MOST_MS));
+      if (!all && nowMs - lastMs < waitMs) {
+        continue;
+      }
+      const old = value.state === "normal" && nowMs - firstMs > GIVE_UP_END_MS;
+      if (!this.shows(path, sent)) {
+        // An old end then waits for a stop.
+        const nextMs = old ? Infinity : Math.min(2 * waitMs, SEND_AGAIN_AT_MOST_MS);
+        this.sendNow([{ path, value }], firstMs, nextMs);
         sends = true;
+      } else if (old) {
+        this.sent.delete(path);
       }
     }
     return sends;
