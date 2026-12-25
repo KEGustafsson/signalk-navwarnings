@@ -1356,11 +1356,11 @@ the plugin's is left in the server when it stops.
 
 One notification per relevant warning at `notifications.navigation.navWarnings.<key>`:
 
-| Relevance                                                                                                        | State                  |
-| ---------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| the boat is inside an area, or within the alert distance of an area, point or line                               | `warn`, with sound     |
-| the active route's corridor crosses it, or the look-ahead along COG at SOG reaches it within the look-ahead time | `alert`, without sound |
-| neither, or the warning is cancelled or expired                                                                  | `normal` (cleared)     |
+| Relevance                                                                                                        | State                                                  |
+| ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| the boat is inside an area, or within the alert distance of an area, point or line                               | `warn`, with sound (`alert` before the warning starts) |
+| the active route's corridor crosses it, or the look-ahead along COG at SOG reaches it within the look-ahead time | `alert`, without sound                                 |
+| neither, or the warning is cancelled or expired                                                                  | `normal` (cleared)                                     |
 
 Signal K ranks `warn` above `alert`. Up to 0.1.1 the two were the other way round. signalk-server
 2.38.2 keeps a notification without sound that the user acknowledged or silenced until its state
@@ -1369,8 +1369,7 @@ acknowledged the one for the same warning ahead (changed on 2026-12-24).
 
 The alert distance and look-ahead time are settings (`notifications.alertDistanceNm`,
 `notifications.lookAheadMinutes`); their defaults and bounds are in `src/api/settings.ts`. Three
-rules hold for every warning. They were decided on 2026-12-24 and replace rules for single cases,
-which had grown until each new one broke another.
+rules hold for every warning (decided on 2026-12-24).
 
 **1. The boat is where it was last known to be** (`src/publish/watch.ts`): at the position the
 server holds, however old, or else at the last one it held, which the plugin keeps in memory, also
@@ -1383,15 +1382,15 @@ listed since as for any other: the boat may still be there, and a missed alarm i
 one. Before any position is known nothing is raised, and the status says `no notifications: no
 vessel position`.
 
-**2. What a warning shows follows from the warning as it is listed, the boat and the time**
-(`src/publish/relevance.ts`), and, for the margins below, from what it shows already.
+**2. What a warning shows follows from the warning as it is listed, the boat, its route and the
+time** (`src/publish/relevance.ts`), and, for the margins below, from what it shows already.
 
 - Only warnings in force with a shape are judged. Any other raises nothing, and what it had ends: a
   cancelled, expired or withdrawn one, one that no source that is read reports (§6.5), and an
   unlocated one (§13).
 - A warning whose start time (`validFrom`) has not come raises an `alert` at most, whose message
   says from when, and from its start on what the boat's position gives (decided on 2026-12-22, when
-  14 of the 4 486 warnings listed had not started and would have sounded as if they had).
+  14 of the 4 486 warnings listed had not started and could have sounded as if they had).
 - `warn` when the boat's position is inside a shape or within the alert distance of it. Its message
   says the boat is inside only for an area of the warning, not for a point or line.
 - `alert` when the look-ahead or the active route comes within the alert distance of a shape. The
@@ -1427,13 +1426,13 @@ what has ended, as `normal` with the reason.
 
 - The server can refuse a send, log what goes wrong with a value and return, or pass it to the delta
   filter of another plugin, which can drop it, change it or hold it back (signalk-server 2.38.2). So
-  each value has an id of its own, `data.sendId`, and at each evaluation the plugin looks whether
-  the data tree shows the last one it sent for each path. A filter may change the rest of it.
-- One that the tree does not show is sent again after 1 s, then after twice as long each time and at
-  most every 60 s, each in a send of its own: a raised one as long as the plugin runs, an end during
-  an hour. A `warn` asks for its sound each time, also when a filter takes out the id, moves it to
-  another path or holds it back for over a second, or when the tree cannot be read: nothing shows
-  that anybody heard it.
+  each value has an id of its own, `data.sendId`, and the plugin looks whether the data tree shows
+  the last one it sent for each path. A filter may change the rest of it.
+- One that the tree does not show is sent again after 1 s, then after twice as long each time, up to
+  60 s, each in a send of its own: a raised one as long as the plugin runs, an end for an hour after
+  it was first sent. A `warn` asks for its sound each time, also when a filter takes out the id,
+  moves it to another path or holds it back for over a second, or when the tree cannot be read:
+  nothing shows that anybody heard it.
 - The server keeps the path of an ended one too, and can only remove all of a plugin's values at
   once (`deltaCache.removeSource`), so the plugin removes its values (§7.1) when none of its
   notifications is raised any more, and again at stop when that failed. Until then an ended one
@@ -1443,9 +1442,9 @@ what has ended, as `normal` with the reason.
   as well.
 - At a stop each one that is raised ends with a `normal`, not a `null` as up to 0.1.1, which has no
   id to look for. When that is lost, a client that listened goes on showing the notification, and so
-  does a server that cannot remove the values, until the plugin runs again and an end gets through.
-  What a filter holds back and lets go after the stop, or over an hour after the end, stays as it
-  comes.
+  does a server that cannot remove the values, until the plugin runs again within the hour and an
+  end gets through. The same holds for one that a filter lets go after the stop. What it lets go
+  over an hour after the end stays as it comes.
 
 The message names why (`near the boat`, `the boat is inside it`, `ahead on the boat's course within
 30 min`, `on the active route`), the identifier and the first line of the text that says something

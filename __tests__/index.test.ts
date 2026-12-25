@@ -76,7 +76,7 @@ const BOAT = {
   clear: { latitude: 45, longitude: -30 }
 };
 
-/** A notification as sent, but for the id that each send of a new one gets. */
+/** A notification as sent, without its id. */
 function withoutId({ path: p, value }: SentDelta["values"][number]): SentDelta["values"][number] {
   const { data, ...rest } = value as { data: Record<string, unknown> };
   return { path: p, value: { ...rest, data: { ...data, sendId: undefined } } };
@@ -442,7 +442,6 @@ describe("plugin with Traficom enabled", () => {
     });
     expect(alerts()).toEqual(["warn"]);
     asked.length = 0;
-    // Before: it ended and was raised again, and Traficom was read again, at each switch.
     expect((await put("ukho-rnw", true)).status).toBe(200);
     expect(told).toBeGreaterThan(0);
     await jest.advanceTimersByTimeAsync(0);
@@ -730,8 +729,8 @@ describe("plugin with Traficom enabled", () => {
   ])(
     "plan §6.4: a stop at a shutdown ends when the last read is on the disk%s",
     async (_, fails) => {
-      // Before: at once, so a server that shut down could exit before the write; then at each stop,
-      // so a disk that hung would have kept the plugin off after a change of its settings.
+      // Only at a shutdown: a disk that hangs must not keep the plugin off after a change of its
+      // settings.
       globalThis.fetch = traficomFetch();
       const f = fakeApp(dir);
       const plugin = navWarnings(f.app as never);
@@ -759,7 +758,7 @@ describe("plugin with Traficom enabled", () => {
     ["shutdown", ["warnings not stored: disk full"], []],
     ["disable", [], ["warnings not stored: disk full"]]
   ] as const)("plan §6.4: a last write that fails is told: %s", async (reason, told, logged) => {
-    // Before: nobody was, since a plugin that is stopped shows no status of its own.
+    // A plugin that is stopped shows no status of its own.
     globalThis.fetch = traficomFetch();
     const f = fakeApp(dir);
     const plugin = navWarnings(f.app as never);
@@ -1011,7 +1010,6 @@ describe("plugin with Traficom enabled", () => {
   });
 
   test("plan §7.2: a notification that the server loses is sent again until it arrives, and then no more", async () => {
-    // Before: taken as sent, so nobody was told of the warning.
     globalThis.fetch = traficomFetch();
     const f = fakeApp(dir);
     const { server } = f;
@@ -1031,7 +1029,6 @@ describe("plugin with Traficom enabled", () => {
     ["keeps the values it was sent", false],
     ["can remove them", true]
   ])("plan §7.2: an end is sent again that is lost in a server that %s", async (_, removes) => {
-    // Before: taken as sent, so clients went on showing it.
     globalThis.fetch = traficomFetch();
     const f = fakeApp(dir);
     const { server } = f;
@@ -1059,7 +1056,6 @@ describe("plugin with Traficom enabled", () => {
     ["ends the one of a warning left behind", BOAT.clear, "normal"],
     ["gives way to the one of a warning the boat is still at", BOAT.at1643, "warn"]
   ])("plan §7.2: an end lost at a stop %s after the next start", async (_, position, last) => {
-    // Before: forgotten at the stop, so clients went on showing the one of a warning left behind.
     globalThis.fetch = traficomFetch();
     const f = fakeApp(dir);
     const { server } = f;

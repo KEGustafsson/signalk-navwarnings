@@ -218,7 +218,6 @@ describe("startWatch", () => {
   });
 
   test("a vessel state that cannot be read is as no position: what is not reported any more ends", async () => {
-    // Before: nothing was judged, so the alert of a source switched off stayed.
     const t = host();
     const watch = startWatch(t.h);
     t.h.read = () => {
@@ -260,7 +259,7 @@ describe("startWatch", () => {
   const LOST: Change = { boat: null };
   const GONE: Change = { warnings: [] };
 
-  // Decided on 2026-12-24: the boat is where it was last known to be, for every warning.
+  // Plan §7.2, rule 1.
   test.each<[string, Change[], string[]]>([
     ["it is near a warning", [NEAR, LOST], ["warn"]],
     ["it is clear of all", [CLEAR, LOST], []],
@@ -325,7 +324,7 @@ describe("startWatch", () => {
   });
 
   test("a position counts however old it is, while the boat sails and at a start", () => {
-    // Before: with the clock ahead of GPS time each position was old, and the boat stayed at the first.
+    // With the clock ahead of GPS time each position is old.
     const t = host();
     const sails = (northNm: number): void => {
       const at = destination(BUOY, 0, northNm * NM);
@@ -356,7 +355,6 @@ describe("startWatch", () => {
   });
 
   test("a course that cannot be read leaves the position to judge by", async () => {
-    // Before: the position was dropped too, and the alert of a warning the boat had left sounded.
     let nowMs = T0;
     const t = host({ now: () => nowMs });
     t.setWarnings(IN_FORCE.map((w) => ({ ...w, validFrom: toIso(T0 + EVALUATE_EVERY_MS) })));
@@ -518,7 +516,6 @@ describe("startWatch", () => {
   });
 
   test("a notice that ends takes no other from the server, and sends none again", () => {
-    // Before: every one was removed, and those still raised were sent again, with their sound.
     const tree = new Map<string, string>();
     const sent: string[] = [];
     const own = new OwnValues(

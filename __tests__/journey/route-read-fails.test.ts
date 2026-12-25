@@ -64,7 +64,6 @@ test("a route read that fails once does not clear the alert of a warning on the 
   await jest.advanceTimersByTimeAsync(ROUTE_EVERY_MS);
   expect(problems.at(-1)).toBeUndefined();
 
-  // Before the fix: alert, normal ("no longer near the boat or its route"), alert.
   expect(notices().map((v) => `${v?.state}: ${v?.message}`)).toEqual([
     "alert: Navigational warning on the active route. TEST NAV WARN TESTNAVWARN-1-2026: TEXT OF TESTNAVWARN-1-2026. Unofficial copy: keep NAVTEX and VHF."
   ]);

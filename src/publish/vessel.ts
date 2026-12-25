@@ -1,7 +1,8 @@
 import { isPosition, type Position } from "../foundation/geometry";
 import type { Vessel } from "./relevance";
 
-/** A position, course or speed older than this is not current (plan §7.2). */
+/** A position older than this is not current. A course or speed this much older than the position
+ *  does not count (plan §7.2). */
 export const VESSEL_MAX_AGE_MS = 2 * 60_000;
 
 interface Node {
@@ -60,7 +61,7 @@ export function readVessel(
   if (position === undefined) {
     return { problem: "no vessel position" };
   }
-  // The position has GPS time. When the clock is behind it, a course with the clock's time is not old.
+  // A position can have GPS time. When the clock is behind it, a course with the clock's time is not old.
   const atMs = Math.min(takenMs(held, nowMs), nowMs);
   const cogRad = number(read("navigation.courseOverGroundTrue"), atMs);
   const sogMs = number(read("navigation.speedOverGround"), atMs);
