@@ -24,17 +24,16 @@ import { SourcePolls } from "./sources/polls";
 import { ADAPTERS } from "./sources/registry";
 import { coverage, readSources } from "./store/coverage";
 import type { IsRead } from "./store/read-sources";
-import { StateFile } from "./store/persistence";
+import { StateDatabase } from "./store/database";
 import { creditedAsNow } from "./store/reduce";
 import { WarningStore } from "./store/warning-store";
 
-/** The store and its file. One per plugin instance, kept across stop and start, so a restart
- *  neither loads a file that a save under way is about to replace nor opens a second writer. */
+/** The store and its database. One per plugin instance, kept across stop and start with what a save
+ *  that failed did not store. */
 interface Held {
   readonly store: WarningStore;
-  /** Resolves when no write is under way; rejects when the last one failed. One that fails is tried
-   *  again once. */
-  readonly written: () => Promise<void>;
+  /** At a stop: tries a save again that failed, and closes the database. */
+  readonly close: () => void;
   /** What went wrong loading or saving, by which of the two. */
   readonly problems: Map<string, string>;
   /** `refresh` shows the status again; set while the plugin runs. */
@@ -61,9 +60,20 @@ function describe(error: unknown): string {
 function openStore(app: ServerAPI): Held {
   const problems = new Map<string, string>();
   const shown: Held["shown"] = { refresh: undefined };
-  // A failed save stays in the status until a save succeeds, and the status follows
-  // the result of each write, not the request for one.
-  const saved = (problem: string | undefined): void => {
+  const file = path.join(app.getDataDirPath(), "warnings");
+  const database = new StateDatabase(`${file}.sqlite`, `${file}.json`);
+  const loaded = database.load();
+  if (loaded.problem !== undefined) {
+    problems.set("load", loaded.problem);
+  }
+  const restored = creditedAsNow(
+    loaded.state,
+    ADAPTERS.map((a) => a.descriptor)
+  );
+  const store = new WarningStore(restored, (e) => app.error(`listener: ${describe(e)}`));
+  // A failed save stays in the status until one succeeds.
+  const save = (): void => {
+    const problem = database.save(store.snapshot());
     if (problem === problems.get("save")) {
       return;
     }
@@ -74,17 +84,7 @@ function openStore(app: ServerAPI): Held {
     }
     shown.refresh?.();
   };
-  const file = new StateFile(path.join(app.getDataDirPath(), "warnings.json"), Date.now, saved);
-  const loaded = file.load();
-  if (loaded.problem !== undefined) {
-    problems.set("load", loaded.problem);
-  }
-  const restored = creditedAsNow(
-    loaded.state,
-    ADAPTERS.map((a) => a.descriptor)
-  );
-  const store = new WarningStore(restored, (e) => app.error(`listener: ${describe(e)}`));
-  store.onChange(() => file.save(store.snapshot()));
+  store.onChange(save);
   // Warning notes and regions are served by the providers only, never sent as deltas: the
   // server would keep each one in its data tree, and a withdrawn one as `null` (plan §7.1).
   const own = new OwnValues(
@@ -96,21 +96,18 @@ function openStore(app: ServerAPI): Held {
   // A server that keeps its values across a restart still holds what an earlier run sent:
   // notes, regions and notifications that ended since. They are removed, not overwritten.
   own.removeAll();
-  const written = async (): Promise<void> => {
-    await file.idle();
-    const failed = problems.get("save");
-    if (failed !== undefined) {
-      // Told now: the server may not wait until the second try has ended.
-      app.error(`${failed}; trying again`);
-      file.save(store.snapshot());
-      await file.idle();
+  const close = (): void => {
+    if (problems.has("save")) {
+      save();
     }
+    // A plugin that is stopped shows no status of its own.
     const problem = problems.get("save");
     if (problem !== undefined) {
-      throw new Error(problem);
+      app.error(problem);
     }
+    database.close();
   };
-  return { store, written, problems, shown, own, boat: { last: undefined } };
+  return { store, close, problems, shown, own, boat: { last: undefined } };
 }
 
 /**
@@ -309,26 +306,9 @@ function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
       held.shown.refresh = undefined;
       watch.stop();
       held.own.stop();
+      held.close();
     }
   };
-}
-
-/**
- * What the server waits for after a stop: before it exits the last write (plan §6.4), and before it
- * starts the plugin again nothing, since a disk that hangs would keep the plugin off. A write that
- * fails then is logged: a plugin that is stopped shows no status of its own.
- */
-function lastWrite(
-  app: ServerAPI,
-  held: Held | undefined,
-  reason: string | undefined
-): Promise<void> | undefined {
-  const written = held?.written();
-  if (reason === "shutdown") {
-    return written;
-  }
-  written?.catch((e: unknown) => app.error(describe(e)));
-  return undefined;
 }
 
 /** Saves the plugin's settings; rejects when the server cannot. */
@@ -444,11 +424,10 @@ function navWarnings(app: ServerAPI): Plugin {
         saveRegrouped(moved, held);
       }
     },
-    stop: (options) => {
+    stop: () => {
       lifecycle += 1;
       runtime?.stop();
       runtime = undefined;
-      return lastWrite(app, held, options?.reason);
     },
     registerWithRouter: (router) => {
       registerRoutes(router as unknown as RouterLike, {

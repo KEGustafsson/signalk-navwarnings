@@ -1111,16 +1111,15 @@ incomplete: its new warnings are added, nothing is withdrawn (invariant 1). So d
 adapter cannot map to a warning, since the warning it stood for cannot be told from an absent
 one, and so does an adapter that throws.
 
-A complete read that lists no warning, of a source that lists warnings the store holds, is taken
-as incomplete (`emptyUnconfirmed`) until the next read is an empty list too. A service that
-answers with an empty list while it rebuilds its index, or a status value renamed so that a
-query matches nothing, would otherwise withdraw every warning the source gave while the source
-shows as current. The store applies this to every source (`reduce.ts`); a source with nothing
-listed takes an empty list at once, and PING's series wait for a second empty list in any case
-(§2.22). A source with no warnings in force is therefore `failing` for one interval after its
-last warning ends, and says why. The two empty lists must be read in one run: a held empty list
-saved in `warnings.json` is loaded as a missing completeness marker, since a read after it may
-not have reached the file.
+A complete read that lists no warning, of a source that lists warnings the store holds, is taken as
+incomplete (`emptyUnconfirmed`) until the next read is an empty list too. A service that answers
+with an empty list while it rebuilds its index, or a status value renamed so that a query matches
+nothing, would otherwise withdraw every warning the source gave while the source shows as current.
+The store applies this to every source (`reduce.ts`); a source with nothing listed takes an empty
+list at once, and PING's series wait for a second empty list in any case (§2.22). A source with no
+warnings in force is therefore `failing` for one interval after its last warning ends, and says why.
+The two empty lists must be read in one run: a held empty list saved in the database is loaded as a
+missing completeness marker, since the save of a read after it may have failed.
 
 A page that states the time it is as of is no complete list when that time is older than its
 source allows: 7 days for the Sjöfartsverket, UKHO and HHI pages, whose time moves when a warning
@@ -1194,23 +1193,37 @@ cancellation comes before every other state.
 
 ### 6.4 Persistence
 
-The store is written to `warnings.json` in the plugin's data directory after every read, by
-write-then-rename, flushed to the disk before the rename, and read at start, so a restart away from
-the network keeps what was known, with each report's last-seen time. The file holds every warning.
-On 2026-12-22 that was 59 MB a day with 8 sources of the Baltic on, 0.4 GB with the 6 for the coasts
-of the United States and 11 GB with all 46, which an SSD takes for decades and an SD card may not. A
-write that failed is tried again once at a stop. At a shutdown the stop ends when the last write
-has, and fails when it failed: signalk-server 2.38.2 waits for it before it exits, for up to 6 s,
-and logs a failure that comes by then. Any other stop ends at once, since the server starts the
-plugin again only after it, and the next start goes on with the same store and writer; the plugin
-then logs a write that fails, having no status to show it in. The file carries a version. A file
-that is damaged or of another version is renamed to `warnings.json.unreadable`, the store starts
-empty and the plugin status says so. With one that cannot be read the store starts empty too, and
-the status says so; it stays in its place until the next save replaces it, as does one that cannot
-be renamed. At start each stored report takes the attribution and licence its source's descriptor
-now gives (invariant 6), so a report no read updates, one the source has withdrawn, does not keep
-those of the version that stored it. This holds for a disabled source too, as its descriptor is
-known; only a report from a source this version does not know keeps its own.
+The store is kept in a SQLite database, `warnings.sqlite`, in the plugin's data directory, and read
+at start, so a restart away from the network keeps what was known, with each report's last-seen
+time. SQLite is built into Node 24, so this needs no package. A row holds a warning with all its
+reports, and a row what is known of a source. A report that its source listed when it was last read
+whole has no time of its own there, so a whole read that finds everything as it was writes one row.
+Only the first after a start writes the warnings of its source once more, since they are loaded with
+their fields in another order.
+
+After each read the rows that changed are written in one transaction, to a log that is on the disk
+before the save returns (`journal_mode = WAL`, `synchronous = FULL`), so a power cut leaves the last
+save, or all of one that was under way. The server waits for the disk meanwhile. On 2026-12-25, on
+the development container, with the warnings of 2026-12-22 and reads that found nothing new, a save
+took about 1 ms, with 4 MB a day for 8 sources of the Baltic and 21 MB for all 46. The one file that
+held everything up to 0.1.1 took 59 MB and 11 GB. Not measured on a Pi 4.
+
+A save that fails stays in the status until one succeeds, and that one writes all rows, since what
+the failed one wrote is not certain. It is tried again at a stop, and logged when it fails then: a
+plugin that is stopped shows no status of its own. The stop closes the database.
+
+The database carries a version (`user_version`). One that cannot be used, since it is damaged,
+empty, of another version or cannot be opened, is renamed to `warnings.sqlite.unreadable`, the store
+starts empty and the plugin status says so. On a disk that is full or cannot be written SQLite
+cannot open its log, so the database is read without it, and the status says so when that may lack
+the last changes. `warnings.json`, which held the store up to 0.1.1, is read when there is no
+database, and removed when a save has stored its content; a damaged one is renamed to
+`warnings.json.unreadable`. A version of the plugin before this one does not read the database.
+
+At start each stored report takes the attribution and licence its source's descriptor now gives
+(invariant 6), so a report no read updates, one the source has withdrawn, does not keep those of the
+version that stored it. This holds for a disabled source too, as its descriptor is known; only a
+report from a source this version does not know keeps its own.
 
 ### 6.5 Sources that are not read
 
@@ -1224,7 +1237,7 @@ of its that states no end time would stay in force for good.
   warning that only such sources report is not on the chart, raises no notification and is not in
   the REST answers or the warnings service.
 - **The store keeps them.** Nothing leaves the store because a source is switched off
-  (invariant 1), and `warnings.json` still holds every report. When the source is switched on
+  (invariant 1), and the database still holds every report. When the source is switched on
   again its reports count again at once. The source's state follows its last read as for any
   source: `failing` when its last attempt failed, even when its last complete read is recent;
   otherwise `current` when its last complete read is within its stale time, as after a short time
@@ -1833,7 +1846,7 @@ select the warning areas sees none, and the plugin status cannot tell.
 - **`JCG NAVTEX` authority:** whether it is the right key authority for the Coast Guard's NAVTEX numbers, and how a receiver's NAVTEX message maps to it.
 - **PING over SECOM:** whether to read PING's S-124 over SECOM instead of the REST API v2 once it is no longer experimental: it is the same S-124, as base64 ZIP exchange sets, one per warning (§2.22).
 - **NGA's address after the outage:** whether the daily memoranda stay at `apology_objects/` once the MSI portal is back, or the adapter should read them, or the `broadcast-warn` JSON, from the portal's API (§2.21). The address read failing shows as a failing source.
-- **Remembering emptied years:** whether the count of each year's list should be stored in `warnings.json`, so the first read after a restart can also tell an emptied year from a failed answer.
+- **Remembering emptied years:** whether the count of each year's list should be stored in the database, so the first read after a restart can also tell an emptied year from a failed answer.
 - **GeoJSON service:** whether the visual page's GeoJSON service gives source geometry for `visual=1` warnings.
 - **Automated reading:** whether JHOD accepts it at a 30-minute interval (17 POSTs a read per source). The terms allow free use and do not mention automated access.
 - Under which terms NAVCEN's MSI files may be read automatically and kept in `fixtures/`: the service states none, and the site's home and Maritime Safety Information pages answered HTTP 403 (§2.20).

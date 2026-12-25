@@ -12,19 +12,25 @@ import type { Cancellation, SourceHealth, StoreState, WarningRecord } from "./st
 /** Raised when the stored form changes in a way an older reader cannot use. */
 export const STATE_VERSION = 1;
 
-/** The stored form: plain JSON, maps written as arrays. */
-export function encodeState(state: StoreState, savedAt: IsoTime): unknown {
-  return {
-    version: STATE_VERSION,
-    savedAt,
-    warnings: [...state.warnings.values()].map((record) => ({
-      key: record.key,
-      ...(record.cancelled === undefined ? {} : { cancelled: record.cancelled }),
-      reports: [...record.reports.values()]
-    })),
-    sources: [...state.sources].map(([sourceId, health]) => ({ sourceId, ...health }))
-  };
-}
+/** The stored form of an item of a state. */
+export type RowOf<V> = (item: V, id: string, state: StoreState) => string;
+
+export const healthRow: RowOf<SourceHealth> = (health, sourceId) =>
+  JSON.stringify({ sourceId, ...health });
+
+/**
+ * A report that its source listed when it was last read whole has no `lastSeen`, so that a whole
+ * read that finds everything as it was changes the row of the source alone.
+ */
+export const recordRow: RowOf<WarningRecord> = (record, _, { sources }) =>
+  JSON.stringify({
+    ...record,
+    reports: [...record.reports.values()].map((r) =>
+      r.withdrawnAt === undefined && r.lastSeen === sources.get(r.sourceId)?.lastCompleteRead
+        ? { ...r, lastSeen: undefined }
+        : r
+    )
+  });
 
 class Invalid extends Error {}
 
@@ -177,14 +183,15 @@ function cancelsSince(
   return since;
 }
 
-function report(value: unknown, what: string): WarningReport {
+function report(value: unknown, what: string, sources: StoreState["sources"]): WarningReport {
   const r = object(value, what);
   const seen = observation(r.observation, what);
+  const sourceId = string(r.sourceId, `${what} source`);
   return compact({
-    sourceId: string(r.sourceId, `${what} source`),
+    sourceId,
     observation: seen,
     firstSeen: time(r.firstSeen, `${what} firstSeen`),
-    lastSeen: time(r.lastSeen, `${what} lastSeen`),
+    lastSeen: time(r.lastSeen ?? sources.get(sourceId)?.lastCompleteRead, `${what} lastSeen`),
     cancelsSince: cancelsSince(r.cancelsSince, seen.cancels, what),
     withdrawnAt: optional(r.withdrawnAt, (v) => time(v, `${what} withdrawnAt`)),
     attribution: string(r.attribution, `${what} attribution`),
@@ -204,12 +211,12 @@ function cancellation(value: unknown, target: WarningKey): Cancellation {
   return { by, at: time(c.at, `${target} cancelled at`) };
 }
 
-function record(value: unknown): WarningRecord {
+function record(value: unknown, sources: StoreState["sources"]): WarningRecord {
   const w = object(value, "warning");
   const k = key(w.key, "warning key");
   const reports = new Map<string, WarningReport>();
   for (const item of array(w.reports, `${k} reports`)) {
-    const r = report(item, `${k} report`);
+    const r = report(item, `${k} report`, sources);
     if (r.observation.key !== k) {
       fail(`${k} holds a report of ${r.observation.key}`);
     }
@@ -226,9 +233,9 @@ function record(value: unknown): WarningRecord {
 }
 
 /**
- * A saved empty list confirms nothing after a restart (plan §6.1): a later read of the run that
- * saved it may not have reached the file, so the two empty lists may not be consecutive. It is
- * loaded as a missing completeness marker, so the next empty list is held again.
+ * A saved empty list confirms nothing after a restart (plan §6.1): the save of a later read may have
+ * failed, so the two empty lists may not be consecutive. It is loaded as a missing completeness
+ * marker, so the next empty list is held again.
  */
 function loadedKind(kind: string): string {
   return kind === "emptyUnconfirmed" ? "completenessMarker" : kind;
@@ -273,22 +280,13 @@ export type Decoded =
   | { readonly ok: true; readonly state: StoreState }
   | { readonly ok: false; readonly problem: string };
 
-/** Reads the stored form back. Any field that is not what `encodeState` writes refuses the
- *  whole file with the reason, so a damaged file is reported and never half used. */
+/** Reads the stored form back: the rows of each table, or the file of version 0.1. Any field that
+ *  the plugin does not write refuses all of it with the reason, so it is never half used. */
 export function decodeState(value: unknown): Decoded {
   try {
     const file = object(value, "the file");
     if (file.version !== STATE_VERSION) {
       return { ok: false, problem: `stored version ${String(file.version)} is not supported` };
-    }
-    const warnings = new Map<WarningKey, WarningRecord>();
-    for (const item of array(file.warnings, "warnings")) {
-      const r = record(item);
-      // A second record would replace the first without a trace.
-      if (warnings.has(r.key)) {
-        fail(`${r.key} is stored twice`);
-      }
-      warnings.set(r.key, r);
     }
     const sources = new Map<string, SourceHealth>();
     for (const item of array(file.sources, "sources")) {
@@ -297,6 +295,15 @@ export function decodeState(value: unknown): Decoded {
         fail(`source ${sourceId} is stored twice`);
       }
       sources.set(sourceId, h);
+    }
+    const warnings = new Map<WarningKey, WarningRecord>();
+    for (const item of array(file.warnings, "warnings")) {
+      const r = record(item, sources);
+      // A second record would replace the first without a trace.
+      if (warnings.has(r.key)) {
+        fail(`${r.key} is stored twice`);
+      }
+      warnings.set(r.key, r);
     }
     return { ok: true, state: { warnings, sources } };
   } catch (error) {
