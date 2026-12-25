@@ -113,3 +113,15 @@ test("a stretch that goes out from a position, and the ice behind an iceberg lim
     'the shapes do not show all the text states: "ICEBERG LIMIT" is the sea on one side of a line, which is not drawn'
   ]);
 });
+
+test.each([
+  // USCG MSI 42857/2026 and 58040/2026.
+  ["THENCE RETURNING ALONG THE MANHATTAN SHORELINE TO THE BEGINNING POINT"],
+  ["AND NORTH ALONG THE SHORELINE TO THE POINT OF ORIGIN"]
+])("a shore that closes an area is named: %s", (words) => {
+  const text = `AREA BOUNDED BY ${A}, 11-00.0N 020-00.0E, 11-00.0N 021-00.0E ${words}`;
+  // Before the fix: the area, closed with a straight side, and no word of the shore.
+  expect(locateText(text, "en", WORLD).unlocatedReason).toContain(
+    'SHORELINE" is a coast that bounds the area, which is not drawn'
+  );
+});

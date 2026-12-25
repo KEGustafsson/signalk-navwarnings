@@ -36,6 +36,7 @@ test.each<[string, (n: number) => string]>([
   ["one not read before each", (n) => fill("N5500 E02000 UNLIT. PSN 55-00N 020-00E UNLIT. ", n)],
   ["many not read before one", (n) => `${fill("N5500 E02000 UNLIT. ", n)}PSN 55-00N 020-00E`],
   ["lettered radii between two positions", (n) => `${A} ${fill("B) RADIUS: 5 NM. ", n)}${A}`],
+  ["words after a number and a radius", (n) => `${A} B) ${fill("UNLIT ", n)}RADIUS 2 NM ${A}`],
   ["radii, each drawn", (n) => fill(`WITHIN 2 NM OF ${A}. `, n)],
   ["radii without a position", (n) => fill("RADIUS 2 NM. ", n)],
   ["one radius for a long list", (n) => fill(`WITHIN 5 NM OF: A. ${A} B. ${A} `, n)],
@@ -132,6 +133,8 @@ test("a long run of spaces between any two words is read in time linear in its l
     `REPAIR OF NO. 2 CABLE BETWEEN BUOYS IN ${A} AND ${B}`,
     `WITHIN A CIRCLE WITH A RADIUS OF 2 NM CENTRED ON ${A}`,
     `AREA WITH RADIUS 2 NM, PSN ${A} B. ${B}`,
+    `AREA BOUNDED BY RHUMB LINES JOINING ${A} (A) AND ${B} (B)`,
+    `30 METRES OF CABLE IN ${A} UNLIT, RADIUS 2 NM, ${B}`,
     `${A}. RADIUS 2 MILES FROM THE POSITION PROHIBITED`,
     `UNTIL 31 DEC 2026 500 M RADIUS AROUND ${A} WIDE BERTH OF 5 CABLES REQUESTED`,
     `CANCEL THIS MSG 121200 UTC DEC 26. CANCEL WZ 12/26, 13/26 AND NAVAREA I 14/26.`

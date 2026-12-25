@@ -90,7 +90,8 @@ test("each radius is that of the position it is written with, and of no other wh
       "DANGER # AROUND @",
       "WRECK @ # RADIUS"
     ],
-    ...["BUOY @, RADIUS #", "RIG @ (RADIUS #)", "SHOAL @ WITH RADIUS #", "RIG @. RADIUS #"]
+    ...["BUOY @, RADIUS #", "RIG @ (RADIUS #)", "SHOAL @ WITH RADIUS #", "RIG @. RADIUS #"],
+    ...["RIG @ UNLIT, RADIUS #", "LIGHT @ FL (2) 10S # RADIUS", "WRECK @ (MARKED) WITHIN #"]
   ];
   const others = ["WRECK @", "WITHIN # EITHER SIDE OF @", "WITHIN # CLEAR OF @", "KEEP # OFF @"];
   fc.assert(
@@ -122,7 +123,10 @@ test("each radius is that of the position it is written with, and of no other wh
 });
 
 test("lettered positions are the corners of one shape, or each an item when one is a circle or a list", () => {
-  const areas = ["IN AREAS ", "AREAS BOUNDED BY ", "DANGER AREAS: ", "WITHIN THE LIMITS "];
+  const areas = [
+    ...["IN AREAS ", "AREAS BOUNDED BY ", "DANGER AREAS: ", "WITHIN THE LIMITS "],
+    ...["AREAS BOUNDED BY RHUMB LINES JOINING ", "WITHIN SECTORS 5 AND 6: "]
+  ];
   const lines = [
     "DOTTED LINES THROUGH ",
     "ALONG LINES ",
@@ -154,7 +158,8 @@ test("lettered positions are the corners of one shape, or each an item when one 
       fc.constantFrom(...marks),
       fc.constantFrom(" ", ", ", " TO ", "\n"),
       fc.array(fc.constantFrom(" ", "\n", "; ", ", ", ". "), { minLength: 4 }),
-      (heading, items, mark, separator, joints) => {
+      fc.boolean(),
+      (heading, items, mark, separator, joints, behind) => {
         const area = areas.includes(heading);
         const apart = items.some(([n, form]) => n > 1 || form !== null);
         // After a first corner that is not read, two at the end may be the last and the first again.
@@ -179,24 +184,27 @@ test("lettered positions are the corners of one shape, or each an item when one 
           const text = (form ?? "@").replace("#", "2 NM").replace("@", written[0] ?? "");
           const circle = read.map((p) => name("circle", [p.at], "2.0"));
           return {
-            text: label + text,
+            // The letters of corners may stand after them.
+            text: behind && !apart ? `${text} ${label.trim()}` : label + text,
             shapes: form === null ? points(read) : circle,
             more: damage !== undefined
           };
         });
         // Beside a circle, letters may number corners all the same: that no shape joins them is said.
-        const runs: boolean[][] = [[]];
-        for (const [n, form] of items) {
-          const circle = n === 1 ? form : null;
+        const runs: (typeof items)[] = [[]];
+        for (const item of items) {
+          const circle = item[0] === 1 ? item[1] : null;
           if (circle?.startsWith("@") === false) {
             runs.push([]);
           }
-          runs.at(-1)?.push(n === 1 && circle === null);
+          runs.at(-1)?.push(item);
           if (circle?.startsWith("@")) {
             runs.push([]);
           }
         }
-        const unsure = runs.some((run) => run.length > 1 && !run.includes(false));
+        const unsure = runs.some(
+          (run) => run.every(([n]) => n === 1) && run.filter(([, form]) => form === null).length > 1
+        );
         const own = parts.map((p, i): Part => (i === 0 && unsure ? { ...p, more: true } : p));
         // All together the corners of one shape, if each is read and they are enough for one.
         const ats = items.flatMap((_, i) => places(i, 1).map((p) => p.at));

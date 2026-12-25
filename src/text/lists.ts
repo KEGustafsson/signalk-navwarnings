@@ -21,7 +21,10 @@ const PIECES = new RegExp(
     String.raw`(?:^|(?<=[\s,;/.:]))\(?(?:(?:0(?=\d[.)]))?(?<number>\d{1,2}|[A-Z])[.)](?![A-Z]?\d)|(?<letter>[A-Z])(?::|[ \t]?-(?![A-Z])))`,
     String.raw`(?<=\n[ \t]*)(?<alone>[A-Z])(?=[ \t]*\r?\n)`,
     String.raw`\b(?:AND|TO|THENCE|THEN|BACK|VIA|THROUGH|PSN|POSN?|POSITIONS?|WGS[ -]?84)\b`,
-    String.raw`\([^()\d\x01]{1,40}\)`,
+    // A note, `(SE CORNER)`, `(BUOY NO 7)`.
+    String.raw`\((?:[^()\d\x01]{1,40}|(?=[^()]*[A-Z]{2})[^()\x01]{1,40})\)`,
+    // A light's or a racon's own number or letters: `FL (2) 10S`, `RACON (K)`.
+    String.raw`(?<light>\b(?:RACON|MO|[VUI]?Q|L?FL|OC)\.?\s?\([A-Z\d+]{1,5}\))`,
     // A letter alone is no word, nor are two of these: they may be what is left of a coordinate,
     // `020-08 EE`, or name a corner, `SW`.
     String.raw`(?<radius>\x01)|(?<figures>\w*\d\w*)|(?<word>(?![NSEWO]{2}\b)\w{2,})`
@@ -38,19 +41,20 @@ export interface Gap {
 }
 
 /** Whether `label` is the next number or letter after `last`. The first may be missing: `a 2. b`. */
-const isNext = (last: string | undefined, label: string): boolean =>
+export const isNext = (last: string | undefined, label: string): boolean =>
   last === undefined
     ? label === "2" || label === "B"
     : label ===
       (/\d/.test(last) ? String(Number(last) + 1) : String.fromCharCode(last.charCodeAt(0) + 1));
 
-/** Whether `label` is the first number or letter of another list. */
+/** Whether `label` is the first number or letter of a list. */
 const isFirst = (label: string | undefined): boolean => label === "1" || label === "A";
 const labelIn = (g: Readonly<Record<string, string | undefined>>): string | undefined =>
   g.number ?? g.letter ?? g.alone;
 const CODES = [
   ["radius", "r"],
   ["word", "w"],
+  ["light", "w"],
   ["figures", "9"]
 ] as const;
 
@@ -87,6 +91,8 @@ export function readGap(gap: string, list?: { last: string | undefined }): Gap {
 export interface Member {
   readonly at: Place;
   readonly label: string | undefined;
+  /** The last number or letter before it, also with words after that: `1) LIGHT a`. */
+  readonly last: string | undefined;
   /** The code of the text before it, back to the position before. */
   readonly before: string;
 }
@@ -121,36 +127,44 @@ export function marked(text: string, radii: readonly Span[]): string {
   return out + text.slice(at);
 }
 
+/** Whether `label` after the positions of a list starts another one. It does not after a single position
+ *  without another number or letter: in `a (A) b (B)` they stand after the positions. */
+const startsAnew = ([first, second]: readonly Member[], label: string | undefined): boolean =>
+  isFirst(label) && (second !== undefined || (first?.label ?? label) !== label);
+
+/** Adds a member to its list. Two not read with no number or letter between them are pieces of one. */
+function add(members: Member[], next: Member): void {
+  const before = members.at(-1);
+  if (before && next.label === undefined && !before.at.position && !next.at.position) {
+    members[members.length - 1] = { ...before, at: { ...next.at, start: before.at.start } };
+  } else {
+    members.push(next);
+  }
+}
+
 /**
  * The lists of `text`, read by `marked`, of all its positions in their order. One ends at any word or
  * radius, at the first number or letter of another list, and where an item starts within an item
- * (`2. A.`). Two not read with no number or letter between them are pieces of one.
+ * (`2. A.`).
  */
 export function lists(text: string, all: readonly Place[]): List[] {
   const out: { members: Member[]; goesOn: boolean }[] = [];
   let end = 0;
   let last: string | undefined;
   for (const at of all) {
-    const list = out.at(-1);
-    const { code, label, goesOn } = readGap(text.slice(end, at.start), list && { last });
-    const member = list?.members.at(-1);
-    if (list !== undefined && /^9*(?:L9*)?$/.test(code) && !isFirst(label)) {
-      if (label === undefined && member && !member.at.position && !at.position) {
-        list.members[list.members.length - 1] = {
-          ...member,
-          at: { ...at, start: member.at.start }
-        };
-      } else {
-        list.members.push({ at, label, before: code });
-      }
-      last = label ?? last;
+    const members = out.at(-1)?.members;
+    const { code, label, goesOn } = readGap(text.slice(end, at.start), members && { last });
+    const joins = /^9*(?:L9*)?$/.test(code) && !startsAnew(members ?? [], label);
+    last = joins ? (label ?? last) : label;
+    if (members !== undefined && joins) {
+      add(members, { at, label, last, before: code });
     } else {
-      const own = code.endsWith("L") ? label : undefined;
+      // `DEPTH 20 M. POSITIONS: a`: a letter after figures is a unit.
+      const own = /(?:^|[^9])L$/.test(code) ? label : undefined;
       out.push({
-        members: [{ at, label: own, before: code }],
+        members: [{ at, label: own, last, before: code }],
         goesOn: goesOn && /L(?:r.*)?$/.test(code)
       });
-      last = label;
     }
     end = at.end;
   }

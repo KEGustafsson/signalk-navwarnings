@@ -32,6 +32,7 @@ test("notes, brackets and words that lead on between the corners keep the area w
     ", THEN ",
     " (NW CORNER), ",
     " (NE), ",
+    " (BUOY NO 7), ",
     " SE ",
     " (POINT OF ORIGIN) ",
     " WGS84, ",
@@ -59,6 +60,52 @@ test("notes, brackets and words that lead on between the corners keep the area w
   );
   // Before the fix: `a, b, c (SE CORNER), d` was an area of three corners and a point.
   expect(wrong).toEqual([]);
+});
+
+test("a first or last corner in a notation that is not read leaves points, and is named", () => {
+  for (const lost of ["5510.4 02011.6", "551024 0201136", "55.1733 20.1933", "55N 020E"]) {
+    for (const text of [
+      `AREA BOUNDED BY ${lost}, ${B}, ${C}, ${D}`,
+      `AREA BOUNDED BY A. ${A} B. ${B} C. ${C} D. ${lost}`,
+      `PIPELINE FROM ${lost} TO ${B} TO ${C}`
+    ]) {
+      const { unlocatedReason } = read(text);
+      // Before the fix: the shape of the others, with no word of it.
+      expect([text, new Set(sizes(text))]).toEqual([text, new Set(["Point"])]);
+      expect(unlocatedReason).toContain(`"${lost}" is a position in a notation that is not read`);
+    }
+  }
+});
+
+test("numbers and letters may stand after the corners, or start over at each", () => {
+  const wrong: string[] = [];
+  for (const [heading, want] of [
+    ["AREA BOUNDED BY: ", "Polygon 4"],
+    ["SURVEY AREA. DEPTH 20 M. POSITIONS: ", "Polygon 4"],
+    ["LINE JOINING ", "LineString 4"]
+  ] as const) {
+    for (const mark of [" (A)", " A)", " A.", " A:", " (1)", " 1)", " 1."]) {
+      for (const joint of [" ", ", ", "\n", " - ", " AND "]) {
+        const list = CORNERS.map(
+          (c, i) => c + mark.replace(/[A1]/, (m) => (m === "A" ? "ABCD" : "1234")[i] ?? "")
+        );
+        const text = heading + list.join(joint);
+        const { unlocatedReason } = read(text);
+        if (sizes(text).join() !== want || unlocatedReason !== undefined) {
+          wrong.push(`${text}: ${sizes(text).join()} ${unlocatedReason ?? ""}`);
+        }
+        // One that is not read is a corner all the same.
+        const lost = read(text.replace(A, "10X00.0N 020-00.0E"));
+        if (lost.geometry.length !== 3 || lost.unlocatedReason?.includes("not drawn") !== true) {
+          wrong.push(`${text} without its first corner`);
+        }
+      }
+    }
+  }
+  // Before the fix: the first corner a point, and an area of the other three with no word of it.
+  expect(wrong).toEqual([]);
+  // A slip in the numbers leaves points, and says so.
+  expect(read(`AREA BOUNDED BY 1. ${A} 1. ${B} 1. ${C}`).unlocatedReason).toContain("is an area");
 });
 
 test("no area is drawn without a corner whose hemisphere letter is doubled or has another beside it", () => {

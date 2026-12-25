@@ -64,17 +64,35 @@ function startsAt(text: string, at: number, line = false): boolean {
 }
 
 /**
+ * The series a cancellation names without `NAV WARN`, each with the authority its keys are made
+ * from: `CANCEL NAVAREA III 0122/22` is `NAVAREAIII-122-2022`, `CANCEL AUSCOAST WARNING 380/26`
+ * `AUSCOASTWARNING-380-2026`, `CANCEL SEA SAFETY MESSAGE 038/26` `SEASAFETYMESSAGE-38-2026`,
+ * `CANCEL WZ 689/26` `WZ-689-2026`, `CANCEL HYDROPAC 1586/26` `HYDROPAC-1586-2026`. The keys are
+ * those the adapters of these series make.
+ */
+const SERIES: readonly (readonly [written: string, authority: (m: RegExpMatchArray) => string])[] =
+  [
+    [String.raw`NAVAREA\s+([IVX]{1,5})`, (m) => `NAVAREA ${m[1] ?? ""}`],
+    [String.raw`AUSCOAST(?:\s+WARNINGS?)?`, () => "AUSCOAST WARNING"],
+    [String.raw`SEA\s+SAFETY\s+MESSAGES?`, () => "SEA SAFETY MESSAGE"],
+    [String.raw`WZ`, () => "WZ"],
+    [String.raw`HYDRO(LANT|PAC|ARC)`, (m) => `HYDRO${m[1] ?? ""}`]
+  ];
+/** What stands before the number of a warning: the name of its series, not the `FROM` of `FROM 24/12`. */
+const NAMES = String.raw`(?:(?:[A-Z][A-Z'-]*\s+){0,3}?NAV\s+WARN(?:INGS?|S)?|${SERIES.map(([written]) => written).join("|")})`;
+
+/**
  * What may follow what a sentence cancels: `BY TEST IN THE SYSTEM` (IHM NAVAREA III), other things it
  * cancels, `AND THIS PARAGRAPH`, `, NAVAREA XVII 2/26`, and then its end: a stop, the end of the
- * text, or a new line with the next number, the next field (`AIDS: PITT ISLAND RACON`), another
- * `CANCEL` or `NNNN`.
+ * text, or a new line with the next number, the next field (`AIDS: PITT ISLAND RACON`, but not
+ * `EFFECTIVE: 121200 UTC`), another `CANCEL` or `NNNN`.
  * No run of white space can be read in two ways, so a long one takes no longer than its length.
  */
 const SENTENCE_END = new RegExp(
   [
     String.raw`(?:\s+BY\s+TEST\s+IN\s+THE\s+SYSTEM)?`,
-    String.raw`(?:(?:\s*,\s*(?:AND\s+)?|\s+AND\s+)(?:THIS\s+[A-Z]+|(?:[A-Z]+\s+){1,4}\d{1,4}(?:\([A-Z]\))?\/\d{2,4})){0,20}`,
-    String.raw`(?:\s*(?:$|\.)|[^\S\n]*\n\s*(?:[A-Z]+:|\d{1,2}[.)]|CANCEL\b|NNNN))`
+    String.raw`(?:(?:\s*,\s*(?:AND\s+)?|\s+AND\s+)(?:THIS\s+[A-Z]+|${NAMES}\s+\d{1,4}(?:\([A-Z]\))?\/\d{2,4})){0,20}`,
+    String.raw`(?:\s*(?:$|\.)|[^\S\n]*\n\s*(?:[A-Z]+:(?!\s*\d)|\d{1,2}[.)]|CANCEL\b|NNNN))`
   ].join(""),
   "y"
 );
@@ -137,21 +155,6 @@ export function readCancelTimes(text: string): DateTimeGroup[] {
   });
 }
 
-/**
- * The series a cancellation names without `NAV WARN`, each with the authority its keys are made
- * from: `CANCEL NAVAREA III 0122/22` is `NAVAREAIII-122-2022`, `CANCEL AUSCOAST WARNING 380/26`
- * `AUSCOASTWARNING-380-2026`, `CANCEL SEA SAFETY MESSAGE 038/26` `SEASAFETYMESSAGE-38-2026`,
- * `CANCEL WZ 689/26` `WZ-689-2026`, `CANCEL HYDROPAC 1586/26` `HYDROPAC-1586-2026`. The keys are
- * those the adapters of these series make.
- */
-const SERIES: readonly (readonly [written: string, authority: (m: RegExpMatchArray) => string])[] =
-  [
-    [String.raw`NAVAREA\s+([IVX]{1,5})`, (m) => `NAVAREA ${m[1] ?? ""}`],
-    [String.raw`AUSCOAST(?:\s+WARNINGS?)?`, () => "AUSCOAST WARNING"],
-    [String.raw`SEA\s+SAFETY\s+MESSAGES?`, () => "SEA SAFETY MESSAGE"],
-    [String.raw`WZ`, () => "WZ"],
-    [String.raw`HYDRO(LANT|PAC|ARC)`, (m) => `HYDRO${m[1] ?? ""}`]
-  ];
 const SERIES_NUMBER = String.raw`(\d{1,4})\/(\d{4}|\d{2})(?!\d)`;
 const SERIES_NUMBERS = new RegExp(SERIES_NUMBER, "g");
 const CANCEL_SERIES = SERIES.map(

@@ -43,7 +43,12 @@ test("a part, a condition and a time each leave the warnings named in force", ()
         "- 011200 UTC JAN 27",
         "01 JAN 2027",
         "IN 2 DAYS",
-        "UNTIL 1200 UTC"
+        "UNTIL 1200 UTC",
+        // No numbers of other warnings, and no next field of the text.
+        "FROM 24/12.",
+        "EFFECTIVE FROM 24/12",
+        "AND AFTER 24/12.",
+        "EFFECTIVE: 121200 UTC DEC 26"
       ),
       fc.constantFrom(" ", ", ", "\n"),
       (numbers, after, gap) => {
@@ -74,7 +79,9 @@ test("a whole warning is still cancelled", () => {
     "BUOY RED UNLIT. CANCEL NAV WARN 516/26",
     "2. CANCEL NAV WARN 516/26.\n3. PARA 1 REFERS.",
     "CANCEL NAV WARN 516/26\n3. PARA 1 REFERS",
-    "CANCEL NAV WARN 516/26\nNNNN"
+    "CANCEL NAV WARN 516/26\nNNNN",
+    "CANCEL NAV WARN 516/26, NAVAREA XVII 2/26 AND WZ 700/26.",
+    "CANCEL NAV WARN 516/26\nAIDS: PITT ISLAND RACON"
   ]) {
     expect([text, readCancelledWarnings(text, own)]).toEqual([text, [key]]);
   }

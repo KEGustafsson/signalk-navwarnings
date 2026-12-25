@@ -1,8 +1,9 @@
 import { linesCross } from "../foundation/distance";
 import { EARTH_RADIUS_M, type Position, type WarningShape } from "../foundation/geometry";
-import type { Distance } from "./distance";
+import { LENGTH, type Distance } from "./distance";
 import {
   crosses,
+  isNext,
   items,
   lettered,
   lists,
@@ -53,36 +54,38 @@ export function circle(centre: Position, metres: number): Position[] {
   return first === undefined ? ring : [...ring, first];
 }
 
-/** `BOUNDED BY`, and the words that mean it, with what may follow them: `BOUND BY LINES JOINING`. */
-const BOUNDED = String.raw`(?:(?:BOUND(?:ED)?|DELIMITED|ENCLOSED|ENCOMPASSED)\s+BY|(?:BY|WITHIN|INSIDE)(?=(?:\s+(?:THE|AN?|STRAIGHT))*\s+LINES?\b))(?:[\s:]+(?:THE|AN?|STRAIGHT|LINES?|JOINING|CONNECTING)\b)*`;
+/** `BOUNDED BY`, and the words that mean it, with the lines after them: `BOUND BY RHUMB LINES JOINING`. */
+const BOUNDED = String.raw`(?:(?:BOUND(?:ED)?|DELIMITED|ENCLOSED|ENCOMPASSED)\s+BY(?:(?:[\s:]+[A-Z-]+){0,4}?[\s:]+LINES?\s+(?:JOINING|CONNECTING))?|(?:BY|WITHIN|INSIDE)(?:\s+(?:THE|AN?|STRAIGHT))*\s+LINES?(?:\s+(?:JOINING|CONNECTING))?)`;
 /** Nothing but words that say positions follow, up to them. */
 const FOLLOW = String.raw`(?:[^A-Z\d]|\b(?:FROM|THE|FOLLOWING|EACH|APPROX(?:IMATE(?:LY)?)?|POSITIONS?|POINTS?|COORDINATES|PSNS?|POSN?)\b)*$`;
-/** Nothing but words of one clause up to the positions: no figures, no comma or stop but right before
- *  them, and none of `ends`. */
-const inClause = (ends: string): string =>
-  String.raw`(?=(?:(?!\b(?:${ends})\b)[^\d.,;])*(?:[.,;]${FOLLOW}|$))`;
+/** Nothing but one clause up to the positions: no comma or stop but right before them, and none of
+ *  `ends`. */
+const inClause = (ends = ""): string =>
+  String.raw`(?=(?:(?!\b(?:WITHIN|ALONG|BETWEEN${ends})\b)[^.,;])*(?:[.,;]${FOLLOW}|$))`;
 /** The sea on one side of a line (`TO NORTHERN OF LINE`, IHM NAVAREA III 0124/22) or of an ice limit. */
 export const SIDE_OF_LINE = String.raw`\b(?:TO\s+(?:THE\s+)?)?(?:(?:NORTH|SOUTH)[ -]?(?:EAST|WEST)|NORTH|SOUTH|EAST|WEST)(?:ERN|ERLY|WARDS?)?(?:\s+SIDE)?(?:\s+OF)?\s+(?:THE\s+|A\s+)?LINES?\b|\b(?:(?:SEA\s+)?ICE|ICEBERG)\s+(?:EDGE|LIMIT)\b`;
 /** The words that make the positions after them an area or a line. A number and `CABLES` is a
- *  distance, but for `NO. 2 CABLE`, and `110 METRES OF CABLE` (SHN P-0014/26) a length. `WITHIN THE LIMITS` and `ALONG THE
- *  COAST FROM` count in their clause, and `BETWEEN` with no `AND` in it: `BETWEEN GONAR POINT AND
- *  MAMAN ISLAND, TWO BUOYS IN` (HHI 423/26) is no line. `LINE` counts right before the positions. */
+ *  distance, but for `NO. 2 CABLE`, and `110 METRES OF CABLE` (SHN P-0014/26) a length. `WITHIN THE
+ *  LIMITS` with no distance and `ALONG THE COAST FROM` count in their clause, and `BETWEEN` with no
+ *  `AND` or figures in it: `BETWEEN GONAR POINT AND MAMAN ISLAND, TWO BUOYS IN` (HHI 423/26) is no
+ *  line. */
 const HEADING = new RegExp(
   [
-    String.raw`\b(?<area>${BOUNDED}|AREAS?|WITHIN${inClause("WITHIN|ALONG|BETWEEN")})\b`,
-    String.raw`\b(?:TRA[CK]{1,2})?LINES?\b(?=\s+(?:JOINING|CONNECTING)\b|${FOLLOW})`,
+    String.raw`\b(?<area>${BOUNDED}|AREAS?|WITHIN(?![^.,;\d]{0,40}?${LENGTH})${inClause()})\b`,
+    String.raw`\b(?:TRA[CK]{1,2})?LINES?\s+(?:JOINING|CONNECTING)\b`,
     String.raw`\b(?:JOINING-LINE|(?:CENT(?:RE|ER)\s?|DOTTED\s+)LINES?|PIPELINES?|(?:CHANNEL|TRACK|PATH)\s+WIDTH)\b`,
-    String.raw`(?:\b(?:NO|NR|NUMBER)[.\s]{0,3}\d+\s{0,3}|(?<!(?:\d|\bMET(?:RE|ER)S\s+OF)\s{0,3})\b)CABLES?\b`,
+    String.raw`(?:\b(?:NO|NR|NUMBER)[.\s]{0,3}\d+\s{0,3}|(?<!(?:\d-?|${LENGTH}\s{1,3}OF)\s{0,3})\b)CABLES?\b`,
     SIDE_OF_LINE,
-    String.raw`\bALONG\b${inClause("WITHIN|ALONG|BETWEEN")}`,
-    String.raw`\bBETWEEN\b${inClause("WITHIN|ALONG|BETWEEN|AND")}`
+    String.raw`\bALONG\b${inClause()}`,
+    String.raw`\bBETWEEN\b${inClause(String.raw`|AND|\w*\d\w*`)}`
   ].join("|"),
   "g"
 );
 type Kind = "area" | "line" | undefined;
 
 /** Numbers and letters of items, and `WGS 84`: they part no heading from its positions. */
-const LABELS = /(?<!\w)(?:(?:\d{1,2}|[A-Z])[.):-]|[A-Z](?=\s*$))(?!\d)|\bWGS[\s-]?84\b/g;
+const LABELS =
+  /(?<!\w)(?:(?:\d{1,2}|[A-Z])(?:[.):]|-(?![A-Z]))|[A-Z](?=\s*$))(?!\d)|\bWGS[\s-]?84\b/g;
 /** Words of a circle right before its radius, which head no list. */
 const AREA_WITH = /\bAREAS?\s+WITH\s+(?:AN?\s+)?(?:APPROX\.?\s+)?$/;
 /** The number or letter of a list right before it. */
@@ -110,19 +113,20 @@ function kindOf(before: string, led: boolean, { members, goesOn }: Item, previou
 
 /** The words that lead on from a radius to the centre after it: `OF PSN`. */
 const TO_CENTRE =
-  /^(?:[^A-Z\d]|\b(?:OF|FROM|AROUND|CENT(?:RED|ERED|RE|ER)|WITH|ON|IN|AT|THE|FOLLOWING|EACH|PSNS?|POSN?|POSITIONS?|POINTS?|COORDINATES|APPROX)\b)*/;
-/** Those that say it is that centre's, not the one's before it. */
-const LEADS_ON = /\b(?:OF|FROM|AROUND|CENT(?:RED|ERED|RE|ER))\b/;
+  /^(?:[^A-Z\d]|\b(?:OF|FROM|AROUND|CENT(?:RED|ERED|RE|ER)|WITH|ON|IN|AT|THE|FOLLOWING|EACH|PSNS?|POSN?|POSITIONS?|POINTS?|COORDINATES|APPROX(?:IMATE(?:LY)?)?|AND(?=\s+(?:WITH\s+)?CENT))\b)*/;
+/** Those right after a radius that say it is that centre's, not the one's before it: `OF a`, `AND
+ *  CENTRE a`, `AROUND a`, and on its line `IN POSITION a`. A mark may stand before `CENTRE` only. */
+const NAMES =
+  /^\s*(?:OF|FROM)\b|^(?<mark>(?:[\s,:(-]|\b(?:EACH|AND)\b)*)(?:WITH\s+)?(?:(?:A|THE)\s+)?CENT(?:RED|ERED|RE|ER)\b|^(?:\s*(?<around>AROUND)\b(?!\s*[,.;)])|[^\S\n]*(?<at>IN|AT)\b)/;
 /** Those that name the position before it again: `RADIUS 2 MILES FROM POSITION, PROHIBITED` (HHI
  *  436/26), `WITHIN 2 NM OF THIS POSITION`, but not `OF THE POSITION OF THE WRECK`. */
 const AGAIN =
   /^\s*(?:OF|FROM|AROUND)\s+(?:(?:THE|(?<said>THIS|THAT|SAME|SAID|ABOVE))\s+)*(?:PSN|POSN?|POSITION|POINT|CENT(?:RE|ER))\b(?!\s+(?:OF|THE|UNKNOWN)\b|\s*(?:[.:]\s*)?(?!\d{1,2}[.)]\D)\d)/;
 /** Figures that may be a centre, but no number of a paragraph. */
 const FIGURES = /^(?!\d{1,2}[.)]\D)\w*\d/;
-/** Nothing but words that may stand between a centre and its radius: `AND AREA WITH`. After a centre
- *  that was not read, what is left of it may too. */
-const TO_RADIUS = /^(?:[^A-Z\d]|\b(?:WGS\s?84|AND|WITH|AREA|AN?|THE|APPROX|IN)\b)*$/;
-const UNREAD_TO_RADIUS = /^(?:[^A-Z]|\b(?:AND|WITH|AREA|AN?|THE|APPROX|IN|[NSEWO])\b)*$/;
+/** Nothing but words with which a radius still stands right after its centre, `AND AREA WITH`, or what
+ *  is left of one that was not read. */
+const TO_RADIUS = /^(?:[^A-Z]|\b(?:WGS|AND|WITH|AREA|AN?|THE|APPROX|IN|[NSEWO])\b)*$/;
 
 /** A list where it stands in the text. */
 interface Placed extends Span {
@@ -131,61 +135,100 @@ interface Placed extends Span {
 /** The lists and the distances of a text, in its order. */
 type Row = readonly (Placed | Distance)[];
 
-/** Whether the radius `d` names its centre after it, `WITHIN 2 NM OF a` or `5 CABLES AROUND a`, and
- *  whether the words after it lead on to the list that starts at `next` or to other figures. */
-function ahead(
-  text: string,
-  d: Distance,
-  next: number | undefined
-): { readonly names: boolean; readonly to: "next" | "figures" | undefined } {
-  const rest = text.slice(d.end, next);
+/** What the words after a radius say of whose it is. */
+interface Ahead {
+  /** It names its centre: `WITHIN 2 NM OF a`, `5 CABLES AROUND a`, `RADIUS 2 NM IN POSITION a`. */
+  readonly names: boolean;
+  /** It names the position before it again. */
+  readonly again: boolean;
+  /** What the words lead on to: the list after it, or other figures. */
+  readonly to: "next" | "figures" | undefined;
+}
+
+/** Whether the words `rest` after a radius name its centre. They must lead on to it (`near`) when that
+ *  is said by `AROUND`, `IN` or `AT`, and it must be `free`, with no radius of its own, when a mark or a
+ *  new line parts them: `CENTRE a, RADIUS 2 NM, CENTRE b, RADIUS 3 NM`. */
+function namesCentre(rest: string, near: boolean, free: boolean): boolean {
+  const m = NAMES.exec(rest);
+  const { around, at, mark = "" } = m?.groups ?? {};
+  const sure = around === undefined && at === undefined;
+  return m !== null && (near || sure) && (free || /^ *$/.test(mark));
+}
+
+/** Reads the words after the radius `d`, up to the list that starts at `next`, which may be `free`. */
+function ahead(text: string, d: Distance, next: number | undefined, free: boolean): Ahead {
+  // The words of `5 CABLES AROUND a` start at its `AROUND`.
+  const own = /AROUND$/.exec(text.slice(d.start, d.end))?.[0] ?? "";
+  const rest = own + text.slice(d.end, next);
   const [lead = ""] = TO_CENTRE.exec(rest) ?? [];
   const reaches = next !== undefined && lead.length >= rest.replace(OWN_LABEL, "").length;
   const to = reaches ? "next" : FIGURES.test(rest.slice(lead.length)) ? "figures" : undefined;
   // A number or letter parts them, `a 5 NM RADIUS B. b`, `a 5 CABLES AROUND B. b`, but not after `OF`.
-  // A mark closes an `AROUND` too: `a 5 CABLES AROUND, b`.
   const parted = reaches && readGap(rest).code.endsWith("L");
-  const around = /\bAROUND$/.test(text.slice(d.start, d.end)) && !/^\s*[,.;)]/.test(rest);
-  const names = LEADS_ON.test(lead) || (around && to !== undefined && !parted);
-  return { names, to: parted && !names ? undefined : to };
+  const names = namesCentre(rest, to !== undefined && !parted, free);
+  const leads = parted && !names ? undefined : to;
+  return namesAgain(rest, leads === "next")
+    ? { names: false, again: true, to: undefined }
+    : { names, again: false, to: leads };
 }
 
-/** The last position before a radius: where it ends, whether it was read, whether others stand
- *  before it in its list, the last number or letter of that, and the radius it has. */
-interface Before {
-  readonly end: number;
-  readonly read: boolean;
-  readonly others?: boolean;
-  readonly label?: string | undefined;
-  readonly radius?: Distance | undefined;
-}
-
-/** A mark that closes `FROM THE POSITION`, or a stop and the next number or letter. */
-const CLOSED = /^\s*(?:[,;)]|\.\s*\(?(?:\d{1,2}|[A-Z])[.):])/;
+/** A mark that closes `FROM THE POSITION`, other words after it, or the next item's number or letter on
+ *  a new line, but not figures right after its stop: `OF PSN. 55-31.1N`. */
+const CLOSED =
+  /^(?:\s*(?:[,;)]|\.\s*(?:[^\s\d]|\d{1,2}[.):])|(?:IN|AT|WITH|CENT(?:RED|ERED|RE|ER))\b)|[^\S\n]*\n\s*\(?(?![1A][.)])(?:\d{1,2}|[A-Z])[.)])/;
 /** Whether the words `rest` after a radius name the position before it again, also when they lead on to
- *  the list after it: `FROM THE POSITION. 2) b`, but not `FROM THE POSITION b`. */
+ *  the list after it: `FROM THE POSITION. IN b`, but not `FROM THE POSITION b`. */
 function namesAgain(rest: string, leadOn: boolean): boolean {
   const m = AGAIN.exec(rest);
   const closed = m !== null && CLOSED.test(rest.slice(m[0].length));
   return m !== null && (closed || !leadOn || m.groups?.said !== undefined);
 }
 
-/** A stop, which ends a sentence. */
-const STOP = /(?<!APPROX)\./;
+/** The last position before a radius: where it ends, whether others stand before it in its list, the
+ *  last number or letter before it, and the radius it has. */
+interface Before {
+  readonly end: number;
+  readonly others?: boolean;
+  readonly label?: string | undefined;
+  readonly radius?: Distance | undefined;
+}
 
-/** Whether the position before a radius takes none after the words `between` them: it has one, the next
- *  number or letter stands there, `a B) RADIUS 2 NM`, or a stop after the last of several, `LINE A. a
- *  B. b. RADIUS 2 NM`. */
-function takesNone({ end, read, others, label, radius }: Before, between: string): boolean {
-  const item = readGap(between, read ? undefined : { last: label }).label !== undefined;
-  return end === 0 || radius !== undefined || item || (others === true && STOP.test(between));
+/** A stop that ends a sentence, not that of `APPROX.`, `NO. 5` or `20.5 M`. */
+const STOP = /(?<!\b(?:APPROX|NO))\.(?!\d)/;
+
+/** Whether the number or letter of the next item stands in the words `between` a position and a radius,
+ *  `a B) RADIUS 2 NM`. After other words it counts only when it goes on, unlike that of `RACON (K)` or
+ *  `FL (2) 10S`. */
+function inNextItem({ label }: Before, between: string): boolean {
+  const { code, label: name } = readGap(between);
+  const goesOn = label !== undefined && name !== undefined && isNext(label, name);
+  const first = !code.slice(0, code.lastIndexOf("L")).includes("w");
+  return goesOn || (name !== undefined && first);
+}
+
+/**
+ * Whether the radius after the words `between` is that of the position `before` it. It is in its
+ * sentence, `a UNLIT, RADIUS 2 NM, b`, but for the last of several only right after it: else it is of
+ * `none`. It `may` be after `AND`, and right after a stop: `a. RADIUS 2 NM`.
+ */
+function isOf(before: Before, between: string, again: boolean): "yes" | "may" | "none" | "no" {
+  const { others = false, radius } = before;
+  if (radius !== undefined || inNextItem(before, between)) {
+    return "no";
+  }
+  const near = again || TO_RADIUS.test(between);
+  const stop = STOP.test(between);
+  if (again || !(stop || /\bAND\b/.test(between))) {
+    return near || !others ? "yes" : "none";
+  }
+  return (others ? near && !stop : near || !stop) ? "may" : "no";
 }
 
 /**
  * Whose the radius `d` is: that of the list that starts at `next`, of the position before it, or of
- * none. One that names its centre is that centre's. Any other is that of the position it stands
- * right after, `a, RADIUS 2 NM, b`, and else of the one right after it. So it is after a stop or
- * `AND`, `a. RADIUS 2 NM, b`, when that one is `free`: with no radius right after it.
+ * none. One that names its centre is that centre's. Any other is that of the position before it
+ * (`isOf`), and else of the one right after it, when that one is `free`, with no radius of its own,
+ * and no stop parts them.
  */
 function ownerOf(
   text: string,
@@ -194,19 +237,20 @@ function ownerOf(
   next: number | undefined,
   free: boolean
 ): "before" | "next" | undefined {
-  const { names, to } = ahead(text, d, next);
-  const rest = text.slice(d.end, next);
-  const between = text.slice(before.end, d.start);
-  const again = namesAgain(rest, to === "next");
-  const other = to === "next" && !again ? "next" : undefined;
-  if (takesNone(before, between)) {
+  const { names, again, to } = ahead(text, d, next, free);
+  const other = to === "next" ? "next" : undefined;
+  if (before.end === 0 || names) {
     return other;
   }
-  if (again || names || !(before.read ? TO_RADIUS : UNREAD_TO_RADIUS).test(between)) {
-    return again ? "before" : other;
+  const its = isOf(before, text.slice(before.end, d.start), again);
+  if (its === "yes" || its === "none") {
+    return its === "yes" ? "before" : undefined;
   }
-  const clause = (/\bAND\b/.test(between) || STOP.test(between)) && !/^\s*[.;]/.test(rest);
-  return free && to !== undefined && clause ? other : "before";
+  const leads =
+    (free || before.radius !== undefined) &&
+    to !== undefined &&
+    !/^\s*[.;]/.test(text.slice(d.end, next));
+  return leads ? other : its === "may" ? "before" : undefined;
 }
 
 /** A list with the radius of each of its positions, and the one that leads on to it: `WITHIN 2 NM OF
@@ -227,12 +271,15 @@ function circlesIn(text: string, row: Row): Circles[] {
     const x = row[i];
     return x !== undefined && "list" in x ? x : undefined;
   };
+  // The one after a lettered list is that of its last position, not of the first.
   const isFree = (i: number): boolean => {
     const [x, d] = [listAt(i), radiusAt(i + 1)];
-    const before = x && { end: x.end, read: true };
-    return !d || !before || ownerOf(text, d, before, listAt(i + 2)?.start, true) !== "before";
+    const { members = [] } = x?.list ?? {};
+    const ends = members.length > 1 && lettered(members);
+    const next = listAt(i + 2)?.start;
+    return !d || ends || ownerOf(text, d, { end: x?.end ?? 0 }, next, true) !== "before";
   };
-  let last: Before = { end: 0, read: false };
+  let last: Before = { end: 0 };
   row.forEach((x, i) => {
     if (!("list" in x)) {
       return;
@@ -240,13 +287,16 @@ function circlesIn(text: string, row: Row): Circles[] {
     const { members } = x.list;
     const [before, after] = [radiusAt(i - 1), radiusAt(i + 1)];
     const open = before !== last.radius ? before : undefined;
-    const leads = open && ownerOf(text, open, last, x.start, isFree(i)) === "next";
+    // `AREA, SAFETY RADIUS 3 NM: a, b, c` names no centre, and leads on to one position only, or to
+    // the first when its number or letter stands before the radius.
+    const one = members.length === 1 || /Lr$/.test(members[0]?.before ?? "");
+    const names = open && (one || ahead(text, open, x.start, true).names);
+    const leads = names && ownerOf(text, open, last, x.start, isFree(i)) === "next";
     const led = leads ? before : undefined;
     last = {
       end: x.end,
-      read: members.at(-1)?.at.position !== undefined,
       others: members.length > 1,
-      label: members.reduce<string | undefined>((label, m) => m.label ?? label, undefined),
+      label: members.at(-1)?.last,
       radius: radii(x.list, led, undefined).at(-1)
     };
     const next = listAt(i + 2)?.start;
@@ -390,8 +440,8 @@ export function readShapes(
       shapes.push(shape);
     }
     // One position may be `IN AREA` or of a `CABLE`.
-    const circle = led !== undefined || own.some((d) => d !== undefined);
-    if (one === undefined && !circle && kind !== undefined && drawn.length > 1) {
+    const points = drawn.filter(({ shape }) => shape.type === "Point").length;
+    if (one === undefined && kind !== undefined && points > 1) {
       const what = kind === "line" ? "a line" : "an area";
       unshown.push({ start, end, what: `is ${what} that is not drawn` });
     }

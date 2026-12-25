@@ -924,7 +924,7 @@ mark), curly double quotation marks (second mark, `38°19’30”N`), also those
 
 The rest is read by six rules (decided on 2026-12-25). They replace a rule for each wording that had
 been tried: most of those were in no warning read, and each met the next. A wording the six do not
-cover gives points, and what it states is named in the reason: never a shape the text does not state.
+cover gives points, never a shape the text does not state. What is named in the reason is rule 5.
 
 **1. A position is a latitude and then a longitude, side by side** (`src/text/position.ts`), parted by
 white space, a comma, a `/` or a dash.
@@ -934,7 +934,8 @@ white space, a comma, a `/` or a dash.
   or `46°10’04.66N – 001°14’06.62W` (PING AVINAV BREST 359/2023); hemispheres also in brackets,
   `35-20,680´(S)`. Latitude degrees have two digits, and longitude degrees three, or two where the
   minutes are parted from them (`21-26.26E`, §2.6). A list letter's stop (`A.38-59.17S`), an item's
-  number (`1)55-31.1N`) or a name and its colon (`O10:49°29.763N`) may be written on to it.
+  number (`1)55-31.1N`) or a name and its colon or bracket (`O10:49°29.763N`, `NO.3(55-31.1N`) may be
+  written on to it.
 - Where it is not known which latitude and longitude belong together, none is guessed: from two
   latitudes side by side on (`36-30N TO 37-00N, 122-00W TO 123-00W`, the sides of a box), and in a
   list written longitude first (`012-44.7E 55-31.1N, 013-44.7E 56-31.1N`).
@@ -943,7 +944,8 @@ white space, a comma, a `/` or a dash.
   with other figures written on to it (`38O-52-55.8N`); a latitude not written as its longitude is
   (`41 20-10N 142-29-47E`), since a part of it was not read; and another notation: hemisphere first
   (`N55-57.4 E010-59.5`), decimal degrees (`55.5167N`), words (`40 DEGREES 21 MINUTES NORTH`), one
-  digit of latitude (`5-31.1N`), an O for a zero (`020-08.0OE`), no hemisphere (`28-57-41.043`). The
+  digit of latitude (`5-31.1N`), an O for a zero (`020-08.0OE`), no hemisphere (`28-57-41.043`,
+  `5510.4 02011.6`), or whole degrees (`55N 020E`). The
   limits hold for the figures as written: `59.99…` is under 60, and `90-00.00…1N` is over 90. Whole
   degrees are limits, not a position (`10ºS AND 131ºW`).
 - A position mistyped into another one that is written as positions are is read as written: so is a
@@ -952,13 +954,15 @@ white space, a comma, a `/` or a dash.
 
 **2. Positions with nothing but separators between them are one list** (`src/text/lists.ts`).
 Separators are punctuation, words that lead on (`AND`, `TO`, `THEN`, `THENCE`, `BACK`, `VIA`,
-`THROUGH`), position words (`PSN`), `WGS84`, a corner's name (`SW`), a note in brackets with no figures
+`THROUGH`), position words (`PSN`), `WGS84`, a corner's name (`SW`), a note in brackets
 (`(SE CORNER)`), and numbers and letters: `2.`, `3)`, `(4)`, `B.`, `A:`, `A-57-00S`, or a letter alone on
 its line. Any other word ends the list.
 
 - A number or letter counts when it goes on with the one before it, `2` after `1`, `B` after `A`; others
-  may be what is left of a coordinate. The first may be missing, as in the Polish warnings
-  (`014-27.88E2. 54-11.45N`). `1` or `A` starts another list.
+  may be what is left of a coordinate, and that of a light is none (`FL (2) 10S`). The first may be
+  missing, as in the Polish warnings
+  (`014-27.88E2. 54-11.45N`). `1` or `A` starts another list, but not after a single position: in
+  `a (A) b (B) c (C)` they stand after the corners.
 - Numbers or letters that each stand before one position number the corners of one list, whose last
   may be its first again. Before more than one position each starts a list of its own:
   `1. <four corners> 2. <four corners>` is two areas. When one of them is a circle, each is an item of
@@ -970,22 +974,22 @@ its line. Any other word ends the list.
 **3. The words before a list say what it is** (`src/text/shape.ts`); of several the last counts.
 
 - An area, of three corners or more: `AREA`, `BOUNDED BY` and its like (`BOUND`, `DELIMITED`,
-  `ENCLOSED`), also with `LINES JOINING` after it, `WITHIN LINES`, and `WITHIN` in the clause right
-  before the positions, `WITHIN THE LIMITS a b c`. Figures, a comma or a stop end that clause, but for
-  a mark right before the positions: `WITHIN THE LIMITS, a b c` is an area, `WITHIN THE PORT, WRECKS IN
-a b c` is not. The polygon is closed if the text does not repeat the first corner. Four corners listed
-  crosswise, `NW, NE, SW, SE` (SHN NAVAREA VI 0425/26), are drawn in the order in which no two sides
-  cross: they bound one area only. A list whose first corner comes again before its end is points: it
-  may be two areas.
+  `ENCLOSED`), also with `RHUMB LINES JOINING` or the like after it, `WITHIN LINES`, and `WITHIN` with no
+  distance in the clause right before the positions, `WITHIN THE LIMITS a b c`. A comma or a stop ends
+  that clause, but for one right before the positions: `WITHIN THE LIMITS, a b c` is an area, and
+  `WITHIN THE PORT, WRECKS IN a b c` is not. The polygon is closed if the text does not repeat the first
+  corner. Four corners listed crosswise, `NW, NE, SW, SE` (SHN NAVAREA VI 0425/26), are drawn in the
+  order in which no two sides cross: they bound one area only. A list whose first corner comes again
+  before its end is points: it may be two areas.
 - A line, of two positions or more: `LINE JOINING`, `TRACKLINE JOINING`, `CENTRELINE`, `DOTTED LINE`,
   `NORTH OF THE LINE`, `CABLE`, `PIPELINE`, `CHANNEL WIDTH`, `TRACK WIDTH`, `ICE LIMIT`, `ALONG` in that
-  clause (`ALONG THE COAST FROM a TO b`), `BETWEEN` in it with no `AND` before the positions, and `LINE`
-  right before them. `5 CABLES` is a distance, `NO. 2 CABLE` is not, and `110 METRES OF CABLE` is a
-  length.
+  clause (`ALONG THE COAST FROM a TO b`), and `BETWEEN` in it with no `AND` or figures before the
+  positions. `5 CABLES` is a distance, `NO. 2 CABLE` is not, and `110 METRES OF CABLE` is a length.
 - With no such word, the one of the list before counts for the next item, whose number or letter stands
   right before it or goes on after three words at most (`… AND COASTLINE B. …`, IHM NAVAREA III
-  0092/22; not `… WRECKS IN A. …`). The words of a circle, `AREA WITH RADIUS`, are none. Any other list
-  is points.
+  0092/22; not `… WRECKS IN A. …`). The words of a circle, `AREA WITH RADIUS`, are none. A radius between
+  the words and the list that names no centre, `AREA, SAFETY RADIUS 3 NM: a b c`, changes nothing. Any
+  other list is points.
 
 **4. A radius makes its position a circle** of 36 sides, stored as a polygon (`src/text/distance.ts`):
 `WITHIN n NM OF`, `RADIUS OF n NM`, `RADIUS: n NM`, `n NM RADIUS`, `n CABLES AROUND`, and `n MILES OF a`
@@ -994,12 +998,16 @@ a b c` is not. The polygon is closed if the text does not repeat the first corne
 - `n` is one number of at most five digits and two decimals (`0.7`, `1,5`, `2 500`) or one word, `ONE`
   to `TWENTY`, and the radius at most 50 NM. Any other amount (`1,000`, `TWENTY FIVE`, `1/5`, `5 TO 10`)
   is read whole and draws nothing. `MN` (IHM) and `MILES` are nautical miles.
-- A radius that names its centre (`OF`, `FROM`, `AROUND`, `CENTRED ON`) is that centre's, and no other's
-  when that one was not read. `FROM POSITION` (HHI 436/26) and `OF THIS POSITION` are the one before it
-  again. Any other radius is that of the position it stands right after (`a, RADIUS 2 NM, b`), and else
-  of the one right after it. After a stop or `AND` it is that one's too (`a. RADIUS 2 NM, b`), when that
-  one has none of its own. After a stop it is not that of the last of several (`LINE A. a B. b. RADIUS
-2 NM`).
+- A radius that names its centre is that centre's, and no other's when that one was not read: with `OF`,
+  `FROM`, `AROUND`, `CENTRE`, or on the same line `IN POSITION`, right after it. A mark may stand before
+  `CENTRE` (`RADIUS 2 NM, CENTRE a`), but not when that one has a radius of its own (`CENTRE a, RADIUS
+2 NM, CENTRE b, RADIUS 3 NM`). `FROM POSITION` (HHI 436/26) and `OF THIS POSITION` are the one before
+  it again.
+- Any other radius is that of the position before it in its sentence, whatever words stand between:
+  `a UNLIT, RADIUS 2 NM, b`. After a stop or `AND` it is that of the one right after it, `a. RADIUS 2 NM,
+b`, unless that one has its own or a stop parts them too. Then it is still that of the one before it,
+  but after a stop only with no other words between, `a. RADIUS 2 NM`. The last of several positions has
+  one only right after it: `WRECKS IN a AND b, UNLIT, RADIUS 2 NM` may mean each, and is named.
 - `WITHIN n NM EITHER SIDE OF`, `CLEAR OF` and `OFF` give a width or a distance to keep, no radius.
 - Each lettered position of the list it leads on to is a centre, if each was read (`IN AREAS WITHIN 15
 MILES OF: A. a B. b`, HYDROPAC 3734/26), but in `A. WITHIN 2 NM OF a B. b` only `a` is. One right
@@ -1017,7 +1025,8 @@ MILES OF: A. a B. b`, HYDROPAC 3734/26), but in `A. WITHIN 2 NM OF a B. b` only 
 - an area or a line of which only the points are drawn, as one given by two corners (SHN R-0214/26), or
   by letters that go on to a circle's and may number corners all the same;
 - the sea on one side of a line (`TO NORTHERN OF LINE`, `ICE LIMIT`), drawn as the line, and a coast
-  that bounds an area (`AND COASTLINE`, `THENCE NORTH ALONG THE SHORE`, USCG MSI 6236/2024).
+  that bounds an area (`AND COASTLINE`, `THENCE NORTH ALONG THE SHORE`, USCG MSI 6236/2024, `AND NORTH
+ALONG THE SHORELINE`, 58040/2026).
 
 **6. A cancellation is a sentence of its own** (`src/text/identifier.ts`): it starts with `CANCEL`, at
 the start of the text or after a full stop (`2. CANCEL`, `3.- CANCEL`), and ends with what it names:
@@ -1025,8 +1034,8 @@ the start of the text or after a full stop (`2. CANCEL`, `3.- CANCEL`), and ends
 689/26`, `CANCEL LITHUANIAN NAV WARN 074(T)/26`.
 
 - So `WILL CANCEL`, `DO NOT CANCEL` and `IF COMPLETED: CANCEL` cancel nothing, nor does a sentence that
-  goes on with a time, a condition or a part (`AT 121200 UTC`, `ON COMPLETION`, `PARA 2`): the
-  warnings named stay in force and end as any warning does (§6.3), never early (invariant 1). Every
+  goes on with a time, a condition or a part (`AT 121200 UTC`, `FROM 24/12`, `ON COMPLETION`, `PARA 2`):
+  the warnings named stay in force and end as any warning does (§6.3), never early (invariant 1). Every
   cancellation in the 12 253 texts read up to 2026-12-22 is such a sentence. `CANCELLED` is no
   cancel word: HHI's "IS CANCELLED AFTER FIRST BROADCAST" names a time that has not come.
 - Every reader of cancel wording in text uses this rule. Cancellations a source gives apart from the
@@ -1057,11 +1066,12 @@ force from the time it is listed.
 
 **Tests.** Warnings put together at random from parts whose shapes are known, also lettered items under
 one heading and some with a position that cannot be read, are read as those shapes and no others, and
-something is said exactly when a part is not drawn (`__tests__/text/whole-warning.property.test.ts`). Lists with one corner damaged by one or
-two edits make no smaller area or line, and none of their positions is lost without a reason
-(`__tests__/reworded/damaged-corner.test.ts`). Every rule takes time in proportion to the text (`__tests__/text/list-cost.test.ts`). A message the parser
-mishandles becomes a fixture before the fix, and the fix is one of the six rules made right, not a
-rule for that wording.
+something is said exactly when a part is not drawn (`__tests__/text/whole-warning.property.test.ts`).
+Lists of corners written `55-31.10N 020-11.60E`, one of them with a character replaced, put in or taken
+out, make no smaller area or line, and none of their positions is lost without a reason
+(`__tests__/reworded/damaged-corner.test.ts`). Every rule takes time in proportion to the text
+(`__tests__/text/list-cost.test.ts`). A message the parser mishandles becomes a fixture before the fix,
+and the fix is one of the six rules made right, not a rule for that wording.
 
 ## 6. Merge and lifecycle
 

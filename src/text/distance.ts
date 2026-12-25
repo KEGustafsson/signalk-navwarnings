@@ -22,7 +22,7 @@ const UNITS: readonly (readonly [written: string, metres: number])[] = [
   ["YARDS?|YDS?", 0.9144],
   ["FEET|FOOT|FT", 0.3048]
 ];
-export const UNIT = String.raw`(?:${UNITS.map(([written]) => written).join("|")})(?![A-Z\d])`;
+const UNIT = String.raw`(?:${UNITS.map(([written]) => written).join("|")})(?![A-Z\d])`;
 
 /** Words before a distance, and after it, that make it part of what the warning covers. The last such
  *  word counts, `WIDE BERTH REQUESTED WITHIN 1 NM OF a`, and a run of spaces is one piece of the gap. */
@@ -32,12 +32,12 @@ const LEAD_IN = String.raw`(?:WITHIN|CIRC(?:LE|ULAR))(?:[\s:,]+(?:OF|AN?|THE|IN|
 const BEFORE = String.raw`\b(?:(?:${LEAD_IN})?RADIUS|WITHIN|DIAMETER\s+OF|CIRC(?:LE|ULAR)|WIDTH|BERTH|ZONE|(?:SAFE(?:TY)?\s+)?DISTANCE|KEEP|REMAIN|STAY|EXTEND(?:ING|S)?\s+(?:TO\s+THE\s+)?(?:NORTH|SOUTH|EAST|WEST))${GAP}`;
 const BERTH = String.raw`(?:OF\s+)?(?:(?:WIDE|SECURITY|SAFETY)\s+)*(?:BERTH|CLEARANCE|RECEIPT|ZONE)`;
 const AFTER = String.raw`(?:RADIUS|AROUND|(?:(?:ON|TO|FROM)\s+)?(?:THE\s+)?(?:EITHER|EACH|BOTH)\s+SIDES?|${BERTH}|CLEAR|AWAY|OFF|FROM\s+(?:(?:THE|BOTH|EITHER)\s+)?(?:STERN|BOW|SIDES?))\b|(?=OF\s+(?:\d{1,2}[-°\s]?\d{2}|\.{4}))`;
-/** An amount and its unit, which make the words before them those of another distance. */
-const OWN = String.raw`${AMOUNT}(?:\s*-)?\s*${UNIT}`;
-/** What parts a distance from its words. A stop may, `10 NM. WIDE BERTH REQUESTED` (IHM NAVAREA III), and
- *  a new line, but neither from words with a distance of their own: `300 METRES. SAFETY ZONE 500
- *  METRES`, `RADIUS 2 NM` and on the next line `RADIUS 3 NM`. */
-const GLUE = String.raw`(?:[^\S\n]+|\s+(?!(?:RADIUS|${BERTH})[\s:]+(?:OF\s+)?${OWN})|\.\s+(?=${BERTH}\b(?!${GAP}${OWN})))`;
+/** An amount and its unit. */
+export const LENGTH = String.raw`${AMOUNT}(?:\s*-)?\s*${UNIT}`;
+/** What parts a distance from its words. A stop may, `10 NM. WIDE BERTH REQUESTED` (IHM NAVAREA III), but
+ *  not from words with a distance of their own: `300 METRES. SAFETY ZONE 500 METRES`, `DEPTH 20 M
+ *  RADIUS 2 NM`, unless that one has other words: `2 NM RADIUS 3 NM EITHER SIDE`. */
+const GLUE = String.raw`(?:\s+(?!(?:RADIUS|${BERTH})[\s:]+(?:OF\s+)?${LENGTH}(?!\s+(?!AROUND|OF)(?:${AFTER})))|\.\s+(?=${BERTH}\b(?!${GAP}${LENGTH})))`;
 const DISTANCE = new RegExp(
   String.raw`(?<before>${BEFORE})?(?<amount>${AMOUNT})(?:\s*-)?\s*(?<unit>${UNIT})(?:${GLUE}(?<after>${AFTER}))?`,
   "g"

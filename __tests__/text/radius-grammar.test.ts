@@ -63,6 +63,116 @@ test("each radius the grammar reads makes a circle of that radius, not a point b
   expect(points).toEqual([]);
 });
 
+/** The radii in NM of the circles around C, NEXT and LAST, in that order; `-` for a point. */
+const [NEXT, LAST] = ["56-00.0N 021-00.0E", "57-00.0N 022-00.0E"];
+function radii(text: string): string {
+  return locateText(text, "en", AREA)
+    .geometry.map(({ shape }, i) => {
+      const top = shape.type === "Polygon" ? shape.coordinates[0]?.[0] : undefined;
+      return top === undefined ? "-" : (haversineM([20 + i, 55 + i], top) / NM).toFixed(2);
+    })
+    .join();
+}
+const JOINTS = [" ", ", ", ". ", "; ", "\n", ".\n", " AND "];
+
+test("a radius after other words is that of the position before them, not of the one after it", () => {
+  const words = [
+    ...["UNLIT", "(WRECK)", "MARKED BY BUOY", "WITH SAFETY", "RACON (K)", "FL (2) 10S", "MO (A)"],
+    ...["IN DEPTH 20 M", "IN DEPTH 20.5 M", "NEAR BUOY NO. 5 WEST", "(BUOY NO 7)"]
+  ];
+  const wrong: string[] = [];
+  for (const between of words) {
+    for (const form of ["RADIUS #", "# RADIUS", "RADIUS OF #", "WITHIN #"]) {
+      for (const mark of [" ", ", ", "\n", " - "]) {
+        for (const joint of JOINTS) {
+          const rig = (centre: string, nm: number): string =>
+            `${centre}${mark}${between} ${form.replace("#", `${nm} NM`)}`;
+          const text = `RIGS ${rig(C, 2)}${joint}${rig(NEXT, 3)}`;
+          if (radii(text) !== "2.00,3.00") {
+            wrong.push(`${text}: ${radii(text)}`);
+          }
+        }
+      }
+    }
+  }
+  // Before the fix the first circle was drawn around the second position, and the other named.
+  expect(wrong).toEqual([]);
+  // One that stands between two stops, or after the last of several and more words, may be another's.
+  for (const text of [
+    `WRECKS IN ${C} AND ${NEXT}, UNLIT, RADIUS 2 NM, ${LAST}`,
+    `WRECKS IN ${C}, ${NEXT}. RADIUS 2 NM. ${LAST}`,
+    `WRECK ${C}. KEEP CLEAR WITHIN 2 NM. ${NEXT}`
+  ]) {
+    expect([text, radii(text).replace(/[-,]/g, "")]).toEqual([text, ""]);
+    expect(locateText(text, "en", AREA).unlocatedReason).toContain(
+      "is a distance that is not drawn"
+    );
+  }
+});
+
+test("each radius of a series is that of its own position, whatever words the items start with", () => {
+  const wrong: string[] = [];
+  const check = (text: string, want: string): void => {
+    if (radii(text) !== want) {
+      wrong.push(`${text}: ${radii(text)}`);
+    }
+  };
+  for (const joint of JOINTS.slice(1)) {
+    for (const start of ["IN POSITION", "AT", "CENTRE", "CENTRED ON", "WITH CENTRE IN", "PSN"]) {
+      check(`${start} ${C}, RADIUS 2 NM${joint}${start} ${NEXT}, RADIUS 3 NM`, "2.00,3.00");
+    }
+    check(`IN ${C}, RADIUS 2 NM${joint}IN ${NEXT} LIGHT UNLIT`, "2.00,-");
+    // `a, RADIUS 2 NM AND b` may give it to either.
+    if (joint !== " AND ") {
+      check(
+        `RADIUS 1 NM: ${C}${joint}RADIUS 2 NM: ${NEXT}${joint}RADIUS 3 NM: ${LAST}`,
+        "1.00,2.00,3.00"
+      );
+    }
+  }
+  // `FROM THE POSITION` is the one before it, however the next item starts.
+  for (const words of [
+    "WITHIN 2 NM FROM THE POINT",
+    "2 NM RADIUS OF POSITION",
+    "2 NM AROUND POSITION"
+  ]) {
+    for (const next of [
+      ". IN",
+      ".\nAT",
+      "\nCENTRE",
+      ", PSN",
+      ".\n2. PSN",
+      "\n2. PSN",
+      "\n(2)",
+      "; "
+    ]) {
+      check(`1. WRECK IN ${C}. PROHIBITED ${words}${next} ${NEXT}`, "2.00,-");
+    }
+  }
+  // Before the fix each circle moved to the next position.
+  expect(wrong).toEqual([]);
+});
+
+test.each([
+  [`WRECK IN ${C}. CIRCLE WITH RADIUS 5 NM AND CENTRE IN ${NEXT}`, "-,5.00"],
+  [`WRECK IN ${C}. RADIUS 2 NM APPROXIMATE POSITION ${NEXT}`, "-,2.00"],
+  [`KEEP CLEAR WITHIN 2 NM OF APPROXIMATE POSITION ${C}`, "2.00"],
+  [
+    `MOORINGS OF A 2 NM RADIUS EACH,\nCENTRED IN THE FOLLOWING POSITIONS: A- ${C} B- ${NEXT}`,
+    "2.00,2.00"
+  ],
+  [`GUNNERY IN ${C}, RADIUS 2 NM, FROM 120800 UTC TO 121600 UTC DEC`, "2.00"],
+  [`GUNNERY IN ${C}, RADIUS 2 NM, AT 0800 UTC`, "2.00"],
+  [`WRECK ${C}, RADIUS 2 NM, IN 20 M OF WATER`, "2.00"],
+  // `RADIUS` between two distances is that of the one with no other word.
+  [`WRECK ${C} 2 NM RADIUS\n3 NM EITHER SIDE`, "2.00"],
+  [`WRECK ${C} 2 NM RADIUS 4 NM BERTH REQUESTED`, "2.00"],
+  [`WRECK ${C} IN DEPTH 20 M RADIUS 2 NM AROUND THE POSITION`, "2.00"],
+  [`WRECK ${C} RADIUS 2 NM\nRADIUS 3 NM AROUND ${NEXT}`, "2.00,3.00"]
+])("%s: %s", (text, want) => {
+  expect(radii(text)).toBe(want);
+});
+
 test("a list number or letter before a stop is none when a digit follows the stop", () => {
   // `51.` of `WITHIN 51.5 NM` was taken for a list number, so the words cut there kept
   // `WITHIN` for the next list. Before the fix 49 of these 50 texts were read wrong.

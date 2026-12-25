@@ -150,6 +150,18 @@ test("a comma with no space may part the positions of a list in any notation", (
   ).toEqual(lists.map((list) => [list, "Polygon", undefined]));
 });
 
+test("a name and its bracket may be written on to a position", () => {
+  for (const name of ["NO.3(", "BUOY P1(", "BUOY 12(", "1.(", "1)("]) {
+    const { geometry, unlocatedReason } = read(`M-NAVIBUOY ${name}55-31.0N 012-45.0E) UNLIT`);
+    // Before the fix: the figures of the name looked written on to the latitude.
+    expect([name, geometry.flatMap((g) => shapePositions(g.shape)), unlocatedReason]).toEqual([
+      name,
+      [[12.75, 55 + 31 / 60]],
+      undefined
+    ]);
+  }
+});
+
 test("a name and its colon may be written on to a position", () => {
   // PING AVINAV CHERBOURG 200/2025.
   const { geometry, unlocatedReason } = read("O10:49°29.763N - 000°31.601W");

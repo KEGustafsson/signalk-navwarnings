@@ -28,6 +28,8 @@ test("each wording that bounds an area gives one polygon, its middle inside it",
     "IN AREA ENCLOSED BY A LINE JOINING: ",
     "AREA WITHIN LINES CONNECTING ",
     "AREA BOUNDED BY THE STRAIGHT LINES JOINING ",
+    "AREA BOUNDED BY RHUMB LINES JOINING: ",
+    "AREA BOUNDED BY THE FOLLOWING LINES: ",
     "ZONE BOUND BY ",
     "ZONE DELIMITED BY: ",
     // USCG MSI 54561 and 58040/2026: a line word earlier in the text.
@@ -75,7 +77,9 @@ test("WITHIN, ALONG and BETWEEN count in their clause, whatever words follow the
     ["Polygon", ["WITHIN THE POLYGON", "WITHIN A SECTOR", "WITHIN THE INNER AND OUTER ROADS:"]],
     ["LineString", ["ALONG A LINE FROM", "ALONG THE ROUTE", "ALONG THE FOLLOWING TRACK:"]],
     ["LineString", ["ALONG THE COAST FROM", "BETWEEN BUOYS IN", "REPAIR OF CABLE BETWEEN"]],
-    ["LineString", ["DOTTED LINE THROUGH", "CENTRE LINES IN", "ALONG COORDINATES (WGS84)"]]
+    ["LineString", ["DOTTED LINE THROUGH", "CENTRE LINES IN", "ALONG COORDINATES (WGS84)"]],
+    ["Polygon", ["WITHIN SECTOR 5", "WITHIN LIMITS (CHART 1234):", "WITHIN LIMITS UNTIL 12 DEC:"]],
+    ["LineString", ["ALONG ROUTE 5", "ALONG THE CHANNEL UNTIL 12 DEC:", "ALONG 3 TRACKS:"]]
   ] as const) {
     for (const heading of headings) {
       for (const list of want === "Polygon" ? LISTS : LISTS.slice(0, 4)) {
@@ -102,6 +106,45 @@ test("WITHIN, ALONG and BETWEEN count in their clause, whatever words follow the
       ["Point", "Point"]
     ]);
   }
+});
+
+test("a length of cable and a distance in cables make no line, unlike a cable's own number", () => {
+  const two = `${CORNERS[0]} AND ${CORNERS[1]}`;
+  for (const [want, words] of [
+    ["Point,Point", ["OBSTRUCTION, 30 M OF CABLE, IN", "500 METRES OF CABLE LOST IN"]],
+    ["Point,Point", ["12 KM OF CABLE ADRIFT IN", "30M OF CABLE IN", "2 NM OF CABLE LOST IN"]],
+    ["Point,Point", ["5-CABLE BERTH REQUESTED. WRECKS IN", "KEEP 5 CABLES CLEAR. WRECKS IN"]],
+    ["LineString", ["NO. 2 CABLE", "TWO CABLES LAID FROM", "CABLE 5 OUT OF USE"]]
+  ] as const) {
+    for (const heading of words) {
+      expect([heading, types(`${heading} ${two}`).join()]).toEqual([heading, want]);
+    }
+  }
+});
+
+test("a radius between the heading and its list is named, and the area or line drawn", () => {
+  const far = "is a distance that is not drawn";
+  for (const [want, words] of [
+    ["Polygon", ["SURVEY IN AREA, SAFETY RADIUS 3 NM:", "AREA (GUARD RADIUS 3 NM):"]],
+    ["Polygon", ["SURVEY IN AREA. SAFETY RADIUS 3 NM. POSITIONS:", "AREA, DEPTH WITHIN 50 M,"]],
+    ["LineString", ["CABLE LAYING, GUARD RADIUS 500 M:"]]
+  ] as const) {
+    for (const heading of words) {
+      const text = `${heading} ${CORNERS.join(", ")}`;
+      const { unlocatedReason } = read(text);
+      expect([text, types(text).join(), unlocatedReason?.endsWith(far)]).toEqual([
+        text,
+        want,
+        true
+      ]);
+    }
+  }
+  // This one names the positions as its centres, or the water between them.
+  const near = `DANGER AREAS WITHIN 3 NM OF ${CORNERS.join(", ")}`;
+  expect([types(near).join(), read(near).unlocatedReason]).toEqual([
+    "Point,Point,Point,Point",
+    `the shapes do not show all the text states: "WITHIN 3 NM" ${far}, and 1 more`
+  ]);
 });
 
 test("any marks, and a number or letter, may part such a word from the positions", () => {

@@ -1,5 +1,5 @@
 import type { Position } from "../foundation/geometry";
-import { UNIT } from "./distance";
+import { LENGTH } from "./distance";
 
 /** A stretch of the text, `end` exclusive. */
 export interface Span {
@@ -44,9 +44,9 @@ const START = String.raw`(?:(?<![\w.])|(?<=(?<![\w.])[A-Z]\.))`;
 /** Figures written on to the start of a coordinate, `38O-52-55.8N` or `3*-46-06N`: where it starts is
  *  not known. */
 const GLUED = /\S*\d\S*$/;
-/** But not those of a name and its colon or of an item: `O10:49°29.763N`, `(WGS84):50-24.10N` (PING
- *  AVINAV CHERBOURG 200/2025, 134/2023), `1)55-31.1N`. */
-const NAMED = /[A-Z)]\d*\)?:$|^\W*\d{1,2}\)$/;
+/** But not those of a name and its colon or bracket, or of an item: `O10:49°29.763N`,
+ *  `(WGS84):50-24.10N` (PING AVINAV CHERBOURG 200/2025, 134/2023), `NO.3(55-31.1N`, `1)55-31.1N`. */
+const NAMED = /[A-Z)]\d*\)?:$|\d[.)]?\($|^\W*\d{1,2}\)$/;
 const MINUTES = String.raw`\d{2}(?:[.,]\d+)?['′]?[ \t]?`;
 const SEPARATOR = String.raw`(?:-|°[ \t]?|[ \t]{1,3})`;
 /** Minutes and seconds parted by hyphens, `12-02-55.0S` (DHN NAVAREA XVI), or by marks,
@@ -144,6 +144,9 @@ const LOOKS_LIKE_ONE = new RegExp(
     String.raw`\b[NS]${FIGURES}[\s,;/-]{0,8}[EW]${FIGURES}`,
     String.raw`(?<![\w.-])\d{1,3}(?:[-°]\s?|\s)\d{2}(?:-\d{2})?[.,]\d+(?:\s?[A-Z]{1,2}\b(?![.):]))?`,
     String.raw`(?<![\w.-])\d{2}[-°]\d{2}[\d.,'′-]{0,6}[\s,;/-]{1,3}\d{3}[-°]\d{2}`,
+    // `5510.4 02011.6`, `55.1733 20.1933`, and whole degrees, `55N 020E`.
+    String.raw`(?<![\w.-])(?:[0-8]\d[0-5]\d(?:\d{2})?(?:[.,]\d+)?|\d{1,2}[.,]\d{3,})[\s,;/]{1,3}(?:[01]\d{2}[0-5]\d(?:\d{2})?(?:[.,]\d+)?|\d{1,3}[.,]\d{3,})(?![\w-])`,
+    String.raw`(?<![\w.-])\d{2}[NS][\s,;/-]{1,3}\d{2,3}[EW]\b`,
     String.raw`(?<![\w.-])\d{1,3}°\s?\d{1,2}(?![\d.)])`
   ].join("|")})[\w'′]*`,
   "g"
@@ -186,7 +189,7 @@ function runs(text: string, all: readonly Coordinate[]): Coordinate[][] {
  *  number of one or two figures, which is a count or an item's, and no name and its colon. */
 const LATITUDE_BEFORE = /(?:^|\s)(?!\(?\d{1,2}[.):]?\s|[A-Z]\S*:\s)\S*\d\S*\D{0,6}$/;
 /** A distance there, `RADIUS 500M 020-00.0E`, but not `5M-38.84N 016-26.78E`. */
-const A_DISTANCE = new RegExp(String.raw`\d\s?${UNIT}(?!\S*\d)`);
+const A_DISTANCE = new RegExp(String.raw`${LENGTH}(?!\S*\d)`);
 
 /** A coordinate with no other half. A longitude takes what is left of its latitude, but no distance and
  *  nothing before `from`. */

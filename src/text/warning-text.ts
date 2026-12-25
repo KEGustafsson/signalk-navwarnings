@@ -27,7 +27,7 @@ export interface TextLocation {
 const EXTENTS: readonly (readonly [pattern: RegExp, what: string])[] = [
   [new RegExp(SIDE_OF_LINE, "g"), "is the sea on one side of a line, which is not drawn"],
   [
-    /\b(?:(?:AND|BY)\s+(?:THE\s+)?COAST(?:LINE)?\b(?!\s+GUARD)|THENCE\b[^.\d]{0,30}\b(?:COAST|SHORE)(?:LINE)?\b)/g,
+    /\b(?:(?:AND|BY)\s+(?:THE\s+)?COAST(?:LINE)?\b(?!\s+GUARD)|(?:THENCE|AND\b[^.\d]{0,20}\bALONG)\b[^.\d]{0,40}\b(?:COAST|SHORE)(?:LINE)?\b)/g,
     "is a coast that bounds the area, which is not drawn"
   ]
 ];
