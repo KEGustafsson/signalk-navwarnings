@@ -94,6 +94,17 @@ test.each([
   ]);
 });
 
+test.each(["55-00.0N 020-00.0E", "5500N 02000E", "55 00.0N 020 00.0E", "55° 00.0' N 020° 00.0' E"])(
+  "`n NM OF` right before a position is a distance in any notation that is read: %s",
+  (position) => {
+    // NGA NAVAREA IV 1194/26 writes it so. Before the fix a space after the degree sign hid it.
+    expect(answer(`RIG 51 NM OF ${position}`)[1]).toBe(
+      'the shapes do not show all the text states: "51 NM" is a distance that is not drawn'
+    );
+    expect(answer(`KEEP CLEAR 2 NM OF ${position}`)).toEqual([2, undefined]);
+  }
+);
+
 test("a distance is named also when no position of the text is used", () => {
   const { geometry, unlocatedReason } = locateText(
     `RIG ${A}. KEEP 5 NM CLEAR.`,

@@ -31,7 +31,7 @@ const GAP = String.raw`(?:APPROX\.|\s+(?!\s)|(?!\b(?:WITHIN|RADIUS)\b)[^.\d\s]){
 const LEAD_IN = String.raw`(?:WITHIN|CIRC(?:LE|ULAR))(?:[\s:,]+(?:OF|AN?|THE|IN|WITH|AREA|CIRCLE|ABOUT|APPROX(?:\.|IMATE(?:LY)?)?)){0,6}[\s:,]+`;
 const BEFORE = String.raw`\b(?:(?:${LEAD_IN})?RADIUS|WITHIN|DIAMETER\s+OF|CIRC(?:LE|ULAR)|WIDTH|BERTH|ZONE|(?:SAFE(?:TY)?\s+)?DISTANCE|KEEP|REMAIN|STAY|EXTEND(?:ING|S)?\s+(?:TO\s+THE\s+)?(?:NORTH|SOUTH|EAST|WEST))${GAP}`;
 const BERTH = String.raw`(?:OF\s+)?(?:(?:WIDE|AMPLE|REQUIRED|SECURITY|SAFETY)\s+)*(?:BERTH(?:ING)?|CLEARANCE|RECEIPT|BACKUP|ZONE)`;
-const AFTER = String.raw`(?:RADIUS|AROUND|(?:(?:ON|TO|FROM)\s+)?(?:THE\s+)?(?:EITHER|EACH|BOTH)\s+SIDES?|${BERTH}|CLEAR|AWAY|OFF|FROM\s+(?:(?:THE|BOTH|EITHER)\s+)?(?:STERN|BOW|SIDES?))\b|(?=OF\s+(?:\d{1,2}[-°\s]?\d{2}|\.{4}))`;
+const AFTER = String.raw`(?:RADIUS|AROUND|(?:(?:ON|TO|FROM)\s+)?(?:THE\s+)?(?:EITHER|EACH|BOTH)\s+SIDES?|${BERTH}|CLEAR|AWAY|OFF|FROM\s+(?:(?:THE|BOTH|EITHER)\s+)?(?:STERN|BOW|SIDES?))\b|(?=OF\s+(?:\d{1,2}[-°\s]{0,2}\d{2}|\.{4}))`;
 /** `500 M FROM THIS POSITION`. */
 const FROM_POSITION = String.raw`FROM\b(?=\s+(?:(?:THE|THIS)\s+)?(?:PSN|POSN?|POSITION)\b)`;
 /** An amount and its unit. */
