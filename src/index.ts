@@ -32,8 +32,8 @@ import { WarningStore } from "./store/warning-store";
  *  neither loads a file that a save under way is about to replace nor opens a second writer. */
 interface Held {
   readonly store: WarningStore;
-  /** Resolves when no write is under way; rejects when the last one failed. One that had failed
-   *  before is tried again. */
+  /** Resolves when no write is under way; rejects when the last one failed. One that fails is tried
+   *  again once. */
   readonly written: () => Promise<void>;
   /** What went wrong loading or saving, by which of the two. */
   readonly problems: Map<string, string>;
@@ -97,10 +97,11 @@ function openStore(app: ServerAPI): Held {
   // notes, regions and notifications that ended since. They are removed, not overwritten.
   own.removeAll();
   const written = async (): Promise<void> => {
+    await file.idle();
     if (problems.has("save")) {
       file.save(store.snapshot());
+      await file.idle();
     }
-    await file.idle();
     const problem = problems.get("save");
     if (problem !== undefined) {
       throw new Error(problem);
@@ -304,7 +305,7 @@ function startRuntime(app: ServerAPI, config: unknown, held: Held): Runtime {
       unsubscribe();
       held.shown.refresh = undefined;
       watch.stop();
-      held.own.removeAll();
+      held.own.stop();
     }
   };
 }

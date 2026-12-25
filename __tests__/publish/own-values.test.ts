@@ -275,9 +275,25 @@ describe("what has not arrived", () => {
     s.own.update([{ path: path(1), value: warn(1) }]);
     s.own.update([{ path: path(1), value: normal }]);
     expect([s.evaluate(100), s.shown()]).toEqual([[], []]);
-    s.lost.forEach(s.give);
-    expect([s.evaluate(100), s.shown()]).toEqual([[1], []]);
-    expect(s.sent.at(-1)).toEqual([{ path: path(1), value: normal }]);
+    // As it was sent, and without its id.
+    for (const late of [s.lost, s.lost.map(plain)]) {
+      late.forEach(s.give);
+      expect([s.evaluate(100), s.shown()]).toEqual([[1], []]);
+      expect(s.sent.at(-1)).toEqual([{ path: path(1), value: normal }]);
+    }
+  });
+
+  test("at a stop what the server does not show is sent again without a wait", () => {
+    const s = server();
+    s.own.update([1, 2].map((n) => ({ path: path(n), value: warn(n) })));
+    s.is.loses = () => true;
+    s.own.update([{ path: path(1), value: normal }]);
+    s.is.loses = () => false;
+    // The stop ends what is raised, and nothing sends later.
+    s.own.update([{ path: path(2), value: normal }]);
+    s.own.stop();
+    expect(s.sent.slice(2)).toEqual([2, 1].map((n) => [{ path: path(n), value: normal }]));
+    expect(s.shown()).toEqual([]);
   });
 
   test("and also when the end of another removes it from the server before it is looked for", () => {

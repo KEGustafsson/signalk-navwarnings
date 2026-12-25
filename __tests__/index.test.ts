@@ -76,7 +76,7 @@ const BOAT = {
   clear: { latitude: 45, longitude: -30 }
 };
 
-/** A notification as sent, without its id. */
+/** For comparison: the id is another one for each notification and in each run. */
 function withoutId({ path: p, value }: SentDelta["values"][number]): SentDelta["values"][number] {
   const { data, ...rest } = value as { data: Record<string, unknown> };
   return { path: p, value: { ...rest, data: { ...data, sendId: undefined } } };
@@ -723,35 +723,46 @@ describe("plugin with Traficom enabled", () => {
     expect(fs.readdirSync(dir)).toEqual(["warnings.json"]);
   });
 
-  test.each([
-    ["", false],
-    [", also when its write had failed", true]
-  ])(
+  test.each(["", ", also when its write had failed", ", also when its write fails meanwhile"])(
     "plan §6.4: a stop at a shutdown ends when the last read is on the disk%s",
-    async (_, fails) => {
-      // Only at a shutdown: a disk that hangs must not keep the plugin off after a change of its
-      // settings.
+    async (when) => {
       globalThis.fetch = traficomFetch();
       const f = fakeApp(dir);
       const plugin = navWarnings(f.app as never);
       plugin.start(config, () => undefined);
       await settle();
       const write = jest.spyOn(fs.promises, "writeFile");
-      if (fails) {
-        write.mockRejectedValueOnce(new Error("disk full"));
+      let fail = (): void => undefined;
+      if (when !== "") {
+        write.mockImplementationOnce(
+          () => new Promise((_, reject) => (fail = () => reject(new Error("disk full"))))
+        );
       }
       await jest.advanceTimersByTimeAsync(17 * 60_000);
-      await settle();
-      write.mockRestore();
+      if (when.endsWith("had failed")) {
+        fail();
+        await settle();
+        expect(f.statuses.at(-1)).toContain("warnings not stored: disk full");
+      }
       expect(f.statuses.at(-1)).toContain("11 in force, read 2026-12-06 10:2");
-      expect(f.statuses.at(-1)?.includes("warnings not stored: disk full")).toBe(fails);
-      expect(plugin.stop({ reason: "restart" })).toBeUndefined();
-      await plugin.stop({ reason: "shutdown" });
+      const stopped = plugin.stop({ reason: "shutdown" });
+      fail();
+      await stopped;
+      write.mockRestore();
       expect(storedFile()?.sources).toMatchObject([
         { sourceId: "traficom", lastCompleteRead: expect.stringMatching(/^2026-12-06T10:2/) }
       ]);
     }
   );
+
+  test("plan §6.4: any other stop ends at once", async () => {
+    // A disk that hangs must not keep the plugin off after a change of its settings.
+    globalThis.fetch = traficomFetch();
+    const plugin = navWarnings(fakeApp(dir).app as never);
+    plugin.start(config, () => undefined);
+    await settle();
+    expect(plugin.stop({ reason: "restart" })).toBeUndefined();
+  });
 
   test.each([
     // Told to the server, which logs it, or logged by the plugin.
@@ -1068,7 +1079,7 @@ describe("plugin with Traficom enabled", () => {
     Object.assign(server, { position, loses: false });
     plugin.start(config, () => undefined);
     await jest.advanceTimersByTimeAsync(130_000);
-    expect(sentStates(f)).toEqual(["warn", "normal", last]);
+    expect(sentStates(f)).toEqual(["warn", "normal", "normal", last]);
     expect([...server.tree.values()].map(stateOf)).toEqual([last]);
     plugin.stop();
   });
@@ -1270,9 +1281,8 @@ describe("plugin with Traficom enabled", () => {
       throw new Error("no delta");
     };
     plugin.stop();
-    expect(f.logged.filter((l) => l.startsWith("notifications:"))).toEqual([
-      "notifications: no delta"
-    ]);
+    // Sent, and once more without a wait.
+    expect(f.logged).toEqual(["notifications: no delta", "notifications: no delta"]);
 
     // The server still holds it. The boat has moved away by the next start: it is ended.
     f.app.handleMessage = accept;
