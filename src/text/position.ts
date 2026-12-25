@@ -25,6 +25,8 @@ export interface PositionsRead {
 /** A latitude or a longitude read from text. */
 interface Coordinate extends Span {
   readonly lat: boolean;
+  /** How many numbers it is written in: `5531.1N`, `55-31.1N` or `55-31-06N`. */
+  readonly numbers: number;
   /** Signed degrees, or the reason the figures are not a coordinate. */
   readonly value: number | string;
 }
@@ -32,42 +34,50 @@ interface Coordinate extends Span {
 // Degrees, then minutes with an optional decimal part of any length written with `.` or `,`,
 // then the hemisphere (plan §5). Degrees and minutes are separated by `-`, `°`
 // or spaces, or written together: `55-31.1N`, `55 31.1 N`, `55°31.1'N`,
-// `5531.1N`. Written together, latitude has two digits of degrees and
-// longitude three; with a separator, longitude has two or three (§2.6). The
+// `5531.1N`. Latitude has two digits of degrees, and longitude three, or two with a separator
+// (§2.6): one digit is what is left of a latitude that lost one. The
 // hemisphere letter must not start a word, so `9 NM` is not read. A coordinate does not start
 // right after a letter, a digit or a stop, but for the stop of a list letter: `A.38-59.17S` (SHN
 // P-0083/26).
 const START = String.raw`(?:(?<![\w.])|(?<=(?<![\w.])[A-Z]\.))`;
-/** Figures that run into the start of a coordinate, `38O-52-55.8N` or `29\n-10-00.0N`: where it starts
- *  is not known. A name and its colon do not: `O10:49°29.763N` (PING AVINAV CHERBOURG 200/2025). */
-const RUN_IN = /[\w.]*\d\w*\s*[-'°,/.]+$|(?<![A-Z\d])\d{1,3}:$/;
-const MINUTES = String.raw`(?<min>\d{2}(?:[.,]\d+)?)['′]?[ \t]?`;
+/** Figures written on to the start of a coordinate, `38O-52-55.8N` or `3*-46-06N`: where it starts is
+ *  not known. */
+const GLUED = /\S*\d\S*$/;
+/** But not those of a name and its colon or of an item: `O10:49°29.763N`, `(WGS84):50-24.10N` (PING
+ *  AVINAV CHERBOURG 200/2025, 134/2023), `1)55-31.1N`. */
+const NAMED = /[A-Z)]\d*\)?:$|^\W*\d{1,2}\)$/;
+const MINUTES = String.raw`\d{2}(?:[.,]\d+)?['′]?[ \t]?`;
 const SEPARATOR = String.raw`(?:-|°[ \t]?|[ \t]{1,3})`;
-/** Degrees, minutes and seconds parted by hyphens, `12-02-55.0S` (DHN NAVAREA XVI), or by marks,
+/** Minutes and seconds parted by hyphens, `12-02-55.0S` (DHN NAVAREA XVI), or by marks,
  *  `46°10'04.66N` (PING AVINAV BREST 359/2023). */
-const SECONDS = (degrees: string): string =>
-  String.raw`(?:(?<dmsDeg>${degrees})-(?<dmsMin>\d{2})-(?<sec>\d{2}(?:[.,]\d+)?)['′"″]{0,2}|(?<markDeg>${degrees})°[ \t]?(?<markMin>\d{2})['′][ \t]?(?<markSec>\d{2}(?:[.,]\d+)?)(?:['′]{2}|["″])?)[ \t]?`;
-/** The hemisphere, also in brackets, `(S)` (SHN Q-0172/26). */
-const HEMISPHERE = (letters: string): string =>
-  String.raw`(?:(?<hemi>[${letters}])|\((?<hemiB>[${letters}])\))(?![A-Za-z'′″°])`;
+const SECONDS = String.raw`(?:-\d{2}-\d{2}(?:[.,]\d+)?['′"″]{0,2}|°[ \t]?\d{2}['′][ \t]?\d{2}(?:[.,]\d+)?(?:['′]{2}|["″])?)[ \t]?`;
+/** A coordinate of `degrees`, `together` when written with the minutes, and its hemisphere, also in
+ *  brackets, `(S)` (SHN Q-0172/26). */
 const coordinate = (degrees: string, together: string, letters: string): RegExp =>
   new RegExp(
-    String.raw`${START}(?:${SECONDS(degrees)}|(?:(?<sep>${degrees})${SEPARATOR}|(?<together>${together}))${MINUTES})${HEMISPHERE(letters)}`,
+    String.raw`${START}(?:${degrees}(?:${SECONDS}|${SEPARATOR}${MINUTES})|${together}${MINUTES})(?:[${letters}]|\([${letters}]\))(?![A-Za-z'′″°])`,
     "g"
   );
-const LATITUDE = coordinate(String.raw`\d{1,2}`, String.raw`\d{2}`, "NS");
+const LATITUDE = coordinate(String.raw`\d{2}`, String.raw`\d{2}`, "NS");
 const LONGITUDE = coordinate(String.raw`\d{2,3}`, String.raw`\d{3}`, "EW");
 
 function coordinates(text: string, lat: boolean): Coordinate[] {
   return [...text.matchAll(lat ? LATITUDE : LONGITUDE)].map((m) => {
-    const g = m.groups ?? {};
-    const degrees = Number(g.dmsDeg ?? g.markDeg ?? g.sep ?? g.together);
-    const minutes = g.dmsMin ?? g.markMin ?? g.min ?? "";
-    const seconds = g.sec ?? g.markSec ?? "0";
-    const wrong = outOfRange(degrees, minutes, seconds, lat ? 90 : 180);
+    const numbers = m[0].match(/\d+(?:[.,]\d+)?/g) ?? [];
+    const [first = "", ...rest] = numbers;
+    const digits = rest.length > 0 ? first.length : lat ? 2 : 3;
+    const [minutes = "", seconds = ""] = rest.length > 0 ? rest : [first.slice(digits)];
+    const degrees = Number(first.slice(0, digits));
     const size = degrees + number(minutes) / 60 + number(seconds) / 3600;
-    const value = wrong ?? (/[SW]/.test(g.hemi ?? g.hemiB ?? "") ? -size : size);
-    return { start: m.index, end: m.index + m[0].length, lat, value };
+    const value =
+      outOfRange(degrees, minutes, seconds, lat ? 90 : 180) ?? (/[SW]/.test(m[0]) ? -size : size);
+    return {
+      start: m.index,
+      end: m.index + m[0].length,
+      lat,
+      numbers: numbers.length,
+      value
+    };
   });
 }
 
@@ -77,9 +87,9 @@ function allCoordinates(text: string): Coordinate[] {
   return [...coordinates(text, true), ...coordinates(text, false)]
     .sort((a, b) => a.start - b.start)
     .map((c) => {
-      const before = RUN_IN.exec(text.slice(Math.max(end, c.start - 16), c.start))?.[0];
+      const before = GLUED.exec(text.slice(Math.max(end, c.start - 16), c.start))?.[0] ?? "";
       end = c.end;
-      return before === undefined
+      return before === "" || NAMED.test(before)
         ? c
         : { ...c, start: c.start - before.length, value: "figures are written on to others" };
     });
@@ -176,6 +186,10 @@ function pair(text: string, lat: Coordinate, lon: Coordinate): ReadPosition | Po
     return [alone(lat), alone(lon)];
   }
   const span = { start: lat.start, end: lon.end };
+  // Else a part of one was not read: `41 20-10N 142-29-47E`, `51 0255N 118 52.34W`.
+  if (lat.numbers !== lon.numbers && !(lat.numbers === 2 && lon.numbers === 1)) {
+    return [{ ...span, reason: "a latitude and a longitude that are not written alike" }];
+  }
   if (typeof lat.value === "string" || typeof lon.value === "string") {
     const [axis, wrong] =
       typeof lat.value === "string" ? ["latitude", lat.value] : ["longitude", lon.value];
@@ -193,8 +207,9 @@ const LATITUDE_BEFORE = /(?:^|\s)(?!\(?\d{1,2}[.):]?\s|[A-Z]\S*:\s)\S*\d\S*\D{0,
  * the sides of a box do: which longitude belongs to which is not known from there on. After two
  * longitudes it is, if the rest goes on with a latitude and a longitude each. A run that starts
  * with a longitude has none, for the list is written longitude first, unless the latitude of that
- * longitude was not read: `half`, one with no longitude, stands before it, or other figures do, or
- * it is read as a longitude too (`56-36.09W 018-59.95E`).
+ * longitude was not read: `half`, one with no longitude, stands before it, or other figures do,
+ * maybe written on to it (`55-40.6N'016-03.5E`), or it is read as a longitude too (`56-36.09W
+ * 018-59.95E`).
  */
 function positionsOf(
   text: string,
@@ -210,6 +225,7 @@ function positionsOf(
   }
   const lost =
     second?.lat === false ||
+    typeof first.value === "string" ||
     (half !== undefined && first.start - half.end <= 12) ||
     LATITUDE_BEFORE.test(text.slice(Math.max(0, first.start - 32), first.start));
   return lost && run[to - 1]?.lat === false ? [1, to] : [to, to];

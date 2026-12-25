@@ -452,7 +452,7 @@ Read on 2026-12-12 11:07 UTC and recorded in `fixtures/kystverket-navarea-xix/20
 - **Cancels.** `CANCEL NAVAREA XIX 143/26` is read in the adapter: 145/26 cancels 143/26, 142/26 cancels 138/26, 114/26 cancels 45/26. Only cancellations of the warning's own authority are kept.
 - **Geometry.** All from text, through `locateText`. The service areas are `[-45, 60, 45, 90]` for NAVAREA XIX and `[-10, 57, 35, 82]` for the coast.
   - The 15 coastal warnings are one point each.
-  - 142/26 is five rigs as points, with `"5W"` named as text not read and the `500 METRE SAFETY ZONE` round each named as not drawn.
+  - 142/26 is five rigs as points, with the `500 METRE SAFETY ZONE` round each named as not drawn.
   - 144/26's area (`AREA BOUNDED BY:`, corners `A:` to `E:`) is one polygon (§5).
   - 145/26 and 114/26 give no position.
 - **Licence.** Neither page states a licence or terms of use. Both sources are off until the user switches them on.
@@ -524,7 +524,7 @@ Read on 2026-12-12 11:08 UTC and recorded in `fixtures/ukho-rnw/2026-12-12/`: 75
 - **Identifiers.** `NAVAREA I 260/26` has the key `NAVAREAI-260-2026` and kind `navarea`. `WZ 802/26` has `WZ-802-2026` and kind `coastal`. The area is the details' type. The link is the page.
 - **Times.** The issue time is the details' `111409 UTC Dec 26`, which is UTC and carries its year. The page gives no end time. A cancel time in the text is read as §5 says; there was none on 2026-12-12.
 - **Cancels.** `CANCEL WZ 689/26` and `CANCEL NAVAREA I 258/26`, with several numbers parted by `,`, `AND` or `&`; a warning never cancels itself. This is not the `NAV WARN` form of §5, so the adapter reads it.
-- **Geometry.** Read from the text by §5, with the service area `[-36, 47, 33, 72]`. 19 of 20 are located; the bulletin 260/26 gives no position. 259/26, a list of rigs, gives 41 points and names 7 pieces not read, `55N` of `51N TO 55N` first, and the `500 METRE SAFETY ZONE` round each as not drawn. 767/26 names `49/26-CP` and 762/26 names `N1`.
+- **Geometry.** Read from the text by §5, with the service area `[-36, 47, 33, 72]`. 19 of 20 are located; the bulletin 260/26 gives no position. 259/26, a list of rigs, gives 41 points and names the `500 METRE SAFETY ZONE` round each as not drawn.
 - **Licence.** The site links no terms of use. Its footer says "© Crown copyright 2026 UK Hydrographic Office". The About page says the UKHO "will attempt to keep this site up-to-date by adding and cancelling navigational warnings in real time, for reasons beyond its control, this may not always be possible", and that the page "is not intended to be a substitute for, or an alternative to" EGC or NAVTEX. `robots.txt` answers 404. The source is off until the user switches it on (§13).
 
 ### 2.15 HHI radio navigational warnings as read
@@ -556,7 +556,7 @@ Read on 2026-12-12 11:08 UTC and recorded in `fixtures/hhi-hr/2026-12-12/`: 67 7
 - **Identifiers.** There is one series a year for every category: 444/2026 is `COASTAL - NAVTEX`, 450 and 453/2026 are `LOCAL`. The key is `HHI-455-2026`, the identifier `455/2026`, the authority `HHI`. Kind from the category: `LOCAL` is local, `COASTAL…` coastal, `NAVAREA…` navarea, anything else other. Area is the region, locality the place. The link is the page.
 - **Times.** `Date:` is a local date without a time. It is read as the start of that day in UTC and is only shown, as the issue time. Times in the text (`FROM DECEMBER 09TH UNTIL 12TH 2026`, `0800 UNTIL 1700 LT (0700 UNTIL 1600 UTC)`) are not read (§5); a warning is in force while the page lists it.
 - **Cancels.** Not read. The Croatian page of 2025-09-09 writes a cancellation `PONIŠTAVA SE RADIOOGLAS BROJ: 283/25`, and 179/2026 says "RADIONAVIGATIONAL WARNING 179/26 IS CANCELLED AFTER FIRST BROADCAST", which names a time that has not come. A warning leaves the store when a complete read no longer lists it.
-- **Geometry.** Read from the text by §5, with `,` as the decimal mark (`44-28,10N 014-32,45E`) and the service area `[12, 39.5, 20, 46]`. 7 of 10 are located; 450, 393 and 384/2026 give no position. 455 and 453/2026 name the light-list numbers `264,6 / E3042,5` and `616,6 / E3405,5` as text not read. 436 and 437/2026 say `NAVIGATION IN RADIUS 2 MILES FROM POSITION`; `MILES` after a number is nautical miles (§5), so both are circles of 2 NM round the position named before.
+- **Geometry.** Read from the text by §5, with `,` as the decimal mark (`44-28,10N 014-32,45E`) and the service area `[12, 39.5, 20, 46]`. 7 of 10 are located; 450, 393 and 384/2026 give no position. 436 and 437/2026 say `NAVIGATION IN RADIUS 2 MILES FROM POSITION`; `MILES` after a number is nautical miles (§5), so both are circles of 2 NM round the position named before.
 - **Status.** The page says: "Information published on the web pages of Radio Navigational Warnings e-Service shall not be considered as official information for the safety of navigation!" The source's area says so.
 - **Licence.** The page states no terms. Its footer says "Copyright 2026 by HHI". The pages "Copyright – Legal notices" and "Licensed use of data" (`/en/documents/…`) load their documents by script and were not read (§13). The source is off until the user switches it on.
 
@@ -569,7 +569,7 @@ Read on 2026-12-12 11:07 UTC and recorded in `fixtures/shn-navarea-vi/2026-12-12
 - **Identity.** NAVAREA VI: authority `NAVAREA VI`, key `NAVAREAVI-425-2026`. Coastal: authority `SHN COSTERO` with the letter as its series, key `SHNCOSTERO-M-22-2026`. The identifier is the heading without its date, `NAVAREA - 0425-2026`. Kind: `navarea` or `coastal`. Area: `NAVAREA VI` or `COSTERO M`. Locality: the text's first line that is not the area's name.
 - **Text.** English as `en`, Spanish as `es`, `<br>` as a line break, CRLF as LF. The two texts are translations and can differ: the Spanish 0424 lists `1718 ... BALIZA PATAGONIA` and the English does not. Positions and end times are read from the English text only. The Spanish text is used for a warning that is in the Spanish list alone, or whose English listing has no text; that warning makes the read incomplete, keeps its Spanish text, has no end time and is unlocated with the reason that it has no English text. Its points would read, but not the distances in Spanish words that widen them (R-0234's `6 MILLAS NAUTICAS A POPA`), so it is not drawn smaller than it is.
 - **Times.** The heading's date is the issue day, read as 00:00 in Argentina (UTC-3), that is 03:00 UTC. The texts state no cancel time. Windows such as `FROM DEC 04 TO DEC 24 2026` are not read (§5). The service's validity page (`op=5`) says a warning stops being broadcast when the hazard is resolved, or 42 days after it is published in the monthly Notices to Mariners, H-216.
-- **Geometry** comes from the English text only, inside `[-75, -80, -10, -30]`. NAVAREA VI: 2 of 3 located; 0391 gives no position. Coastal: 17 of 21 located. Not located: P-0126, P-0113 and P-0036 give no position; P-0130 writes `38-47.52 S 062-18.28,` with no hemisphere on the longitude. P-0083's `A.38-59.17S`, a letter glued to the latitude, gives three points, and Q-0172's `35-20,680´(S)`, hemispheres in brackets, one area (§5). NAVAREA VI 0425, the ice report, gives its three iceberg areas (`A-57-00S ...`) as polygons and its sea ice limit as 27 points, with the reason naming the ice limit; `2.ICEBERGS` breaks that list. Q-0172's `5-CABLE BERTH` and R-0234's distances from the stern, bow and sides are named as not drawn.
+- **Geometry** comes from the English text only, inside `[-75, -80, -10, -30]`. NAVAREA VI: 2 of 3 located; 0391 gives no position. Coastal: 17 of 21 located. Not located: P-0126, P-0113 and P-0036 give no position; P-0130 writes `38-47.52 S 062-18.28,` with no hemisphere on the longitude. P-0083's `A.38-59.17S`, a letter glued to the latitude, gives three points, and Q-0172's `35-20,680´(S)`, hemispheres in brackets, one area (§5). NAVAREA VI 0425, the ice report, gives its three iceberg areas (`A-57-00S ...`) as polygons and its sea ice limit as a line of 12, with the reason naming the limit; the 15 icebergs after it are points. Q-0172's `5-CABLE BERTH` and R-0234's distances from the stern, bow and sides are named as not drawn.
 - **Licence.** The site states no terms of use. Its footer reads "© Copyright - Todos los Derechos Reservados - Servicio de Hidrografía Naval" (§13).
 - **Not read.** `op=10` (Río de la Plata, 14 entries) and `op=11` (rivers, 15 entries) are in Spanish only; `op=10` includes tide and wave forecasts that are not warnings.
 
@@ -932,19 +932,23 @@ white space, a comma, a `/` or a dash.
 - Notations: degrees and minutes, `55-31.1N 012-44.7E`, `55-31,1N`, `5531.1N`, `55 31.1 N`,
   `55°31.1'N`, with any number of decimals; degrees, minutes and seconds, `12-02-55.0S 077-09-37.5W`
   or `46°10’04.66N – 001°14’06.62W` (PING AVINAV BREST 359/2023); hemispheres also in brackets,
-  `35-20,680´(S)`. Longitude degrees have three digits or two (`21-26.26E`, §2.6), written together
-  with the minutes three. A list letter's stop (`A.38-59.17S`) or a name and its colon
-  (`O10:49°29.763N`) may be written on to it.
+  `35-20,680´(S)`. Latitude degrees have two digits, and longitude degrees three, or two where the
+  minutes are parted from them (`21-26.26E`, §2.6). A list letter's stop (`A.38-59.17S`), an item's
+  number (`1)55-31.1N`) or a name and its colon (`O10:49°29.763N`) may be written on to it.
 - Where it is not known which latitude and longitude belong together, none is guessed: from two
   latitudes side by side on (`36-30N TO 37-00N, 122-00W TO 123-00W`, the sides of a box), and in a
   list written longitude first (`012-44.7E 55-31.1N, 013-44.7E 56-31.1N`).
 - What looks like part of a position and was not read as one is a problem, named with its reason: a
-  latitude or a longitude alone, minutes or seconds of 60 or more, degrees over 90 or 180, figures
-  that run into it (`38O-52-55.8N`), and another notation: hemisphere first (`N55-57.4 E010-59.5`),
-  decimal degrees (`55.5167N`), words (`40 DEGREES 21 MINUTES NORTH`), an O for a zero
-  (`020-08.0OE`), no hemisphere (`28-57-41.043`). The limits hold for the figures as written: `59.99…`
-  is under 60, and `90-00.00…1N` is over 90. Whole degrees are limits, not a position (`10ºS AND
-131ºW`).
+  latitude or a longitude alone; minutes or seconds of 60 or more, and degrees over 90 or 180; one
+  with other figures written on to it (`38O-52-55.8N`); a latitude not written as its longitude is
+  (`41 20-10N 142-29-47E`), since a part of it was not read; and another notation: hemisphere first
+  (`N55-57.4 E010-59.5`), decimal degrees (`55.5167N`), words (`40 DEGREES 21 MINUTES NORTH`), one
+  digit of latitude (`5-31.1N`), an O for a zero (`020-08.0OE`), no hemisphere (`28-57-41.043`). The
+  limits hold for the figures as written: `59.99…` is under 60, and `90-00.00…1N` is over 90. Whole
+  degrees are limits, not a position (`10ºS AND 131ºW`).
+- A position mistyped into another one that is written as positions are is read as written: so is a
+  longitude that lost a digit, `35-40E` for `135-40E`, since warnings do write two digits (GERMAN NAV
+  WARN 663/26). It is not used outside the source's service area.
 
 **2. Positions with nothing but separators between them are one list** (`src/text/lists.ts`).
 Separators are punctuation, words that lead on (`AND`, `TO`, `THEN`, `THENCE`, `BACK`, `VIA`,
@@ -966,12 +970,13 @@ word ends the list.
 
 - An area, of three corners or more: `AREA`, `BOUNDED BY` and its like (`BOUND`, `DELIMITED`,
   `ENCLOSED`), also with `LINES JOINING` after it, `WITHIN LINES`, and `WITHIN` right before the
-  positions. The polygon is closed if the text does not repeat the first corner. A list whose first
-  corner comes again before its end is points: it may be two areas.
-- A line, of two positions or more: `LINE JOINING` or `TRACKLINE JOINING`, `CENTRELINE`,
-  `CABLE`, `PIPELINE`, `ALONG`, `CHANNEL WIDTH`, `TRACK WIDTH`, `ICE LIMIT`, and `LINE` or `BETWEEN` right
-  before the positions. `5 CABLES` is a distance, `110 METRES OF CABLE` a length, and `ALONG THE COAST`
-  no line.
+  positions. The polygon is closed if the text does not repeat the first corner. Four corners listed
+  crosswise, `NW, NE, SW, SE` (SHN NAVAREA VI 0425/26), are drawn in the order in which no two sides
+  cross: they bound one area only. A list whose first corner comes again before its end is points: it
+  may be two areas.
+- A line, of two positions or more: `LINE JOINING`, `TRACKLINE JOINING`, `CENTRELINE`, `CABLE`,
+  `PIPELINE`, `CHANNEL WIDTH`, `TRACK WIDTH`, `ICE LIMIT`, and `LINE`, `BETWEEN` or `ALONG` right before
+  the positions. `5 CABLES` is a distance and `110 METRES OF CABLE` a length.
 - With no such word, an item's number or letter after three words at most goes on with what the
   list before is (`… AND COASTLINE B. …`, IHM NAVAREA III 0092/22). Any other list is points.
 
@@ -987,6 +992,8 @@ word ends the list.
   when that one was not read.
 - Each lettered position of the list it leads on to is a centre (`IN AREAS WITHIN 15 MILES OF: A. a
 B. b`, HYDROPAC 3734/26). `OF a AND b` may mean the water between them too, and gives points.
+- A sector is drawn as its whole circle, which covers more (`WITHIN 6.3 MILES OF a BETWEEN 058 AND
+108 DEGREES`, JCG NAVTEX 2272/26).
 
 **5. What the text states and the shapes do not show is named**, also when shapes are drawn
 (`src/text/warning-text.ts`), so the chart never shows less than the warning covers without saying so:
@@ -998,19 +1005,21 @@ B. b`, HYDROPAC 3734/26). `OF a AND b` may mean the water between them too, and 
 - the sea on one side of a line (`TO NORTHERN OF LINE`, `ICE LIMIT`), drawn as the line, and a coast
   that bounds an area (`AND COASTLINE`, `THENCE NORTH ALONG THE SHORE`, USCG MSI 6236/2024).
 
-**6. A cancellation is a sentence of its own**, that starts with `CANCEL` and ends with what it names
-(`cancelsNow` in `src/text/identifier.ts`): `CANCEL NAV WARN 516/26 AND 517/26.`, `CANCEL NAVAREA III
-0122/22 AND THIS PARAGRAPH`, `CANCEL WZ 689/26`, `CANCEL LITHUANIAN NAV WARN 074(T)/26`.
+**6. A cancellation is a sentence of its own** (`src/text/identifier.ts`): it starts with `CANCEL`, at
+the start of the text or after a full stop (`2. CANCEL`, `3.- CANCEL`), and ends with what it names:
+`CANCEL NAV WARN 516/26 AND 517/26.`, `CANCEL NAVAREA III 0122/22 AND THIS PARAGRAPH`, `CANCEL WZ
+689/26`, `CANCEL LITHUANIAN NAV WARN 074(T)/26`.
 
-- So `WILL CANCEL` and `DO NOT CANCEL` cancel nothing, nor does a sentence that goes on with a time, a
-  condition or a part (`AT 121200 UTC`, `ON COMPLETION`, `PARA 2`): the warnings named stay in force and
-  end as any warning does (§6.3), never early (invariant 1). On 2026-12-22 all 154 cancellations in
-  the 4 659 texts listed were such sentences. `CANCELLED` is no cancel word: HHI's "IS CANCELLED
-  AFTER FIRST BROADCAST" names a time that has not come.
+- So `WILL CANCEL`, `DO NOT CANCEL` and `IF COMPLETED: CANCEL` cancel nothing, nor does a sentence that
+  goes on with a time, a condition or a part (`AT 121200 UTC`, `ON COMPLETION`, `PARA 2`): the
+  warnings named stay in force and end as any warning does (§6.3), never early (invariant 1). Every
+  cancellation in the 12 253 texts read up to 2026-12-22 is such a sentence. `CANCELLED` is no
+  cancel word: HHI's "IS CANCELLED AFTER FIRST BROADCAST" names a time that has not come.
 - Every reader of cancel wording in text uses this rule. Cancellations a source gives apart from the
   text, the `Cancels` line of a CCG NAVAREA page and an S-124 dataset's references, are taken as
   given. A warning never cancels itself.
-- `CANCEL THIS MSG` and the like with a date-time group set `validUntil`, if the sentence ends there.
+- `CANCEL THIS MSG` and the like with a date-time group set `validUntil` when they are such a sentence.
+  It may start a line with no stop before it, as JCG and IHM write it.
   The zone may stand before the month, after the year or be missing (`122059Z JAN 27`, `152200 DEC 26
 UTC`, `282059 JAN 27`), and the months may be Spanish. A time with no zone is read at UTC-12, the
   latest it can mean, its year chosen with the zone applied: issued at 00:00 UTC on 29 January 2027,

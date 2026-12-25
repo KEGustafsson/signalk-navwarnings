@@ -39,21 +39,25 @@ function goesOn(last: string | undefined, label: string): boolean {
 
 /**
  * The text of a gap, its positions that were not read written as a null character, as a code. In a
- * `list`, up to the first word, only a number or letter that goes on with it counts as one: others
- * may be what is left of a coordinate (`46.44. W`, `15X°47.3′ W)`).
+ * `list`, up to the first word, and after a position that was not read, only a number or letter that
+ * goes on with those before counts as one: others may be what is left of a coordinate (`46.44. W`,
+ * `15X°47.3′ W)`).
  */
 export function readGap(gap: string, list?: { last: string | undefined }): Gap {
   let code = "";
   let label: string | undefined;
+  let last = list?.last;
   let free = list === undefined;
   for (const { groups: g = {} } of gap.matchAll(PIECES)) {
     const name = g.number ?? g.letter ?? g.alone;
-    if (name !== undefined && (free || goesOn(label ?? list?.last, name))) {
+    if (name !== undefined && (free || goesOn(last, name))) {
+      last = name;
       label = name;
       code += "L";
     } else {
-      free ||= g.word !== undefined;
-      code += g.unread ? "?" : (name ?? g.figures) ? "9" : g.word ? "w" : "";
+      const piece = g.unread ? "?" : g.word ? "w" : (name ?? g.figures) ? "9" : "";
+      free = piece !== "?" && (free || piece === "w");
+      code += piece;
     }
   }
   return { code, label };
@@ -106,7 +110,7 @@ export function lists(text: string, positions: readonly ReadPosition[]): List[] 
     if (list !== undefined) {
       list.after = code;
     }
-    if (list !== undefined && /^[?9]*L?[?9]*$/.test(code) && label !== "1" && label !== "A") {
+    if (list !== undefined && /^[?9]*(?:L[?9]*)?$/.test(code) && label !== "1" && label !== "A") {
       list.members.push({ at, label, before: code });
       last = label ?? last;
     } else {
@@ -157,7 +161,7 @@ export function items({ members, after }: List): Item[] {
     last.broken ||= /^9*\?/.test(after);
   }
   // A first corner that was not read may be the one the last repeats.
-  const lost = /\?9*L?9*$/.test(first?.before ?? "");
+  const lost = /\?9*(?:L9*)?$/.test(first?.before ?? "");
   const corners =
     members.length > 1 &&
     out.every(
@@ -169,6 +173,6 @@ export function items({ members, after }: List): Item[] {
           (lost || same(item.members[1], first)))
     );
   const broken =
-    lost || /^9*L?9*\?/.test(after) || members.some((m, i) => i > 0 && /[?9]/.test(m.before));
+    lost || /^9*(?:L9*)?\?/.test(after) || members.some((m, i) => i > 0 && /[?9]/.test(m.before));
   return corners ? [{ members, broken }] : out;
 }

@@ -53,15 +53,34 @@ const CANCEL_WARNINGS = new RegExp(
 );
 const NUMBERS = new RegExp(NUMBER, "g");
 
-/** What stands before a sentence: nothing, or the stop of the one before or of its own number,
- *  `REQUESTED. CANCEL`, `2. CANCEL`, `3.- CANCEL`. */
-const SENTENCE_START = /(?:^|[.:;)-])\s*$/;
-/** What stands after what a sentence cancels: its end, `AND THIS MSG`, `BY TEST IN THE SYSTEM AND
- *  THIS PARAGRAPH` (IHM NAVAREA III), another warning (`, HYDROPAC 3790/26`), or a new line with the
- *  next number, the next field (`AIDS: PITT ISLAND RACON`) or `NNNN`. */
-const SENTENCE_END =
-  /^\s*(?:$|\.|,?\s*AND\b|BY\s+TEST\b|,\s*[A-Z ]+\d{1,4}\/|(?<=\n\s*)(?:[A-Z]+:|\d{1,2}[.)]|NNNN))/;
-const endsAt = (text: string, end: number): boolean => SENTENCE_END.test(text.slice(end, end + 64));
+/**
+ * Whether a sentence starts at `at`: at the start of the text, or after the stop of the one before or
+ * of its own number, `REQUESTED. CANCEL`, `2. CANCEL`, `3.- CANCEL`. `line`: or on a new line.
+ */
+function startsAt(text: string, at: number, line = false): boolean {
+  const before = text.slice(0, at).trimEnd();
+  const stop = before === "" || before.endsWith(".") || before.endsWith(".-");
+  return stop || (line && text.slice(before.length, at).includes("\n"));
+}
+
+/**
+ * What may follow what a sentence cancels: `BY TEST IN THE SYSTEM` (IHM NAVAREA III), other things it
+ * cancels, `AND THIS PARAGRAPH`, `, NAVAREA XVII 2/26`, and then its end: a stop, the end of the
+ * text, or a new line with the next number, the next field (`AIDS: PITT ISLAND RACON`) or `NNNN`.
+ * No run of white space can be read in two ways, so a long one takes no longer than its length.
+ */
+const SENTENCE_END = new RegExp(
+  [
+    String.raw`(?:\s+BY\s+TEST\s+IN\s+THE\s+SYSTEM)?`,
+    String.raw`(?:(?:\s*,\s*(?:AND\s+)?|\s+AND\s+)(?:THIS\s+[A-Z]+|(?:[A-Z]+\s+){1,4}\d{1,4}(?:\([A-Z]\))?\/\d{2,4})){0,20}`,
+    String.raw`(?:\s*(?:$|\.)|[^\S\n]*\n\s*(?:[A-Z]+:|\d{1,2}[.)]|NNNN))`
+  ].join(""),
+  "y"
+);
+function endsAt(text: string, end: number): boolean {
+  SENTENCE_END.lastIndex = end;
+  return SENTENCE_END.test(text);
+}
 
 /**
  * Whether the cancel wording of `text` at `start` to `end` cancels the whole of each warning it
@@ -71,11 +90,8 @@ const endsAt = (text: string, end: number): boolean => SENTENCE_END.test(text.sl
  */
 export function cancelsNow(text: string, start: number, end: number): boolean {
   // The wording may hold the `AND` or comma after its last number.
-  const wording = text.slice(start, end).replace(/(?:[\s,&]|\bAND)+$/, "");
-  return (
-    SENTENCE_START.test(text.slice(Math.max(0, start - 16), start)) &&
-    endsAt(text, start + wording.length)
-  );
+  const named = text.slice(start, end).search(/\d\D*$/) + 1;
+  return startsAt(text, start) && endsAt(text, start + named);
 }
 
 /** The keys of the warnings that `text` cancels. */
@@ -106,9 +122,12 @@ const CANCEL_AT = new RegExp(
   "g"
 );
 
-/** The times at which `text` says it ends, in order; not one at which a part of it does. */
+/** The times at which `text` says it ends, in order: each a sentence of its own, which may start a
+ *  line without a stop before it (JCG, IHM). */
 export function readCancelTimes(text: string): DateTimeGroup[] {
-  const whole = [...text.matchAll(CANCEL_AT)].filter((m) => endsAt(text, m.index + m[0].length));
+  const whole = [...text.matchAll(CANCEL_AT)].filter(
+    (m) => startsAt(text, m.index, true) && endsAt(text, m.index + m[0].length)
+  );
   return whole.map((m) => {
     const group = endGroupFrom(m, 1, m.index);
     const offset = m[0].search(/\d{6}/);

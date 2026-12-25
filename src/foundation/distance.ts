@@ -105,6 +105,12 @@ function segmentsCross(a: XY, b: XY, c: XY, d: XY): boolean {
   return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
 }
 
+/** Whether the lines from `a` to `b` and from `c` to `d` cross. */
+export function linesCross(a: Position, b: Position, c: Position, d: Position): boolean {
+  const near = ([lon, lat]: Position): XY => [nextTo(lon, a[0]), lat];
+  return segmentsCross(near(a), near(b), near(c), near(d));
+}
+
 function segmentSegment(a: XY, b: XY, c: XY, d: XY): number {
   if (segmentsCross(a, b, c, d)) {
     return 0;

@@ -35,9 +35,12 @@ test.each([
   ["WRECK IN 553106N 0124442E", "553106N"],
   ["WRECK IN 55 - 31.1 N 012 - 44.7 E", "55 - 31.1 N"],
   ["BOUNDED BY 40 DEGREES 21 MINUTES NORTH, 39 DEGREES", "40 DEGREES 21 MINUTES NORTH"],
-  ["OBSTRUCTION 45 15 619N 066 05 285W", "45 15 619N"]
+  ["OBSTRUCTION 45 15 619N 066 05 285W", "45 15 619N"],
+  // A latitude that lost a digit: before, a point at 5-31.1N.
+  ["WRECK IN *5-31.1N 012-44.7E", "5-31.1N"],
+  ["WRECK IN 5 5-31.1N 012-44.7E", "5-31.1N"]
 ])("%s: the position is named, not denied", (text, named) => {
-  // Before: "the text gives no position".
+  // Before: "the text gives no position", but for the last two.
   const { geometry, unlocatedReason } = read(text);
   expect(geometry).toEqual([]);
   expect(unlocatedReason).toContain(
@@ -51,9 +54,15 @@ test.each([
   "41'-39-18.108N/070-06-56.808W",
   "3--48-53.280N 122-24-16.320W",
   "29\n-10-00.012N/079-49-59.988W",
-  "49:29.763N 000°31.601W"
-])("figures that run into a coordinate make it none, and it is named: %s", (written) => {
-  // Before the fix each but the last was a position at what is left of it, 52-55.884N for the first.
+  "3*-46-06N 128-50-31E",
+  "49:29.763N 000°31.601W",
+  // And a latitude not written as its longitude is: one part of it was not read.
+  "41 20-10N 142-29-47E",
+  "28- 15-15N 146-29-47E",
+  "51 0255N 118 52.34W"
+])("a coordinate with figures parted from it is none, and it is named: %s", (written) => {
+  // Before the fix each but `49:29.763N` was a position at what is left of it, 52-55.884N for the
+  // first.
   const { geometry, unlocatedReason } = read(`WRECK IN ${written}`);
   expect(geometry).toEqual([]);
   expect(unlocatedReason).toMatch(/^no position could be read from the text: /);

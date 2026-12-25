@@ -150,14 +150,14 @@ test("numbers and letters closed by a bracket and written on to their corners st
 });
 
 test("the first item's radius words do not make the list after it an area or a line", () => {
-  // Before the fix `ALONG LINES A. WITHIN 9 NM OF PSN a B. b c d` made b c d an area: the
+  // Before the fix `LINES JOINING A. WITHIN 9 NM OF PSN a B. b c d` made b c d an area: the
   // WITHIN of a's radius was read as the heading of B. The words are a's also when no circle
   // takes them: a radius of nothing or over 50 NM, or a list that lost a member after a. A
   // heading before the first item still names what the items after it are. 372 of these
   // 2 880 lists were read wrong when only a circle's words were a's.
   const headings: readonly (readonly [string, string])[] = [
-    ["ALONG LINES ", "LineString"],
-    ["ALONG ", "LineString"],
+    ["ALONG LINES JOINING ", "LineString"],
+    ["CABLES ", "LineString"],
     ["IN AREAS ", "Polygon"],
     ["AREAS BOUNDED BY ", "Polygon"]
   ];

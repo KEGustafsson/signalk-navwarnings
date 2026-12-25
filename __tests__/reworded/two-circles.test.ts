@@ -689,13 +689,18 @@ test("a list's first number or letter is found across any white space before its
   const centre: Position[] = [[20, 55]];
   const spaces = [" ", "\n", "\t", " \n ", "\r\n"];
   const words = ["", "PSN ", "PSN. ", "POSITIONS ", "POSN: "];
-  const marks = ["B.", "(B)", "B)", "2."];
+  const marks = [
+    ["A.", "B."],
+    ["(A)", "(B)"],
+    ["A)", "B)"],
+    ["1.", "2."]
+  ];
   const wrong: string[] = [];
-  for (const mark of marks) {
+  for (const [first, mark] of marks) {
     for (const space of spaces) {
       for (const word of words) {
         for (const n of [1, 10, 23, 24, 25, 40, 120]) {
-          const text = `IN AREAS A. N5600 E02100 ${mark}${space.repeat(n)}${word}${b} 9 NM RADIUS`;
+          const text = `IN AREAS ${first} N5600 E02100 ${mark}${space.repeat(n)}${word}${b} 9 NM RADIUS`;
           const got = read(text, centre);
           if (got.join() !== "circle 9.0 NM") {
             wrong.push(`${JSON.stringify(text)}: ${got.join()}`);

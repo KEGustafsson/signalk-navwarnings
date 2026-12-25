@@ -51,16 +51,18 @@ All notable changes to signalk-navwarnings are documented here.
   5 NM, and is now named as not drawn. One radius given for a lettered list (`WITHIN 15 MILES OF: A. …
 B. …`) draws a circle around each position.
 - A latitude is no longer paired with the longitude of the next position or box side, nor is what is
-  left of a mistyped position (`38O-52-55.8N`) read as another. Both drew a point the text does not
-  give.
+  left of a mistyped latitude (`*5-31.1N` for `55-31.1N`, `41 20-10N` for `41-20-10N`) read as
+  another. Both drew a point the text does not give, with no word of it.
 - Areas written `BOUNDED BY LINES JOINING`, `BOUND BY`, or with a time before the list, are drawn as
   areas, not open lines, and boxes written `AREA BETWEEN` two latitudes and two longitudes are drawn.
+  Four corners listed crosswise (`NW, NE, SW, SE`) are the whole area they bound, not half of it.
 - Corners joined by `THENCE`, `VIA`, or notes such as `(SE CORNER)` stay in their area. An area or a
   line of which only the points are drawn says so.
 - `BETWEEN` two named places no longer joins buoys with a line, and numbered paragraphs no longer
   break the areas beside them.
 - A cancellation of part of a warning (`PARA 2`), on a condition or for a later time no longer
-  cancels the whole warning. The last of `258/26, 259/26, AND 260/26` is read.
+  cancels the whole warning, nor does an end time of a part or a refused one (`DO NOT CANCEL THIS
+MSG`) end it. The last of `258/26, 259/26, AND 260/26` is read.
 - A radius or distance to keep clear that is not drawn is named in any unit, also yards, feet and
   `HALF A MILE`. Curly second marks are read, and a position in a notation the plugin does not
   read is named instead of "the text gives no position".

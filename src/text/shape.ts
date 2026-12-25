@@ -1,3 +1,4 @@
+import { linesCross } from "../foundation/distance";
 import { EARTH_RADIUS_M, type Position, type WarningShape } from "../foundation/geometry";
 import type { Distance } from "./distance";
 import { crosses, items, lists, marked, readGap, same, type Item } from "./lists";
@@ -46,16 +47,16 @@ const BOUNDED = String.raw`(?:(?:BOUND(?:ED)?|DELIMITED|ENCLOSED|ENCOMPASSED)\s+
 /** Words that say positions follow. */
 const FOLLOW = String.raw`(?:[\s:,.()-]|\b(?:THE|FOLLOWING|EACH|APPROX(?:IMATE(?:LY)?)?|POSITIONS?|POINTS?|COORDINATES|PSNS?|POSN?|WGS\s?84)\b)*$`;
 /** The words that make the positions after them an area or a line. A number and `CABLES` is a
- *  distance and `110 METRES OF CABLE` (SHN P-0014/26) a length; `BETWEEN` and `LINE` count right
- *  before the positions. */
+ *  distance and `110 METRES OF CABLE` (SHN P-0014/26) a length; `BETWEEN`, `ALONG` and `LINE` count
+ *  right before the positions. */
 const HEADING = new RegExp(
   [
     String.raw`\b(?<area>${BOUNDED}|AREAS?|WITHIN(?=${FOLLOW}))\b`,
     String.raw`\b(?:TRA[CK]{1,2})?LINES?\b(?=\s+(?:JOINING|CONNECTING)\b|${FOLLOW})`,
-    String.raw`\b(?:JOINING-LINE|CENT(?:RE|ER)\s?LINE|PIPELINES?|(?:CHANNEL|TRACK|PATH)\s+WIDTH|ALONG(?!\s+THE\s+(?:SHORE|COAST)))\b`,
+    String.raw`\b(?:JOINING-LINE|CENT(?:RE|ER)\s?LINE|PIPELINES?|(?:CHANNEL|TRACK|PATH)\s+WIDTH)\b`,
     String.raw`(?<!(?:\d|\bMET(?:RE|ER)S\s+OF)\s{0,3})\bCABLES?\b`,
     String.raw`\b(?:ICE|ICEBERG)\s+(?:EDGE|LIMIT)\b`,
-    String.raw`\bBETWEEN\b(?=${FOLLOW})`
+    String.raw`\b(?:BETWEEN|ALONG)\b(?=${FOLLOW})`
   ].join("|"),
   "g"
 );
@@ -141,6 +142,16 @@ function radiusOf(
     : undefined;
 }
 
+/** Four corners in the order in which no two sides cross: `NW, NE, SW, SE` (SHN NAVAREA VI 0425/26)
+ *  bound one area only, and in the order given its ring would leave half of it out. */
+function uncrossed(corners: readonly Position[]): readonly Position[] {
+  const [a, b, c, d, more] = corners;
+  if (a === undefined || b === undefined || c === undefined || d === undefined || more) {
+    return corners;
+  }
+  return linesCross(a, b, c, d) ? [a, c, b, d] : linesCross(b, c, d, a) ? [a, b, d, c] : corners;
+}
+
 /** The area of three corners or more, or the line of two positions or more, that `list` is. */
 function whole(list: Item, kind: Kind): ReadShape | undefined {
   const { members, broken } = list;
@@ -152,10 +163,10 @@ function whole(list: Item, kind: Kind): ReadShape | undefined {
   if (kind === "line") {
     return { shape: { type: "LineString", coordinates: all }, ...spanOf(list) };
   }
-  const closed = same(members.at(-1), first);
-  const ring = closed ? all : [...all, first.at.position];
-  return kind === "area" && ring.length >= 4 && !crosses(members)
-    ? { shape: { type: "Polygon", coordinates: [ring] }, ...spanOf(list) }
+  const corners = uncrossed(same(members.at(-1), first) ? all.slice(0, -1) : all);
+  const [start = first.at.position] = corners;
+  return kind === "area" && corners.length >= 3 && !crosses(members)
+    ? { shape: { type: "Polygon", coordinates: [[...corners, start]] }, ...spanOf(list) }
     : undefined;
 }
 

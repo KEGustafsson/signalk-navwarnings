@@ -39,7 +39,7 @@ describe("the radius words of a centre not read", () => {
         for (const [heading, want] of [
           ["", "Point,Point,Point"],
           ["IN AREAS ", "Polygon"],
-          ["ALONG LINES ", "LineString"]
+          ["ALONG LINES JOINING ", "LineString"]
         ] as const) {
           for (const [a, b] of [
             ["A.", "B."],

@@ -1,4 +1,6 @@
 import fc from "fast-check";
+import { pathDistanceM } from "../../src/foundation/distance";
+import type { Position } from "../../src/foundation/geometry";
 import { locateText } from "../../src/text/warning-text";
 
 /**
@@ -80,6 +82,31 @@ test.each([
   `SITE IS BOUND BY MARKER BUOYS. WRECK ${A}`
 ])("and nothing is added where the list is whole: %s", (text) => {
   expect(read(text).unlocatedReason).toBeUndefined();
+});
+
+test("four corners bound the same area in whatever order they are listed", () => {
+  // `NW, NE, SW, SE` (HHI 2026-06-18, SHN NAVAREA VI 0425/26): before the fix, a ring that crossed
+  // itself and left half of the area out.
+  const orders = CORNERS.flatMap((a) =>
+    CORNERS.flatMap((b) => CORNERS.flatMap((c) => CORNERS.map((d) => [a, b, c, d])))
+  ).filter((order) => new Set(order).size === 4);
+  expect(orders).toHaveLength(24);
+  const inside: Position[] = [
+    [20.5, 10.1],
+    [20.5, 10.9],
+    [20.1, 10.5],
+    [20.9, 10.5]
+  ];
+  for (const order of orders) {
+    for (const list of [order, [...order, order[0]]]) {
+      const { geometry, unlocatedReason } = read(`AREA BOUNDED BY ${list.join(", ")}`);
+      const distances = geometry.flatMap((g) => inside.map((p) => pathDistanceM([p], g.shape)));
+      expect([list, distances, unlocatedReason]).toEqual([list, [0, 0, 0, 0], undefined]);
+    }
+  }
+  // Across 180°, too.
+  const west = read("AREA BOUNDED BY 10-00N 179-00E 10-00N 179-00W 11-00N 179-00E 11-00N 179-00W");
+  expect(west.geometry.map((g) => pathDistanceM([[180, 10.1]], g.shape))).toEqual([0]);
 });
 
 test("a first corner that comes again before the last draws no area, and says so", () => {

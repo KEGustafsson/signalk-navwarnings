@@ -254,7 +254,11 @@ describe("SHN Argentina adapters on the recorded pages", () => {
           continue;
         }
         const positions = g.shape.type === "Polygon" ? ring.slice(0, -1) : ring;
-        if (read.length !== positions.length || !read.every((p, i) => same(p, positions[i]!))) {
+        // In any order: 0425's area B lists its corners NE, SE, NW, SW, and its ring does not cross.
+        if (
+          read.length !== positions.length ||
+          !read.every((p) => positions.some((q) => same(p, q)))
+        ) {
           mismatched.push(`${w.key}: ${JSON.stringify(spanText)}`);
         }
       }
