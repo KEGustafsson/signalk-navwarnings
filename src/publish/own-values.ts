@@ -6,7 +6,11 @@ import type { NotificationValue, PathValue } from "./notifications";
 /** What the server holds at a path: the value last written there and, when several sources have
  *  written there, each one's own. */
 interface Held {
-  readonly value?: { readonly data?: { readonly sendId?: unknown } } | null;
+  readonly $source?: string;
+  readonly value?: {
+    readonly state?: string;
+    readonly data?: { readonly sendId?: unknown };
+  } | null;
   readonly values?: Readonly<Record<string, Held>>;
 }
 
@@ -79,28 +83,41 @@ export class OwnValues {
     }
   }
 
-  /**
-   * Called at each evaluation and at a stop: sends `values`, if any, and again what the server does
-   * not show. That goes in a send each, so that what a filter drops takes nothing else with it.
-   */
+  /** Called at each evaluation and at a stop: sends `values`, if any, and again what the server does
+   *  not show. */
   update(values: readonly PathValue[]): void {
-    const nowMs = this.now();
-    let sends = values.length > 0;
-    if (sends) {
-      this.sendNow(values.map(marked), nowMs, SEND_AGAIN_MS);
+    if (values.length > 0) {
+      this.sendNow(values.map(marked), this.now(), SEND_AGAIN_MS);
     }
+    if (this.sendAgain(false) || values.length > 0) {
+      this.removeAll();
+    }
+  }
+
+  /** At a stop, after the last `update`: nothing is sent later, so what the server does not show is
+   *  sent again now. */
+  stop(): void {
+    this.sendAgain(true);
+    this.removeAll();
+  }
+
+  /**
+   * Sends again what the server does not show and has waited, or all of it, and says whether there
+   * was any. Each goes in a send of its own, so that what a filter drops takes nothing else with it.
+   */
+  private sendAgain(all: boolean): boolean {
+    const nowMs = this.now();
+    let sends = false;
     for (const [path, sent] of this.sent) {
       const { value, firstMs, lastMs, waitMs } = sent;
       if (value.state === "normal" && nowMs - firstMs > FORGET_ENDED_MS) {
         this.sent.delete(path);
-      } else if (nowMs - lastMs >= waitMs && !this.shows(path, sent)) {
+      } else if ((all || nowMs - lastMs >= waitMs) && !this.shows(path, sent)) {
         this.sendNow([{ path, value }], firstMs, Math.min(2 * waitMs, SEND_AGAIN_AT_MOST_MS));
         sends = true;
       }
     }
-    if (sends) {
-      this.removeAll();
-    }
+    return sends;
   }
 
   private sendNow(
@@ -122,13 +139,16 @@ export class OwnValues {
     }
   }
 
-  /** Whether the server shows what was last sent for `path`, or nothing once that was removed. A
+  /** Whether the server shows what was last sent for `path`, or none raised once that was removed. A
    *  filter may have changed all of a value but its id. */
   private shows(path: string, { value, removed }: Sent): boolean {
     try {
       const at = (this.app as { getSelfPath(path: string): Held | undefined }).getSelfPath(path);
-      const ids = [at, at?.values?.[PLUGIN_ID]].map((own) => own?.value?.data?.sendId);
-      return ids.includes(value.data.sendId) || (removed && ids.every((id) => id === undefined));
+      const own = (at?.$source === PLUGIN_ID ? at : at?.values?.[PLUGIN_ID])?.value;
+      return (
+        own?.data?.sendId === value.data.sendId ||
+        (removed && (own?.state ?? "normal") === "normal")
+      );
     } catch (e) {
       this.onError(e);
       return false;
