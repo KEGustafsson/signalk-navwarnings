@@ -52,7 +52,8 @@ test("a width, a berth and a distance to keep clear are named in each of their w
     ...["BERTH", "SAFETY DISTANCE OF", "EXCLUSION ZONE", "TRACK WIDTH:", "WIDTH UP TO"].map(
       (word) => `${word} #`
     ),
-    ...["KEEP # CLEAR", "REMAIN AT LEAST # AWAY", "STAY # OFF", "EXTENDING NORTH-EAST FOR #"]
+    ...["KEEP # CLEAR", "REMAIN AT LEAST # AWAY", "STAY # OFF", "EXTENDING NORTH-EAST FOR #"],
+    ...["WITHIN # EITHER SIDE", "WITHIN # CLEAR"]
   ];
   const silent = phrases.flatMap((phrase) =>
     UNITS.map(

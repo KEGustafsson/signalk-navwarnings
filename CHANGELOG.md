@@ -58,8 +58,8 @@ B. …`) draws a circle around each position.
   Four corners listed crosswise (`NW, NE, SW, SE`) are the whole area they bound, not half of it.
 - Corners joined by `THENCE`, `VIA`, or notes such as `(SE CORNER)` stay in their area. An area or a
   line of which only the points are drawn says so.
-- `BETWEEN` two named places no longer joins buoys with a line, and numbered paragraphs no longer
-  break the areas beside them.
+- `BETWEEN` two named places no longer joins buoys with a line, positions listed after a box are no
+  longer an area, and numbered paragraphs no longer break the areas beside them.
 - A cancellation of part of a warning (`PARA 2`), on a condition or for a later time no longer
   cancels the whole warning, nor does an end time of a part or a refused one (`DO NOT CANCEL THIS
 MSG`) end it. When one of several end times is not clear, the warning has none and stays in force,

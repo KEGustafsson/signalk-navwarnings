@@ -11,13 +11,13 @@ const SIDE = String.raw`(\d{1,3}[^A-Z\n]{0,16}?(?:[NSEW]|\([NSEW]\)))(?![A-Za-z]
 /** What stands between two sides of one axis. */
 const TO = String.raw`(?:\s*(?:TO|AND|-|,)\s*|\s+)`;
 const BOX = new RegExp(
-  String.raw`\b(?:BOUND(?:ED)?\s+BY|BETWEEN):?\s+(?:(?:LATITUDES?|PARALLELS)\s+)?${SIDE}${TO}${SIDE}(?:\s*,\s*|\s+)(?:AND\s+)?(?:(?:LONGITUDES?|MERIDIANS)\s+)?${SIDE}${TO}${SIDE}`,
+  String.raw`\b(?:AREAS?\s+)?(?:BOUND(?:ED)?\s+BY|BETWEEN):?\s+(?:(?:LATITUDES?|PARALLELS)\s+)?${SIDE}${TO}${SIDE}(?:\s*,\s*|\s+)(?:AND\s+)?(?:(?:LONGITUDES?|MERIDIANS)\s+)?${SIDE}${TO}${SIDE}`,
   "g"
 );
 
 export interface ReadBox {
   readonly shape: WarningShape;
-  /** From `BOUNDED` or `BETWEEN` to the end of the last longitude. */
+  /** From `AREA`, `BOUNDED` or `BETWEEN` to the end of the last longitude. */
   readonly start: number;
   readonly end: number;
 }

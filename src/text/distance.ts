@@ -26,20 +26,27 @@ const UNIT = String.raw`(?:${UNITS.map(([written]) => written).join("|")})(?![A-
 
 /** Words before a distance, and after it, that make it part of what the warning covers. */
 const GAP = String.raw`(?:APPROX\.|[^.\d]){0,40}?`;
-const BEFORE = String.raw`\b(?:WITHIN|RADIUS|DIAMETER\s+OF|CIRC(?:LE|ULAR)|WIDTH|BERTH|ZONE|(?:SAFE(?:TY)?\s+)?DISTANCE|KEEP|REMAIN|STAY|EXTEND(?:ING|S)?\s+(?:TO\s+THE\s+)?(?:NORTH|SOUTH|EAST|WEST))${GAP}`;
+/** A circle's own words count, not one before them: `WIDE BERTH REQUESTED WITHIN 1 NM OF a`. */
+const NO_CIRCLE = String.raw`(?:APPROX\.|(?!\b(?:WITHIN|RADIUS)\b)[^.\d]){0,40}?`;
+const BEFORE = String.raw`\b(?:(?:WITHIN|RADIUS|DIAMETER\s+OF|CIRC(?:LE|ULAR))${GAP}|(?:WIDTH|BERTH|ZONE|(?:SAFE(?:TY)?\s+)?DISTANCE|KEEP|REMAIN|STAY|EXTEND(?:ING|S)?\s+(?:TO\s+THE\s+)?(?:NORTH|SOUTH|EAST|WEST))${NO_CIRCLE})`;
 const BERTH = String.raw`(?:OF\s+)?(?:(?:WIDE|SECURITY|SAFETY)\s+)*(?:BERTH|CLEARANCE|RECEIPT|ZONE)`;
 const AFTER = String.raw`(?:RADIUS|AROUND|(?:(?:ON|TO|FROM)\s+)?(?:THE\s+)?(?:EITHER|EACH|BOTH)\s+SIDES?|${BERTH}|CLEAR|AWAY|OFF|FROM\s+(?:(?:THE|BOTH|EITHER)\s+)?(?:STERN|BOW|SIDES?))\b|(?=OF\s+\d{1,2}[-°\s]?\d{2})`;
-/** A stop may part a distance from its berth, `10 NM. WIDE BERTH REQUESTED` (IHM NAVAREA III), but not
- *  from one with a distance of its own, `300 METRES. SAFETY ZONE 500 METRES`. */
-const STOP = String.raw`\.\s+(?=${BERTH}\b(?!${GAP}${AMOUNT}(?:\s*-)?\s*${UNIT}))`;
+/** An amount and its unit, which make the words before them those of another distance. */
+const OWN = String.raw`${AMOUNT}(?:\s*-)?\s*${UNIT}`;
+/** What parts a distance from its words. A stop may, `10 NM. WIDE BERTH REQUESTED` (IHM NAVAREA III), and
+ *  a new line, but neither from words with a distance of their own: `300 METRES. SAFETY ZONE 500
+ *  METRES`, `RADIUS 2 NM` and on the next line `RADIUS 3 NM`. */
+const GLUE = String.raw`(?:[^\S\n]+|\s+(?!(?:RADIUS|${BERTH})[\s:]+(?:OF\s+)?${OWN})|\.\s+(?=${BERTH}\b(?!${GAP}${OWN})))`;
 const DISTANCE = new RegExp(
-  String.raw`(?<before>${BEFORE})?(?<amount>${AMOUNT})(?:\s*-)?\s*(?<unit>${UNIT})(?:(?:\s+|${STOP})(?<after>${AFTER}))?`,
+  String.raw`(?<before>${BEFORE})?(?<amount>${AMOUNT})(?:\s*-)?\s*(?<unit>${UNIT})(?:${GLUE}(?<after>${AFTER}))?`,
   "g"
 );
 
 /** The words of a circle before its radius: `WITHIN`, `RADIUS OF`, `WITHIN A DISTANCE OF ABOUT`. */
 const CIRCLE_BEFORE =
   /^(?:WITHIN|RADIUS)(?:[\s:.]|\b(?:OF|AN?|THE|ABOUT|APPROX(?:IMATELY)?|RADIUS|DISTANCE)\b)*$/;
+/** `WITHIN 5 NM EITHER SIDE OF` is a width, `WITHIN 2 NM CLEAR OF` a distance to keep. */
+const NO_RADIUS = /(?:SIDES?|STERN|BOW|CLEAR|AWAY|OFF)$/;
 /** A radius over this is not a circle around one position but a misreading. */
 const MAX_RADIUS_M = 50 * 1852;
 
@@ -61,7 +68,10 @@ function amount(written: string): number {
 /** The radius the wording `m` gives a circle, or 0. */
 function radiusOf(m: RegExpMatchArray): number {
   const [before, after] = [m.groups?.before ?? "", m.groups?.after ?? ""];
-  const circle = before === "" ? /^(?:RADIUS|AROUND|$)/.test(after) : CIRCLE_BEFORE.test(before);
+  const circle =
+    before === ""
+      ? /^(?:RADIUS|AROUND|$)/.test(after)
+      : CIRCLE_BEFORE.test(before) && !NO_RADIUS.test(after);
   const unit = m.groups?.unit ?? "";
   const metres = UNITS.find(([names]) => new RegExp(`^(?:${names})$`).test(unit))?.[1] ?? 0;
   const radius = circle ? amount(m.groups?.amount ?? "") * metres : 0;

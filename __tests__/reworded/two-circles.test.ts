@@ -104,6 +104,10 @@ test("a radius stated for a position that is not read goes to no other position"
   ).toEqual(["circle 9.0 NM"]);
   // Nor does one stated before it. Before the fix: ["circle 9.0 NM"].
   expect(read(`WITHIN 9 NM OF ${unread} AND ${read1}`, centres)).toEqual(["Point"]);
+  // Nor one before it with no radius of its own. Before the fix: ["circle 5.0 NM"] for each.
+  for (const words of ["AND WITHIN 5 NM OF", ", WITHIN 5 NM OF", ". RADIUS 5 NM CENTRED ON"]) {
+    expect([words, read(`WRECK ${read1} ${words} ${unread}`, centres)]).toEqual([words, ["Point"]]);
+  }
   // The radius stated for the read centre is still its own.
   expect(read(`WITHIN 9 NM OF ${unread} AND WITHIN 5 NM OF ${read1}`, centres)).toEqual([
     "circle 5.0 NM"

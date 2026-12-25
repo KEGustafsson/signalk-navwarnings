@@ -418,7 +418,7 @@ describe("3. a box written by its sides", () => {
           [w, s]
         ]
       ],
-      text.slice(text.indexOf("BOUNDED"), text.indexOf("\n"))
+      text.slice(text.indexOf("AREA"), text.indexOf("\n"))
     ]);
   });
 

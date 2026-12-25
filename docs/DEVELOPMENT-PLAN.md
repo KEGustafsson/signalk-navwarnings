@@ -977,9 +977,10 @@ its line. Any other word ends the list.
 - A line, of two positions or more: `LINE JOINING`, `TRACKLINE JOINING`, `CENTRELINE`, `CABLE`,
   `PIPELINE`, `CHANNEL WIDTH`, `TRACK WIDTH`, `ICE LIMIT`, and `LINE`, `BETWEEN` or `ALONG` right before
   the positions. `5 CABLES` is a distance and `110 METRES OF CABLE` a length.
-- With no such word, the one of the list before counts for an item whose number or letter comes after
-  three words at most (`… AND COASTLINE B. …`, IHM NAVAREA III 0092/22). Any other list is points, and
-  so are positions whose letters go on from a circle's: `A. a 2 NM RADIUS B. b C. c D. d`.
+- With no such word, the one of the list before counts for the next item, whose number or letter stands
+  right before it or goes on after three words at most (`… AND COASTLINE B. …`, IHM NAVAREA III
+  0092/22; not `… WRECKS IN A. …`). Any other list is points, and so are positions whose letters go on
+  from a circle's: `A. a 2 NM RADIUS B. b C. c D. d`.
 
 **4. A radius makes its position a circle** of 36 sides, stored as a polygon (`src/text/distance.ts`):
 `WITHIN n NM OF`, `RADIUS OF n NM`, `RADIUS: n NM`, `n NM RADIUS`, `n CABLES AROUND`, and `n MILES OF a`
@@ -988,9 +989,11 @@ its line. Any other word ends the list.
 - `n` is one number of at most five digits and two decimals (`0.7`, `1,5`, `2 500`) or one word, `ONE`
   to `TWENTY`, and the radius at most 50 NM. Any other amount (`1,000`, `TWENTY FIVE`, `1/5`, `5 TO 10`)
   is read whole and draws nothing. `MN` (IHM) and `MILES` are nautical miles.
-- The radius is that of the position it leads on to (`OF`, `FROM`, `AROUND`, `CENTRED ON`, or `AND` before
-  it: `a AND RADIUS 2 NM, b`), else of the one it stands right after (`a, RADIUS 2 NM, b`), else of the
-  one right after it. It is no other's when that one was not read.
+- A radius that names its centre (`OF`, `FROM`, `AROUND`, `CENTRED ON`) is that centre's, and no other's
+  when that one was not read. `FROM POSITION` alone is the one before it again (HHI 436/26). Any other
+  radius is that of the position it stands right after (`a, RADIUS 2 NM, b`), but for `a AND RADIUS
+2 NM, b`, and else of the one right after it.
+- `WITHIN n NM EITHER SIDE OF`, `CLEAR OF` and `OFF` give a width or a distance to keep, no radius.
 - Each lettered position of the list it leads on to is a centre (`IN AREAS WITHIN 15 MILES OF: A. a
 B. b`, HYDROPAC 3734/26), but in `A. WITHIN 2 NM OF a B. b` only `a` is. One right after the last of
   them is that one's, unless they are an area or a line. `OF a AND b` may mean the water between
@@ -1031,8 +1034,9 @@ UTC`, `282059 JAN 27`), and the months may be Spanish. A time with no zone is re
 
 **Boxes.** `AREA BOUNDED BY 39-36.00 S TO 41-00.00 S AND 146-36.00 E TO 146-57.00 E` (AMSA) or `AREA
 BETWEEN 31-47-12N 32-20-12N AND 128-45-52E 129-09-52E` (JCG NAVTEX 2267/26) is a rectangle spanning
-the phrase (`src/text/box.ts`). Sides that are not two latitudes and then two longitudes, equal sides,
-boxes over 180° of longitude and sides with neither `BOUNDED BY` nor `BETWEEN` before them are not read.
+the phrase (`src/text/box.ts`), and its `AREA` makes none of a list after it. Sides that are not two
+latitudes and then two longitudes, equal sides, boxes over 180° of longitude and sides with neither
+`BOUNDED BY` nor `BETWEEN` before them are not read.
 
 **Failure.** A warning whose positions cannot be read keeps its text and area and is unlocated
 (invariant 4) with the reason: "the text gives no position", or the first piece of text not read and
@@ -1043,9 +1047,11 @@ read. The status counts unlocated warnings per source.
 **Not read.** Start times and time windows in the text (`08-09 DEC 09:00-11:00 UTC`); the warning is in
 force from the time it is listed.
 
-**Tests.** Lists with one corner damaged by one or two edits make no smaller area or line, and none of
-their positions is lost without a reason (`__tests__/reworded/damaged-corner.test.ts`). Every rule
-takes time in proportion to the text (`__tests__/text/list-cost.test.ts`). A message the parser
+**Tests.** Warnings put together at random from parts whose shapes are known, some with a position that
+cannot be read, are read as those shapes and no others, and something is said exactly when a part is
+not drawn (`__tests__/text/whole-warning.property.test.ts`). Lists with one corner damaged by one or
+two edits make no smaller area or line, and none of their positions is lost without a reason
+(`__tests__/reworded/damaged-corner.test.ts`). Every rule takes time in proportion to the text (`__tests__/text/list-cost.test.ts`). A message the parser
 mishandles becomes a fixture before the fix, and the fix is one of the six rules made right, not a
 rule for that wording.
 
