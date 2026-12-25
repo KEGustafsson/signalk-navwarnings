@@ -371,6 +371,13 @@ describe("what has not arrived", () => {
     expect(s.evaluate(100)).toEqual([]);
   });
 
+  test("one that a filter gives another source has arrived", () => {
+    const s = server();
+    s.is.shows = (own) => own && { ...own, $source: "filter" };
+    s.own.update([{ path: path(1), value: warn(1) }]);
+    expect(s.evaluate(100)).toEqual([]);
+  });
+
   test("another source's value at the path is not this plugin's, whose own is looked for beside it", () => {
     const other = { $source: "other", value: normal };
     const beside = (own?: object) => ({ ...other, values: { other, [PLUGIN_ID]: own } });

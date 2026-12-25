@@ -784,7 +784,9 @@ describe("plugin with Traficom enabled", () => {
     } finally {
       write.mockRestore();
     }
-    expect([failures, f.logged]).toEqual([told, logged]);
+    // The first failure is told at once.
+    const first = "warnings not stored: disk full; trying again";
+    expect([failures, f.logged]).toEqual([told, [first, ...logged]]);
   });
 
   test("a removal that failed at the last end is made at the stop", async () => {

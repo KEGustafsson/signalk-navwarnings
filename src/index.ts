@@ -98,7 +98,10 @@ function openStore(app: ServerAPI): Held {
   own.removeAll();
   const written = async (): Promise<void> => {
     await file.idle();
-    if (problems.has("save")) {
+    const failed = problems.get("save");
+    if (failed !== undefined) {
+      // Told now: the server may not wait until the second try has ended.
+      app.error(`${failed}; trying again`);
       file.save(store.snapshot());
       await file.idle();
     }

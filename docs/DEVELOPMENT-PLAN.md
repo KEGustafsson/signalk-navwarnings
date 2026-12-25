@@ -1250,16 +1250,16 @@ On 2026-12-22 that was 59 MB a day with 8 sources of the Baltic on, 0.4 GB with 
 of the United States and 11 GB with all 46, which an SSD takes for decades and an SD card may not. A
 write that failed is tried again once at a stop. At a shutdown the stop ends when the last write
 has, and fails when it failed: signalk-server 2.38.2 waits for it before it exits, for up to 6 s,
-and logs the failure. Any other stop ends at once, since the server starts the plugin again only
-after it, and the next start goes on with the same store and writer; the plugin then logs a write
-that fails, having no status to show it in. The file carries a version. A file that is damaged or of
-another version is renamed to `warnings.json.unreadable`, the store starts empty and the plugin
-status says so. With one that cannot be read the store starts empty too, and the status says so; it
-stays in its place until the next save replaces it. At start each stored report takes the
-attribution and licence its source's descriptor now gives (invariant 6), so a report no read
-updates, one the source has withdrawn, does not keep those of the version that stored it. This holds
-for a disabled source too, as its descriptor is known; only a report from a source this version does
-not know keeps its own.
+and logs a failure that comes by then. Any other stop ends at once, since the server starts the
+plugin again only after it, and the next start goes on with the same store and writer; the plugin
+then logs a write that fails, having no status to show it in. The file carries a version. A file
+that is damaged or of another version is renamed to `warnings.json.unreadable`, the store starts
+empty and the plugin status says so. With one that cannot be read the store starts empty too, and
+the status says so; it stays in its place until the next save replaces it. At start each stored
+report takes the attribution and licence its source's descriptor now gives (invariant 6), so a
+report no read updates, one the source has withdrawn, does not keep those of the version that stored
+it. This holds for a disabled source too, as its descriptor is known; only a report from a source
+this version does not know keeps its own.
 
 ### 6.5 Sources that are not read
 
@@ -1439,12 +1439,13 @@ what has ended, as `normal` with the reason.
   stays as it ended, as does one whose end a filter holds back until after the removal, and one
   whose end was lost stays raised until that arrives: removing it would take the raised ones too.
   Sending those again, as 0.1.1 did, could sound them again, and what lost the end could lose them
-  as well. - At a stop each one that is raised ends with a `normal`, not a `null` as up to 0.1.1,
-  which has no id to look for, and what the server does not show then is sent once more, without a
-  wait. When an end is lost all the same, a client that listened goes on showing the notification,
-  and so does a server that cannot remove the values, until the plugin runs again within the hour
-  and an end gets through. The same holds for one that a filter lets go after the stop. What it lets
-  go over an hour after the end stays as it comes when the plugin has sent nothing newer there.
+  as well.
+- At a stop each one that is raised ends with a `normal`, not a `null` as up to 0.1.1, which has no
+  id to look for, and what the server does not show then is sent again, without a wait. When an end
+  is lost all the same, a client that listened goes on showing the notification, and so does a
+  server that cannot remove the values, until the plugin runs again within the hour and an end gets
+  through. The same holds for one that a filter lets go after the stop. What it lets go over an hour
+  after the end stays as it comes when the plugin has sent nothing newer there.
 
 The message names why (`near the boat`, `the boat is inside it`, `ahead on the boat's course within
 30 min`, `on the active route`), the identifier and the first line of the text that says something
