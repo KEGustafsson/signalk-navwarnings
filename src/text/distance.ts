@@ -11,7 +11,7 @@ const WORDS =
 /** Words of a longer number, so that `TWENTY FIVE` and `HALF A` are read whole, never by one word. */
 const OTHER_WORDS = "THIRTY|FORTY|FIFTY|SIXTY|SEVENTY|EIGHTY|NINETY|HUNDRED|THOUSAND|HALF|QUARTER";
 const PART = String.raw`(?:\d+(?:[.,]\d+)?|\.\d+|(?:${WORDS.join("|")}|${OTHER_WORDS})(?![A-Z]))`;
-const AMOUNT = String.raw`(?<![\w.,/+-])(?:POINT\s)?${PART}(?:(?:\s*[/-]\s*|\s+)(?:(?:AND|TO|OR|POINT)\s{1,3})?${PART}){0,4}(?:\s(?:OF\s)?AN?)?`;
+const AMOUNT = String.raw`(?<!\w|\d[.,/+-])[+-]?(?:POINT\s)?${PART}(?:(?:\s*[/-]\s*|\s+)(?:(?:AND|TO|OR|POINT)\s{1,3})?${PART}){0,4}(?:\s(?:OF\s)?AN?)?`;
 
 /** Each unit and its metres. `MN` is IHM's nautical mile; a mile at sea is one too. */
 const UNITS: readonly (readonly [written: string, metres: number])[] = [
@@ -50,7 +50,8 @@ export interface Distance {
   readonly radius?: number;
 }
 
-/** The number `written` is, or 0: `1,000` may be a thousand or one, and `5 TO 10` is two. */
+/** The number `written` is, or 0: `1,000` may be a thousand or one, `5 TO 10` is two, and `-5` has a
+ *  sign. */
 function amount(written: string): number {
   return /^(?:\d{1,3} \d{3}|\d{1,5}(?:[.,]\d{1,2})?)$/.test(written)
     ? Number(written.replace(" ", "").replace(",", "."))

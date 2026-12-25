@@ -122,7 +122,11 @@ describe("a cancel wording that is not a sentence of its own", () => {
     "ON 121200 UTC DEC: CANCEL NAV WARN 516/26.",
     `DO NOT${" ".repeat(80)}CANCEL NAV WARN 516/26.`,
     `CANCEL NAV WARN 516/26${" ".repeat(80)}AT 121200 UTC DEC.`,
-    "CANCEL NAV WARN 516/26 AND THIS MSG AT 121200 UTC DEC."
+    "CANCEL NAV WARN 516/26 AND THIS MSG AT 121200 UTC DEC.",
+    // The time that is no end of its own may be the latest.
+    "CANCEL THIS MSG 141200 UTC DEC IF COMPLETED. CANCEL THIS MSG 121200 UTC DEC.",
+    "DO NOT CANCEL THIS MSG 141200 UTC DEC. CANCEL THIS MSG 121200 UTC DEC.",
+    "CANCEL THIS MSG 141200 UTC DEC AND\nCANCEL THIS MSG 121200 UTC DEC."
   ])("ends nothing and cancels nothing: %s", (text) => {
     // Before the fix each ended the warning or cancelled 516/26 at once.
     expect(read(text)).toEqual([undefined, []]);
@@ -144,6 +148,11 @@ describe("a cancel wording that is not a sentence of its own", () => {
         const end = `${before}CANCEL THIS MSG 121200 UTC DEC${after}`;
         expect([end, read(end)]).toEqual([end, ["2026-12-12T12:00:00.000Z", []]]);
       }
+    }
+    // Before the fix the first of these was left out and the warning ended two days early.
+    for (const joint of ["\n", ".\n", ". ", "\n2. "]) {
+      const text = `CANCEL THIS MSG 141200 UTC DEC${joint}CANCEL THIS MSG 121200 UTC DEC.`;
+      expect([text, read(text)]).toEqual([text, ["2026-12-14T12:00:00.000Z", []]]);
     }
     // An end time may start a line with no stop before it (JCG NAVTEX 2435/26).
     expect(read("DRIFTING BUOY\nCANCEL THIS MSG 121200 UTC DEC.")).toEqual([

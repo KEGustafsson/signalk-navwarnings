@@ -63,6 +63,16 @@ test("a width, a berth and a distance to keep clear are named in each of their w
   expect(silent).toEqual([]);
 });
 
+test("a distance is read after any mark, and one with a sign is no radius", () => {
+  for (const mark of [",", ".", "-", "/", ":", "(", '"', "\n", " -", " +"]) {
+    const [, reason] = answer(`RIG ${A}. CAUTION${mark}3 NM FROM EITHER SIDE`);
+    expect([mark, reason?.includes('3 NM FROM EITHER SIDE" is a distance')]).toEqual([mark, true]);
+    const signed = mark === " -" || mark === " +";
+    const [radius, named] = answer(`WRECK ${A}${mark}3 NM RADIUS`);
+    expect([mark, radius, named !== undefined]).toEqual([mark, signed ? undefined : 3, signed]);
+  }
+});
+
 test.each([
   [`WITHIN 5 NM RADIUS OF ${A}`, 5],
   [`WITHIN A 5 NM RADIUS OF ${A}`, 5],

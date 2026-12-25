@@ -970,7 +970,7 @@ its line. Any other word ends the list.
 
 - An area, of three corners or more: `AREA`, `BOUNDED BY` and its like (`BOUND`, `DELIMITED`,
   `ENCLOSED`), also with `LINES JOINING` after it, `WITHIN LINES`, and `WITHIN` right before the
-  positions. The polygon is closed if the text does not repeat the first corner. Four corners listed
+  positions: only marks, position words and a number or letter between. The polygon is closed if the text does not repeat the first corner. Four corners listed
   crosswise, `NW, NE, SW, SE` (SHN NAVAREA VI 0425/26), are drawn in the order in which no two sides
   cross: they bound one area only. A list whose first corner comes again before its end is points: it
   may be two areas.
@@ -1022,12 +1022,12 @@ the start of the text or after a full stop (`2. CANCEL`, `3.- CANCEL`), and ends
   text, the `Cancels` line of a CCG NAVAREA page and an S-124 dataset's references, are taken as
   given. A warning never cancels itself.
 - `CANCEL THIS MSG` and the like with a date-time group set `validUntil` when they are such a sentence.
-  It may start a line with no stop before it, as JCG and IHM write it.
-  The zone may stand before the month, after the year or be missing (`122059Z JAN 27`, `152200 DEC 26
+  It may start a line with no stop before it, as JCG and IHM write it. The zone may stand before the month, after the year or be missing (`122059Z JAN 27`, `152200 DEC 26
 UTC`, `282059 JAN 27`), and the months may be Spanish. A time with no zone is read at UTC-12, the
   latest it can mean, its year chosen with the zone applied: issued at 00:00 UTC on 29 January 2027,
-  `282059 JAN 27` ends at 08:59 UTC that day. Of several times the latest counts, and one not in the
-  calendar is not used, so a misread never ends a warning early.
+  `282059 JAN 27` ends at 08:59 UTC that day. Of several times the latest counts, and none when one of
+  them is not such a sentence or not in the calendar: it may be the latest, and a misread never ends a
+  warning early.
 
 **Boxes.** `AREA BOUNDED BY 39-36.00 S TO 41-00.00 S AND 146-36.00 E TO 146-57.00 E` (AMSA) or `AREA
 BETWEEN 31-47-12N 32-20-12N AND 128-45-52E 129-09-52E` (JCG NAVTEX 2267/26) is a rectangle spanning
@@ -1036,8 +1036,8 @@ boxes over 180° of longitude and sides with neither `BOUNDED BY` nor `BETWEEN` 
 
 **Failure.** A warning whose positions cannot be read keeps its text and area and is unlocated
 (invariant 4) with the reason: "the text gives no position", or the first piece of text not read and
-why. A shape with a position outside the source's service area is not used and is named in the
-reason. A warning with some shapes read and some text not read keeps the shapes and says what was not
+why. A shape with a position outside the source's service area is not used, and the reason names the
+first. A warning with some shapes read and some text not read keeps the shapes and says what was not
 read. The status counts unlocated warnings per source.
 
 **Not read.** Start times and time windows in the text (`08-09 DEC 09:00-11:00 UTC`); the warning is in

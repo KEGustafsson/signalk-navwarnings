@@ -68,6 +68,28 @@ test("a line that bounds nothing is still a line", () => {
   }
 });
 
+test("any marks, and a number or letter, may part such a word from the positions", () => {
+  const wrong: string[] = [];
+  for (const [word, want] of [
+    ["BETWEEN", "LineString"],
+    ["ALONG", "LineString"],
+    ["ALONG LINE", "LineString"],
+    ["WITHIN", "Polygon"]
+  ] as const) {
+    for (const mark of [" ", ",", ", ", ":", "; ", " - ", " / ", ' "', "(", "=", "\n"]) {
+      for (const labels of [[], ["A. ", "B. ", "C. "], ["(1) ", "(2) ", "(3) "]]) {
+        const list = CORNERS.slice(0, 3).map((c, i) => `${labels[i] ?? ""}${c}`);
+        const text = `SURVEY ${word}${mark}${list.join(" ")}`;
+        if (types(text).join() !== want) {
+          wrong.push(`${text}: ${types(text).join()}`);
+        }
+      }
+    }
+  }
+  // Before the fix 50 of these 132 were points with no reason, `BETWEEN,A. a B. b C. c` among them.
+  expect(wrong).toEqual([]);
+});
+
 test("BETWEEN before a time, a date or two places says nothing of the list", () => {
   // HHI 423/26: two buoys, before the fix a line between them.
   const hhi =

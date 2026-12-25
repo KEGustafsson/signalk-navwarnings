@@ -62,7 +62,8 @@ B. …`) draws a circle around each position.
   break the areas beside them.
 - A cancellation of part of a warning (`PARA 2`), on a condition or for a later time no longer
   cancels the whole warning, nor does an end time of a part or a refused one (`DO NOT CANCEL THIS
-MSG`) end it. The last of `258/26, 259/26, AND 260/26` is read.
+MSG`) end it. When one of several end times is not clear, the warning has none and stays in force,
+  since that one may be the latest. The last of `258/26, 259/26, AND 260/26` is read.
 - A radius or distance to keep clear that is not drawn is named in any unit, also yards, feet and
   `HALF A MILE`. Curly second marks are read, and a position in a notation the plugin does not
   read is named instead of "the text gives no position".

@@ -44,8 +44,8 @@ export function circle(centre: Position, metres: number): Position[] {
 
 /** `BOUNDED BY`, and the words that mean it, with what may follow them: `BOUND BY LINES JOINING`. */
 const BOUNDED = String.raw`(?:(?:BOUND(?:ED)?|DELIMITED|ENCLOSED|ENCOMPASSED)\s+BY|WITHIN(?=\s+(?:THE\s+|A\s+|STRAIGHT\s+)?LINES?\b))(?:[\s:]+(?:THE|AN?|STRAIGHT|LINES?|JOINING|CONNECTING)\b)*`;
-/** Words that say positions follow. */
-const FOLLOW = String.raw`(?:[\s:,.()-]|\b(?:THE|FOLLOWING|EACH|APPROX(?:IMATE(?:LY)?)?|POSITIONS?|POINTS?|COORDINATES|PSNS?|POSN?|WGS\s?84)\b)*$`;
+/** Nothing but words that say positions follow, up to them. */
+const FOLLOW = String.raw`(?:[^A-Z\d\0]|\b(?:THE|FOLLOWING|EACH|APPROX(?:IMATE(?:LY)?)?|POSITIONS?|POINTS?|COORDINATES|PSNS?|POSN?|WGS\s?84)\b)*$`;
 /** The words that make the positions after them an area or a line. A number and `CABLES` is a
  *  distance and `110 METRES OF CABLE` (SHN P-0014/26) a length; `BETWEEN`, `ALONG` and `LINE` count
  *  right before the positions. */
@@ -63,7 +63,7 @@ const HEADING = new RegExp(
 type Kind = "area" | "line" | undefined;
 
 /** The number or letter of a list right before it. It does not part `LINE:` from its positions. */
-const OWN_LABEL = /(?<=\s)\(?(?:\d{1,2}|[A-Z])[.):-]?(?:\s+(?:PSN|POSN?|POSITION))?\s*$/;
+const OWN_LABEL = /(?<!\w)\(?(?:\d{1,2}|[A-Z])[.):-]?(?:\s+(?:PSN|POSN?|POSITION))?\s*$/;
 
 /**
  * What the text before a list makes it: the last such word counts. With none, an item's number or
@@ -86,14 +86,14 @@ const continues = ({ members }: Item): boolean =>
 
 /** Nothing but words that may stand between a radius and the centre after it: `OF PSN`. */
 const TO_CENTRE =
-  /^(?:[\s.:,()]|\b(?:OF|FROM|AROUND|CENT(?:RED|ERED|RE|ER)|ON|IN|AT|THE|FOLLOWING|EACH|PSNS?|POSN?|POSITIONS?|APPROX)\b)*$/;
+  /^(?:[^A-Z\d\0]|\b(?:OF|FROM|AROUND|CENT(?:RED|ERED|RE|ER)|ON|IN|AT|THE|FOLLOWING|EACH|PSNS?|POSN?|POSITIONS?|APPROX)\b)*$/;
 /** Those that say it is that centre's, not the one's before it. */
 const LEADS_ON = /\b(?:OF|FROM|AROUND|CENT(?:RED|ERED|RE|ER))\b/;
 /** So does this before the radius: `a AND RADIUS 2 NM, b`. */
 const CLAUSE = /\bAND\b/;
 /** Nothing but words that may stand between a centre and its radius: `AND AREA WITH`, `. NAVIGATION
  *  IN` (HHI 436/26). */
-const TO_RADIUS = /^(?:[\s.,;()-]|\b(?:WGS\s?84|AND|WITH|AREA|AN?|THE|APPROX|NAVIGATION|IN)\b)*$/;
+const TO_RADIUS = /^(?:[^A-Z\d\0]|\b(?:WGS\s?84|AND|WITH|AREA|AN?|THE|APPROX|NAVIGATION|IN)\b)*$/;
 
 /** A list where it stands in the text. */
 interface Placed extends Span {

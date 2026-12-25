@@ -66,14 +66,15 @@ function startsAt(text: string, at: number, line = false): boolean {
 /**
  * What may follow what a sentence cancels: `BY TEST IN THE SYSTEM` (IHM NAVAREA III), other things it
  * cancels, `AND THIS PARAGRAPH`, `, NAVAREA XVII 2/26`, and then its end: a stop, the end of the
- * text, or a new line with the next number, the next field (`AIDS: PITT ISLAND RACON`) or `NNNN`.
+ * text, or a new line with the next number, the next field (`AIDS: PITT ISLAND RACON`), another
+ * `CANCEL` or `NNNN`.
  * No run of white space can be read in two ways, so a long one takes no longer than its length.
  */
 const SENTENCE_END = new RegExp(
   [
     String.raw`(?:\s+BY\s+TEST\s+IN\s+THE\s+SYSTEM)?`,
     String.raw`(?:(?:\s*,\s*(?:AND\s+)?|\s+AND\s+)(?:THIS\s+[A-Z]+|(?:[A-Z]+\s+){1,4}\d{1,4}(?:\([A-Z]\))?\/\d{2,4})){0,20}`,
-    String.raw`(?:\s*(?:$|\.)|[^\S\n]*\n\s*(?:[A-Z]+:|\d{1,2}[.)]|NNNN))`
+    String.raw`(?:\s*(?:$|\.)|[^\S\n]*\n\s*(?:[A-Z]+:|\d{1,2}[.)]|CANCEL\b|NNNN))`
   ].join(""),
   "y"
 );
@@ -123,12 +124,13 @@ const CANCEL_AT = new RegExp(
 );
 
 /** The times at which `text` says it ends, in order: each a sentence of its own, which may start a
- *  line without a stop before it (JCG, IHM). */
+ *  line without a stop before it (JCG, IHM). None when one of them is not: it may be the latest. */
 export function readCancelTimes(text: string): DateTimeGroup[] {
-  const whole = [...text.matchAll(CANCEL_AT)].filter(
+  const all = [...text.matchAll(CANCEL_AT)];
+  const whole = all.every(
     (m) => startsAt(text, m.index, true) && endsAt(text, m.index + m[0].length)
   );
-  return whole.map((m) => {
+  return (whole ? all : []).map((m) => {
     const group = endGroupFrom(m, 1, m.index);
     const offset = m[0].search(/\d{6}/);
     return { ...group, start: m.index + offset, end: m.index + m[0].length };

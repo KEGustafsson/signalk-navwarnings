@@ -82,12 +82,13 @@ export function locateText(text: string, lang: string, serviceArea: BBox): TextL
     what: `is ${reason}`
   }));
   const shapes: ReadShape[] = [];
+  const outside: Remark[] = [];
   for (const r of [...boxes, ...read.shapes].sort((a, b) => a.start - b.start)) {
     const inside = shapePositions(r.shape).every((p) => withinBBox(p, serviceArea));
     if (inside && isWellFormedShape(r.shape)) {
       shapes.push(r);
     } else {
-      unread.push({ start: r.start, end: r.end, what: "lies outside the source's service area" });
+      outside.push({ start: r.start, end: r.end, what: "lies outside the source's service area" });
     }
   }
   const geometry = shapes.map((r) => ({
@@ -95,32 +96,35 @@ export function locateText(text: string, lang: string, serviceArea: BBox): TextL
     shape: r.shape,
     span: { lang, start: r.start, end: r.end }
   }));
-  const lost = firstOf(text, unread);
-  if (geometry.length === 0) {
-    const reason = `no position could be read from the text: ${lost}`;
-    return {
-      geometry,
-      unlocatedReason: lost === undefined ? "the text gives no position" : reason
-    };
-  }
-  const rest = firstOf(text, notShown(plain, shapes, read.unshown, stated));
+  const none = geometry.length === 0;
+  const lost = none
+    ? "no position could be read from the text"
+    : "part of the text was not read as a position";
   const parts = [
-    ...(lost === undefined ? [] : [`part of the text was not read as a position: ${lost}`]),
-    ...(rest === undefined ? [] : [`the shapes do not show all the text states: ${rest}`])
+    ...told(text, lost, unread),
+    ...told(text, "a position in the text is not used", outside),
+    ...told(
+      text,
+      "the shapes do not show all the text states",
+      none ? [] : notShown(plain, shapes, read.unshown, stated)
+    )
   ];
+  if (none && parts.length === 0) {
+    parts.push("the text gives no position");
+  }
   return parts.length === 0 ? { geometry } : { geometry, unlocatedReason: parts.join("; ") };
 }
 
-/** The first of `remarks`, with its piece of `text`, and how many more there are. The pieces may
- *  overlap, so all of them together may be much longer than the text. */
-function firstOf(text: string, remarks: readonly Remark[]): string | undefined {
+/** `heading`, the first of `remarks` with its piece of `text`, and how many more there are; nothing
+ *  when there are none. The pieces may overlap, so all together may be much longer than the text. */
+function told(text: string, heading: string, remarks: readonly Remark[]): string[] {
   const [first] = remarks;
   if (first === undefined) {
-    return undefined;
+    return [];
   }
   const piece = text.slice(first.start, first.end).replace(/\s+/g, " ").trim();
   const more = remarks.length === 1 ? "" : `, and ${remarks.length - 1} more`;
-  return `"${piece}" ${first.what}${more}`;
+  return [`${heading}: "${piece}" ${first.what}${more}`];
 }
 
 export interface TextEnd {
@@ -136,8 +140,9 @@ export interface TextEnd {
  * year that puts it after the issue, or after `anchorMs` when the issue time
  * is not known. A written year is corrected against a known issue time only:
  * against `anchorMs`, the time the source was read, it would move an end that
- * has passed a year ahead. Of several, the latest counts, so a misread never
- * ends a warning early. A time with no zone written (`282059 JAN 27`) is read at UTC-12.
+ * has passed a year ahead. Of several, the latest counts, and none when one is
+ * not in the calendar: it may be the latest, and a misread never ends a warning
+ * early. A time with no zone written (`282059 JAN 27`) is read at UTC-12.
  */
 export function readTextEnd(
   written: string,
@@ -146,20 +151,18 @@ export function readTextEnd(
   anchorMs: number
 ): TextEnd {
   const text = plainText(written);
-  const ends = readCancelTimes(text)
-    .map((group) => {
-      // A time with no zone is read at UTC-12, the latest instant it can mean. Its year is
-      // chosen with the zone applied: the UTC-12 instant is the one that must follow the issue.
-      const late = group.unzoned === true ? UNZONED_LATE_MS : 0;
-      const ms =
-        issuedMs === undefined && group.year !== undefined
-          ? dateTimeGroupIn(group, group.year)
-          : dateTimeGroupMs(group, (issuedMs ?? anchorMs) - late, "after");
-      return ms === undefined ? ms : ms + late;
-    })
-    .filter((ms): ms is number => ms !== undefined);
+  const ends = readCancelTimes(text).map((group) => {
+    // A time with no zone is read at UTC-12, the latest instant it can mean. Its year is
+    // chosen with the zone applied: the UTC-12 instant is the one that must follow the issue.
+    const late = group.unzoned === true ? UNZONED_LATE_MS : 0;
+    const ms =
+      issuedMs === undefined && group.year !== undefined
+        ? dateTimeGroupIn(group, group.year)
+        : dateTimeGroupMs(group, (issuedMs ?? anchorMs) - late, "after");
+    return ms === undefined ? ms : ms + late;
+  });
   const cancels = readCancelledWarnings(text, id);
-  return ends.length === 0
+  return ends.length === 0 || !ends.every((ms) => ms !== undefined)
     ? { cancels }
     : { cancels, validUntil: toIso(ends.reduce((a, b) => Math.max(a, b))) };
 }

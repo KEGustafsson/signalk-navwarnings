@@ -135,13 +135,18 @@ describe("cancellations", () => {
     ).toBe(until);
   });
 
-  test("of several end times the latest counts; one not in the calendar is not used", () => {
-    const text =
-      "CANCEL THIS MSG 091100 UTC DEC\nCANCEL THIS MSG 311100 UTC NOV\nCANCEL 101200 UTC DEC";
-    expect(readTextEnd(text, german, Date.UTC(2026, 11, 4), Date.UTC(2026, 11, 4))).toEqual({
-      cancels: [],
-      validUntil: "2026-12-10T12:00:00.000Z"
-    });
+  test("of several end times the latest counts, and none when one is not in the calendar", () => {
+    const end = (text: string): unknown =>
+      readTextEnd(text, german, Date.UTC(2026, 11, 4), Date.UTC(2026, 11, 4));
+    const two = ["CANCEL THIS MSG 101200 UTC DEC", "CANCEL 091100 UTC DEC"];
+    for (const text of [`${two[0]}\n${two[1]}`, `${two[1]}\n${two[0]}`]) {
+      expect([text, end(text)]).toEqual([
+        text,
+        { cancels: [], validUntil: "2026-12-10T12:00:00.000Z" }
+      ]);
+      // 31 November may be a later day, mistyped.
+      expect(end(`${text}\nCANCEL THIS MSG 311100 UTC NOV`)).toEqual({ cancels: [] });
+    }
     expect(readCancelTimes("CANCEL THIS MSG 311100 UTC NOV")).toHaveLength(1);
     expect(readTextEnd("CANCEL THIS MSG 311100 UTC NOV", german, DEC_6, DEC_6)).toEqual({
       cancels: []
@@ -432,8 +437,12 @@ describe("locating a warning's text (invariant 4)", () => {
       [[12 + 44.7 / 60, 55 + 31.1 / 60]]
     ]);
     expect(located.unlocatedReason).toBe(
-      'part of the text was not read as a position: "12-31.1N 055-44.7E" lies outside the ' +
+      'a position in the text is not used: "12-31.1N 055-44.7E" lies outside the ' +
         "source's service area, and 1 more"
+    );
+    expect(locateText(`${text} SHOAL 55-31.1N.`, "en", BALTIC).unlocatedReason).toBe(
+      'part of the text was not read as a position: "55-31.1N" is a latitude with no longitude; ' +
+        `${located.unlocatedReason}`
     );
   });
 });
