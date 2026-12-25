@@ -65,6 +65,7 @@ test.each<[string, (n: number) => string]>([
   ["days with no month", (n) => fill(`${A} 24 AND 25 THRU `, n)],
   ["another notation", (n) => fill("55 DEGREES 31 MINUTES ", n)],
   ["figures of another notation", (n) => fill("5.5.5.5 N ", n)],
+  ["figures and marks in one word", (n) => fill("12/26)A'", n)],
   ["parts of cancellations", (n) => fill("CANCEL WZ 12/26, 13/26, AND PARA 2 ", n)],
   ["one long cancellation", (n) => `CANCEL WZ 12/26 ${fill("AND NAVAREA IV 13/26 ", n)}`],
   ["spaces after a cancellation", (n) => `CANCEL WZ 12/26${fill(" ", n)}X`],

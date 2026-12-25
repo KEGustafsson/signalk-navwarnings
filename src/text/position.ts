@@ -129,15 +129,19 @@ const FIGURES = String.raw`\s?\d{1,3}[-°\s]{0,3}\d{2}(?:[.,][\dO]+)?['′]?`;
 /**
  * Text that looks like a coordinate: degrees, minutes and a hemisphere in another notation or with
  * an O for a zero (`55.5167N`, `59-3.09N`, `55-2O.0N`, `40 DEGREES 21 MINUTES NORTH`), written
- * together (`553106N`), hemisphere first (`N55-57.4 E010-59.5`), or without one (`28-57-41.043`,
- * `55°55'`).
+ * together (`553106N`), hemisphere first (`N55-57.4 E010-59.5`), without one (`28-57-41.043`,
+ * `55°55'`, `55-10 012-20`), or with too few or too many figures (`41-59-1.240N`, `52-10012-20E`).
  */
 const LOOKS_LIKE_ONE = new RegExp(
   String.raw`(?:${[
+    // Written on to its hemisphere: figures with a hyphen or a degree sign, or a space between them.
+    String.raw`(?<![\w.,'′"″°-])(?=\d[^\s°-]{0,8}[°-]\D{0,3}\d)(?=(?:\D{0,3}\d){3})[\dNSEWOX.,'′"″°-]*[NSEW](?![A-Z])`,
+    String.raw`(?<![\w.,-])\d{1,3}\s\d[\dO]{0,4}(?:[.,]\d*)?['′]?[NSEW](?![A-Z])`,
     String.raw`(?<![\w.+-])(?=O?\d)[\dO]{1,3}(?:[-°.,:'\s]{1,3}|\s?DEG(?:REES?)?\s)(?:[\dO]{1,2}[.,]\d+|\d[\dO](?![\d/])(?:[-.,'′:\s]{1,3}[\dO]+)?)(?:\s?MIN(?:UTE)?S?)?['"′″°\s]{0,3}${LETTER}(?:\b|(?=[A-Z]\d))(?!-[A-Z])`,
-    String.raw`(?<![\w.+-])(?:[\dO]{4,6}(?:[.,][\dO]+)?|\d{1,3}[.,]\d{3,})\s?['′°]?\s?${LETTER}\b(?!-[A-Z])`,
+    String.raw`(?<![\w.+-])(?:[\dO]{4,7}(?:[.,][\dO]+)?|\d{1,3}[.,]\d{3,})\s?['′°]?\s?${LETTER}(?![A-Z])(?!-[A-Z])`,
     String.raw`\b[NS]${FIGURES}[\s,;/-]{0,8}[EW]${FIGURES}`,
     String.raw`(?<![\w.-])\d{1,3}(?:[-°]\s?|\s)\d{2}(?:-\d{2})?[.,]\d+(?:\s?[A-Z]{1,2}\b(?![.):]))?`,
+    String.raw`(?<![\w.-])\d{2}[-°]\d{2}[\d.,'′-]{0,6}[\s,;/-]{1,3}\d{3}[-°]\d{2}`,
     String.raw`(?<![\w.-])\d{1,3}°\s?\d{1,2}(?![\d.)])`
   ].join("|")})[\w'′]*`,
   "g"

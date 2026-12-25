@@ -68,6 +68,33 @@ test.each([
   expect(unlocatedReason).toMatch(/^no position could be read from the text: /);
 });
 
+test("a position with too few or too many figures is named, and no area is drawn without it", () => {
+  // USCG MSI 36100/2026: before the fix its second position was lost without a word.
+  const { geometry, unlocatedReason } = read(
+    "IN POSITION 41-59-01.284N 073-57-06.408W, IN POSITION 41-59-1.240N, 073-57-9.794W"
+  );
+  expect([geometry.length, unlocatedReason]).toEqual([
+    1,
+    'part of the text was not read as a position: "41-59-1.240N" is a position in a notation that ' +
+      "is not read, and 1 more"
+  ]);
+  const corners = "51-10N 011-20E, 52-10N 012-20E, 53-10N 013-20E";
+  for (const typo of [
+    ...["54-1N014-20E", "54-1N 014-2E", "54-100N 0144-20E", "54-10014-20E", "54-10 014-20"],
+    ...["54410N014-20E", "54-E0N014-20E", "54 1.5N014 2.5E", "54-10.N 2014-20E"]
+  ]) {
+    for (const list of [`${corners}, ${typo}`, `${typo}, ${corners}`]) {
+      const area = read(`AREA BOUNDED BY ${list}`);
+      const kinds = area.geometry.map((g) => g.shape.type);
+      expect([list, kinds, area.unlocatedReason?.includes("was not read")]).toEqual([
+        list,
+        ["Point", "Point", "Point"],
+        true
+      ]);
+    }
+  }
+});
+
 test("a name and its colon may be written on to a position", () => {
   // PING AVINAV CHERBOURG 200/2025.
   const { geometry, unlocatedReason } = read("O10:49°29.763N - 000°31.601W");
