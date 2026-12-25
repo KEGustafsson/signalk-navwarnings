@@ -74,7 +74,8 @@ export function locateText(text: string, lang: string, serviceArea: BBox): TextL
   const boxes = readBoxes(written);
   const plain = without(written, boxes);
   const { positions, problems } = readPositions(plain);
-  const stated = distances(plain);
+  // The figures of a position not read are no distance's: `020-00.0 2 NM RADIUS`.
+  const stated = distances(without(plain, problems, "."));
   const read = readShapes(plain, positions, problems, stated);
   const unread: Remark[] = problems.map(({ start, end, reason }) => ({
     start,

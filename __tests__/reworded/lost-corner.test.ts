@@ -98,8 +98,12 @@ describe("a first corner whose longitude cannot be read", () => {
       ["Point", "Point", "Point"],
       ["Point", "Point", "Point"]
     ]);
-    // A word of prose parts the lone latitude from the list after it.
-    expect(kinds("over")).toEqual(["Polygon"]);
+    // Nor with a word of prose after the lone latitude, for `in area` is said of that one, nor with
+    // two letters that may be hemispheres or an O for a zero.
+    expect([kinds("over"), kinds("on")]).toEqual([
+      ["Point", "Point", "Point"],
+      ["Point", "Point", "Point"]
+    ]);
   });
 
   test("nor when degrees and minutes of that longitude are parted as positions may be", () => {
@@ -185,14 +189,15 @@ describe("a corner written hemisphere first", () => {
     ]);
   });
 
-  test("with a space after each hemisphere letter is named, and no area is drawn without it", () => {
+  test("with a space after each hemisphere letter is named whole, and no area is drawn without it", () => {
     const r = read(
       "in area 55-20.00n 020-08.00e 55-20.00n 020-25.00e 55-07.60n 020-25.00e n 55-07.60 e 020-08.00"
     );
-    // Before the fix: ["Polygon"], a triangle.
+    // Before the fix: ["Polygon"], a triangle. `55-07.60 E` inside the corner was named as a
+    // longitude with no latitude, which hid the corner, and the `N` before it was left over.
     expect([
       r.geometry.map((g) => g.shape.type),
-      r.unlocatedReason?.includes("55-07.60 e")
+      r.unlocatedReason?.includes("n 55-07.60 e 020-08.00")
     ]).toEqual([["Point", "Point", "Point"], true]);
   });
 

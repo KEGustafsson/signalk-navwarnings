@@ -57,6 +57,9 @@ test.each<[string, (n: number) => string]>([
   ["number words", (n) => fill("TWENTY FIVE ", n)],
   ["number words of a longer number", (n) => fill("ONE HUNDRED AND ", n)],
   ["amounts with no unit", (n) => fill("WITHIN ABOUT 5 TO 10 ", n)],
+  ["words of a circle", (n) => fill("WITHIN A CIRCLE OF ", n)],
+  ["one long clause", (n) => `WITHIN ${fill("THE LIMITS ", n)}${A}`],
+  ["many clauses", (n) => `${fill("ALONG THE COAST A. ", n)}${A}`],
   ["`BOUNDED BY` and lines", (n) => `BOUNDED BY ${fill("LINES JOINING ", n)}`],
   ["paragraph numbers", (n) => fill(`${A}\n2.2.3. AREA `, n)],
   ["figures after a position", (n) => `${A} ${fill("1 ", n)}X`],
@@ -109,6 +112,41 @@ test("a long run of any one character in a word is read in time linear in its le
         const g = await growth(async (n) => readAll(form(c.repeat(n))), 6_000, 24_000);
         if (g > 8) {
           slow.push(`${JSON.stringify(c)} form ${i}: ${g.toFixed(1)} times from 6 000 to 24 000`);
+        }
+      }
+    }
+  }
+  expect(slow).toEqual([]);
+});
+
+test("a long run of spaces between any two words is read in time linear in its length", async () => {
+  // Two runs of spaces side by side in a pattern, or a look back over one from each of its spaces,
+  // take the square of it.
+  const B = "11-00.0N 021-00.0E";
+  const wordings = [
+    `WORKS ALONG THE COAST FROM ${A} TO ${B}`,
+    `THENCE NORTH ALONG THE SHORE TO ${A}; THENCE TO ${B}`,
+    `AREA BOUNDED BY THE LINES JOINING A. ${A} B. ${B}`,
+    `BOUNDED BY 39-36.00S TO 41-00.00S AND 146-36.00E TO 146-57.00E`,
+    `WITHIN THE LIMITS, POSITIONS 1) ${A} 2) ${B}`,
+    `REPAIR OF NO. 2 CABLE BETWEEN BUOYS IN ${A} AND ${B}`,
+    `WITHIN A CIRCLE WITH A RADIUS OF 2 NM CENTRED ON ${A}`,
+    `AREA WITH RADIUS 2 NM, PSN ${A} B. ${B}`,
+    `${A}. RADIUS 2 MILES FROM THE POSITION PROHIBITED`,
+    `UNTIL 31 DEC 2026 500 M RADIUS AROUND ${A} WIDE BERTH OF 5 CABLES REQUESTED`,
+    `CANCEL THIS MSG 121200 UTC DEC 26. CANCEL WZ 12/26, 13/26 AND NAVAREA I 14/26.`
+  ];
+  const slow: string[] = [];
+  for (const wording of wordings) {
+    for (const { index } of wording.matchAll(/ /g)) {
+      const form = (n: number): string =>
+        wording.slice(0, index) + " ".repeat(n) + wording.slice(index);
+      const started = performance.now();
+      readAll(form(24_000));
+      if (performance.now() - started > 200) {
+        const g = await growth(async (n) => readAll(form(n)), 6_000, 24_000);
+        if (g > 8) {
+          slow.push(`${wording.slice(0, index)}…: ${g.toFixed(1)} times from 6 000 to 24 000`);
         }
       }
     }

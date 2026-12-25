@@ -31,36 +31,15 @@ const FORMS: readonly (Form | undefined)[] = [
   (r) => [`AREA WITH APPROX. RADIUS: ${r} NM, PSN `, "", r]
 ];
 
-/** The types of the shapes read from `text`. */
-const shapes = (text: string): string[] =>
-  locateText(text, "en", AREA).geometry.map((g) => g.shape.type);
-
-/** The number in POSITIONS of the item at `p`, or -1. */
-const itemAt = ([lon, lat]: Position): number =>
-  POSITIONS.findIndex(([, [x, y]]) => Math.abs(x - lon) < 1e-4 && Math.abs(y - lat) < 1e-4);
-
-/** What `text` is read as, by item: the radius in NM of the circle around it, `Point`, or `Corner`
- *  of an area. An item read twice has both, and what is read at no item stands after the last. */
-function byItem(text: string): string[] {
-  const items: string[] = [];
-  for (const { shape } of locateText(text, "en", AREA).geometry) {
-    const ring = shape.type === "Polygon" ? (shape.coordinates[0] ?? []) : [];
-    const [north, south] = [ring[0], ring[18]];
-    const circle = ring.length === 37 && north !== undefined && south !== undefined;
-    const radius = circle ? Math.round((haversineM(north, south) / 2 / NM) * 10) / 10 : undefined;
-    const read = String(radius ?? (shape.type === "Point" ? "Point" : "Corner"));
-    const places = circle
-      ? [[north[0], (north[1] + south[1]) / 2] as const]
-      : shape.type === "Point"
-        ? [shape.coordinates]
-        : ring.slice(0, -1);
-    for (const place of places) {
-      const item = itemAt(place);
-      const at = item === -1 ? POSITIONS.length : item;
-      items[at] = items[at] === undefined ? read : `${items[at]} and ${read}`;
-    }
-  }
-  return items;
+/** Each shape read from `text` as its radius in NM around the item's position, or its type. */
+function shapes(text: string): (number | string)[] {
+  return locateText(text, "en", AREA).geometry.map((g, i) => {
+    const ring = g.shape.type === "Polygon" ? g.shape.coordinates[0] : undefined;
+    const centre = POSITIONS[i]?.[1];
+    return ring?.length === 37 && ring[0] !== undefined && centre !== undefined
+      ? Math.round((haversineM(centre, ring[0]) / NM) * 10) / 10
+      : g.shape.type;
+  });
 }
 
 test("numbered or lettered items with a radius among them are each a shape of their own", () => {
@@ -72,29 +51,27 @@ test("numbered or lettered items with a radius among them are each a shape of th
           { length: k },
           (_, i) => FORMS[Math.floor(c / FORMS.length ** i) % FORMS.length]
         );
-        const one = forms.findIndex((f) => f !== undefined);
-        if (one === -1) {
+        if (forms.every((f) => f === undefined)) {
           continue;
         }
         const items = forms.map((form, i) => {
           const [before, after, nm] = form?.(i + 2) ?? ["", "", undefined];
-          const text = `${marks[i]} ${before}${POSITIONS[i]?.[0]}${after}`;
-          return { text, after, want: nm ?? "Point" };
+          return { text: `${marks[i]} ${before}${POSITIONS[i]?.[0]}${after}`, want: nm ?? "Point" };
         });
-        // Three or more in a row before the first radius are the corners of an area. A radius after
-        // the last of them is no corner's, and named. Two alone make no area, which is named.
-        const last = items[one]?.after === "" ? one - 1 : one;
-        const want = items.map((item, i) => (last >= 2 && i <= last ? "Corner" : item.want));
-        const named = last >= 2 ? last === one : last === 1 && last < one;
         const text = `IN AREAS ${items.map((item) => item.text).join(" ")}`;
-        const got = byItem(text);
-        const reason = locateText(text, "en", AREA).unlocatedReason;
-        if (got.join() !== want.join() || named !== (reason?.includes("not drawn") ?? false)) {
-          wrong.push(`${text} => ${JSON.stringify(got)} ${reason}`);
+        const got = shapes(text);
+        if (JSON.stringify(got) !== JSON.stringify(items.map((item) => item.want))) {
+          wrong.push(`${text} => ${JSON.stringify(got)}`);
         }
       }
     }
   }
+  // Before the fix: 864 of 2316 with the first five forms, among them
+  // `A. WITHIN 2 NM OF PSN a B. b C. c` as one triangle and `a (B) RADIUS 3 NM PSN b` with b's
+  // radius given to a. With the next four forms added, 2140 of 22104 failed after that fix,
+  // among them `A. WITHIN 2 NM CENTRED ON PSN a B. b C. c` as one triangle. With the tenth,
+  // 2910 of 33291 failed after that one, `a (B) AREA WITH APPROX. RADIUS: 3 NM, PSN b` among
+  // them with b's radius given to a.
   expect(wrong).toEqual([]);
 });
 
@@ -107,23 +84,41 @@ test("numbered or lettered items with no radius among them are the corners of on
 });
 
 test("a radius no circle takes, none or over 50 NM, leaves numbered corners one area", () => {
-  // `IN AREA 1. a 2. b 3. c 51 NM RADIUS`: before the fix each drew the corners as points.
+  // `IN AREA 1. a 2. b 3. c 51 NM RADIUS`: the circle reader refuses 51 NM, and so must the
+  // reading of numbered positions as centres, or the corners are drawn as points.
   const corners = POSITIONS.map(([written]) => written);
-  const tails = FORMS.flatMap((form) => [0, 51, 500, 99999].map((r) => form?.(r)))
-    .filter((said) => said !== undefined && said[1] !== "" && (said[2] <= 0 || said[2] > 50))
-    .map((said) => said?.[1] ?? "");
   const wrong: string[] = [];
   for (const marks of MARKS) {
-    for (const tail of [
-      ...tails,
-      " RADIUS: 51 NM",
-      " RADIUS: 0 NM",
-      " WITHIN 51 NM",
-      " RADIUS OF 99999 M"
-    ]) {
+    for (const form of FORMS) {
+      for (const r of [0, 51, 500, 99999]) {
+        const said = form?.(r);
+        if (said === undefined || (said[2] > 0 && said[2] <= 50)) {
+          continue;
+        }
+        for (let k = 3; k <= corners.length; k += 1) {
+          // Before the first corner or after the last: words between two corners part the list
+          // whatever they say, a radius or not, as other prose there does.
+          for (const at of said[1] === "" ? [0] : [k - 1]) {
+            const items = corners
+              .slice(0, k)
+              .map((c, i) => `${marks[i]} ${i === at ? `${said[0]}${c}${said[1]}` : c}`);
+            const text = `IN AREA ${items.join(" ")}`;
+            const got = shapes(text);
+            if (got.join() !== "Polygon") {
+              wrong.push(`${text} => ${got.join()}`);
+            }
+          }
+        }
+      }
+    }
+  }
+  for (const marks of MARKS) {
+    for (const tail of ["RADIUS: 51 NM", "RADIUS: 0 NM", "WITHIN 51 NM", "RADIUS OF 99999 M"]) {
       for (let k = 3; k <= corners.length; k += 1) {
-        const items = corners.slice(0, k).map((c, i) => `${marks[i]} ${c}`);
-        const text = `IN AREA ${items.join(" ")}${tail}`;
+        const text = `IN AREA ${corners
+          .slice(0, k)
+          .map((c, i) => `${marks[i]} ${c}`)
+          .join(" ")} ${tail}`;
         const got = shapes(text);
         if (got.join() !== "Polygon") {
           wrong.push(`${text} => ${got.join()}`);
@@ -131,7 +126,7 @@ test("a radius no circle takes, none or over 50 NM, leaves numbered corners one 
       }
     }
   }
-  expect(tails.length).toBeGreaterThan(5);
+  // Before the fix: all 228 drew the corners as points.
   expect(wrong).toEqual([]);
 });
 
@@ -161,17 +156,24 @@ test("numbers and letters closed by a bracket and written on to their corners st
     }
   }
   expect(wrong).toEqual([]);
+  // A number out of its order, written on to a corner, is still text not read.
+  expect(shapes(`IN AREA 1)${corners[0]} 7)${corners[1]} 3)${corners[2]}`)).toEqual([
+    "Point",
+    "Point",
+    "Point"
+  ]);
 });
 
 test("the first item's radius words do not make the list after it an area or a line", () => {
-  // Before the fix `LINES JOINING A. WITHIN 9 NM OF PSN a B. b c d` made b c d an area: the
+  // Before the fix `ALONG LINES A. WITHIN 9 NM OF PSN a B. b c d` made b c d an area: the
   // WITHIN of a's radius was read as the heading of B. The words are a's also when no circle
   // takes them: a radius of nothing or over 50 NM, or a list that lost a member after a. A
   // heading before the first item still names what the items after it are. 372 of these
   // 2 880 lists were read wrong when only a circle's words were a's.
   const headings: readonly (readonly [string, string])[] = [
-    ["ALONG LINES JOINING ", "LineString"],
-    ["CABLES ", "LineString"],
+    ["ALONG LINES ", "LineString"],
+    ["BETWEEN ", "LineString"],
+    ["ALONG ", "LineString"],
     ["IN AREAS ", "Polygon"],
     ["AREAS BOUNDED BY ", "Polygon"]
   ];
@@ -182,8 +184,7 @@ test("the first item's radius words do not make the list after it an area or a l
     for (const form of FORMS) {
       for (const r of [9, 51.5, 51, 0]) {
         const [before, after] = form?.(r) ?? ["", "", 0];
-        // `AREA WITH A RADIUS OF` has a heading of its own.
-        if (before === "" || before.startsWith("AREA")) {
+        if (before === "") {
           continue;
         }
         for (const [a, b] of marks) {

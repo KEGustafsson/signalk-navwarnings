@@ -95,6 +95,29 @@ test("a position with too few or too many figures is named, and no area is drawn
   }
 });
 
+test("a quotation mark may close a position; figures and a hemisphere more may not", () => {
+  // Before the fix the first was not read, and the second a corner at 19 degrees west.
+  for (const [text, want] of [
+    ["WRECK IN '55-04.0N 021-04.0E'", ["Point"]],
+    [
+      "AREA BOUNDED BY '55-04.0N 021-04.0E', '56-04.0N 021-04.0E', '56-04.0N 022-04.0E'.",
+      ["Polygon"]
+    ],
+    [
+      "AREA BOUNDED BY 55-04.0N 021-04.0E, 56-04.0N 021-04.0E, 56-04.0N 019-11W83E",
+      ["Point", "Point"]
+    ]
+  ] as const) {
+    const { geometry, unlocatedReason } = read(text);
+    const said = unlocatedReason?.includes("was not read") ?? false;
+    expect([text, geometry.map((g) => g.shape.type), said]).toEqual([
+      text,
+      want,
+      want.length === 2
+    ]);
+  }
+});
+
 test("a name and its colon may be written on to a position", () => {
   // PING AVINAV CHERBOURG 200/2025.
   const { geometry, unlocatedReason } = read("O10:49°29.763N - 000°31.601W");

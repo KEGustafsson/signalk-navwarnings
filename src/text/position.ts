@@ -52,10 +52,11 @@ const SEPARATOR = String.raw`(?:-|°[ \t]?|[ \t]{1,3})`;
  *  `46°10'04.66N` (PING AVINAV BREST 359/2023). */
 const SECONDS = String.raw`(?:-\d{2}-\d{2}(?:[.,]\d+)?['′"″]{0,2}|°[ \t]?\d{2}['′][ \t]?\d{2}(?:[.,]\d+)?(?:['′]{2}|["″])?)[ \t]?`;
 /** A coordinate of `degrees`, `together` when written with the minutes, and its hemisphere, also in
- *  brackets, `(S)` (SHN Q-0172/26). */
+ *  brackets, `(S)` (SHN Q-0172/26). One with more figures and a hemisphere written on to it,
+ *  `019-11W83E`, is none. */
 const coordinate = (degrees: string, together: string, letters: string): RegExp =>
   new RegExp(
-    String.raw`${START}(?:${degrees}(?:${SECONDS}|${SEPARATOR}${MINUTES})|${together}${MINUTES})(?:[${letters}]|\([${letters}]\))(?![A-Za-z'′″°])`,
+    String.raw`${START}(?:${degrees}(?:${SECONDS}|${SEPARATOR}${MINUTES})|${together}${MINUTES})(?:[${letters}]|\([${letters}]\))(?![A-Za-z°]|[.,'′]?\d[\d.,'′]{0,5}[NSEW](?![A-Z]))`,
     "g"
   );
 const LATITUDE = coordinate(String.raw`\d{2}`, String.raw`\d{2}`, "NS");
@@ -125,7 +126,7 @@ export function coordinateValue(written: string, axis: "lat" | "lon"): number | 
 }
 
 const LETTER = "(?:NORTH|SOUTH|EAST|WEST|[NSEW])";
-const FIGURES = String.raw`\s?\d{1,3}[-°\s]{0,3}\d{2}(?:[.,][\dO]+)?['′]?`;
+const FIGURES = String.raw`\s?\d{1,3}[-°\s]{0,3}\d{2}(?:[.,][\dO]+(?![\dO.)]))?['′]?`;
 /**
  * Text that looks like a coordinate: degrees, minutes and a hemisphere in another notation or with
  * an O for a zero (`55.5167N`, `59-3.09N`, `55-2O.0N`, `40 DEGREES 21 MINUTES NORTH`), written
@@ -147,13 +148,15 @@ const LOOKS_LIKE_ONE = new RegExp(
   "g"
 );
 
-/** `text` with the stretches `taken`, in text order, blanked. Line breaks and offsets stay. */
-export function without(text: string, taken: readonly Span[]): string {
+/** `text` with the stretches `taken`, in the order they start, filled with `fill`. Line breaks and
+ *  offsets stay. */
+export function without(text: string, taken: readonly Span[], fill = " "): string {
   let out = "";
   let at = 0;
-  for (const s of taken) {
-    out += text.slice(at, s.start) + text.slice(s.start, s.end).replace(/[^\n]/g, " ");
-    at = s.end;
+  for (const { start, end } of taken) {
+    const from = Math.max(at, start);
+    out += text.slice(at, from) + text.slice(from, end).replace(/[^\n]/g, fill);
+    at = Math.max(at, end);
   }
   return out + text.slice(at);
 }
@@ -178,16 +181,26 @@ function runs(text: string, all: readonly Coordinate[]): Coordinate[][] {
   return out;
 }
 
-const alone = (c: Coordinate): PositionProblem => ({
-  start: c.start,
-  end: c.end,
-  reason: c.lat ? "a latitude with no longitude" : "a longitude with no latitude"
-});
+/** A word with figures right before a longitude, which may be what is left of its latitude: no bare
+ *  number of one or two figures, which is a count or an item's, and no name and its colon. */
+const LATITUDE_BEFORE = /(?:^|\s)(?!\(?\d{1,2}[.):]?\s|[A-Z]\S*:\s)\S*\d\S*\D{0,6}$/;
+
+/** A coordinate with no other half. A longitude takes what is left of its latitude, but nothing before
+ *  `from`. */
+function alone(text: string, c: Coordinate, from: number): PositionProblem {
+  const before = text.slice(Math.max(from, c.start - 32), c.start);
+  const [left = ""] = (c.lat ? null : LATITUDE_BEFORE.exec(before)) ?? [];
+  return {
+    start: c.start - left.trimStart().length,
+    end: c.end,
+    reason: c.lat ? "a latitude with no longitude" : "a longitude with no latitude"
+  };
+}
 
 /** The position `lat` and `lon` are, or what is wrong with them. */
 function pair(text: string, lat: Coordinate, lon: Coordinate): ReadPosition | PositionProblem[] {
   if (!SEPARATORS.test(text.slice(lat.end, lon.start))) {
-    return [alone(lat), alone(lon)];
+    return [alone(text, lat, 0), alone(text, lon, lat.end)];
   }
   const span = { start: lat.start, end: lon.end };
   // Else a part of one was not read: `41 20-10N 142-29-47E`, `51 0255N 118 52.34W`.
@@ -201,10 +214,6 @@ function pair(text: string, lat: Coordinate, lon: Coordinate): ReadPosition | Po
   }
   return { ...span, position: [lon.value, lat.value] };
 }
-
-/** A word with figures right before a longitude, which may be what is left of its latitude: no bare
- *  number of one or two figures, which is a count or an item's, and no name and its colon. */
-const LATITUDE_BEFORE = /(?:^|\s)(?!\(?\d{1,2}[.):]?\s|[A-Z]\S*:\s)\S*\d\S*\D{0,6}$/;
 
 /**
  * Where in `run` its positions start and end. They end where two latitudes stand side by side, as
@@ -248,14 +257,16 @@ export function readPositions(text: string): PositionsRead {
     end: m.index + m[0].length,
     reason: "a position in a notation that is not read"
   }));
+  const rest = without(text, problems);
   let last: Coordinate | undefined;
+  let end = 0;
   for (const run of runs(text, all)) {
     const [from, to] = positionsOf(text, run, last?.lat === true ? last : undefined);
     last = run.at(-1);
     run.forEach((c, i) => {
       const next = i + 1 < to ? run[i + 1] : undefined;
       if (i < from || i >= to || (c.lat ? next?.lat !== false : run[i - 1]?.lat !== true)) {
-        problems.push(alone(c));
+        problems.push(alone(rest, c, end));
       } else if (c.lat && next !== undefined) {
         const read = pair(text, c, next);
         if ("position" in read) {
@@ -264,6 +275,7 @@ export function readPositions(text: string): PositionsRead {
           read.forEach((p) => problems.push(p));
         }
       }
+      end = c.end;
     });
   }
   return { positions, problems: problems.sort((a, b) => a.start - b.start) };

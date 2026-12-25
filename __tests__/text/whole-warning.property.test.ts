@@ -58,14 +58,16 @@ function read(text: string): [string[], boolean] {
   return [shapes.sort(), unlocatedReason !== undefined];
 }
 
-/** `parts` in one text, with what is read of it, when that is not what they state. */
-function misread(parts: readonly Part[], joints: readonly string[]): string[] {
-  const text = parts.map((p, i) => (i === 0 ? "" : (joints[i] ?? ". ")) + p.text).join("");
+/** Throws with what is read of `parts` in one text when that is not what they state. */
+function readsAsMeant(parts: readonly Part[], joints: readonly string[], heading = ""): void {
+  const text = parts.map((p, i) => (i === 0 ? heading : (joints[i] ?? ". ")) + p.text).join("");
   const shapes = parts.flatMap((p) => p.shapes).sort();
   // A text with no position says so.
   const want = JSON.stringify([shapes, shapes.length === 0 || parts.some((p) => p.more)]);
   const got = JSON.stringify(read(text));
-  return got === want ? [] : [`${JSON.stringify(text)}: ${got}, not ${want}`];
+  if (got !== want) {
+    throw new Error(`${JSON.stringify(text)}: ${got}, not ${want}`);
+  }
 }
 
 /** A position mistyped so that it cannot be read. */
@@ -91,7 +93,6 @@ test("each radius is that of the position it is written with, and of no other wh
     ...["BUOY @, RADIUS #", "RIG @ (RADIUS #)", "SHOAL @ WITH RADIUS #", "RIG @. RADIUS #"]
   ];
   const others = ["WRECK @", "WITHIN # EITHER SIDE OF @", "WITHIN # CLEAR OF @", "KEEP # OFF @"];
-  const wrong: string[] = [];
   fc.assert(
     fc.property(
       fc.array(fc.tuple(fc.constantFrom(...forms, ...others), damaged), {
@@ -113,12 +114,107 @@ test("each radius is that of the position it is written with, and of no other wh
             more: damage !== undefined || (!forms.includes(form) && form.includes("#"))
           };
         });
-        wrong.push(...misread(parts, joints));
+        readsAsMeant(parts, joints);
       }
     ),
     { numRuns: 3000 }
   );
-  expect(wrong).toEqual([]);
+});
+
+test("lettered positions are the corners of one shape, or each an item when one is a circle or a list", () => {
+  const areas = ["IN AREAS ", "AREAS BOUNDED BY ", "DANGER AREAS: ", "WITHIN THE LIMITS "];
+  const lines = [
+    "ALONG LINES ",
+    "BETWEEN ",
+    "CABLES: ",
+    "LINES JOINING ",
+    "ALONG THE ROUTES FROM "
+  ];
+  const circles = [
+    ...["WITHIN # OF PSN @", "RADIUS # PSN @", "RADIUS OF # FROM CENTRE @", "# RADIUS OF @"],
+    ...["AREA WITH RADIUS: #, PSN @", "WITHIN # CENTRED ON @", "CIRCLE OF RADIUS # CENTRED ON @"],
+    ...["@ # RADIUS", "@, RADIUS #", "@ (RADIUS #)", "@ # AROUND"]
+  ];
+  const marks = ["A. ", "(A) ", "A) ", "A: ", "1. ", "1) ", "(1) "];
+  fc.assert(
+    fc.property(
+      fc.constantFrom(...areas, ...lines),
+      fc.array(
+        fc.tuple(
+          fc.constantFrom(1, 1, 1, 2, 3, 4),
+          fc.option(fc.constantFrom(...circles)),
+          damaged
+        ),
+        {
+          minLength: 1,
+          maxLength: 4
+        }
+      ),
+      fc.constantFrom(...marks),
+      fc.constantFrom(" ", ", ", " TO ", "\n"),
+      fc.array(fc.constantFrom(" ", "\n", "; ", ", ", ". "), { minLength: 4 }),
+      (heading, items, mark, separator, joints) => {
+        const area = areas.includes(heading);
+        const apart = items.some(([n, form]) => n > 1 || form !== null);
+        // After a first corner that is not read, two at the end may be the last and the first again.
+        const [first] = items as [(typeof items)[number]];
+        fc.pre(first[2] === undefined || first[1] !== null || items.every(([n]) => n !== 2));
+        const parts = items.map(([n, form, damage], i): Part => {
+          const label = mark.replace(/[A1]/, (first) =>
+            (first === "A" ? "ABCD" : "1234").charAt(i)
+          );
+          const list = places(i, n);
+          const read = damage === undefined ? list : list.slice(0, -1);
+          const written = list.map((p, k) => (k < read.length ? p.written : damage?.(p.written)));
+          if (n > 1) {
+            const drawn = read.length === n && (!area || n > 2);
+            const whole = name(
+              area ? "area" : "line",
+              list.map((p) => p.at)
+            );
+            const text = label + written.join(separator);
+            return { text, shapes: drawn ? [whole] : points(read), more: !drawn };
+          }
+          const text = (form ?? "@").replace("#", "2 NM").replace("@", written[0] ?? "");
+          const circle = read.map((p) => name("circle", [p.at], "2.0"));
+          return {
+            text: label + text,
+            shapes: form === null ? points(read) : circle,
+            more: damage !== undefined
+          };
+        });
+        // Beside a circle, letters may number corners all the same: that no shape joins them is said.
+        const runs: boolean[][] = [[]];
+        for (const [n, form] of items) {
+          const circle = n === 1 ? form : null;
+          if (circle?.startsWith("@") === false) {
+            runs.push([]);
+          }
+          runs.at(-1)?.push(n === 1 && circle === null);
+          if (circle?.startsWith("@")) {
+            runs.push([]);
+          }
+        }
+        const unsure = runs.some((run) => run.length > 1 && !run.includes(false));
+        const own = parts.map((p, i): Part => (i === 0 && unsure ? { ...p, more: true } : p));
+        // All together the corners of one shape, if each is read and they are enough for one.
+        const ats = items.flatMap((_, i) => places(i, 1).map((p) => p.at));
+        const read = parts.every((p) => p.more !== true);
+        const whole = read && items.length > (area ? 2 : 1);
+        const one: Part = {
+          text: "",
+          shapes: whole ? [name(area ? "area" : "line", ats)] : parts.flatMap((p) => p.shapes),
+          more: !read || (area && items.length === 2)
+        };
+        const corners = parts.map((p, i): Part => ({
+          ...(i === 0 ? one : { shapes: [] }),
+          text: p.text
+        }));
+        readsAsMeant(apart ? own : corners, joints, heading);
+      }
+    ),
+    { numRuns: 3000 }
+  );
 });
 
 test("areas, lines, boxes, circles, points and distances stand beside each other", () => {
@@ -130,7 +226,6 @@ test("areas, lines, boxes, circles, points and distances stand beside each other
   ];
   const kinds = ["AREA BOUNDED BY ", "DANGER AREA: ", "AREA BOUNDED BY LINES JOINING "];
   const lines = ["ALONG TRACKLINE JOINING ", "CABLE LAYING ALONG LINE JOINING ", "BETWEEN "];
-  const wrong: string[] = [];
   fc.assert(
     fc.property(
       fc.array(
@@ -189,10 +284,9 @@ test("areas, lines, boxes, circles, points and distances stand beside each other
           const last = { at: first.at, written: damage(list.at(-1)?.written ?? "") };
           return { text: what + write([...read, last]), shapes: points(read), more: true };
         });
-        wrong.push(...misread(parts, joints));
+        readsAsMeant(parts, joints);
       }
     ),
     { numRuns: 3000 }
   );
-  expect(wrong).toEqual([]);
 });

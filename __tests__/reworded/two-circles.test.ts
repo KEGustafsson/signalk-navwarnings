@@ -245,11 +245,11 @@ test("a lone lettered centre keeps its circle after any run of position words", 
 
 test("a lone lettered centre keeps its circle when its letter is written on to a separator", () => {
   // `A. <not read> /B. b 9 NM RADIUS`: the lists join across `/`, so B's letter is found after
-  // it too, and A's position is not B's lost member. A comma or a `/` straight after a figure is a
-  // decimal or a date's (`12/3.`), so each is written after a space here.
+  // it too, and A's position is not B's lost member. A `/` straight after a figure is a date's
+  // (`12/3.`), so it is written after a space here.
   const wrong: string[] = [];
   let cases = 0;
-  for (const sep of [";", ":", " /", " ;", " ,", " / "]) {
+  for (const sep of [";", ",", ":", " /", " ;", " ,", " / "]) {
     for (const [first, second] of [
       ["A.", "B."],
       ["A)", "B)"],
@@ -267,14 +267,14 @@ test("a lone lettered centre keeps its circle when its letter is written on to a
       }
     }
   }
-  // Before the fix 10 of these cases were wrong, all with ` /` before the letter.
-  expect(cases).toBe(60);
+  // Before the fix 10 of these 70 cases were wrong, all with ` /` before the letter.
+  expect(cases).toBe(70);
   expect(wrong).toEqual([]);
 });
 
 test("a metre unit closed by a bracket is no list letter", () => {
-  // `DANGER AREA (RADIUS OF 900 M) PSN b`: `M)` is the radius's unit, not an item's letter, so
-  // the radius is b's.
+  // `PSN a. (RADIUS OF 900 M) PSN b`: `M)` is the radius's unit, not an item's letter, so the
+  // radius is b's.
   const wrong: string[] = [];
   let cases = 0;
   for (const amount of ["900", "50", "1500"]) {
@@ -284,7 +284,7 @@ test("a metre unit closed by a bracket is no list letter", () => {
       "(WITHIN # M OF)",
       "(AREA WITH RADIUS # M)"
     ]) {
-      for (const lead of ["", "PSN 5500N 02000E. DANGER ", "A) 5500N 02000E. BUOY "]) {
+      for (const lead of ["", "PSN 5500N 02000E. ", "A) 5500N 02000E. "]) {
         const text = `${lead}${form.replace("#", amount)} PSN 5600N 02100E`;
         cases += 1;
         const centres: Position[] =
@@ -393,8 +393,8 @@ test("a radius written before the next item's number or letter is not that item'
       }
     }
   }
-  // Before the fix 224 of these 864 cases were wrong: an area's own radius was looked for in 60
-  // characters, and past them the next position took it.
+  // Before the fix 224 of these 864 cases were wrong: past the 60 characters an area's own
+  // radius is looked for in, the next position took it.
   expect(cases).toBe(864);
   expect(wrong).toEqual([]);
 });
@@ -449,49 +449,96 @@ test("a centre introduced by POSITION. keeps the radius before it", () => {
   ).toEqual(["circle 9.0 NM", "circle 5.0 NM"]);
 });
 
-test("spaces between a radius and a lettered list change nothing", () => {
-  const [a, b, c, d] = [
-    "55-00.0N 020-00.0E",
-    "56-00.0N 021-00.0E",
-    "57-00.0N 020-00.0E",
-    "58-00.0N 021-00.0E"
-  ];
-  const three: Position[] = [
+describe("lettered centres and a radius any number of spaces away", () => {
+  const a = "55-00.0N 020-00.0E";
+  const b = "56-00.0N 021-00.0E";
+  const c = "57-00.0N 020-00.0E";
+  const centres: Position[] = [
     [20, 55],
     [21, 56],
     [20, 57]
   ];
-  for (const n of [1, 30, 59, 60, 61, 119, 120, 121, 200]) {
-    const gap = " ".repeat(n);
-    for (const [form, circle] of [
+
+  test("a radius before the first centre makes them centres", () => {
+    // Before the first fix 360 of these 786 failed: a triangle through three centres, with the
+    // radius stated for the first one lost. Then those with a radius over 120 characters away did.
+    const forms: [string, string][] = [
       ["WITHIN 5 NM OF PSN", "circle 5.0 NM"],
       ["RADIUS OF 5 NM FROM POSITION", "circle 5.0 NM"],
       ["5 CABLES AROUND PSN", "circle 0.5 NM"]
-    ]) {
-      // The radius is A's; the others are named by no radius.
-      const first = read(`IN AREAS A. ${form}${gap}${a} B. ${b} C. ${c}`, three);
-      expect([n, form, first]).toEqual([n, form, [circle, "Point", "Point"]]);
+    ];
+    const wrong: string[] = [];
+    for (const [form, circle] of forms) {
+      for (const space of [" ", "\n"]) {
+        for (let n = 1; n <= 131; n += 1) {
+          const text = `IN AREAS A. ${form}${space.repeat(n)}${a} B. ${b} C. ${c}`;
+          const got = read(text, centres);
+          if (got.join() !== `${circle},Point,Point`) {
+            wrong.push(`${JSON.stringify(form + space)} x${n}: ${got.join()}`);
+          }
+        }
+      }
     }
-    for (const form of ["RADIUS: 5 NM,", "AREA WITH RADIUS: 5 NM,", "WITHIN 5 NM OF"]) {
-      const next = `IN AREA A. ${a} B. ${b} C. ${c} D. ${form}${gap} PSN ${d}`;
-      expect([
-        n,
-        form,
-        read(next, [
-          [20, 55],
-          [21, 58]
-        ])
-      ]).toEqual([n, form, ["Polygon", "circle 5.0 NM"]]);
+    expect(wrong).toEqual([]);
+  });
+
+  test("a radius after the next item's letter is that item's, and the letters are no corners", () => {
+    // `A) a B) b C) c D) RADIUS: 5 NM, <spaces> PSN d`: a, b and c are points. Before the first
+    // fix, 590 of these 1 206 lost the circle.
+    const d = "58-00.0N 021-00.0E";
+    const four: Position[] = [...centres, [21, 58]];
+    const forms: [string, string][] = [
+      ["RADIUS: 5 NM,", "circle 5.0 NM"],
+      ["AREA WITH RADIUS: 5 NM,", "circle 5.0 NM"],
+      ["WITHIN 5 NM OF", "circle 5.0 NM"]
+    ];
+    const wrong: string[] = [];
+    let cases = 0;
+    for (const [form, circle] of forms) {
+      for (const [first, mark] of [
+        ["A)", "D)"],
+        ["A.", "D."]
+      ]) {
+        const second = first === "A)" ? "B)" : "B.";
+        const third = first === "A)" ? "C)" : "C.";
+        for (let n = 0; n <= 200; n += 1) {
+          const text = `IN AREA ${first} ${a} ${second} ${b} ${third} ${c} ${mark} ${form}${" ".repeat(n)} PSN ${d}`;
+          cases += 1;
+          const got = read(text, four);
+          if (got.join() !== `Point,Point,Point,${circle}`) {
+            wrong.push(`${JSON.stringify(form)} ${mark} x${n}: ${got.join()}`);
+          }
+        }
+      }
     }
-    // After the corners of an area it is no shape's.
-    const after = `IN AREA A. ${a} B. ${b} C. ${c} RADIUS:${gap}5 `;
-    for (const unit of ["NM", "NMETRES", "NMI", "MX", "CABLESX", "CBLS2"]) {
-      expect([n, unit, read(after + unit, three)]).toEqual([n, unit, ["Polygon"]]);
+    expect(cases).toBe(1206);
+    expect(wrong).toEqual([]);
+  });
+
+  test("a unit is read whole: one that is none leaves the corners an area", () => {
+    // Before the fix, 7 of these failed: `5 NMETRES` cut after `NM` split the corners into points.
+    const wrong: string[] = [];
+    for (const unit of ["NMETRES", "MX", "CABLESX", "CBLS2"]) {
+      for (let n = 1; n <= 80; n += 1) {
+        const text = `IN AREA A. ${a} B. ${b} C. ${c} RADIUS:${" ".repeat(n)}5 ${unit}`;
+        const got = read(text, centres);
+        if (got.join() !== "Polygon") {
+          wrong.push(`${unit} x${n}: ${got.join()}`);
+        }
+      }
     }
-    if (n <= 30) {
-      expect(locateText(`${after}NM`, "en", AREA).unlocatedReason).toContain("is not drawn");
+    // With a unit that is one, the last of them is a centre.
+    for (const unit of ["NM", "NMI"]) {
+      for (let n = 1; n <= 80; n += 1) {
+        const text = `IN AREA A. ${a} B. ${b} C. ${c} RADIUS:${" ".repeat(n)}5 ${unit}`;
+        const got = read(text, centres);
+        if (got.join() !== "Point,Point,circle 5.0 NM") {
+          wrong.push(`${unit} x${n}: ${got.join()}`);
+        }
+      }
     }
-  }
+    expect(wrong).toEqual([]);
+  });
 });
 
 test("a radius after a list that lost a member goes to no position after it", () => {

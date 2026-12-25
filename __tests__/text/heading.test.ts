@@ -68,6 +68,34 @@ test("a line that bounds nothing is still a line", () => {
   }
 });
 
+test("WITHIN, ALONG and BETWEEN count in their clause, whatever words follow them there", () => {
+  const wrong: string[] = [];
+  for (const [want, headings] of [
+    ["Polygon", ["WITHIN THE LIMITS", "WITHIN THE FOLLOWING LIMITS:", "WITHIN PORT LIMITS,"]],
+    ["Polygon", ["WITHIN THE POLYGON", "WITHIN A SECTOR", "WITHIN THE INNER AND OUTER ROADS:"]],
+    ["LineString", ["ALONG A LINE FROM", "ALONG THE ROUTE", "ALONG THE FOLLOWING TRACK:"]],
+    ["LineString", ["ALONG THE COAST FROM", "BETWEEN BUOYS IN", "REPAIR OF CABLE BETWEEN"]]
+  ] as const) {
+    for (const heading of headings) {
+      for (const list of want === "Polygon" ? LISTS : LISTS.slice(0, 4)) {
+        const { unlocatedReason } = read(`WORKS ${heading} ${list}`);
+        const got = `${types(`WORKS ${heading} ${list}`).join()} ${unlocatedReason ?? ""}`;
+        if (got !== `${want} `) {
+          wrong.push(`${heading} ${list}: ${got}`);
+        }
+      }
+    }
+  }
+  // Before the fix: points, with no word of an area or a line, but for the cable.
+  expect(wrong).toEqual([]);
+  for (const other of ["ALONG THE COAST. WRECKS IN", "ALONG THE COAST, TWO WRECKS IN"]) {
+    expect([other, types(`${other} ${CORNERS[0]}, ${CORNERS[1]}`)]).toEqual([
+      other,
+      ["Point", "Point"]
+    ]);
+  }
+});
+
 test("any marks, and a number or letter, may part such a word from the positions", () => {
   const wrong: string[] = [];
   for (const [word, want] of [

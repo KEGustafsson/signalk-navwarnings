@@ -61,16 +61,16 @@ describe("a radius after a number or letter with no position after it", () => {
     expect(wrong).toEqual([]);
   });
 
-  test("of an area is named, and a readable next item keeps its own", () => {
+  test("keeps a radius stated with the last position, and gives a readable next item its own", () => {
     const corners = "IN AREA A) 5500N 02000E B) 5501N 02001E C) 5501N 02000E";
-    for (const radius of ["5 NM RADIUS", "RADIUS: 5 NM"]) {
-      expect(kinds(`${corners} ${radius}`)).toBe("Polygon");
-      expect(locateText(`${corners} ${radius}`, "en", AREA).unlocatedReason).toContain(
-        `"${radius}" is a distance that is not drawn`
-      );
-    }
-    expect(kinds(`${corners} D) RADIUS: 5 NM, 5600N 02100E`)).toBe("Polygon,Circle 5");
-    expect(kinds(`${corners} D) WITHIN 5 NM OF PSN 5600N 02100E`)).toBe("Polygon,Circle 5");
+    // No number or letter before the radius: C's own.
+    expect(kinds(`${corners} 5 NM RADIUS`)).toBe("Point,Point,Circle 5");
+    expect(kinds(`${corners} RADIUS: 5 NM`)).toBe("Point,Point,Circle 5");
+    // D is read: the radius is D's, and C keeps none.
+    expect(kinds(`${corners} D) RADIUS: 5 NM, 5600N 02100E`)).toBe("Point,Point,Point,Circle 5");
+    expect(kinds(`${corners} D) WITHIN 5 NM OF PSN 5600N 02100E`)).toBe(
+      "Point,Point,Point,Circle 5"
+    );
   });
 });
 
@@ -114,8 +114,8 @@ describe("a radius written before the first list's own number or letter", () => 
 
 describe("the next item's letter written on to a slash", () => {
   test("takes the radius after it to that item's centre", () => {
-    // `WITHIN 9 NM OF PSN a /B) RADIUS: 5 NM, b`: `/B)` is B's letter, so the radius after it is
-    // B's. Before the fix a took 5 NM.
+    // `WITHIN 9 NM OF PSN a /B) RADIUS: 5 NM, b`: the lists read `/B)` as B's letter, so the
+    // radius after it is B's. Before the fix, the radius reader did not, and a took 5 NM.
     const wrong: string[] = [];
     let cases = 0;
     for (const slash of [" /", "/", " / "]) {

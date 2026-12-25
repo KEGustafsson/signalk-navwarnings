@@ -961,26 +961,28 @@ its line. Any other word ends the list.
   (`014-27.88E2. 54-11.45N`). `1` or `A` starts another list.
 - Numbers or letters that each stand before one position number the corners of one list, whose last
   may be its first again. Before more than one position each starts a list of its own:
-  `1. <four corners> 2. <four corners>` is two areas.
-- A list with a problem or other figures in it, or a problem right beside it, has lost a member: it
-  makes no area, line or circle, and its other positions are points. The lost one is of the item
-  whose number or letter stands before it, so the next item keeps its shape.
+  `1. <four corners> 2. <four corners>` is two areas. When one of them is a circle, each is an item of
+  its own too: `A. a B. b C. c D. RADIUS 2 NM, d` is three points and a circle.
+- A position that was not read is a member of its list like any other, of the item whose number or
+  letter stands before it. An item with one, or with other figures in it, makes no area or line, and
+  its other positions are points. The next item keeps its shape.
 
 **3. The words before a list say what it is** (`src/text/shape.ts`); of several the last counts.
 
 - An area, of three corners or more: `AREA`, `BOUNDED BY` and its like (`BOUND`, `DELIMITED`,
-  `ENCLOSED`), also with `LINES JOINING` after it, `WITHIN LINES`, and `WITHIN` right before the
-  positions: only marks, position words and a number or letter between. The polygon is closed if the text does not repeat the first corner. Four corners listed
+  `ENCLOSED`), also with `LINES JOINING` after it, `WITHIN LINES`, and `WITHIN` in the clause right
+  before the positions, `WITHIN THE LIMITS a b c`: with no figures, comma or stop between. The polygon is closed if the text does not repeat the first corner. Four corners listed
   crosswise, `NW, NE, SW, SE` (SHN NAVAREA VI 0425/26), are drawn in the order in which no two sides
   cross: they bound one area only. A list whose first corner comes again before its end is points: it
   may be two areas.
 - A line, of two positions or more: `LINE JOINING`, `TRACKLINE JOINING`, `CENTRELINE`, `CABLE`,
-  `PIPELINE`, `CHANNEL WIDTH`, `TRACK WIDTH`, `ICE LIMIT`, and `LINE`, `BETWEEN` or `ALONG` right before
-  the positions. `5 CABLES` is a distance and `110 METRES OF CABLE` a length.
+  `PIPELINE`, `CHANNEL WIDTH`, `TRACK WIDTH`, `ICE LIMIT`, `ALONG` in that clause (`ALONG THE COAST FROM
+a TO b`), `BETWEEN` in it with no `AND` before the positions, and `LINE` right before them.
+  `5 CABLES` is a distance, `NO. 2 CABLE` is not, and `110 METRES OF CABLE` is a length.
 - With no such word, the one of the list before counts for the next item, whose number or letter stands
   right before it or goes on after three words at most (`… AND COASTLINE B. …`, IHM NAVAREA III
-  0092/22; not `… WRECKS IN A. …`). Any other list is points, and so are positions whose letters go on
-  from a circle's: `A. a 2 NM RADIUS B. b C. c D. d`.
+  0092/22; not `… WRECKS IN A. …`). The words of a circle, `AREA WITH RADIUS`, are none. Any other list
+  is points.
 
 **4. A radius makes its position a circle** of 36 sides, stored as a polygon (`src/text/distance.ts`):
 `WITHIN n NM OF`, `RADIUS OF n NM`, `RADIUS: n NM`, `n NM RADIUS`, `n CABLES AROUND`, and `n MILES OF a`
@@ -990,14 +992,15 @@ its line. Any other word ends the list.
   to `TWENTY`, and the radius at most 50 NM. Any other amount (`1,000`, `TWENTY FIVE`, `1/5`, `5 TO 10`)
   is read whole and draws nothing. `MN` (IHM) and `MILES` are nautical miles.
 - A radius that names its centre (`OF`, `FROM`, `AROUND`, `CENTRED ON`) is that centre's, and no other's
-  when that one was not read. `FROM POSITION` alone is the one before it again (HHI 436/26). Any other
-  radius is that of the position it stands right after (`a, RADIUS 2 NM, b`), but for `a AND RADIUS
-2 NM, b`, and else of the one right after it.
+  when that one was not read. `FROM POSITION` (HHI 436/26) and `OF THIS POSITION` are the one before it
+  again. Any other radius is that of the position it stands right after (`a, RADIUS 2 NM, b`), and else
+  of the one right after it. After a stop or `AND` it is that one's too (`a. RADIUS 2 NM, b`), when that
+  one has none of its own. After a stop it is not that of the last of several (`LINE A. a B. b. RADIUS
+2 NM`).
 - `WITHIN n NM EITHER SIDE OF`, `CLEAR OF` and `OFF` give a width or a distance to keep, no radius.
 - Each lettered position of the list it leads on to is a centre (`IN AREAS WITHIN 15 MILES OF: A. a
 B. b`, HYDROPAC 3734/26), but in `A. WITHIN 2 NM OF a B. b` only `a` is. One right after the last of
-  them is that one's, unless they are an area or a line. `OF a AND b` may mean the water between
-  them too, and gives points.
+  them is that one's. `OF a AND b` may mean the water between them too, and gives points.
 - A sector is drawn as its whole circle, which covers more (`WITHIN 6.3 MILES OF a BETWEEN 058 AND
 108 DEGREES`, JCG NAVTEX 2272/26).
 
@@ -1007,7 +1010,8 @@ B. b`, HYDROPAC 3734/26), but in `A. WITHIN 2 NM OF a B. b` only `a` is. One rig
 - a distance no circle took, in any unit and amount: `5NM EITHER SIDE`, `WIDTH: 3 NM`, `10 MN BERTH`,
   `500 METRE SAFETY ZONE`, `KEEP 5 NM CLEAR`, `EXTENDING SOUTH FOR 5 MILES`, `WITHIN HALF A MILE OF`. The
   length of a thing is none (`LOG, 7 METRE LONG`);
-- an area or a line of which only the points are drawn, as one given by two corners (SHN R-0214/26);
+- an area or a line of which only the points are drawn, as one given by two corners (SHN R-0214/26), or
+  by letters that go on to a circle's and may number corners all the same;
 - the sea on one side of a line (`TO NORTHERN OF LINE`, `ICE LIMIT`), drawn as the line, and a coast
   that bounds an area (`AND COASTLINE`, `THENCE NORTH ALONG THE SHORE`, USCG MSI 6236/2024).
 
@@ -1047,9 +1051,9 @@ read. The status counts unlocated warnings per source.
 **Not read.** Start times and time windows in the text (`08-09 DEC 09:00-11:00 UTC`); the warning is in
 force from the time it is listed.
 
-**Tests.** Warnings put together at random from parts whose shapes are known, some with a position that
-cannot be read, are read as those shapes and no others, and something is said exactly when a part is
-not drawn (`__tests__/text/whole-warning.property.test.ts`). Lists with one corner damaged by one or
+**Tests.** Warnings put together at random from parts whose shapes are known, also lettered items under
+one heading and some with a position that cannot be read, are read as those shapes and no others, and
+something is said exactly when a part is not drawn (`__tests__/text/whole-warning.property.test.ts`). Lists with one corner damaged by one or
 two edits make no smaller area or line, and none of their positions is lost without a reason
 (`__tests__/reworded/damaged-corner.test.ts`). Every rule takes time in proportion to the text (`__tests__/text/list-cost.test.ts`). A message the parser
 mishandles becomes a fixture before the fix, and the fix is one of the six rules made right, not a

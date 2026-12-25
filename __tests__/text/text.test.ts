@@ -9,6 +9,7 @@ import {
 import { readPositions } from "../../src/text/position";
 import { circle } from "../../src/text/shape";
 import { locateText, readTextEnd } from "../../src/text/warning-text";
+import { circleRadiiNm } from "../helpers/circles";
 import { readText } from "../helpers/shapes";
 
 /** Plan §5, against the texts of the pages recorded on 2026-12-06 (fixtures/sjofartsverket/). */
@@ -195,9 +196,29 @@ describe("shapes", () => {
     }
   });
 
-  test("cables after a number are a distance, not a line", () => {
+  test("a cable named by its number is a line; cables after a number alone are a distance", () => {
     const list = "55-00.0N 020-00.0E 55-05.0N 020-10.0E";
-    expect(shapesOf(`REPAIR OF CABLE ${list}`).map((s) => s.type)).toEqual(["LineString"]);
+    const wrong: string[] = [];
+    for (const name of ["NO", "NO.", "NR", "NR.", "NUMBER"]) {
+      for (const gap of [" ", "", "  "]) {
+        for (const n of ["2", "12", "305"]) {
+          for (const word of ["CABLE", "CABLES"]) {
+            for (const lead of ["REPAIR OF ", "", "DAMAGE TO "]) {
+              const text = `${lead}${name}${gap}${n} ${word} ${list}`;
+              if (gap === "" && !name.endsWith(".")) {
+                continue; // `NO2` is a name of its own, not a number after `NO`.
+              }
+              const got = shapesOf(text).map((s) => s.type);
+              if (got.join() !== "LineString") {
+                wrong.push(`${text}: ${got.join()}`);
+              }
+            }
+          }
+        }
+      }
+    }
+    // Before the fix: all 216 drew two points, as the number made the cable a distance.
+    expect(wrong).toEqual([]);
     for (const amount of ["5", "0.5", "1,5", "2"]) {
       for (const word of ["CABLE", "CABLES"]) {
         expect(shapesOf(`WITHIN ${amount} ${word} OF ${list}`).map((s) => s.type)).toEqual([
@@ -549,7 +570,15 @@ describe("radius wordings", () => {
     [`AREA WITH RADIUS OF 900\nM ${C}.`, 900],
     [`AREA WITH RADIUS: 5 NM, PSN ${C}.`, 5 * 1852],
     [`AREA WITH RADIUS 2 NM FROM POS. ${C}.`, 2 * 1852],
-    [`AREA WITH A RADIUS OF 2 NM FROM APPROX. ${C}.`, 2 * 1852]
+    [`AREA WITH A RADIUS OF 2 NM FROM APPROX. ${C}.`, 2 * 1852],
+    // Before the fix these were points too, the radius named as not drawn.
+    [`CIRCLE WITH A RADIUS OF 5 NM CENTRED ON ${C}.`, 5 * 1852],
+    [`WITHIN A CIRCLE OF 5 NM RADIUS CENTRED ON ${C}.`, 5 * 1852],
+    [`CIRCULAR AREA, RADIUS 5 NM, CENTRE ${C}.`, 5 * 1852],
+    [`RADIUS OF 5 NM WITH CENTRE IN ${C}.`, 5 * 1852],
+    [`SAFETY ZONE 900 M RADIUS AROUND ${C}.`, 900],
+    [`UNTIL 31 DEC 2026\n900 M RADIUS AROUND ${C}.`, 900],
+    [`WRECK ${C}. ENTRY PROHIBITED WITHIN 2 NM OF THIS POSITION.`, 2 * 1852]
   ])("%s", (text, metres) => {
     const [read] = radii(text);
     // To 0.2 %: the circle is drawn on a sphere, where a minute is not quite a mile.
@@ -574,6 +603,28 @@ describe("radius wordings", () => {
     expect(kinds(`WRECK IN PSN ${C} AND DANGER 5 CABLES AROUND PSN ${d}`)).toEqual([
       "Point",
       "circle"
+    ]);
+  });
+
+  test("a radius in a sentence of its own is that of the position after it, if that has none", () => {
+    const d = "56-00.0N 020-00.0E";
+    const read = (text: string): (number | undefined)[] =>
+      circleRadiiNm(locateText(text, "en", BALTIC));
+    // Before the fix: a circle around the first position.
+    expect(read(`WRECK ${C}. RADIUS: 5 NM, PSN ${d}`)).toEqual([undefined, 5]);
+    expect(read(`WRECK ${C}. RADIUS: 5 NM, PSN ${d} RADIUS 3 NM`)).toEqual([5, 3]);
+    expect(read(`WRECK ${C}. RADIUS 5 NM. BUOY ${d}`)).toEqual([5, undefined]);
+    expect(read(`WRECK ${C}, WITHIN 5 NM OF THE POSITION OF THE BUOY`)).toEqual([undefined]);
+    // `FROM THE POSITION` and a mark name the one before it, also with the next number after it.
+    expect(read(`1) ${C}. WITHIN 5 CABLES FROM THE POSITION. 2) ${d} (3 NM RADIUS)`)).toEqual([
+      0.5, 3
+    ]);
+    expect(read(`WRECK ${C}. WITHIN 5 CABLES FROM THE POINT ${d}`)).toEqual([undefined, 0.5]);
+    // After a list it is not the last one's, and the list stays a line.
+    const line = locateText(`LINE JOINING A. ${C} B. ${d}. RADIUS 5 NM.`, "en", BALTIC);
+    expect([line.geometry.map((g) => g.shape.type), line.unlocatedReason]).toEqual([
+      ["LineString"],
+      'the shapes do not show all the text states: "RADIUS 5 NM" is a distance that is not drawn'
     ]);
   });
 

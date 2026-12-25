@@ -101,7 +101,7 @@ test("the end of a number written with spaces or a tab in it is not an amount of
   expect(wrong).toEqual([]);
 });
 
-test("three figures on the line after a number are no amount of their own", () => {
+test("three figures on the line after a number of one or two figures are no amount of their own", () => {
   // `2\n005 NAUTICAL MILES RADIUS PSN a` may be 2 005 NM or a stray `2` and 5 NM: the
   // centre stays a point, as it does with a space for the line break.
   const psn = "PSN 56-43.00N 020-53.00E";
@@ -129,29 +129,32 @@ test("three figures on the line after a number are no amount of their own", () =
         `${head}${wrap}${amount} ${unit} AROUND ${psn}`,
         `${psn} ${head}${wrap}${amount} ${unit} RADIUS`
       ];
-      for (const head of ["2", "12", "DEPTH 7", "DEC 2026"]) {
+      for (const head of ["2", "12", "DEPTH 7"]) {
         for (const text of forms(head)) {
           check(text, "point");
         }
       }
-      // A word is no number: the amount is the radius.
-      for (const text of forms("BUOY").slice(0, 2)) {
-        check(text, String(nm));
+      // A number of more figures is no thousands, nor is a word; the amount is the radius.
+      for (const head of ["DEC 2026", "BUOY"]) {
+        for (const text of forms(head).slice(0, 2)) {
+          check(text, String(nm));
+        }
       }
     }
     // With nothing before it, or the unit wrapped after its amount, the amount is the radius.
     check(`${amount} ${unit} RADIUS ${psn}`, String(nm));
     check(`${psn} ${amount}\n${unit} RADIUS`, String(nm));
   }
-  // Before the fix 210 of 402 with `\n` gave a circle of the three figures alone, and after
-  // that, 42 of 234 with `\r` (Niord text keeps one inside a line).
-  expect(cases).toBe(684);
+  // Before the fix 210 of the 402 with `\n` gave a circle of the three figures alone, and
+  // after that, 42 of the 234 with `\r` (Niord text keeps one inside a line).
+  expect(cases).toBe(636);
   expect(wrong).toEqual([]);
 });
 
-test("a number written with spaces in it is read whole however far from its position", () => {
-  // Before the fix, 283 of these 2424 gave a circle of the last three digits alone: a radius was
-  // looked for from 120 characters before the position on, which may be in the spaces of `1   005`.
+test("a number written with spaces in it is read whole wherever the look for a radius starts", () => {
+  // The look for a radius before a position starts up to 120 characters back, and may
+  // start in the spaces of `1   005`. Before the fix, 283 of these 2424 gave a circle of
+  // the last three digits alone: only eight characters before the look were read.
   const psn = "56-43.00N 020-53.00E";
   const wrong: string[] = [];
   for (const unit of ["NM", "NAUTICAL MILES", "CABLES"]) {

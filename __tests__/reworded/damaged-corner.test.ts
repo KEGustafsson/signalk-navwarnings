@@ -360,12 +360,13 @@ describe("words with digits next to a position that are not part of one", () => 
 });
 
 test("a corner written hemisphere first that a value out of range runs into stays unread whole", () => {
-  // The hemisphere-first corner `N 55-07.60 E20008` after a latitude over 90 is a member that was
-  // not read: the three corners after it make no area.
+  // Before the fix the hemisphere-first corner `N 55-07.60 E20008` was dropped when the
+  // latitude over 90 before it ran into it, `20008 NM` read as an amount, and the three
+  // corners after it made an area: 32 of these 600 lists.
   const lats = ["99-00", "90-30", "55-75", "91-00.0"];
   const middles = ["N 55-07.60 E", "N 185-07.60 E", "S 55-07.60 W", "N 55-07.6 E", "N 5507.60 E"];
   const tails = ["20008", "020-08", "02008.0"];
-  const afters = ["", " ,", ";"];
+  const afters = ["          NM", " NM", "", " ,", ";"];
   const corners = "55-20N 020-08E 55-20N 020-25E 55-07N 020-25E";
   const wrong: string[] = [];
   for (const lat of lats) {
