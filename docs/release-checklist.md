@@ -24,5 +24,5 @@ Before `npm publish`, date the version's changelog heading (`## [0.1.0] - 2026-1
 `Unreleased`). `npm publish` runs `prepublishOnly`, which builds and runs the check with
 `--publish`; that mode refuses an undated heading.
 
-Before a release, also run the **SignalK Plugin CI** workflow manually with
-"Run armv7 (Cerbo GX) tests via QEMU" ticked; the automatic runs skip armv7.
+armv7 (Cerbo GX) is not tested: there is no Node 24 or later for it, and the shared workflow of
+signalk-server has no armv7 job any more, whatever the option in **SignalK Plugin CI** says.
