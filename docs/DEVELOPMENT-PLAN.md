@@ -1715,6 +1715,9 @@ Raspberry Pi 4 is the reference, as for `signalk-underkeel`.
 | W7  | BarentsWatch, NGA, Portugal, USCG and PING adapters; S-124 reader on the Canadian trial, then Traficom and DEMA when published | per source, as W1                                                                                                               |
 | W8  | Freeboard-SK panel over the Plotter Extensions bus: list, filter, unlocated warnings, sources                                  | live Freeboard-SK trial                                                                                                         |
 
+Status on 2026-12-26, release 0.2.0: it adds no milestone to those of 0.1.0. It has the corrections
+from a review of 0.1.1, the text parser in six rules (§5) and the store in a database (§6.4).
+
 Status on 2026-12-20, release 0.1.0: W0 to W4 and W8 are in it. W5's other two parts are
 merged and released: signalk-underkeel 0.17.0 lists the warnings in force on each leg of a route
 check (signalk-underkeel#125), and signalk-route-planner 0.9.0 lists the warnings of every part

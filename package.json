@@ -1,6 +1,6 @@
 {
   "name": "signalk-navwarnings",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Navigational warnings for Signal K: official warnings from several countries' services and NAVTEX text, merged into one model, shown in Freeboard-SK and checked against the boat and its route.",
   "main": "lib/index.js",
   "files": [
