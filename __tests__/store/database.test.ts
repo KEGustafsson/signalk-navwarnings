@@ -399,23 +399,20 @@ describe("StateDatabase (plan §6.4)", () => {
     expect(said(reload().state)).toEqual(said(state));
   });
 
-  test("one that version 0.1 wrote after the database: no warning of either is left out", () => {
-    const listed = [observation(key(1), { text: { en: "BEFORE" } }), observation(key(7))];
-    const before = applyRead(emptyState(), complete("a", T0 - HOUR_MS, listed), source("a"));
-    const first = open();
-    first.save(before);
-    first.close();
-    fs.writeFileSync(at("warnings.json"), jsonOf(sampleState()));
+  test("one beside a database is not read, is named in the status and kept", () => {
     const db = open();
-    const { state, problem } = db.load();
-    expect(problem).toBeUndefined();
-    expect(state.warnings.get(key(7))).toEqual(before.warnings.get(key(7)));
-    const others = new Map([...state.warnings].filter(([k]) => k !== key(7)));
-    expect(said({ ...state, warnings: others })).toEqual(said(sampleState()));
-    expect(db.save(state)).toBeUndefined();
+    db.save(sampleState());
     db.close();
-    expect(fs.readdirSync(dir)).toEqual(["warnings.json.old", "warnings.sqlite"]);
-    expect(said(reload().state)).toEqual(said(state));
+    const other = applyRead(emptyState(), complete("a", T0, [observation(key(7))]), source("a"));
+    fs.writeFileSync(at("warnings.json"), jsonOf(other));
+    const next = open();
+    const { state, problem } = next.load();
+    expect(said(state)).toEqual(said(sampleState()));
+    expect(problem).toBe("stored warnings not used: there is a database beside warnings.json");
+    expect(next.save(state)).toBeUndefined();
+    next.close();
+    expect(fs.readFileSync(at("warnings.json.old"), "utf8")).toBe(jsonOf(other));
+    expect(reload().problem).toBeUndefined();
   });
 
   test.each([
@@ -444,17 +441,12 @@ describe("StateDatabase (plan §6.4)", () => {
     expect(said(reload().state)).toEqual(said(sampleState()));
   });
 
-  test("of a damaged one and a good one the good one is used", () => {
-    const db = open();
-    db.save(sampleState());
-    db.close();
-    fs.writeFileSync(at("warnings.json"), "{");
-    const { state, problem } = reload();
-    expect(said(state)).toEqual(said(sampleState()));
-    expect(problem).toMatch(/^stored warnings not used: .*JSON/);
+  test("one is read when the database beside it is damaged", () => {
     fs.writeFileSync(at("warnings.sqlite"), "no database ".repeat(1_000));
     fs.writeFileSync(at("warnings.json"), jsonOf(sampleState()));
-    expect(said(reload().state)).toEqual(said(sampleState()));
+    const { state, problem } = reload();
+    expect(said(state)).toEqual(said(sampleState()));
+    expect(problem).toMatch(/^stored warnings not used: .*file is not a database$/);
   });
 
   test("a database of another version, or with a row that is not as the plugin writes it, is not used", () => {
@@ -586,13 +578,36 @@ describe("StateDatabase (plan §6.4)", () => {
       expect(said(reload().state)).toEqual(said(next));
     });
 
-    test("is kept with a database that was not used", () => {
+    test("is not taken for that of another database that was not used", () => {
+      const { journal } = cut();
+      fs.writeFileSync(at("warnings.sqlite"), "no database ".repeat(1_000));
+      fs.writeFileSync(at("warnings.sqlite.old-journal"), journal);
+      expect(open().save(next)).toBeUndefined();
+      expect(fs.readdirSync(dir)).toEqual(["warnings.sqlite", "warnings.sqlite.old"]);
+    });
+
+    test.each<readonly [string, () => void]>([
+      ["", () => undefined],
+      [
+        ", also when the move of the two was cut",
+        () => fs.renameSync(at("warnings.sqlite"), at("warnings.sqlite.old"))
+      ],
+      [
+        ", also when it could not be moved at first",
+        () => {
+          fs.mkdirSync(at("warnings.sqlite.old-journal"));
+          expect(open().save(next)).toMatch(/^warnings not stored: /);
+          fs.rmdirSync(at("warnings.sqlite.old-journal"));
+        }
+      ]
+    ])("is kept with a database that was not used%s", (_, before) => {
       const { database, journal } = cut();
       fs.writeFileSync(at("warnings.sqlite"), database);
       fs.writeFileSync(at("warnings.sqlite-journal"), journal);
+      before();
       const db = open();
       const spy = inPlaceOf(/^PRAGMA/, full);
-      expect(db.load().problem).toBe("stored warnings not used: disk full");
+      db.load();
       spy.mockRestore();
       expect(db.save(next)).toBeUndefined();
       db.close();

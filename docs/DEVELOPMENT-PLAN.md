@@ -1223,12 +1223,11 @@ so. The next save makes a new one in the same way and keeps that one as `warning
 its journal and in place of an earlier one with that name. While it cannot be renamed, saves fail and
 say so.
 
-`warnings.json` held the store up to 0.1.1. Each save renames it to `warnings.json.old`. One can be
-there beside a database, when the first save was cut before that or when version 0.1 ran again. The
-store then starts with the warnings of both, so none is left out. What both have is as in the one
-with the later complete read, or in the database when neither has a later one. The next complete read
-of a source withdraws what it no longer lists. A version of the plugin before this one does not read
-the database.
+`warnings.json` held the store up to 0.1.1. It is read when there is no database that can be used,
+and each save renames it to `warnings.json.old`. One can be there beside a database, when the first
+save was cut before that or when version 0.1 ran again. It is then not read and the status says so:
+the next read of each source gives what is in force. A version of the plugin before this one does not
+read the database.
 
 At start each stored report takes the attribution and licence its source's descriptor now gives
 (invariant 6), so a report no read updates, one the source has withdrawn, does not keep those of the

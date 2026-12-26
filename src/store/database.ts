@@ -49,16 +49,16 @@ export class StateDatabase {
         return undefined;
       }
     };
-    const rows = use(this.file, () => this.rows());
-    // Each save renames `json`. It is beside a database when the first save was cut before that, or
-    // when version 0.1 ran again.
-    const json = use(this.json, () => decoded(JSON.parse(fs.readFileSync(this.json, "utf8"))));
-    this.stored = json === undefined ? rows : undefined;
-    this.unused = rows === undefined;
-    return {
-      state: joined(rows ?? emptyState(), json ?? emptyState()),
-      ...(problem !== undefined && { problem })
-    };
+    let state = use(this.file, () => this.rows());
+    this.stored = state;
+    this.unused = state === undefined;
+    if (state === undefined) {
+      state = use(this.json, () => decoded(JSON.parse(fs.readFileSync(this.json, "utf8"))));
+    } else if (fs.existsSync(this.json)) {
+      // A save renames it. The first one was cut before that, or version 0.1 ran again.
+      problem = "stored warnings not used: there is a database beside warnings.json";
+    }
+    return { state: state ?? emptyState(), ...(problem !== undefined && { problem }) };
   }
 
   /** Stores `state`; returns why it could not. */
@@ -69,7 +69,7 @@ export class StateDatabase {
       } else {
         write(this.db, "BEGIN IMMEDIATE", this.stored, state);
       }
-      putAway(this.json);
+      move(this.json, `${this.json}.old`);
     } catch (error) {
       // What it wrote may be there all the same.
       this.close();
@@ -99,12 +99,20 @@ export class StateDatabase {
       fs.rmSync(made, { force: true });
       throw error;
     }
+    // What a cut save left: the pages as they were before. SQLite would write them into the new
+    // database.
+    const journal = `${this.file}-journal`;
     if (this.unused) {
-      putAway(this.file);
+      const kept = `${this.file}.old`;
+      if (isThere(this.file)) {
+        fs.rmSync(`${kept}-journal`, { force: true });
+      }
+      // The journal goes last, so that the next save or start still moves it when this is cut.
+      move(this.file, kept);
+      move(journal, `${kept}-journal`);
       this.unused = false;
     }
-    // One that a save left: SQLite would write the old pages in it into the new database.
-    fs.rmSync(`${this.file}-journal`, { force: true });
+    fs.rmSync(journal, { force: true });
     fs.renameSync(made, this.file);
     // It stays open: a save then fails when another file has taken its place. With this write SQLite
     // syncs the folder too, so that the new name is on the disk.
@@ -137,32 +145,11 @@ function isThere(file: string): boolean {
   return fs.statSync(file, { throwIfNoEntry: false }) !== undefined;
 }
 
-/** Keeps a file that is no longer used, a database with the journal that a cut save left: it holds
- *  the pages as they were before. */
-function putAway(file: string): void {
+/** Renames a file when it is there. */
+function move(file: string, to: string): void {
   if (isThere(file)) {
-    fs.renameSync(file, `${file}.old`);
-    fs.rmSync(`${file}.old-journal`, { force: true });
-    if (isThere(`${file}-journal`)) {
-      fs.renameSync(`${file}-journal`, `${file}.old-journal`);
-    }
+    fs.renameSync(file, to);
   }
-}
-
-/** The warnings and sources of both. What both have is as in the one with the later read, and as in
- *  the database when neither has. */
-function joined(rows: StoreState, json: StoreState): StoreState {
-  const [older, newer] = lastRead(json) > lastRead(rows) ? [rows, json] : [json, rows];
-  return {
-    warnings: new Map([...older.warnings, ...newer.warnings]),
-    sources: new Map([...older.sources, ...newer.sources])
-  };
-}
-
-/** When a source was last read whole; empty when none was. */
-function lastRead(state: StoreState): string {
-  const reads = [...state.sources.values()].map((health) => health.lastCompleteRead ?? "");
-  return reads.sort().at(-1) ?? "";
 }
 
 function decoded(value: unknown): StoreState {
