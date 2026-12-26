@@ -95,6 +95,11 @@ describe("time", () => {
     expect(parseIso("2026-12-31T23:59:59.999+14:00")).toBe(Date.UTC(2026, 11, 31, 9, 59, 59, 999));
   });
 
+  test("what is written is read back, also a time after the year 9999", () => {
+    const last = Date.parse("9999-12-31T23:59:59.999Z");
+    expect([last, last + 1, 8.64e15].map((ms) => parseIso(toIso(ms)))).toEqual([last, last, last]);
+  });
+
   test("a time that toIso would write with another year form is refused, so what is stored reads back", () => {
     const outside = ["9999-12-31T23:30:00-01:00", "0000-01-01T00:00:00+02:00"];
     expect(outside.map(parseIso)).toEqual([undefined, undefined]);

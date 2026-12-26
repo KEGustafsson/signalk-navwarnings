@@ -1,6 +1,7 @@
 import fs from "fs";
 import os from "os";
 import path from "path";
+import { DatabaseSync } from "node:sqlite";
 import navWarnings = require("../src/index");
 import { WARNINGS_SERVICE, type NavWarningsApiV1 } from "../src/api/service";
 import { NO_SOURCES, NOT_A_SUBSTITUTE, PLUGIN_ID } from "../src/foundation/ids";
@@ -12,34 +13,18 @@ const SAVE_WAIT_MS = 20_000;
 const SAVE_WAIT_NS = BigInt(SAVE_WAIT_MS) * 1_000_000n;
 jest.setTimeout(SAVE_WAIT_MS + 10_000);
 
-/**
- * A save started before `stop()` may still create its temporary file while the
- * directory is removed (seen on macOS as ENOTEMPTY), so the removal is retried.
- */
-const REMOVE_DIR = { recursive: true, force: true, maxRetries: 10, retryDelay: 20 } as const;
-
-/**
- * Removes `dir` once the plugin's saves into it have landed. A save started
- * before `stop` still writes `warnings.json.tmp` and renames it after the test
- * ends, and removing the directory meanwhile fails with ENOTEMPTY on macOS.
- * `rmSync`'s own retries run synchronously, so that save cannot land while
- * they run; this waits for it between tries.
- */
-async function removeWhenWritten(dir: string): Promise<void> {
-  const deadline = Date.now() + SAVE_WAIT_MS;
-  for (;;) {
-    try {
-      // REMOVE_DIR keeps Node's own retries of a transient EBUSY, EMFILE, ENFILE or EPERM.
-      fs.rmSync(dir, REMOVE_DIR);
-      return;
-    } catch (error) {
-      const busy = (error as NodeJS.ErrnoException).code === "ENOTEMPTY";
-      if (!busy || Date.now() > deadline) {
-        throw error;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 20));
+/** Makes every save fail, until `mockRestore`. */
+function failingSaves() {
+  const { exec } = DatabaseSync.prototype;
+  return jest.spyOn(DatabaseSync.prototype, "exec").mockImplementation(function (
+    this: DatabaseSync,
+    sql: string
+  ) {
+    if (sql.startsWith("BEGIN")) {
+      throw new Error("disk full");
     }
-  }
+    exec.call(this, sql);
+  });
 }
 
 /** The sources after Traficom, the first, which these tests leave off. */
@@ -260,7 +245,7 @@ describe("plugin lifecycle", () => {
     } finally {
       // Stops the minute clock also when an assertion above fails.
       plugin.stop();
-      fs.rmSync(dir, REMOVE_DIR);
+      fs.rmSync(dir, { recursive: true });
     }
   });
   test("invariant 2: before a vessel position is known the status says there are no notifications", () => {
@@ -278,7 +263,7 @@ describe("plugin lifecycle", () => {
     } finally {
       plugin.stop();
       jest.useRealTimers();
-      fs.rmSync(dir, REMOVE_DIR);
+      fs.rmSync(dir, { recursive: true });
     }
   });
 });
@@ -293,10 +278,10 @@ describe("plugin with Traficom enabled", () => {
     jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate", "hrtime"] });
     jest.setSystemTime(Date.UTC(2026, 11, 6, 10, 5, 0));
   });
-  afterEach(async () => {
+  afterEach(() => {
     jest.useRealTimers();
     globalThis.fetch = realFetch;
-    await removeWhenWritten(dir);
+    fs.rmSync(dir, { recursive: true });
   });
 
   interface StoredFile {
@@ -304,42 +289,38 @@ describe("plugin with Traficom enabled", () => {
     sources: { sourceId: string; consecutiveFailures: number; lastCompleteRead?: string }[];
   }
 
-  /** The store file as it is now, or `undefined` while there is none or it cannot be read. */
+  /** What is stored now, or `undefined` while nothing is. */
   function storedFile(): StoredFile | undefined {
+    if (!fs.existsSync(path.join(dir, "warnings.sqlite"))) {
+      return undefined;
+    }
+    const db = new DatabaseSync(path.join(dir, "warnings.sqlite"));
     try {
-      return JSON.parse(fs.readFileSync(path.join(dir, "warnings.json"), "utf8")) as StoredFile;
+      const [warnings, sources] = ["warning", "source"].map((table) =>
+        db
+          .prepare(`SELECT json FROM ${table}`)
+          .all()
+          .map((row) => JSON.parse(String(row.json)) as never)
+      );
+      return { warnings: warnings ?? [], sources: sources ?? [] };
     } catch {
       return undefined;
+    } finally {
+      db.close();
     }
   }
 
-  /**
-   * Lets the read under way finish and waits, on the real clock, until the store file holds
-   * what `written` looks for and no write is under way. A test that goes on to count the
-   * files passes the mark of its last change, since an earlier save leaves the same file name.
-   *
-   * The file is opened only while there is no `warnings.json.tmp`: the rename that ends a
-   * write runs on another thread, and on Windows it fails when the file it replaces is open.
-   */
-  async function settle(written?: (file: StoredFile) => boolean): Promise<void> {
-    await jest.advanceTimersByTimeAsync(0);
+  /** Lets the read under way finish, on the real clock, until what `written` looks for is stored. */
+  async function settle(written: (file: StoredFile) => boolean = () => true): Promise<void> {
     const deadline = process.hrtime.bigint() + SAVE_WAIT_NS;
-    const landed = (): boolean => {
-      const names = fs.readdirSync(dir);
-      if (!names.includes("warnings.json") || names.includes("warnings.json.tmp")) {
-        return false;
-      }
-      if (written === undefined) {
-        return true;
-      }
+    for (;;) {
+      await jest.advanceTimersByTimeAsync(0);
       const file = storedFile();
-      return file !== undefined && written(file);
-    };
-    while (!landed()) {
+      if (file !== undefined && written(file)) {
+        return;
+      }
       if (process.hrtime.bigint() > deadline) {
-        throw new Error(
-          `the store file did not land; the directory holds ${fs.readdirSync(dir).join(", ")}`
-        );
+        throw new Error("nothing was stored");
       }
       await new Promise((resolve) => setImmediate(resolve));
     }
@@ -363,10 +344,7 @@ describe("plugin with Traficom enabled", () => {
       { sourceId: "traficom", state: "current", located: 11 },
       ...OTHERS.map((d) => ({ sourceId: d.id, state: "off" }))
     ]);
-    const stored = JSON.parse(fs.readFileSync(path.join(dir, "warnings.json"), "utf8")) as {
-      warnings: unknown[];
-    };
-    expect(stored.warnings).toHaveLength(11);
+    expect(storedFile()?.warnings).toHaveLength(11);
     plugin.stop();
     expect(get("/v1/warnings").status).toBe(503);
   });
@@ -668,17 +646,18 @@ describe("plugin with Traficom enabled", () => {
     first.start(config, () => undefined);
     await settle();
     first.stop();
-    // The file as an earlier version, with another attribution and licence, wrote it.
-    const file = path.join(dir, "warnings.json");
-    const stored = fs.readFileSync(file, "utf8");
-    const older = stored
-      .replaceAll(
+    // As an earlier version, with another attribution and licence, stored it.
+    const db = new DatabaseSync(path.join(dir, "warnings.sqlite"));
+    const older = db
+      .prepare("UPDATE warning SET json = replace(replace(json, ?, ?), ?, ?)")
+      .run(
         '"attribution":"Finnish Transport and Communications Agency Traficom"',
-        '"attribution":"Older name"'
-      )
-      .replaceAll('"licence":"CC BY 4.0"', '"licence":"older terms"');
-    expect(older).not.toBe(stored);
-    fs.writeFileSync(file, older);
+        '"attribution":"Older name"',
+        '"licence":"CC BY 4.0"',
+        '"licence":"older terms"'
+      );
+    db.close();
+    expect(older.changes).toBe(11);
 
     globalThis.fetch = (() => Promise.reject(new TypeError("fetch failed"))) as typeof fetch;
     const second = navWarnings(fakeApp(dir).app as never);
@@ -697,7 +676,7 @@ describe("plugin with Traficom enabled", () => {
     second.stop();
   });
 
-  test("a restart of the plugin while a save is under way keeps what was just read", async () => {
+  test("a restart of the plugin keeps what was just read", async () => {
     let failing = false;
     globalThis.fetch = traficomFetch(() =>
       failing ? new Response("down", { status: 502 }) : undefined
@@ -710,83 +689,41 @@ describe("plugin with Traficom enabled", () => {
     while (!f.statuses.at(-1)?.includes("11 in force") && process.hrtime.bigint() < deadline) {
       await jest.advanceTimersByTimeAsync(0);
     }
-    // The read has been applied; its save may not have reached the file yet.
     failing = true;
     plugin.stop();
     plugin.start(config, () => undefined);
-    // The failed read is the store's last change, so its save is the last write.
     await settle((file) => file.sources.some((s) => s.consecutiveFailures === 1));
     expect((get("/v1/warnings").body as { warnings: unknown[] }).warnings).toHaveLength(11);
     expect(f.errors.at(-1)).toContain("Traficom FAILING (HTTP 502");
     plugin.stop();
     expect(storedFile()?.warnings).toHaveLength(11);
-    expect(fs.readdirSync(dir)).toEqual(["warnings.json"]);
-  });
-
-  test.each(["", ", also when its write had failed", ", also when its write fails meanwhile"])(
-    "plan §6.4: a stop at a shutdown ends when the last read is on the disk%s",
-    async (when) => {
-      globalThis.fetch = traficomFetch();
-      const f = fakeApp(dir);
-      const plugin = navWarnings(f.app as never);
-      plugin.start(config, () => undefined);
-      await settle();
-      const write = jest.spyOn(fs.promises, "writeFile");
-      let fail = (): void => undefined;
-      if (when !== "") {
-        write.mockImplementationOnce(
-          () => new Promise((_, reject) => (fail = () => reject(new Error("disk full"))))
-        );
-      }
-      await jest.advanceTimersByTimeAsync(17 * 60_000);
-      if (when.endsWith("had failed")) {
-        fail();
-        await settle();
-        expect(f.statuses.at(-1)).toContain("warnings not stored: disk full");
-      }
-      expect(f.statuses.at(-1)).toContain("11 in force, read 2026-12-06 10:2");
-      const stopped = plugin.stop({ reason: "shutdown" });
-      fail();
-      await stopped;
-      write.mockRestore();
-      expect(storedFile()?.sources).toMatchObject([
-        { sourceId: "traficom", lastCompleteRead: expect.stringMatching(/^2026-12-06T10:2/) }
-      ]);
-    }
-  );
-
-  test("plan §6.4: any other stop ends at once", async () => {
-    // A disk that hangs must not keep the plugin off after a change of its settings.
-    globalThis.fetch = traficomFetch();
-    const plugin = navWarnings(fakeApp(dir).app as never);
-    plugin.start(config, () => undefined);
-    await settle();
-    expect(plugin.stop({ reason: "restart" })).toBeUndefined();
+    expect(fs.readdirSync(dir)).toEqual(["warnings.sqlite"]);
   });
 
   test.each([
-    // Told to the server, which logs it, or logged by the plugin.
-    ["shutdown", ["warnings not stored: disk full"], []],
-    ["disable", [], ["warnings not stored: disk full"]]
-  ] as const)("plan §6.4: a last write that fails is told: %s", async (reason, told, logged) => {
-    // A plugin that is stopped shows no status of its own.
+    ["is stored at the stop", false],
+    ["is logged when that fails too", true]
+  ])("plan §6.4: what a save that failed left %s", async (_, still) => {
     globalThis.fetch = traficomFetch();
     const f = fakeApp(dir);
     const plugin = navWarnings(f.app as never);
     plugin.start(config, () => undefined);
     await settle();
-    const write = jest.spyOn(fs.promises, "writeFile").mockRejectedValue(new Error("disk full"));
-    await jest.advanceTimersByTimeAsync(17 * 60_000);
-    const failures: string[] = [];
+    const saves = failingSaves();
     try {
-      await Promise.resolve(plugin.stop({ reason })).catch((e: Error) => failures.push(e.message));
-      await jest.advanceTimersByTimeAsync(0);
+      await jest.advanceTimersByTimeAsync(17 * 60_000);
+      expect(f.statuses.at(-1)).toContain("warnings not stored: disk full");
+      if (!still) {
+        saves.mockRestore();
+      }
+      plugin.stop();
     } finally {
-      write.mockRestore();
+      saves.mockRestore();
     }
-    // The first failure is told at once.
-    const first = "warnings not stored: disk full; trying again";
-    expect([failures, f.logged]).toEqual([told, [first, ...logged]]);
+    expect(f.logged).toEqual(still ? ["warnings not stored: disk full"] : []);
+    expect(storedFile()?.sources[0]?.lastCompleteRead).toMatch(
+      still ? /^2026-12-06T10:05/ : /^2026-12-06T10:2/
+    );
   });
 
   test("a removal that failed at the last end is made at the stop", async () => {
@@ -812,45 +749,30 @@ describe("plugin with Traficom enabled", () => {
 
   test("invariant 2: a save that fails stays in the status until a save succeeds", async () => {
     globalThis.fetch = traficomFetch();
-    const write = jest.spyOn(fs.promises, "writeFile").mockRejectedValue(new Error("disk full"));
     const f = fakeApp(dir);
     const plugin = navWarnings(f.app as never);
-    const shows = (text: string): boolean => f.statuses.at(-1)?.includes(text) === true;
-    /** Lets reads and writes under way finish, on the real clock, until `reached`. */
-    const until = async (reached: () => boolean): Promise<void> => {
-      const deadline = process.hrtime.bigint() + SAVE_WAIT_NS;
-      while (!reached()) {
-        if (process.hrtime.bigint() > deadline) {
-          throw new Error(`not reached; the status is ${f.statuses.at(-1)}`);
-        }
-        await jest.advanceTimersByTimeAsync(0);
-        await new Promise((resolve) => setImmediate(resolve));
-      }
-    };
+    plugin.start(config, () => undefined);
+    await settle();
+    const saves = failingSaves();
     try {
-      plugin.start(config, () => undefined);
-      await until(() => shows("warnings not stored: disk full"));
+      await jest.advanceTimersByTimeAsync(17 * 60_000);
       const since = f.statuses.length - 1;
-      // The next read changes the store and asks for a save, which fails again.
       await jest.advanceTimersByTimeAsync(17 * 60_000);
-      await until(() => write.mock.calls.length >= 2 && shows("read 2026-12-06 10:2"));
+      expect(f.statuses.length).toBeGreaterThan(since + 1);
       expect(f.statuses.slice(since).filter((s) => !s.includes("warnings not stored"))).toEqual([]);
-      write.mockRestore();
-      await jest.advanceTimersByTimeAsync(17 * 60_000);
-      await until(() => !shows("warnings not stored"));
-      expect(f.statuses.at(-1)).toMatch(
-        new RegExp(
-          `^Traficom: 11 in force, read 2026-12-06 10:\\d\\dZ${OTHERS_OFF.replace(/[()]/g, "\\$&")}$`
-        )
-      );
     } finally {
-      write.mockRestore();
-      plugin.stop();
+      saves.mockRestore();
     }
+    await jest.advanceTimersByTimeAsync(17 * 60_000);
+    expect(f.statuses.at(-1)).toMatch(
+      /^Traficom: 11 in force, read 2026-12-06 10:\d\dZ; \d+ sources off/
+    );
+    expect(f.statuses.at(-1)).not.toContain("not stored");
+    plugin.stop();
   });
 
-  test("a damaged store file is named in the status", async () => {
-    fs.writeFileSync(path.join(dir, "warnings.json"), "{");
+  test.each(["warnings.json", "warnings.sqlite"])("a damaged %s is named in the status", (name) => {
+    fs.writeFileSync(path.join(dir, name), "{".repeat(5_000));
     globalThis.fetch = traficomFetch();
     const f = fakeApp(dir);
     const plugin = navWarnings(f.app as never);
