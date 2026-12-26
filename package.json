@@ -65,7 +65,7 @@
     "jest-environment-node": "^30.5.2",
     "lint-staged": "^17.7.0",
     "prettier": "^3.9.10",
-    "signalk-plotterext-bus": "^0.31.0",
+    "signalk-plotterext-bus": "^0.34.0",
     "ts-jest": "^29.4.15",
     "typescript": "^6.0.3"
   },
