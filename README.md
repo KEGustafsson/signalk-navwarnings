@@ -38,7 +38,7 @@ not read yet (plan §12).
 ## Requirements and installation
 
 - Node 24 or later.
-- A Signal K server with the Resources API; 0.1.0 was tried on signalk-server 2.38.0. The check
+- A Signal K server with the Resources API; 0.2.0 was tried on signalk-server 2.38.2. The check
   against the active route needs its Course API; the check along the course reads
   `navigation.courseOverGroundTrue`.
 - Freeboard-SK 3.5.0 or later for the plotter extension and the warnings panel. Any client that
@@ -115,7 +115,7 @@ window, every warning without a known position from a source that serves that wa
 source's coverage. Plan §8.1 has the contract.
 
 The plan's milestone table (§12) says which milestone adds which source and output, and what
-0.1.0 holds.
+the releases hold.
 
 ## Documentation map
 

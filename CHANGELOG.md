@@ -2,7 +2,10 @@
 
 All notable changes to signalk-navwarnings are documented here.
 
-## [Unreleased]
+## [0.2.0] - 2026-12-26
+
+Corrections from a review of 0.1.1, and a new store. Requires Node 24 or later, as before. Tried on
+signalk-server 2.38.2 with Node 24 and 26, updated from 0.1.1.
 
 ### Changed
 
